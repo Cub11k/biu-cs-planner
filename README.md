@@ -3,19 +3,23 @@
 A local course planner for Bar-Ilan University Computer Science students: lay a degree out across
 Semesters, and build the weekly Timetable for an Academic Year.
 
-> **Status: early, and honest about it.** `0.1.0` is the first real release, and the Timetable
-> is what works: import a Catalog, pick a Group per Lesson Type, see Clashes, and find your
-> picks still there after a restart. The Plan, Progress and Requirements are designed and not
-> built. See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
+> **Status: early, and honest about it.** `0.2.0` adds the degree Plan, Progress and the
+> Workspace screen to the Timetable that `0.1.0` shipped. The Timetable now reaches every Semester
+> of every Academic Year, holds several named Variants, and draws the exam period beside the week.
+> Real Requirements Files for BIU's Programs are not published yet, and the Generator is not built.
+> See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
 
 ## What it is for
 
 - **The Timetable** is the main reason the app exists: pick a Group per Lesson Type and see
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
-  File. **This is the part that works today**, with one Variant per Semester — Exam spacing
-  and several named Variants side by side are designed and not built yet.
-- **The Plan** lays Attempts out across Semesters, and **Progress** evaluates them against a
-  Program's Requirements. **Neither is built yet.**
+  File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and a rail
+  that shows the exam period with Exam Clashes and dates that are too close together.
+- **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
+  evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
+  Variant and the Plan disagree.
+- **The Workspace screen** creates the folders it needs, and lists backups to restore from.
+  Edits can be undone and redone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
   browser is only the screen. The planner is used mostly around registration windows.
 - **Hebrew and English**, right-to-left supported from the first component.
