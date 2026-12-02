@@ -367,7 +367,8 @@ export function PlanScreen({
             >
               {programs.map((program) => (
                 <option key={program} value={program}>
-                  {program}
+                  {/* the Program's own name, and its file name when no readable file gives one (#361) */}
+                  {localized(language, choices?.names?.[program]) ?? program}
                 </option>
               ))}
             </select>

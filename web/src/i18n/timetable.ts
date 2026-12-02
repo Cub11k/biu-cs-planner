@@ -272,6 +272,10 @@ export const timetableEnglish = {
   lessonDissertation: "Dissertation",
   lessonExam: "Exam",
   lessonRegistration: "Registration",
+
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "being scheduled in {semester}",
+  planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
 } as const;
 
 export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
@@ -457,4 +461,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   lessonDissertation: "דיסרטציה",
   lessonExam: "בחינה",
   lessonRegistration: "רישום",
+
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
+  planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
 };

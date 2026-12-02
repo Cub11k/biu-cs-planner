@@ -44,6 +44,8 @@ let semesterCredits: unknown[];
 let programWarnings: unknown[];
 /** The student's Programs, as the Programs route answers them. */
 let programs: Array<{ requirementsFile: string; track?: string }>;
+/** What the requirements route lists: each file in `requirements/`, as the Program chooser reads it. */
+let requirementsFiles: unknown[];
 let version: number;
 let nextId: number;
 let refuseNextEdit: string | undefined;
@@ -91,6 +93,7 @@ beforeEach(() => {
   semesterCredits = [];
   programWarnings = [];
   programs = [];
+  requirementsFiles = [];
   version = 1;
   nextId = 1;
   refuseNextEdit = undefined;
@@ -120,6 +123,7 @@ beforeEach(() => {
       return json({ label: "add-attempt", at: 1, version: `v${version}`, canUndo: false, canRedo: true, warnings: [] });
     }
     if (pathname === "/api/programs") return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
+    if (pathname === "/api/requirements") return json({ files: requirementsFiles });
     if (pathname === "/api/courses") return json({ courses: COURSES });
     if (pathname === "/api/plan" && method === "GET") {
       if (heldRead !== undefined) await heldRead;
@@ -672,6 +676,36 @@ it("offers no Program to choose for a single Program, and names none", async () 
   });
   expect(mounted.querySelector("select[data-plan-layout-program]")).toBeNull();
   expect(lastSent("POST", "/api/plan/suggested-layout")?.body).toEqual({ basedOn: "v1" });
+});
+
+/** #361: the picker names each Program as its Requirements File does, and by file name when none can. */
+it("names each Program in the layout picker by its own name, and by its file name when no file gives one", async () => {
+  programs = [{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }, { requirementsFile: "gone-2027" }];
+  const read = (name: string, program: object) => ({ name, status: "read", program, cohorts: [], tracks: [], warnings: [] });
+  requirementsFiles = [
+    read("cs-2027", { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } }),
+    read("math-2027", { id: "math", name: { he: "מתמטיקה" } }),
+    { name: "gone-2027", status: "not-requirements", warnings: [] },
+  ];
+  const texts = async (mounted: HTMLElement): Promise<string[]> =>
+    vi.waitFor(() => {
+      const picker = mounted.querySelector<HTMLSelectElement>("select[data-plan-layout-program]");
+      const said = [...(picker?.options ?? [])].map((option) => option.textContent ?? "");
+      if (said[0] === "cs-2027" || said.length === 0) throw new Error("the names are not read yet");
+      return said;
+    });
+
+  const english = await mount();
+  await served(english);
+  expect(await texts(english)).toEqual(["Computer Science", "מתמטיקה", "gone-2027"]);
+  // what is sent is still the file: the name is only what the student reads
+  const picker = english.querySelector<HTMLSelectElement>("select[data-plan-layout-program]")!;
+  expect([...picker.options].map((option) => option.value)).toEqual(["cs-2027", "math-2027", "gone-2027"]);
+
+  // the same screen in Hebrew: a name with no English is the Hebrew one either way
+  const hebrew = await mount("he");
+  await vi.waitFor(() => expect(hebrew.querySelector("select[data-plan-layout-program] option")?.textContent).toBe("מדעי המחשב"));
+  expect(await texts(hebrew)).toEqual(["מדעי המחשב", "מתמטיקה", "gone-2027"]);
 });
 
 it("says the Suggested Layout added nothing when every Course is already there", async () => {
