@@ -45,8 +45,9 @@ export const APPLY_PLAN_DIFF_LABEL = {
 
 /**
  * The kinds that have an "apply to Plan": every kind but `not-offered`. A `move` whose target already
- * holds the Course has none either, and an apply naming one is refused as stale like any other key
- * the file does not have an actionable Plan Diff for.
+ * holds the Course has none either, nor a `drop` another Semester's primary Variant is scheduling
+ * (#363), and an apply naming one is refused as stale like any other key the file does not have an
+ * actionable Plan Diff for.
  */
 export type ActionableKind = keyof typeof APPLY_PLAN_DIFF_LABEL;
 
