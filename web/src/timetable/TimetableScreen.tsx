@@ -571,7 +571,7 @@ function SemesterTimetable({
       // on a revision this click may have spent would come back `historyStale`
       setAwaitingFrom(sentOn);
       setRereads((count) => count + 1);
-      onEdited();
+      onEdited(answer.kind === "no-view" ? answer.warnings : undefined);
       return answer;
     }
     if (answer.kind === "served") follow?.(answer);

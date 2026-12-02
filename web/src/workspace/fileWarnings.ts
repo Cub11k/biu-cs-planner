@@ -48,9 +48,12 @@ export const FILE_WARNING_STRING = {
  */
 export function fileWarningsSaid(warnings: readonly { kind: string }[]): StringKey[] {
   const said = new Set<StringKey>();
-  for (const { kind } of warnings) {
-    const key = (FILE_WARNING_STRING as Record<string, string | undefined>)[kind];
-    if (key !== undefined && key !== "shell" && key !== "refusal") said.add(key as StringKey);
+  for (const warning of warnings) {
+    // own keys only: a kind off the wire such as `constructor` must not find an inherited member
+    const kind = warning?.kind;
+    if (typeof kind !== "string" || !Object.hasOwn(FILE_WARNING_STRING, kind)) continue;
+    const key = FILE_WARNING_STRING[kind as keyof typeof FILE_WARNING_STRING];
+    if (key !== "shell" && key !== "refusal") said.add(key);
   }
   return [...said];
 }

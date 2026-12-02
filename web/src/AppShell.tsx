@@ -90,6 +90,10 @@ export type ScreenProps = {
    * or `undefined` when that read was refused: Warnings from an earlier file are not this one's. The
    * Workspace screen draws them as one persistent line (#172, `./workspace/fileWarnings.ts`), and
    * draws nothing for none, so no sentence is ever said about a file nobody read (#184).
+   *
+   * shortcut: an unreachable or unauthorized re-read leaves `settingsUnread` unset (`../settings.ts`),
+   * so the last read's Warnings stay drawn, unlabelled, while the server is away; telling that apart
+   * needs `useSettings` to report it, which is #218's labelling work.
    */
   fileWarnings: readonly SettingsWarning[] | undefined;
 };
@@ -362,7 +366,8 @@ export function AppShell({
   const settingsSentence = settingsSaid(language, settingsNotice, tokenHeld);
   // the 200 and the 409 of a step both carry the file's Warnings (#172)
   const stepWarnings = lastStep?.answer.kind === "moved" || lastStep?.answer.kind === "refused" ? lastStep.answer.warnings : [];
-  const warned = editWarned || fileWarningsSaid(stepWarnings).length > 0;
+  // only while the line it points at can be drawn: a refused read of the file draws none
+  const warned = settingsUnread === undefined && (editWarned || fileWarningsSaid(stepWarnings).length > 0);
   const notices = (
     <>
       {/* what the last press of undo or redo did, or why it did nothing */}

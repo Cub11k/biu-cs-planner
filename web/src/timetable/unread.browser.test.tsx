@@ -177,8 +177,13 @@ it("draws no Group as a Pick from an answer that is not served, so the Clashes' 
     if (found.length === 0) throw new Error("choosing the Course put no Group on the week");
     return found;
   });
-  // a click before the answer, which the screen holds
+  // a click before the answer, which the screen holds — and draws as nothing known while it waits
   tiles[0]!.click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  for (const tile of mounted.querySelectorAll<HTMLElement>(".day-column .tile")) {
+    expect(tile.classList.contains("is-picked"), "a held click drawn as ink").toBe(false);
+    expect(tile.classList.contains("is-clashing"), "a held click drawn with red pen").toBe(false);
+  }
   release();
   await vi.waitFor(() => {
     if (!(mounted.textContent ?? "").includes(t("en", "picksUnreadable"))) throw new Error("the refusal was never said");

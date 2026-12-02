@@ -440,7 +440,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   semesterIn: "ב{semester}",
   undoneEditElsewhere: "הפעולה בוטלה: {edit}; אף מערכת שעות לא השתנתה.",
   redoneEditElsewhere: "הפעולה בוצעה מחדש: {edit}; אף מערכת שעות לא השתנתה.",
-  clickWarned: "חלק מהעבודה השמורה שלך אינו כפי שהאפליקציה מצפה; מסך סביבת העבודה מפרט מה.",
+  clickWarned: "חלק מהעבודה השמורה שלכם אינו כפי שהיישום מצפה; מסך סביבת העבודה מפרט מה.",
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",
