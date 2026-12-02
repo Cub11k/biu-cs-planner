@@ -10,6 +10,7 @@ import {
 import { DIRECTION, t, type Language, type StringKey } from "./i18n/strings.ts";
 import { screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
 import { SchemeControl } from "./SchemeControl.tsx";
+import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
   SettingsNotice,
@@ -70,9 +71,10 @@ export type ScreenProps = {
   steps: number;
   /**
    * The screen wrote the State File, or may have: the shell re-asks whether there is anything to
-   * undo, and tells whatever else holds a revision — the language switch — to go and look.
+   * undo, and tells whatever else holds a revision — the language switch — to go and look. The
+   * Warnings the edit's answer carried, when it carried any, are said once (#172).
    */
-  onEdited: () => void;
+  onEdited: (warnings?: readonly { kind: string }[]) => void;
   /** The student did something on the screen, which retires the shell's account of the last step. */
   onActed: () => void;
   /** The revision the screen is showing, or `undefined` while there is none a step may be based on. */
@@ -83,6 +85,17 @@ export type ScreenProps = {
    * place whichever screen they are on.
    */
   notices: React.ReactNode;
+  /**
+   * The State File's Warnings from the latest read of the preferences, which reads the whole file,
+   * or `undefined` when that read was refused: Warnings from an earlier file are not this one's. The
+   * Workspace screen draws them as one persistent line (#172, `./workspace/fileWarnings.ts`), and
+   * draws nothing for none, so no sentence is ever said about a file nobody read (#184).
+   *
+   * shortcut: an unreachable or unauthorized re-read leaves `settingsUnread` unset (`../settings.ts`),
+   * so the last read's Warnings stay drawn, unlabelled, while the server is away; telling that apart
+   * needs `useSettings` to report it, which is #218's labelling work.
+   */
+  fileWarnings: readonly SettingsWarning[] | undefined;
 };
 
 /** One screen that is built: where it lives, what the navigation calls it, and the screen. */
@@ -141,7 +154,8 @@ const HISTORY_REFUSAL_STRING = {
   "history-invalidated": "historyInvalidated",
   "state-file-changed": "historyStale",
   "state-file-unreadable": "historyUnreadable",
-  "workspace-refused": "historyUnreadable",
+  // raised for a failed write as well as a read, so not `historyUnreadable` (#262)
+  "workspace-refused": "historyRefused",
   "workspace-not-ready": "workspaceNotReady",
   "backup-refused": "historyBackupRefused",
   // the step was written and its revision could not be read, so it may have moved (#326)
@@ -282,13 +296,22 @@ export function AppShell({
   const [lastStep, setLastStep] = useState<LastStep | undefined>(undefined);
   const [stepRereads, setStepRereads] = useState(0);
   const [steps, setSteps] = useState(0);
+  /** That the screen's last edit was answered with the State File's Warnings: said once (#172). */
+  const [editWarned, setEditWarned] = useState(false);
 
-  const edited = useCallback((): void => {
-    askHistory();
-    onEdited?.();
-  }, [askHistory, onEdited]);
+  const edited = useCallback(
+    (warnings?: readonly { kind: string }[]): void => {
+      setEditWarned(fileWarningsSaid(warnings ?? []).length > 0);
+      askHistory();
+      onEdited?.();
+    },
+    [askHistory, onEdited],
+  );
 
-  const acted = useCallback((): void => setLastStep(undefined), []);
+  const acted = useCallback((): void => {
+    setLastStep(undefined);
+    setEditWarned(false);
+  }, []);
 
   /**
    * One press of undo or redo, on the revision the open screen is showing — an undo *is* a save
@@ -300,6 +323,7 @@ export function AppShell({
   const takeStep = (direction: Direction, from: ScreenRevision): void => {
     setSteps((count) => count + 1);
     setLastStep(undefined);
+    setEditWarned(false);
     // claimed before the request goes out, so a press landing before its answer is not a second one
     setSteppedOn(from.answer);
 
@@ -340,10 +364,16 @@ export function AppShell({
 
   const stepSaid = historyNotice(language, lastStep, tokenHeld);
   const settingsSentence = settingsSaid(language, settingsNotice, tokenHeld);
+  // the 200 and the 409 of a step both carry the file's Warnings (#172)
+  const stepWarnings = lastStep?.answer.kind === "moved" || lastStep?.answer.kind === "refused" ? lastStep.answer.warnings : [];
+  // only while the line it points at can be drawn: a refused read of the file draws none
+  const warned = settingsUnread === undefined && (editWarned || fileWarningsSaid(stepWarnings).length > 0);
   const notices = (
     <>
       {/* what the last press of undo or redo did, or why it did nothing */}
       {stepSaid === undefined ? null : <span>{stepSaid}</span>}
+      {/* the last click's answer carried the file's Warnings, which the Workspace screen lists */}
+      {warned && <span data-click-warned>{t(language, "clickWarned")}</span>}
       {/* why the last change to a preference did nothing, and a preference that could not be read */}
       {settingsSentence === undefined ? null : <span>{settingsSentence}</span>}
       {settingsUnread === undefined ? null : (
@@ -438,6 +468,7 @@ export function AppShell({
         onActed: acted,
         onRevision,
         notices,
+        fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
       })}
     </div>
   );
@@ -470,24 +501,34 @@ function historyNotice(
   switch (answer.kind) {
     case "moved": {
       const edit = t(language, EDIT_LABEL_STRING.get(answer.label) ?? "editUnknown");
-      // Named only when the screen shows a Semester and the step changed none of it: otherwise
-      // the change is on screen, or there is no Semester shown to be elsewhere from (#427).
-      const elsewhere =
-        shown !== undefined &&
-        answer.semesters.length > 0 &&
-        !answer.semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester);
-      if (!elsewhere) {
+      const { semesters } = answer;
+      // Where the step changed something only when the screen shows a Semester and the answer
+      // said which it changed: otherwise there is no Semester shown to be elsewhere from (#427),
+      // or nothing to say about where (#184).
+      if (shown === undefined || semesters === undefined) {
         return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
       }
-      const semester = answer.semesters
-        .map((one) =>
-          t(language, "semesterOfYear", {
+      // it changed no Semester at all, so nothing on the week moved: a Pin, the Cohort (#433)
+      if (semesters.length === 0) {
+        return t(language, direction === "undo" ? "undoneEditElsewhere" : "redoneEditElsewhere", { edit });
+      }
+      // the change is on screen
+      if (semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
+        return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
+      }
+      // each name through the tables, so it carries its own preposition in either language (#433)
+      const named = semesters.map((one) =>
+        t(language, "semesterIn", {
+          semester: t(language, "semesterOfYear", {
             semester: t(language, SEMESTER_STRING[one.semester]),
             year: t(language, "academicYear", academicYearSpan(one.academicYear)),
           }),
-        )
-        .join(", ");
-      return t(language, direction === "undo" ? "undoneEditIn" : "redoneEditIn", { edit, semester });
+        }),
+      );
+      return t(language, direction === "undo" ? "undoneEditIn" : "redoneEditIn", {
+        edit,
+        semesters: new Intl.ListFormat(language, { type: "conjunction" }).format(named),
+      });
     }
     case "refused":
       return answer.reason === undefined

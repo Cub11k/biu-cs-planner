@@ -16,7 +16,8 @@ export const REFUSAL_STRING = {
   "workspace-not-ready": "workspaceNotReady",
   "state-file-unreadable": "picksUnreadable",
   "state-file-changed": "picksStale",
-  "workspace-refused": "picksUnreadable",
+  // raised for a failed write as well as a read, so not `picksUnreadable` (#262)
+  "workspace-refused": "picksRefused",
   // The State File read fine and the backup could not be made, so not `picksUnreadable` (#229).
   "backup-refused": "picksBackupRefused",
   // The save was made and its revision could not be read (#326): not `picksUnreadable`, which
@@ -156,6 +157,11 @@ export function TimetableNotices({
  * answering, which is an affirmative false statement about a student's own data: their
  * Picks are on disk and this page simply cannot see them. Each of the other four answers
  * says what it actually is, as the Catalog half of this screen already does.
+ *
+ * **The rule this is one case of (#184): the screen never makes an affirmative statement about a
+ * student's data from an answer that carries none.** Data the page had read is kept and labelled
+ * stale; data it never read is never drawn as known. The Course list says once that the Picks are
+ * unread (#119), and the Clashes' `[]` holds only by the invariant written beside it (#120).
  */
 function picksNotice(
   language: Language,

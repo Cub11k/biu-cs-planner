@@ -273,6 +273,7 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
     year: t("en", "academicYear", { first: "2026", second: "27" }),
   });
   const edit = t("en", "editRemovePick");
+  const semesters = t("en", "semesterIn", { semester: fall });
 
   // Fall's Pick removed on Fall's tab
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
@@ -283,14 +284,14 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
   await until(() => expect(button("undo").disabled).toBe(false));
   button("undo").click();
 
-  await until(() => expect(mounted.textContent).toContain(t("en", "undoneEditIn", { edit, semester: fall })));
+  await until(() => expect(mounted.textContent).toContain(t("en", "undoneEditIn", { edit, semesters })));
   expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([pickOf(FALL_COURSE)]);
   expect(selectedSemester(mounted)).toBe("spring");
   expect(inkedDays(mounted)).toBe(1);
 
   await until(() => expect(button("redo").disabled).toBe(false));
   button("redo").click();
-  await until(() => expect(mounted.textContent).toContain(t("en", "redoneEditIn", { edit, semester: fall })));
+  await until(() => expect(mounted.textContent).toContain(t("en", "redoneEditIn", { edit, semesters })));
   expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([]);
 
   // an edit in the Semester shown is on screen already, so its undo names no Semester

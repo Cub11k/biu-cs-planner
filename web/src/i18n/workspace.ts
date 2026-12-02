@@ -59,7 +59,9 @@ export const workspaceEnglish = {
   workspaceRestoreUnchanged: "Your work already matches the backup from {when}, so nothing changed.",
   workspaceRestoreStale: "Your work changed elsewhere since this page read it, so the backup was not restored. The page is reading it again.",
   workspaceRestoreFileUnreadable: "The file your work is saved in could not be read, so the backup was not restored.",
-  workspaceRestoreRefused: "The workspace would not let the app read that backup or your saved work, so it was not restored.",
+  /** `workspace-refused`, raised by a failed write too, so the save is "read or written" (#262). */
+  workspaceRestoreRefused:
+    "The workspace would not let the app read that backup, or read or write your saved work, so it was not restored.",
   /**
    * The restore's `backup-refused` (#229): a restore is a save, and a save first copies what it
    * replaces; that copy could not be written, so the restore was refused and the work is as it was.
@@ -73,6 +75,23 @@ export const workspaceEnglish = {
     "The answer to the restore could not be read, so it may have been made. The page is reading your work again.",
   /** The undo stack's name for a restore, `restore-backup` (`app/src/backups.ts`). */
   editRestoreBackup: "restoring a backup",
+
+  /**
+   * The State File's own Warnings (#172), one persistent line drawn from the latest served read:
+   * `{list}` is the sentences below, joined for the language. "Opened anyway" because a Warning is
+   * not an error and must not read like one. `../workspace/fileWarnings.ts` holds the rule.
+   */
+  workspaceFileWarnings: "Some of your saved work is not as the app expects, and it opened anyway: {list}.",
+  fileWarningEntryDropped: "an entry that could not be read was left out",
+  fileWarningListUnreadable: "a list that could not be read is treated as empty",
+  fileWarningCohortUnreadable: "your cohort could not be read, so none is set",
+  fileWarningPrimaryNotUnique: "a timetable has more than one primary variant",
+  fileWarningRegisteredNotUnique: "a timetable has more than one variant marked registered",
+  fileWarningBlockedSemester: "a blocked time names a semester other than its timetable's",
+  fileWarningBlockedRange: "a blocked time does not end after it starts",
+  fileWarningPickNotUnique: "a variant has two picks for one lesson type of a course",
+  fileWarningTimetableNotUnique: "one semester has two timetables",
+  fileWarningAttemptIdNotUnique: "two entries of your Plan shared an id, so one was given a new one",
 } as const;
 
 export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
@@ -106,11 +125,24 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceRestoreUnchanged: "העבודה שלך כבר זהה לגיבוי מ-{when}, ולכן דבר לא השתנה.",
   workspaceRestoreStale: "העבודה שלך השתנתה במקום אחר מאז שהדף קרא אותה, ולכן הגיבוי לא שוחזר. הדף קורא אותה מחדש.",
   workspaceRestoreFileUnreadable: "לא ניתן היה לקרוא את הקובץ שבו העבודה שלך שמורה, ולכן הגיבוי לא שוחזר.",
-  workspaceRestoreRefused: "סביבת העבודה לא אפשרה לאפליקציה לקרוא את הגיבוי או את העבודה השמורה, ולכן הוא לא שוחזר.",
+  workspaceRestoreRefused:
+    "סביבת העבודה לא אפשרה לאפליקציה לקרוא את הגיבוי, או לקרוא או לכתוב את העבודה השמורה, ולכן הוא לא שוחזר.",
   workspaceRestoreBackupRefused: "לא ניתן היה לשמור קודם עותק של העבודה הנוכחית, ולכן הגיבוי לא שוחזר והעבודה שלך נשארה כפי שהייתה.",
   workspaceRestoreNotFound: "הגיבוי הזה כבר אינו קיים. הרשימה נקראת מחדש.",
   workspaceRestoreUnreadable: "לא ניתן היה לקרוא את הגיבוי הזה כעבודה שמורה, ולכן הוא לא שוחזר.",
   workspaceRestoreNotDone: "הגיבוי לא שוחזר.",
   workspaceRestoreAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לשחזור, ולכן ייתכן שהוא בוצע. הדף קורא את העבודה שלך מחדש.",
   editRestoreBackup: "שחזור גיבוי",
+
+  workspaceFileWarnings: "חלק מהעבודה השמורה שלך אינו כפי שהאפליקציה מצפה, והיא נפתחה בכל זאת: {list}.",
+  fileWarningEntryDropped: "רשומה שלא ניתן היה לקרוא הושמטה",
+  fileWarningListUnreadable: "רשימה שלא ניתן היה לקרוא נקראה כריקה",
+  fileWarningCohortUnreadable: "לא ניתן היה לקרוא את המחזור שלך, ולכן לא נקבע מחזור",
+  fileWarningPrimaryNotUnique: "למערכת שעות יש יותר מחלופה ראשית אחת",
+  fileWarningRegisteredNotUnique: "למערכת שעות יש יותר מחלופה אחת המסומנת כרשומה",
+  fileWarningBlockedSemester: "זמן חסום מציין סמסטר אחר מזה של מערכת השעות שלו",
+  fileWarningBlockedRange: "זמן חסום אינו מסתיים אחרי שהוא מתחיל",
+  fileWarningPickNotUnique: "בחלופה יש שתי בחירות לאותו סוג שיעור של קורס",
+  fileWarningTimetableNotUnique: "לסמסטר אחד יש שתי מערכות שעות",
+  fileWarningAttemptIdNotUnique: "לשתי רשומות בתוכנית שלך היה אותו מזהה, ולכן אחת מהן קיבלה מזהה חדש",
 };

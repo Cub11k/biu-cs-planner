@@ -7,8 +7,12 @@ import type { GroupPick } from "./picks.ts";
 export type CoursePickerProps = {
   language: Language;
   offerings: readonly Offering[];
-  /** Every Pick in the Variant, so a Course can show what is already chosen for it. */
-  picks: readonly GroupPick[];
+  /**
+   * Every Pick in the Variant, so a Course can show what is already chosen for it, or `undefined`
+   * while they are not read — which the list says once, above itself, rather than drawing every
+   * row as a Course with nothing picked (#119, #184).
+   */
+  picks: readonly GroupPick[] | undefined;
   selected: string | undefined;
   onSelect: (courseNumber: string) => void;
   /** The Courses already added to the Tray, whose Add control has nothing left to do. */
@@ -58,12 +62,18 @@ export function CoursePicker({
         className="rounded-sm border border-rule bg-paper px-2 py-1 text-sm"
       />
 
+      {picks === undefined && (
+        <p data-picks-unread className="text-sm text-pencil">
+          {t(language, "catalogPicksUnread")}
+        </p>
+      )}
+
       {matches.length === 0 ? (
         <p className="text-sm text-pencil">{t(language, "catalogEmpty")}</p>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto">
           {matches.map((offering) => {
-            const chosen = picked(picks, offering.courseNumber, language);
+            const chosen = picks === undefined ? undefined : picked(picks, offering.courseNumber, language);
             return (
             <li key={offering.courseNumber} className="flex items-start gap-1">
               <button

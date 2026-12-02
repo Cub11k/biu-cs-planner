@@ -276,6 +276,20 @@ export const timetableEnglish = {
   // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
   planDiffBadgeScheduledElsewhere: "being scheduled in {semester}",
   planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  /**
+   * Above the Course list while the Picks are not read — loading, refused, or unreadable (#119). Once
+   * for the list rather than per row: there is no "unknown" spelling of "Lecture 01 · Tirgul 03", and
+   * a row with no line would read as a Course with nothing picked.
+   */
+  catalogPicksUnread: "Your picks have not been read, so this list does not show them.",
+  /**
+   * `workspace-refused` (#262), on a read and on a save alike: the reason is raised for a failed
+   * write as well as a failed read, so this names both and claims neither, as `settingsFileRefused`
+   * does — and says nothing about what the week shows, which differs between the two.
+   */
+  picksRefused: "The file your picks are saved in could not be read or written.",
 } as const;
 
 export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
@@ -465,4 +479,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
   planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
   planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
+  picksRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרות הבחירות שלך.",
 };

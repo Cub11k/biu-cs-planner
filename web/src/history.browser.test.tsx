@@ -22,6 +22,7 @@ import { userEvent } from "vitest/browser";
 import "./index.css";
 import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY, applyScheme } from "./scheme.ts";
+import { academicYearSpan } from "./timetable/calendar.ts";
 import type { Offering } from "./timetable/catalog.ts";
 import type { GroupPick } from "./timetable/picks.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
@@ -94,6 +95,13 @@ let claimCanUndo: boolean | undefined;
  * no revision.
  */
 let noStateFile: boolean;
+/**
+ * Fields a step's 200 is answered with in place of the fake's own: another edit's label, the
+ * Semesters it changed. A field set to `undefined` is left out of the body altogether.
+ */
+let stepAnswered: Record<string, unknown> | undefined;
+/** The State File's Warnings every answer carries, the way each read of the file raises them (#172). */
+let fileWarnings: unknown[];
 /** Holds the next step's answer open, so a test can look at the buttons mid-step. */
 let stepHeld: Promise<void> | undefined;
 /**
@@ -134,7 +142,7 @@ const view = () => ({
   picks,
   clashes: [],
   version: noStateFile ? undefined : `v${version}`,
-  warnings: [],
+  warnings: fileWarnings,
 });
 
 /** One of the fixture's Groups as a Pick, the way a State File on disk would hold it. */
@@ -171,7 +179,7 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
       undoStack = [];
       redoStack = [];
     }
-    return conflict({ reason, ...availability(), warnings: [] });
+    return conflict({ reason, ...availability(), warnings: fileWarnings });
   }
 
   const from = direction === "undo" ? undoStack : redoStack;
@@ -196,7 +204,8 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
     // the fixture's one Semester, which is also the one shown
     semesters: [{ academicYear: 2027, semester: "fall" }],
     ...availability(),
-    warnings: [],
+    warnings: fileWarnings,
+    ...stepAnswered,
   });
 }
 
@@ -212,6 +221,8 @@ beforeEach(() => {
   stepHeld = undefined;
   readHeld = undefined;
   noStateFile = false;
+  fileWarnings = [];
+  stepAnswered = undefined;
   localStorage.removeItem(SCHEME_STORAGE_KEY);
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -925,4 +936,145 @@ it.each([
   expect(ring.outlineColor).not.toBe(
     asRgb(getComputedStyle(ROOT).getPropertyValue("--paper").trim()),
   );
+});
+
+/**
+ * **A Warning attached to a click is said once (#172).** The State File's Warnings travel on every
+ * answer about it, and an edit's answer is the moment the student is looking: one sentence in the
+ * status region, pointing at the Workspace screen's line rather than repeating it, and gone with the
+ * next click.
+ */
+it("says once that a Pick's answer carried the file's Warnings, and not after the next click", async () => {
+  const mounted = await openWeek();
+  fileWarnings = [{ kind: "pick-not-unique", at: "timetables[0]", courseNumber: "89-110", lessonType: "הרצאה" }];
+
+  await pickOne(mounted);
+
+  await saying(mounted, t("en", "clickWarned"));
+  expect(mounted.querySelector('[role="status"] [data-click-warned]')).not.toBeNull();
+
+  fileWarnings = [];
+  tileFor(mounted, "02").click();
+  await vi.waitFor(() => {
+    if (!isPicked(mounted, "02")) throw new Error("the second click never reached the file");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+it.each([
+  { answer: "200", refuse: undefined },
+  { answer: "409", refuse: "state-file-unreadable" },
+] as const)("says the file's Warnings an undo's $answer carried", async ({ refuse }) => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+  fileWarnings = [{ kind: "entry-dropped", at: "pins[0]" }];
+  if (refuse !== undefined) refuseStep = { reason: refuse };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "clickWarned"));
+});
+
+it("does not point at the Workspace screen for a Warning the shell already says", async () => {
+  const mounted = await openWeek();
+  // `settings-unreadable` is said on every screen by the shell (#115), not on the Workspace line
+  fileWarnings = [{ kind: "settings-unreadable", field: "language" }];
+
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+/**
+ * **Several Semesters, each named through the tables (#433).** An undo that changed two Semesters,
+ * neither of them the one shown, names both — and in Hebrew the preposition is the prefix ב, which
+ * has to reach every name, not only the first as a hard-coded ", " left it.
+ */
+it("names every Semester a step changed in Hebrew, each with its own prefix", async () => {
+  const lecture = t("he", "lessonLecture");
+  const mounted = await openWeek("he");
+  await pickOne(mounted, lecture);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = {
+    semesters: [
+      { academicYear: 2027, semester: "spring" },
+      { academicYear: 2027, semester: "summer" },
+    ],
+  };
+
+  buttonFor(mounted, "undo").click();
+
+  const year = t("he", "academicYear", academicYearSpan(2027));
+  const spring = `ב${t("he", "semesterSpring")} ${year}`;
+  const summer = `ב${t("he", "semesterSummer")} ${year}`;
+  await saying(
+    mounted,
+    t("he", "undoneEditIn", {
+      edit: t("he", "editPickGroup"),
+      semesters: new Intl.ListFormat("he", { type: "conjunction" }).format([spring, summer]),
+    }),
+  );
+  // the prefix on the second name too, which a join outside the tables left off
+  expect(mounted.textContent).toContain(summer);
+});
+
+/**
+ * **An edit that changed no Semester, undone from the Timetable (#433).** A Cohort set on Progress:
+ * the undo reverts it, the week re-reads and nothing on it moves, so the notice names the edit and
+ * says no timetable changed.
+ */
+it("names an edit made on Progress when it is undone from the Timetable", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: [] };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEditElsewhere", { edit: t("en", "editSetCohort") }));
+});
+
+/** …and an answer that did not say which Semesters it changed is not read as "none" (#184). */
+it("says no timetable changed only when the answer said so", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: undefined };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEdit", { edit: t("en", "editSetCohort") }));
+  expect(mounted.textContent).not.toContain(stem(t("en", "undoneEditElsewhere")));
+});
+
+/**
+ * **`workspace-refused` is raised for a failed write as well as a failed read (#262)**, so its
+ * sentence names both and claims neither: an undo whose save the folder refused is not a file
+ * that "could not be read".
+ */
+it("says a refused folder as a file that could not be read or written, not as one that could not be read", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  refuseStep = { reason: "workspace-refused" };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "historyRefused"));
+  expect(mounted.textContent).not.toContain(t("en", "historyUnreadable"));
 });

@@ -54,9 +54,26 @@ export const shellEnglish = {
   /** What just happened, with the name of the edit substituted into it. */
   undoneEdit: "Undid {edit}.",
   redoneEdit: "Redid {edit}.",
-  /** The same, for an edit in a Semester other than the one shown (#427): one stack serves them all. */
-  undoneEditIn: "Undid {edit} in {semester}.",
-  redoneEditIn: "Redid {edit} in {semester}.",
+  /**
+   * The same, for an edit in Semesters other than the one shown (#427): one stack serves them all.
+   * `{semesters}` is a list of `semesterIn`, joined for the language (#433), so each name carries its
+   * own preposition — Hebrew's ב is a prefix and has to reach every name, not only the first.
+   */
+  undoneEditIn: "Undid {edit} {semesters}.",
+  redoneEditIn: "Redid {edit} {semesters}.",
+  semesterIn: "in {semester}",
+  /**
+   * For an edit that changed no Semester, undone or redone from the Timetable (#433): a Pin, the
+   * Cohort. True by construction — the step's answer named no Semester whose Timetable or Attempts
+   * it changed — and it says why nothing on the week moved.
+   */
+  undoneEditElsewhere: "Undid {edit}; no timetable changed.",
+  redoneEditElsewhere: "Redid {edit}; no timetable changed.",
+  /**
+   * A click whose answer carried the State File's Warnings (#172): said once, retired by the next
+   * act, and pointing at the Workspace screen's line rather than repeating it there.
+   */
+  clickWarned: "Some of your saved work is not as the app expects; the Workspace screen lists what.",
   /** One Semester of one Academic Year, as those two name it. */
   semesterOfYear: "{semester} {year}",
   /** The two labels `app/src/picks.ts` attaches to an edit, as the name of the thing done. */
@@ -157,6 +174,11 @@ export const shellEnglish = {
   /** The file, or the folder, could not be read at all. Nothing was written. */
   historyUnreadable: "The file your work is saved in could not be read, so nothing changed.",
   /**
+   * `workspace-refused` (#262): raised for a failed write as well as a failed read
+   * (`app/src/edit.ts`), so it names both and claims neither — `settingsFileRefused`'s answer.
+   */
+  historyRefused: "The file your work is saved in could not be read or written, so nothing changed.",
+  /**
    * The save could not first make its backup, so it wrote nothing (#229). Three of these, one
    * per place a save is answered — a Pick, an undo or redo, a preference — each ending as that
    * place's other refusals end; the first half is shared and is the whole of what the reason
@@ -207,11 +229,9 @@ export const shellEnglish = {
    * The Workspace refused the file — and this one must **not** say "could not be read", because
    * `workspace-refused` is raised for a failed *write* as well as a failed read (`app/src/edit.ts`).
    * On a read-only folder or a full disk the read succeeded and the save did not, so naming the
-   * read would be a false account of what went wrong. It names both and claims neither.
-   *
-   * `picksUnreadable` and `historyUnreadable` do name the read for this same reason code, which is
-   * the precedent and is wrong in the same way; narrowing that is a change to what the domain
-   * reports and belongs in its own ticket.
+   * read would be a false account of what went wrong. It names both and claims neither, and so do
+   * the Timetable's and the undo's sentences for the same reason code, `picksRefused` and
+   * `historyRefused` (#262).
    */
   settingsFileRefused:
     "The file your preferences are saved in could not be read or written, so your preference was " +
@@ -415,8 +435,12 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   redo: "בצע שוב",
   undoneEdit: "הפעולה בוטלה: {edit}.",
   redoneEdit: "הפעולה בוצעה מחדש: {edit}.",
-  undoneEditIn: "הפעולה בוטלה: {edit}, ב{semester}.",
-  redoneEditIn: "הפעולה בוצעה מחדש: {edit}, ב{semester}.",
+  undoneEditIn: "הפעולה בוטלה: {edit}, {semesters}.",
+  redoneEditIn: "הפעולה בוצעה מחדש: {edit}, {semesters}.",
+  semesterIn: "ב{semester}",
+  undoneEditElsewhere: "הפעולה בוטלה: {edit}; אף מערכת שעות לא השתנתה.",
+  redoneEditElsewhere: "הפעולה בוצעה מחדש: {edit}; אף מערכת שעות לא השתנתה.",
+  clickWarned: "חלק מהעבודה השמורה שלכם אינו כפי שהיישום מצפה; מסך סביבת העבודה מפרט מה.",
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",
@@ -467,6 +491,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
     "הדף הציג גרסה ישנה יותר של העבודה השמורה, ולכן לא השתנה דבר. " +
     "הדף קרא את הקובץ מחדש — נסו שוב.",
   historyUnreadable: "לא ניתן היה לקרוא את הקובץ שבו נשמרת העבודה שלכם, ולכן לא השתנה דבר.",
+  historyRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרת העבודה שלכם, ולכן לא השתנה דבר.",
   historyBackupRefused:
     "היישום לא הצליח ליצור גיבוי של העבודה השמורה שלכם לפני שינויה, ולכן לא השתנה דבר.",
   historyNotDone: "לא השתנה דבר.",

@@ -511,6 +511,14 @@ function SemesterTimetable({
    * (#111).
    */
   const picks = timetable.kind === "served" ? timetable.picks : undefined;
+  /**
+   * The Clashes, and `[]` — *nothing Clashes* — for every answer that is not served, which is a
+   * claim no such answer makes. **It is true only because of an invariant** (#120, #184): a Clash
+   * is drawn on a Pick and nowhere else, and no Group is drawn as a Pick from an answer that is not
+   * served (`picks` above is `undefined`, so every tile is `is-unread`). Anything that draws a Group
+   * from such an answer — a held click shown optimistically, the Tray's hatching, a Blocked Time —
+   * has to make this `Clash[] | undefined` first; `unread.browser.test.tsx` fails if it does not.
+   */
   const clashes = timetable.kind === "served" ? timetable.clashes : [];
   const variantWarnings = timetable.kind === "served" ? timetable.variantWarnings : [];
   const chosen = offerings.find((offering) => offering.courseNumber === selected);
@@ -583,7 +591,7 @@ function SemesterTimetable({
       keptWhenAwaitBegan.current = readsKeptNow.current;
       setAwaitingFrom(sentOn);
       setRereads((count) => count + 1);
-      onEdited();
+      onEdited(answer.kind === "no-view" ? answer.warnings : undefined);
       return answer;
     }
     if (answer.kind === "served") follow?.(answer);
@@ -595,7 +603,8 @@ function SemesterTimetable({
     //
     // `onEdited` is the same argument for the same reason: this write moved the file's
     // revision, and the header's language switch is holding its own.
-    if (answer.kind === "served") onEdited();
+    // the answer's Warnings, which the shell says once (#172)
+    if (answer.kind === "served") onEdited(answer.warnings);
     return answer;
     },
     [setTimetable, onEdited],
@@ -1159,10 +1168,8 @@ function SemesterTimetable({
             catalog={catalog}
             academicYear={yearLabel}
             offerings={offerings}
-            // an unread file shows no picked line, which is what it showed before #111;
-            // saying "this Course has nothing picked" while the file is unread is the
-            // same class of untruth as `picksNone`, and is its own ticket
-            picks={picks ?? []}
+            // `undefined` while unread, which the list says once above itself (#119)
+            picks={picks}
             selected={selected}
             onSelect={setSelected}
             added={

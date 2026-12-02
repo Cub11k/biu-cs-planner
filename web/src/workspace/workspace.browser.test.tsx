@@ -8,11 +8,13 @@
  * The API is a fake `fetch` that keeps the snapshots and the revision, the way `server/src/api.ts`
  * does: a restore is a save, so it moves the revision and takes a snapshot of what it replaced.
  */
+import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
-import { t, type StringKey } from "../i18n/strings.ts";
+import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import type { SettingsWarning } from "../settings.ts";
 import { WORKSPACE_SCREEN } from "./WorkspaceScreen.tsx";
 
 const realFetch = globalThis.fetch;
@@ -110,11 +112,11 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-function mount(): HTMLElement {
+function mount(shell: Partial<ComponentProps<typeof AppShell>> = {}): HTMLElement {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  root.render(<AppShell screens={[WORKSPACE_SCREEN]} language="en" onLanguage={() => {}} />);
+  root.render(<AppShell screens={[WORKSPACE_SCREEN]} language="en" onLanguage={() => {}} {...shell} />);
   return host;
 }
 
@@ -286,4 +288,51 @@ it("offers a folder that is not a Workspace its folders, says a refused create w
     if (mounted.querySelector("[data-workspace-not-ready]") !== null) throw new Error("the folder still reads as not ready");
   });
   await saysSo(mounted, "workspaceCreated");
+});
+
+/**
+ * **A Warning attached to the file is one persistent line here (#172)**, drawn from the latest read
+ * of the file and said in the student's language, each kind once. `settings-unreadable` is the
+ * shell's, said on every screen (#115), and the kinds that come only with a refused read are that
+ * refusal's — neither is on the line.
+ */
+it.each(["en", "he"] as const)("says the State File's own Warnings as one line, in %s", async (language: Language) => {
+  const warnings = [
+    { kind: "pick-not-unique", at: "timetables[0].variants[0].picks[1]", courseNumber: "89-110", lessonType: "הרצאה" },
+    { kind: "entry-dropped", at: "pins[0]" },
+    { kind: "entry-dropped", at: "pins[1]", field: "courseNumber" },
+    { kind: "settings-unreadable", field: "language" },
+  ] as SettingsWarning[];
+  const mounted = mount({ language, settingsWarnings: warnings });
+
+  const line = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLElement>("[data-file-warnings]");
+    if (found === null) throw new Error("the file's Warnings were not said");
+    return found;
+  });
+  const list = new Intl.ListFormat(language, { type: "conjunction" }).format([
+    t(language, "fileWarningPickNotUnique"),
+    t(language, "fileWarningEntryDropped"),
+  ]);
+  expect(line.textContent).toBe(t(language, "workspaceFileWarnings", { list }));
+  // one line, outside the status region: it is true until the file changes, not news of a click
+  expect(mounted.querySelectorAll("[data-file-warnings]")).toHaveLength(1);
+  expect(said(mounted)).not.toContain(t(language, "fileWarningPickNotUnique"));
+});
+
+it("says no line for Warnings that are the shell's or a refusal's, nor for a file whose read was refused", async () => {
+  const shellOnly = mount({ settingsWarnings: [{ kind: "settings-unreadable" }, { kind: "file-unreadable" }] as SettingsWarning[] });
+  await vi.waitFor(() => {
+    if (rows(shellOnly).length === 0) throw new Error("the screen never read its backups");
+  });
+  expect(shellOnly.querySelector("[data-file-warnings]")).toBeNull();
+  root?.unmount();
+  host?.remove();
+
+  // Warnings from the last file that was read are not this one's, once a read of it was refused
+  const refused = mount({ settingsWarnings: [{ kind: "entry-dropped", at: "pins[0]" }] as SettingsWarning[], settingsUnread: "again" });
+  await vi.waitFor(() => {
+    if (rows(refused).length === 0) throw new Error("the screen never read its backups");
+  });
+  expect(refused.querySelector("[data-file-warnings]")).toBeNull();
 });
