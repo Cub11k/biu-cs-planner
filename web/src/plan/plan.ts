@@ -23,6 +23,8 @@ type RemoveRoute = AttemptRoutes["$delete"];
 type LayoutRoute = PlanRoutes["suggested-layout"]["$post"];
 type ProgramsRoute = ApiClient["api"]["programs"]["$get"];
 type CoursesRoute = ApiClient["api"]["courses"]["$get"];
+type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
+type ListedRequirements = Extract<InferResponseType<RequirementsRoute>, { files: unknown }>["files"][number];
 
 type Answer = InferResponseType<ReadRoute>;
 type ServedPlan = Extract<Answer, { attempts: unknown }>;
@@ -186,18 +188,37 @@ export function planFromSuggestedLayout(
 /** The Academic Year and Semester the student started in, or `null` when none is chosen. */
 export type Cohort = SemesterAt | null;
 
+/** A Program's own name, as its Requirements File gives it. */
+export type ProgramName = Extract<ListedRequirements, { status: "read" }>["program"]["name"];
+
 /**
  * What the student chose on the Progress screen: their Cohort, which the columns start at, and
  * their Programs by Requirements File name, in order, which New Plan from Suggested Layout chooses
- * among (#352).
+ * among (#352). `names` holds each readable file's own Program name, by file name, for that choice
+ * (#361); a file missing from it is shown by its file name.
  */
-export type Choices = { cohort: Cohort; programs: string[] };
+export type Choices = { cohort: Cohort; programs: string[]; names?: Record<string, ProgramName> };
 
 /**
  * The student's Cohort and Programs, or `undefined` when they could not be had. A read the screen
- * draws by and never edits through: both are set on the Progress screen (#331).
+ * draws by and never edits through: both are set on the Progress screen (#331). Only a double major
+ * has a Program to choose, so only then is `requirements/` listed for the Programs' names (#361).
  */
-export function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
+export async function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
+  const choices = await fetchProgramChoices(client);
+  if (choices === undefined || choices.programs.length < 2) return choices;
+  const files = await askFor(
+    () => client.api.requirements.$get(),
+    (body: Extract<InferResponseType<RequirementsRoute>, { files: unknown }>) =>
+      Array.isArray(body.files) ? body.files : undefined,
+  );
+  const names = Object.fromEntries(
+    (files ?? []).flatMap((file) => (file.status === "read" ? [[file.name, file.program.name] as const] : [])),
+  );
+  return { ...choices, names };
+}
+
+function fetchProgramChoices(client: ApiClient): Promise<Choices | undefined> {
   return askFor(
     () => client.api.programs.$get(),
     (body: Extract<InferResponseType<ProgramsRoute>, { programs: unknown }>) => ({
