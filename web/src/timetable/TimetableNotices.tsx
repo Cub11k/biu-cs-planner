@@ -54,6 +54,7 @@ export function TimetableNotices({
   planDiffStale,
   unknownSave,
   readsKept,
+  undoWaitsForRead,
   notices,
   clashes,
   variantWarnings,
@@ -73,6 +74,8 @@ export function TimetableNotices({
   planDiffStale: boolean;
   unknownSave: StringKey | undefined;
   readsKept: number;
+  /** That undo and redo are off until a re-read lands, and the week shown is one kept (#345). */
+  undoWaitsForRead: boolean;
   notices: React.ReactNode;
   clashes: readonly Clash[];
   variantWarnings: readonly VariantWarning[];
@@ -107,6 +110,8 @@ export function TimetableNotices({
         {readsKept > 0 && timetable.kind === "served" && (
           <span>{t(language, "picksReadStale")}</span>
         )}
+        {/* the edit or step before that read may have moved the file, so its revision is spent */}
+        {undoWaitsForRead && timetable.kind === "served" && <span>{t(language, "undoWaitsForRead")}</span>}
         {/* the shell's own: the last press of undo or redo, the last preference */}
         {notices}
         {clashes.length > 0 && <span>{clashesSaid(language, clashes.length)}</span>}

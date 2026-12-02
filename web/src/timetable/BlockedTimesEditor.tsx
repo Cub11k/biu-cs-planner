@@ -241,7 +241,7 @@ export function BlockedTimesEditor({
           />
           <p className="col-span-2 text-pencil">{t(language, "blockedWrapHint")}</p>
           {notSaved !== undefined && (
-            <p className="col-span-2 tray-incomplete" data-blocked-not-saved="">
+            <p className="col-span-2 blocked-not-saved" data-blocked-not-saved="">
               {t(language, "blockedNotSaved")} {notSaved}
             </p>
           )}

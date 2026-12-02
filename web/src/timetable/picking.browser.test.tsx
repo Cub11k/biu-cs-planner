@@ -749,6 +749,82 @@ it("holds a click made while a refusal's re-read is in flight, and sends it on t
   expect(mounted.textContent).not.toContain(t("en", "picksStale"));
 });
 
+/**
+ * #345: a click made once that re-read is drawn, while the edit held for it is still being saved.
+ * It used to go out at once on the revision the held edit was spending, and be refused; it is held
+ * behind it, and sent on the revision its answer brings.
+ */
+it("holds a click made while a held edit is still being saved, and sends it after", async () => {
+  const mounted = await openWeek();
+
+  changedUnderneath = true;
+  const releaseRead = holdTheRead();
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksStale"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  // the held edit goes out on the re-read, lands, and its answer is held open
+  const releaseAnswer = holdTheAnswerFor("03");
+  releaseRead();
+  await vi.waitFor(() => {
+    if (sent.filter((request) => request.method === "POST").length < 2) throw new Error("the held edit was never sent");
+  });
+  await vi.waitFor(() => {
+    if (mounted.textContent?.includes(t("en", "picksHeldForReread"))) throw new Error("the re-read was never drawn");
+  });
+
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  expect(sent.filter((request) => request.method === "POST").length, traffic()).toBe(2);
+
+  releaseAnswer();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`the click was not saved\n${traffic()}`);
+  });
+  expect(sent.filter((request) => request.method === "POST").map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+    { groupNumber: "02", basedOn: "v2" },
+  ]);
+  expect(mounted.textContent).not.toContain(t("en", "picksStale"));
+});
+
+/** …and when the held edit's answer has no view, the click behind it waits for the re-read that brings one. */
+it("holds a click behind a held edit answered with no view until the re-read lands", async () => {
+  const mounted = await openWeek();
+
+  changedUnderneath = true;
+  const releaseRead = holdTheRead();
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksStale"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  noViewSave = true;
+  const releaseAnswer = holdTheAnswerFor("03");
+  releaseRead();
+  await vi.waitFor(() => {
+    if (sent.filter((request) => request.method === "POST").length < 2) throw new Error("the held edit was never sent");
+  });
+  await vi.waitFor(() => {
+    if (mounted.textContent?.includes(t("en", "picksHeldForReread"))) throw new Error("the re-read was never drawn");
+  });
+
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  releaseAnswer();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`the click was not saved\n${traffic()}`);
+  });
+  expect(sent.filter((request) => request.method === "POST").map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+    { groupNumber: "02", basedOn: "v2" },
+  ]);
+  expect(mounted.textContent).not.toContain(t("en", "picksStale"));
+});
+
 /** …and one held while the re-read then fails is said to be not saved, never dropped in silence. */
 it("says a click held for a refusal's re-read was not saved when that re-read fails", async () => {
   const mounted = await openWeek();
@@ -1332,6 +1408,63 @@ it("holds the undo button shut until the re-read after an unreadable click lands
 });
 
 /**
+ * #345: when that re-read is unreadable too, the week is kept (#218) and undo stays shut with it,
+ * and the screen says why.
+ */
+it("says why undo is off while a week kept after an unreadable click is shown", async () => {
+  const mounted = await openWeek();
+  tileFor(mounted, "01").click();
+  await vi.waitFor(() => {
+    if (undoButton(mounted).disabled) throw new Error("undo never became available");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
+
+  unreadableSave = 200;
+  nextRead = "unreadable";
+  tileFor(mounted, "02").click();
+
+  await waitForText(mounted, t("en", "picksReadStale"));
+  await waitForText(mounted, t("en", "undoWaitsForRead"));
+  expect(undoButton(mounted).disabled).toBe(true);
+});
+
+/** …and after a step whose re-read is kept, where it is the shell that holds undo shut. */
+it("says why undo is off while a week kept after a step is shown", async () => {
+  const mounted = await openWeek();
+  tileFor(mounted, "01").click();
+  await vi.waitFor(() => {
+    if (undoButton(mounted).disabled) throw new Error("undo never became available");
+  });
+
+  // the fake answers a step with a body that is not a step's, so it may have moved the file
+  nextRead = "unreadable";
+  undoButton(mounted).click();
+
+  await waitForText(mounted, t("en", "picksReadStale"));
+  await waitForText(mounted, t("en", "undoWaitsForRead"));
+  expect(undoButton(mounted).disabled).toBe(true);
+});
+
+/** A week kept after a refused click leaves undo on — nothing was written — and says nothing about it. */
+it("says nothing about undo while a week kept after a refused click is shown", async () => {
+  const mounted = await openWeek();
+  tileFor(mounted, "01").click();
+  await vi.waitFor(() => {
+    if (undoButton(mounted).disabled) throw new Error("undo never became available");
+  });
+
+  changedUnderneath = true;
+  nextRead = "unreadable";
+  tileFor(mounted, "03", "Tirgul").click();
+
+  await waitForText(mounted, t("en", "picksReadStale"));
+  await vi.waitFor(() => {
+    if (undoButton(mounted).disabled) throw new Error("undo stayed off on the kept week");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
+});
+
+/**
  * The same wait, after an answer nobody could read (#231). A **200** that landed: the file moved
  * to v1 and the page could not tell. Firing the next held click at v0 would be refused
  * `state-file-changed`, so the student would read that their click was not saved because of a
@@ -1361,6 +1494,33 @@ it("sends the rest of the queue on the re-read after an answer it could not read
   ]);
   // both landed, and nothing says a click was refused for a change the page itself made
   expect(tileFor(mounted, "01").classList.contains("is-picked")).toBe(true);
+  expect(mounted.textContent).not.toContain(FILE_CHANGED);
+});
+
+/**
+ * …and after one answered with no view (#414, #426): it landed and moved the file, so the next held
+ * click waits for the re-read rather than going out on the revision the first one spent.
+ */
+it("sends the rest of the queue on the re-read after an answer with no view", async () => {
+  const release = holdTheRead();
+  const mounted = await openWeek();
+
+  tileFor(mounted, "01").click();
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, STILL_LOADING);
+
+  noViewSave = true;
+  release();
+
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) {
+      throw new Error(`the click behind the no-view answer was not saved\n${traffic()}`);
+    }
+  });
+  expect(sent.filter((request) => request.method === "POST").map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+  ]);
   expect(mounted.textContent).not.toContain(FILE_CHANGED);
 });
 
