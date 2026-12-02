@@ -107,6 +107,8 @@ export type TimetableResult =
       clashes: Clash[];
       /** What this view is, so an edit made on it can say what it was based on. */
       version: StateFileVersion;
+      /** The State File's Warnings the read raised, absent when it raised none (#172). */
+      warnings?: StateWarning[];
     }
   /**
    * The API would not touch the State File and said why — the folder is not a Workspace
@@ -203,6 +205,9 @@ export const timetable: AnswerReaders<
           picks: body.picks,
           clashes: body.clashes,
           version: body.version,
+          // the State File's Warnings, which an edit's answer hands the shell to say once (#172);
+          // present only when there are some, so an answer with none reads as it always has
+          ...(Array.isArray(body.warnings) && body.warnings.length > 0 ? { warnings: body.warnings } : {}),
         }
       : undefined,
   noView: (body) => ({ kind: "no-view", version: body.version, warnings: body.warnings ?? [] }),

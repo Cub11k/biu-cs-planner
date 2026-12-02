@@ -14,6 +14,7 @@ import {
   type StateFileRefusal,
   type StatusResult,
 } from "./workspace.ts";
+import { fileWarningsSaid } from "./fileWarnings.ts";
 
 /**
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5), in its first cut: whether the
@@ -90,6 +91,7 @@ export function WorkspaceScreen({
   onActed,
   onRevision,
   notices,
+  fileWarnings,
 }: ScreenProps): React.JSX.Element {
   /** Re-reads this screen asks for itself: after a restore, a stale listing, or a create. */
   const [asked, setAsked] = useState(0);
@@ -193,6 +195,7 @@ export function WorkspaceScreen({
   const served = backups.kind === "served" ? backups : undefined;
   const folder = status?.kind === "served" ? status.status : undefined;
   const notAFolder = folder?.notAFolder ?? [];
+  const warningsSaid = fileWarningsSaid(fileWarnings ?? []);
 
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
@@ -207,6 +210,15 @@ export function WorkspaceScreen({
         ))}
         {notices}
       </p>
+
+      {/* the State File's own Warnings: one line, true until the file changes (#172) */}
+      {warningsSaid.length === 0 ? null : (
+        <p data-file-warnings className="mb-4 max-w-prose text-sm text-ink-soft">
+          {t(language, "workspaceFileWarnings", {
+            list: new Intl.ListFormat(language, { type: "conjunction" }).format(warningsSaid.map((key) => t(language, key))),
+          })}
+        </p>
+      )}
 
       {folder === undefined || folder.ready ? null : (
         <section data-workspace-not-ready className="mb-4 rounded-sm border border-rule bg-hint p-3 text-sm text-ink">

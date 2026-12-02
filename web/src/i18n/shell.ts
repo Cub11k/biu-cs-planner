@@ -57,6 +57,11 @@ export const shellEnglish = {
   /** The same, for an edit in a Semester other than the one shown (#427): one stack serves them all. */
   undoneEditIn: "Undid {edit} in {semester}.",
   redoneEditIn: "Redid {edit} in {semester}.",
+  /**
+   * A click whose answer carried the State File's Warnings (#172): said once, retired by the next
+   * act, and pointing at the Workspace screen's line rather than repeating it there.
+   */
+  clickWarned: "Some of your saved work is not as the app expects; the Workspace screen lists what.",
   /** One Semester of one Academic Year, as those two name it. */
   semesterOfYear: "{semester} {year}",
   /** The two labels `app/src/picks.ts` attaches to an edit, as the name of the thing done. */
@@ -417,6 +422,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   redoneEdit: "הפעולה בוצעה מחדש: {edit}.",
   undoneEditIn: "הפעולה בוטלה: {edit}, ב{semester}.",
   redoneEditIn: "הפעולה בוצעה מחדש: {edit}, ב{semester}.",
+  clickWarned: "חלק מהעבודה השמורה שלך אינו כפי שהאפליקציה מצפה; מסך סביבת העבודה מפרט מה.",
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",

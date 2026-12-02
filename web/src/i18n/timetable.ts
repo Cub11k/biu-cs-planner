@@ -267,6 +267,14 @@ export const timetableEnglish = {
   lessonDissertation: "Dissertation",
   lessonExam: "Exam",
   lessonRegistration: "Registration",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  /**
+   * Above the Course list while the Picks are not read — loading, refused, or unreadable (#119). Once
+   * for the list rather than per row: there is no "unknown" spelling of "Lecture 01 · Tirgul 03", and
+   * a row with no line would read as a Course with nothing picked.
+   */
+  catalogPicksUnread: "Your picks have not been read, so this list does not show them.",
 } as const;
 
 export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
@@ -451,4 +459,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   lessonDissertation: "דיסרטציה",
   lessonExam: "בחינה",
   lessonRegistration: "רישום",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
 };

@@ -63,6 +63,8 @@ export type HistoryStep =
       label: Moved["label"];
       /** The Semesters the step changed, which a screen showing another one names (#427). */
       semesters: Moved["semesters"];
+      /** The State File's Warnings the step's read raised, which the shell says once (#172). */
+      warnings: HistoryWarning[];
       available: HistoryAvailability;
     }
   | {
@@ -158,6 +160,7 @@ const ask = (send: () => Promise<Response>): Promise<HistoryStep> =>
       label: body.label,
       // a body without them names no Semester rather than failing the render that reads them
       semesters: Array.isArray(body.semesters) ? body.semesters : [],
+      warnings: Array.isArray(body.warnings) ? body.warnings : [],
       available: { canUndo: body.canUndo, canRedo: body.canRedo },
     }),
   });

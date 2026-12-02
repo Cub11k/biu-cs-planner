@@ -94,6 +94,8 @@ let claimCanUndo: boolean | undefined;
  * no revision.
  */
 let noStateFile: boolean;
+/** The State File's Warnings every answer carries, the way each read of the file raises them (#172). */
+let fileWarnings: unknown[];
 /** Holds the next step's answer open, so a test can look at the buttons mid-step. */
 let stepHeld: Promise<void> | undefined;
 /**
@@ -134,7 +136,7 @@ const view = () => ({
   picks,
   clashes: [],
   version: noStateFile ? undefined : `v${version}`,
-  warnings: [],
+  warnings: fileWarnings,
 });
 
 /** One of the fixture's Groups as a Pick, the way a State File on disk would hold it. */
@@ -171,7 +173,7 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
       undoStack = [];
       redoStack = [];
     }
-    return conflict({ reason, ...availability(), warnings: [] });
+    return conflict({ reason, ...availability(), warnings: fileWarnings });
   }
 
   const from = direction === "undo" ? undoStack : redoStack;
@@ -196,7 +198,7 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
     // the fixture's one Semester, which is also the one shown
     semesters: [{ academicYear: 2027, semester: "fall" }],
     ...availability(),
-    warnings: [],
+    warnings: fileWarnings,
   });
 }
 
@@ -212,6 +214,7 @@ beforeEach(() => {
   stepHeld = undefined;
   readHeld = undefined;
   noStateFile = false;
+  fileWarnings = [];
   localStorage.removeItem(SCHEME_STORAGE_KEY);
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -925,4 +928,58 @@ it.each([
   expect(ring.outlineColor).not.toBe(
     asRgb(getComputedStyle(ROOT).getPropertyValue("--paper").trim()),
   );
+});
+
+/**
+ * **A Warning attached to a click is said once (#172).** The State File's Warnings travel on every
+ * answer about it, and an edit's answer is the moment the student is looking: one sentence in the
+ * status region, pointing at the Workspace screen's line rather than repeating it, and gone with the
+ * next click.
+ */
+it("says once that a Pick's answer carried the file's Warnings, and not after the next click", async () => {
+  const mounted = await openWeek();
+  fileWarnings = [{ kind: "pick-not-unique", at: "timetables[0]", courseNumber: "89-110", lessonType: "הרצאה" }];
+
+  await pickOne(mounted);
+
+  await saying(mounted, t("en", "clickWarned"));
+  expect(mounted.querySelector('[role="status"] [data-click-warned]')).not.toBeNull();
+
+  fileWarnings = [];
+  tileFor(mounted, "02").click();
+  await vi.waitFor(() => {
+    if (!isPicked(mounted, "02")) throw new Error("the second click never reached the file");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+it.each([
+  { answer: "200", refuse: undefined },
+  { answer: "409", refuse: "state-file-unreadable" },
+] as const)("says the file's Warnings an undo's $answer carried", async ({ refuse }) => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+  fileWarnings = [{ kind: "entry-dropped", at: "pins[0]" }];
+  if (refuse !== undefined) refuseStep = { reason: refuse };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "clickWarned"));
+});
+
+it("does not point at the Workspace screen for a Warning the shell already says", async () => {
+  const mounted = await openWeek();
+  // `settings-unreadable` is said on every screen by the shell (#115), not on the Workspace line
+  fileWarnings = [{ kind: "settings-unreadable", field: "language" }];
+
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
 });

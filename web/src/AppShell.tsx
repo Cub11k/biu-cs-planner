@@ -10,6 +10,7 @@ import {
 import { DIRECTION, t, type Language, type StringKey } from "./i18n/strings.ts";
 import { screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
 import { SchemeControl } from "./SchemeControl.tsx";
+import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
   SettingsNotice,
@@ -70,9 +71,10 @@ export type ScreenProps = {
   steps: number;
   /**
    * The screen wrote the State File, or may have: the shell re-asks whether there is anything to
-   * undo, and tells whatever else holds a revision — the language switch — to go and look.
+   * undo, and tells whatever else holds a revision — the language switch — to go and look. The
+   * Warnings the edit's answer carried, when it carried any, are said once (#172).
    */
-  onEdited: () => void;
+  onEdited: (warnings?: readonly { kind: string }[]) => void;
   /** The student did something on the screen, which retires the shell's account of the last step. */
   onActed: () => void;
   /** The revision the screen is showing, or `undefined` while there is none a step may be based on. */
@@ -83,6 +85,13 @@ export type ScreenProps = {
    * place whichever screen they are on.
    */
   notices: React.ReactNode;
+  /**
+   * The State File's Warnings from the latest read of the preferences, which reads the whole file,
+   * or `undefined` when that read was refused: Warnings from an earlier file are not this one's. The
+   * Workspace screen draws them as one persistent line (#172, `./workspace/fileWarnings.ts`), and
+   * draws nothing for none, so no sentence is ever said about a file nobody read (#184).
+   */
+  fileWarnings: readonly SettingsWarning[] | undefined;
 };
 
 /** One screen that is built: where it lives, what the navigation calls it, and the screen. */
@@ -282,13 +291,22 @@ export function AppShell({
   const [lastStep, setLastStep] = useState<LastStep | undefined>(undefined);
   const [stepRereads, setStepRereads] = useState(0);
   const [steps, setSteps] = useState(0);
+  /** That the screen's last edit was answered with the State File's Warnings: said once (#172). */
+  const [editWarned, setEditWarned] = useState(false);
 
-  const edited = useCallback((): void => {
-    askHistory();
-    onEdited?.();
-  }, [askHistory, onEdited]);
+  const edited = useCallback(
+    (warnings?: readonly { kind: string }[]): void => {
+      setEditWarned(fileWarningsSaid(warnings ?? []).length > 0);
+      askHistory();
+      onEdited?.();
+    },
+    [askHistory, onEdited],
+  );
 
-  const acted = useCallback((): void => setLastStep(undefined), []);
+  const acted = useCallback((): void => {
+    setLastStep(undefined);
+    setEditWarned(false);
+  }, []);
 
   /**
    * One press of undo or redo, on the revision the open screen is showing — an undo *is* a save
@@ -300,6 +318,7 @@ export function AppShell({
   const takeStep = (direction: Direction, from: ScreenRevision): void => {
     setSteps((count) => count + 1);
     setLastStep(undefined);
+    setEditWarned(false);
     // claimed before the request goes out, so a press landing before its answer is not a second one
     setSteppedOn(from.answer);
 
@@ -340,10 +359,15 @@ export function AppShell({
 
   const stepSaid = historyNotice(language, lastStep, tokenHeld);
   const settingsSentence = settingsSaid(language, settingsNotice, tokenHeld);
+  // the 200 and the 409 of a step both carry the file's Warnings (#172)
+  const stepWarnings = lastStep?.answer.kind === "moved" || lastStep?.answer.kind === "refused" ? lastStep.answer.warnings : [];
+  const warned = editWarned || fileWarningsSaid(stepWarnings).length > 0;
   const notices = (
     <>
       {/* what the last press of undo or redo did, or why it did nothing */}
       {stepSaid === undefined ? null : <span>{stepSaid}</span>}
+      {/* the last click's answer carried the file's Warnings, which the Workspace screen lists */}
+      {warned && <span data-click-warned>{t(language, "clickWarned")}</span>}
       {/* why the last change to a preference did nothing, and a preference that could not be read */}
       {settingsSentence === undefined ? null : <span>{settingsSentence}</span>}
       {settingsUnread === undefined ? null : (
@@ -438,6 +462,7 @@ export function AppShell({
         onActed: acted,
         onRevision,
         notices,
+        fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
       })}
     </div>
   );

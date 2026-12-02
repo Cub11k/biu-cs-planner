@@ -98,8 +98,27 @@ it.each([
     label: "pick-group",
     // the Semesters it changed, which a screen showing another one names (#427)
     semesters: [{ academicYear: 2027, semester: "spring" }],
+    warnings: [],
     available: { canUndo: false, canRedo: true },
   });
+});
+
+it("keeps the Warnings a move carried, which the shell says once (#172)", async () => {
+  const { api } = client(() =>
+    Response.json({
+      label: "pick-group",
+      at: 0,
+      version: NEXT_VERSION,
+      semesters: [],
+      canUndo: false,
+      canRedo: true,
+      warnings: [{ kind: "pick-not-unique", at: "timetables[0]", courseNumber: "89-110", lessonType: "הרצאה" }],
+    }),
+  );
+
+  const answer = await takeStep(api, "undo", VERSION);
+
+  expect(answer.kind === "moved" && answer.warnings.map((warning) => warning.kind)).toEqual(["pick-not-unique"]);
 });
 
 it("names no Semester for a step whose answer carries none", async () => {
