@@ -158,7 +158,7 @@ The states need to differ in more than one property at once. Border style alone 
 
 ## Screens
 
-1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed a Semester other than the one shown names that Semester (#427).
+1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
 2. **Plan:** a column per Semester, grouped by year. Course cards drag between columns, and Warnings show on the cards.
 3. **Progress:** the Requirement tree with satisfied and missing items, Pinning, and "what if I switched Track".
 4. **Courses:** Catalog search (department, Semester, day and time, Lesson Type). A Course page shows Groups, Exams, Prerequisites and the Requirements it can count toward.

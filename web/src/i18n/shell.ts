@@ -54,9 +54,21 @@ export const shellEnglish = {
   /** What just happened, with the name of the edit substituted into it. */
   undoneEdit: "Undid {edit}.",
   redoneEdit: "Redid {edit}.",
-  /** The same, for an edit in a Semester other than the one shown (#427): one stack serves them all. */
-  undoneEditIn: "Undid {edit} in {semester}.",
-  redoneEditIn: "Redid {edit} in {semester}.",
+  /**
+   * The same, for an edit in Semesters other than the one shown (#427): one stack serves them all.
+   * `{semesters}` is a list of `semesterIn`, joined for the language (#433), so each name carries its
+   * own preposition — Hebrew's ב is a prefix and has to reach every name, not only the first.
+   */
+  undoneEditIn: "Undid {edit} {semesters}.",
+  redoneEditIn: "Redid {edit} {semesters}.",
+  semesterIn: "in {semester}",
+  /**
+   * For an edit that changed no Semester, undone or redone from the Timetable (#433): a Pin, the
+   * Cohort. True by construction — the step's answer named no Semester whose Timetable or Attempts
+   * it changed — and it says why nothing on the week moved.
+   */
+  undoneEditElsewhere: "Undid {edit}; no timetable changed.",
+  redoneEditElsewhere: "Redid {edit}; no timetable changed.",
   /**
    * A click whose answer carried the State File's Warnings (#172): said once, retired by the next
    * act, and pointing at the Workspace screen's line rather than repeating it there.
@@ -420,8 +432,11 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   redo: "בצע שוב",
   undoneEdit: "הפעולה בוטלה: {edit}.",
   redoneEdit: "הפעולה בוצעה מחדש: {edit}.",
-  undoneEditIn: "הפעולה בוטלה: {edit}, ב{semester}.",
-  redoneEditIn: "הפעולה בוצעה מחדש: {edit}, ב{semester}.",
+  undoneEditIn: "הפעולה בוטלה: {edit}, {semesters}.",
+  redoneEditIn: "הפעולה בוצעה מחדש: {edit}, {semesters}.",
+  semesterIn: "ב{semester}",
+  undoneEditElsewhere: "הפעולה בוטלה: {edit}; אף מערכת שעות לא השתנתה.",
+  redoneEditElsewhere: "הפעולה בוצעה מחדש: {edit}; אף מערכת שעות לא השתנתה.",
   clickWarned: "חלק מהעבודה השמורה שלך אינו כפי שהאפליקציה מצפה; מסך סביבת העבודה מפרט מה.",
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",

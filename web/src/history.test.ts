@@ -121,12 +121,15 @@ it("keeps the Warnings a move carried, which the shell says once (#172)", async 
   expect(answer.kind === "moved" && answer.warnings.map((warning) => warning.kind)).toEqual(["pick-not-unique"]);
 });
 
-it("names no Semester for a step whose answer carries none", async () => {
+it("says nothing about Semesters for a step whose answer carries none, rather than that it changed none", async () => {
   const { api } = client(() =>
     Response.json({ label: "pick-group", at: 0, version: NEXT_VERSION, canUndo: false, canRedo: true, warnings: [] }),
   );
 
-  await expect(takeStep(api, "undo", VERSION)).resolves.toMatchObject({ kind: "moved", semesters: [] });
+  const answer = await takeStep(api, "undo", VERSION);
+
+  expect(answer.kind).toBe("moved");
+  expect(answer.kind === "moved" && answer.semesters).toBeUndefined();
 });
 
 it("takes the availability off a refusal too, so a wrong button corrects itself", async () => {

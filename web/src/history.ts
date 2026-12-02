@@ -61,8 +61,12 @@ export type HistoryStep =
       kind: "moved";
       /** The edit's own word for itself — `pick-group` — which the UI translates. */
       label: Moved["label"];
-      /** The Semesters the step changed, which a screen showing another one names (#427). */
-      semesters: Moved["semesters"];
+      /**
+       * The Semesters the step changed, which a screen showing another one names (#427), or
+       * `undefined` for an answer that did not say — not `[]`, which is the claim that it changed
+       * none, and which the notice says as such (#433, #184).
+       */
+      semesters: Moved["semesters"] | undefined;
       /** The State File's Warnings the step's read raised, which the shell says once (#172). */
       warnings: HistoryWarning[];
       available: HistoryAvailability;
@@ -158,8 +162,8 @@ const ask = (send: () => Promise<Response>): Promise<HistoryStep> =>
     served: (body: Moved): HistoryStep => ({
       kind: "moved",
       label: body.label,
-      // a body without them names no Semester rather than failing the render that reads them
-      semesters: Array.isArray(body.semesters) ? body.semesters : [],
+      // a body without them says nothing about Semesters rather than failing the render that reads them
+      semesters: Array.isArray(body.semesters) ? body.semesters : undefined,
       warnings: Array.isArray(body.warnings) ? body.warnings : [],
       available: { canUndo: body.canUndo, canRedo: body.canRedo },
     }),

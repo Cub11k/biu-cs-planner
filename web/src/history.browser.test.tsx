@@ -22,6 +22,7 @@ import { userEvent } from "vitest/browser";
 import "./index.css";
 import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY, applyScheme } from "./scheme.ts";
+import { academicYearSpan } from "./timetable/calendar.ts";
 import type { Offering } from "./timetable/catalog.ts";
 import type { GroupPick } from "./timetable/picks.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
@@ -94,6 +95,11 @@ let claimCanUndo: boolean | undefined;
  * no revision.
  */
 let noStateFile: boolean;
+/**
+ * Fields a step's 200 is answered with in place of the fake's own: another edit's label, the
+ * Semesters it changed. A field set to `undefined` is left out of the body altogether.
+ */
+let stepAnswered: Record<string, unknown> | undefined;
 /** The State File's Warnings every answer carries, the way each read of the file raises them (#172). */
 let fileWarnings: unknown[];
 /** Holds the next step's answer open, so a test can look at the buttons mid-step. */
@@ -199,6 +205,7 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
     semesters: [{ academicYear: 2027, semester: "fall" }],
     ...availability(),
     warnings: fileWarnings,
+    ...stepAnswered,
   });
 }
 
@@ -215,6 +222,7 @@ beforeEach(() => {
   readHeld = undefined;
   noStateFile = false;
   fileWarnings = [];
+  stepAnswered = undefined;
   localStorage.removeItem(SCHEME_STORAGE_KEY);
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -982,4 +990,72 @@ it("does not point at the Workspace screen for a Warning the shell already says"
   });
 
   expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+/**
+ * **Several Semesters, each named through the tables (#433).** An undo that changed two Semesters,
+ * neither of them the one shown, names both — and in Hebrew the preposition is the prefix ב, which
+ * has to reach every name, not only the first as a hard-coded ", " left it.
+ */
+it("names every Semester a step changed in Hebrew, each with its own prefix", async () => {
+  const lecture = t("he", "lessonLecture");
+  const mounted = await openWeek("he");
+  await pickOne(mounted, lecture);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = {
+    semesters: [
+      { academicYear: 2027, semester: "spring" },
+      { academicYear: 2027, semester: "summer" },
+    ],
+  };
+
+  buttonFor(mounted, "undo").click();
+
+  const year = t("he", "academicYear", academicYearSpan(2027));
+  const spring = `ב${t("he", "semesterSpring")} ${year}`;
+  const summer = `ב${t("he", "semesterSummer")} ${year}`;
+  await saying(
+    mounted,
+    t("he", "undoneEditIn", {
+      edit: t("he", "editPickGroup"),
+      semesters: new Intl.ListFormat("he", { type: "conjunction" }).format([spring, summer]),
+    }),
+  );
+  // the prefix on the second name too, which a join outside the tables left off
+  expect(mounted.textContent).toContain(summer);
+});
+
+/**
+ * **An edit that changed no Semester, undone from the Timetable (#433).** A Cohort set on Progress:
+ * the undo reverts it, the week re-reads and nothing on it moves, so the notice names the edit and
+ * says no timetable changed.
+ */
+it("names an edit made on Progress when it is undone from the Timetable", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: [] };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEditElsewhere", { edit: t("en", "editSetCohort") }));
+});
+
+/** …and an answer that did not say which Semesters it changed is not read as "none" (#184). */
+it("says no timetable changed only when the answer said so", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: undefined };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEdit", { edit: t("en", "editSetCohort") }));
+  expect(mounted.textContent).not.toContain(stem(t("en", "undoneEditElsewhere")));
 });

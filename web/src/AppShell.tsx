@@ -495,24 +495,34 @@ function historyNotice(
   switch (answer.kind) {
     case "moved": {
       const edit = t(language, EDIT_LABEL_STRING.get(answer.label) ?? "editUnknown");
-      // Named only when the screen shows a Semester and the step changed none of it: otherwise
-      // the change is on screen, or there is no Semester shown to be elsewhere from (#427).
-      const elsewhere =
-        shown !== undefined &&
-        answer.semesters.length > 0 &&
-        !answer.semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester);
-      if (!elsewhere) {
+      const { semesters } = answer;
+      // Where the step changed something only when the screen shows a Semester and the answer
+      // said which it changed: otherwise there is no Semester shown to be elsewhere from (#427),
+      // or nothing to say about where (#184).
+      if (shown === undefined || semesters === undefined) {
         return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
       }
-      const semester = answer.semesters
-        .map((one) =>
-          t(language, "semesterOfYear", {
+      // it changed no Semester at all, so nothing on the week moved: a Pin, the Cohort (#433)
+      if (semesters.length === 0) {
+        return t(language, direction === "undo" ? "undoneEditElsewhere" : "redoneEditElsewhere", { edit });
+      }
+      // the change is on screen
+      if (semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
+        return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
+      }
+      // each name through the tables, so it carries its own preposition in either language (#433)
+      const named = semesters.map((one) =>
+        t(language, "semesterIn", {
+          semester: t(language, "semesterOfYear", {
             semester: t(language, SEMESTER_STRING[one.semester]),
             year: t(language, "academicYear", academicYearSpan(one.academicYear)),
           }),
-        )
-        .join(", ");
-      return t(language, direction === "undo" ? "undoneEditIn" : "redoneEditIn", { edit, semester });
+        }),
+      );
+      return t(language, direction === "undo" ? "undoneEditIn" : "redoneEditIn", {
+        edit,
+        semesters: new Intl.ListFormat(language, { type: "conjunction" }).format(named),
+      });
     }
     case "refused":
       return answer.reason === undefined
