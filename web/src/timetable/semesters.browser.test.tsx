@@ -250,6 +250,51 @@ it("keeps an edit in flight to the Semester it was made on when the tab changes"
   expect(inkedDays(mounted)).toBe(1);
 });
 
+/**
+ * #427: one undo stack serves every Semester (ADR-0013), so an undo pressed on Spring's tab can put
+ * back an edit made in Fall, which nothing on Spring's week shows. The notice names Fall, and says
+ * nothing extra about an edit in the Semester shown.
+ */
+it("names the Semester an undo or redo changed when it is not the Semester shown", async () => {
+  const mounted = mount();
+  await until(() => expect(selectedVariant(mounted)).toBe("A"));
+  const button = (which: "undo" | "redo") => mounted.querySelector<HTMLButtonElement>(`[data-history="${which}"]`)!;
+  const fall = t("en", "semesterOfYear", {
+    semester: t("en", "semesterFall"),
+    year: t("en", "academicYear", { first: "2026", second: "27" }),
+  });
+  const edit = t("en", "editRemovePick");
+
+  // Fall's Pick removed on Fall's tab
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
+  await until(() => expect(inkedDays(mounted)).toBe(0));
+  semesterTab(mounted, "spring").click();
+  await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
+
+  await until(() => expect(button("undo").disabled).toBe(false));
+  button("undo").click();
+
+  await until(() => expect(mounted.textContent).toContain(t("en", "undoneEditIn", { edit, semester: fall })));
+  expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([pickOf(FALL_COURSE)]);
+  expect(selectedSemester(mounted)).toBe("spring");
+  expect(inkedDays(mounted)).toBe(1);
+
+  await until(() => expect(button("redo").disabled).toBe(false));
+  button("redo").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "redoneEditIn", { edit, semester: fall })));
+  expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([]);
+
+  // an edit in the Semester shown is on screen already, so its undo names no Semester
+  await until(() => expect(button("undo").disabled).toBe(false));
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
+  await until(() => expect(inkedDays(mounted)).toBe(0));
+  await until(() => expect(button("undo").disabled).toBe(false));
+  button("undo").click();
+  await until(() => expect(inkedDays(mounted)).toBe(1));
+  await until(() => expect(mounted.textContent).toContain(t("en", "undoneEdit", { edit })));
+  expect(mounted.textContent).not.toContain(fall);
+});
+
 it("draws the tabs in Hebrew, right to left, with the arrows following the reading direction", async () => {
   const mounted = mount("he");
   await until(() => expect(selectedVariant(mounted)).toBe("A"));

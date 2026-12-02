@@ -54,6 +54,11 @@ export const shellEnglish = {
   /** What just happened, with the name of the edit substituted into it. */
   undoneEdit: "Undid {edit}.",
   redoneEdit: "Redid {edit}.",
+  /** The same, for an edit in a Semester other than the one shown (#427): one stack serves them all. */
+  undoneEditIn: "Undid {edit} in {semester}.",
+  redoneEditIn: "Redid {edit} in {semester}.",
+  /** One Semester of one Academic Year, as those two name it. */
+  semesterOfYear: "{semester} {year}",
   /** The two labels `app/src/picks.ts` attaches to an edit, as the name of the thing done. */
   editPickGroup: "picking a group",
   editRemovePick: "removing a pick",
@@ -410,6 +415,9 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   redo: "בצע שוב",
   undoneEdit: "הפעולה בוטלה: {edit}.",
   redoneEdit: "הפעולה בוצעה מחדש: {edit}.",
+  undoneEditIn: "הפעולה בוטלה: {edit}, ב{semester}.",
+  redoneEditIn: "הפעולה בוצעה מחדש: {edit}, ב{semester}.",
+  semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",
   editCreateVariant: "יצירת חלופה",

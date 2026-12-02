@@ -1,9 +1,16 @@
 import { useCallback, useState } from "react";
 import { HistoryControls } from "./HistoryControls.tsx";
-import { useHistory, type Direction, type HistoryRefusal, type HistoryStep } from "./history.ts";
+import {
+  useHistory,
+  type Direction,
+  type HistoryRefusal,
+  type HistoryStep,
+  type StepSemester,
+} from "./history.ts";
 import { DIRECTION, t, type Language, type StringKey } from "./i18n/strings.ts";
 import { screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
 import { SchemeControl } from "./SchemeControl.tsx";
+import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
   SettingsNotice,
   SettingsRefusal,
@@ -40,6 +47,11 @@ export type ScreenRevision = {
    * news, and waiting for a different string would wait for ever.
    */
   answer: object;
+  /**
+   * The Semester the screen shows, when it shows one: a step that changed only other Semesters
+   * names them, since one stack serves every Semester and nothing on screen would move (#427).
+   */
+  semester?: StepSemester;
 };
 
 /** What the shell hands every screen. */
@@ -135,6 +147,13 @@ const HISTORY_REFUSAL_STRING = {
   // the step was written and its revision could not be read, so it may have moved (#326)
   "save-revision-unreadable": "saveUnconfirmed",
 } as const satisfies Record<NonNullable<HistoryRefusal>, StringKey>;
+
+/** A Semester's name, for a step that changed one other than the Semester shown. */
+const SEMESTER_STRING = {
+  fall: "semesterFall",
+  spring: "semesterSpring",
+  summer: "semesterSummer",
+} as const satisfies Record<StepSemester["semester"], StringKey>;
 
 /**
  * Why a change to a preference did nothing. `state-file-changed` gets its own sentence rather than
@@ -256,10 +275,11 @@ export function AppShell({
    * succeeds until the re-read lands. Held by identity, for the reason `ScreenRevision.answer` is.
    */
   const [steppedOn, setSteppedOn] = useState<object | undefined>(undefined);
-  /** The undo or redo this page last took, and which way it went: the answer does not say. */
-  const [lastStep, setLastStep] = useState<
-    { direction: Direction; answer: HistoryStep } | undefined
-  >(undefined);
+  /**
+   * The undo or redo this page last took, which way it went (the answer does not say), and the
+   * Semester shown when it was pressed.
+   */
+  const [lastStep, setLastStep] = useState<LastStep | undefined>(undefined);
   const [stepRereads, setStepRereads] = useState(0);
   const [steps, setSteps] = useState(0);
 
@@ -284,7 +304,7 @@ export function AppShell({
     setSteppedOn(from.answer);
 
     void history.step(direction, from.version).then((answer) => {
-      setLastStep({ direction, answer });
+      setLastStep({ direction, answer, shown: from.semester });
       // A move changed the file, and the two stale reasons both mean the screen is showing
       // something the file has moved past.
       const stale =
@@ -432,23 +452,43 @@ export function unauthorizedSaid(language: Language, tokenHeld: boolean): string
   return t(language, tokenHeld ? "tokenRetired" : "tokenMissing");
 }
 
+/** One press of undo or redo: which way, what came back, and the Semester shown when it was pressed. */
+type LastStep = { direction: Direction; answer: HistoryStep; shown: StepSemester | undefined };
+
 /**
  * What the shell says about the undo or redo it last took, and nothing when it has taken none.
  * The API's `label` is a key, looked up and never shown.
  */
 function historyNotice(
   language: Language,
-  last: { direction: Direction; answer: HistoryStep } | undefined,
+  last: LastStep | undefined,
   tokenHeld: boolean,
 ): string | undefined {
   if (last === undefined) return undefined;
-  const { direction, answer } = last;
+  const { direction, answer, shown } = last;
 
   switch (answer.kind) {
-    case "moved":
-      return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", {
-        edit: t(language, EDIT_LABEL_STRING.get(answer.label) ?? "editUnknown"),
-      });
+    case "moved": {
+      const edit = t(language, EDIT_LABEL_STRING.get(answer.label) ?? "editUnknown");
+      // Named only when the screen shows a Semester and the step changed none of it: otherwise
+      // the change is on screen, or there is no Semester shown to be elsewhere from (#427).
+      const elsewhere =
+        shown !== undefined &&
+        answer.semesters.length > 0 &&
+        !answer.semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester);
+      if (!elsewhere) {
+        return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
+      }
+      const semester = answer.semesters
+        .map((one) =>
+          t(language, "semesterOfYear", {
+            semester: t(language, SEMESTER_STRING[one.semester]),
+            year: t(language, "academicYear", academicYearSpan(one.academicYear)),
+          }),
+        )
+        .join(", ");
+      return t(language, direction === "undo" ? "undoneEditIn" : "redoneEditIn", { edit, semester });
+    }
     case "refused":
       return answer.reason === undefined
         ? t(language, "historyNotDone")

@@ -10,12 +10,13 @@ import {
   type StateEdit,
   type Workspace,
 } from "@biu-cs-planner/app";
-import { recordPick, type GroupPick, type StateFileVersion } from "@biu-cs-planner/core";
+import { CURRENT_STATE_SCHEMA_VERSION, recordPick, stateSchema, type GroupPick, type StateFileVersion } from "@biu-cs-planner/core";
 import { fileSystemWorkspace } from "./workspace.fs.ts";
 import {
   editHistories,
   MAX_HISTORY_BYTES,
   MAX_HISTORY_ENTRIES,
+  semestersChanged,
   type EditHistories,
   type HistoryBounds,
 } from "./history.ts";
@@ -139,6 +140,37 @@ it("puts the edit back on a redo, and says there is nothing left to redo", async
   expect(redone).toMatchObject({ kind: "moved", label: "pick-group", canRedo: false });
   expect(await bytes()).toBe(edited);
   await expect(redo()).resolves.toMatchObject({ kind: "refused", reason: "nothing-to-redo" });
+});
+
+/**
+ * #427: one stack serves every Semester (ADR-0013), so a step names the Semesters it changed, and
+ * a page showing another one can say so rather than show nothing moving.
+ */
+it("names the Semester each step changed, whichever Semester the edit was made in", async () => {
+  await pick(LECTURE);
+  const outcome = await editStateFile(
+    workspace,
+    ALICE,
+    { label: "pick-group", apply: (state) => recordPick(state, { ...FALL_2027_A, semester: "spring" }, LECTURE) },
+    { basedOn: await currentVersion(), history: history.of(ALICE) },
+  );
+  expect(outcome.kind).toBe("saved");
+
+  await expect(undo()).resolves.toMatchObject({ semesters: [{ academicYear: 2027, semester: "spring" }] });
+  await expect(undo()).resolves.toMatchObject({ semesters: [{ academicYear: 2027, semester: "fall" }] });
+  await expect(redo()).resolves.toMatchObject({ semesters: [{ academicYear: 2027, semester: "fall" }] });
+});
+
+it("names every Semester an Attempt left and arrived in, and none for an edit outside them", () => {
+  const attempt = { id: "attempt-1", courseNumber: "89-110", status: "planned" } as const;
+  const before = { ...snapshotOf(stateSchema.parse({ schemaVersion: CURRENT_STATE_SCHEMA_VERSION })), attempts: [{ ...attempt, academicYear: 2027, semester: "fall" } as const] };
+  const moved = { ...before, attempts: [{ ...attempt, academicYear: 2028, semester: "spring" } as const] };
+
+  expect(semestersChanged(before, moved)).toEqual([
+    { academicYear: 2027, semester: "fall" },
+    { academicYear: 2028, semester: "spring" },
+  ]);
+  expect(semestersChanged(before, { ...before, pins: [{ courseNumber: "89-110", requirementId: "core" }] })).toEqual([]);
 });
 
 /**

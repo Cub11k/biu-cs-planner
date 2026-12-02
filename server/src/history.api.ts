@@ -90,6 +90,7 @@ export function historyRoutes({ workspace, into }: RouteDependencies, history: E
       label: moved.label,
       at: moved.at,
       version: moved.version,
+      semesters: moved.semesters,
       canUndo: moved.canUndo,
       canRedo: moved.canRedo,
       warnings: moved.warnings,

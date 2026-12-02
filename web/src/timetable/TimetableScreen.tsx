@@ -657,10 +657,10 @@ function SemesterTimetable({
         timetable.version !== undefined &&
         awaitingFrom !== timetable &&
         !waitingForReread
-        ? { version: timetable.version, answer: timetable }
+        ? { version: timetable.version, answer: timetable, semester: { academicYear, semester } }
         : undefined,
     );
-  }, [timetable, awaitingFrom, waitingForReread, onRevision]);
+  }, [timetable, awaitingFrom, waitingForReread, onRevision, academicYear, semester]);
 
   /** Whatever became of the last click or press, the one being made now is the account owed. */
   const retireNotices = (): void => {

@@ -53,11 +53,16 @@ export type StepBasedOn = Moved["version"];
 /** Which way a step went, which the answer does not say and the sentence about it needs. */
 export type Direction = "undo" | "redo";
 
+/** One Semester of one Academic Year, as a step's answer names it. */
+export type StepSemester = Moved["semesters"][number];
+
 export type HistoryStep =
   | {
       kind: "moved";
       /** The edit's own word for itself — `pick-group` — which the UI translates. */
       label: Moved["label"];
+      /** The Semesters the step changed, which a screen showing another one names (#427). */
+      semesters: Moved["semesters"];
       available: HistoryAvailability;
     }
   | {
@@ -151,6 +156,8 @@ const ask = (send: () => Promise<Response>): Promise<HistoryStep> =>
     served: (body: Moved): HistoryStep => ({
       kind: "moved",
       label: body.label,
+      // a body without them names no Semester rather than failing the render that reads them
+      semesters: Array.isArray(body.semesters) ? body.semesters : [],
       available: { canUndo: body.canUndo, canRedo: body.canRedo },
     }),
   });

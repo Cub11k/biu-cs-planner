@@ -78,6 +78,7 @@ it.each([
       label: "pick-group",
       at: 1_700_000_000_000,
       version: NEXT_VERSION,
+      semesters: [{ academicYear: 2027, semester: "spring" }],
       canUndo: false,
       canRedo: true,
       warnings: [],
@@ -95,8 +96,18 @@ it.each([
     kind: "moved",
     // the edit's own word for itself, which the UI translates — never shown as it arrives
     label: "pick-group",
+    // the Semesters it changed, which a screen showing another one names (#427)
+    semesters: [{ academicYear: 2027, semester: "spring" }],
     available: { canUndo: false, canRedo: true },
   });
+});
+
+it("names no Semester for a step whose answer carries none", async () => {
+  const { api } = client(() =>
+    Response.json({ label: "pick-group", at: 0, version: NEXT_VERSION, canUndo: false, canRedo: true, warnings: [] }),
+  );
+
+  await expect(takeStep(api, "undo", VERSION)).resolves.toMatchObject({ kind: "moved", semesters: [] });
 });
 
 it("takes the availability off a refusal too, so a wrong button corrects itself", async () => {

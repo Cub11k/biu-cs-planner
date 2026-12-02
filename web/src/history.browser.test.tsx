@@ -193,6 +193,8 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
     label: held.label,
     at: 1_700_000_000_000,
     version: `v${version}`,
+    // the fixture's one Semester, which is also the one shown
+    semesters: [{ academicYear: 2027, semester: "fall" }],
     ...availability(),
     warnings: [],
   });
