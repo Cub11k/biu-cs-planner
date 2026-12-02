@@ -423,7 +423,7 @@ it("ignores .backups, and still hears the folders that matter", async () => {
  * **The app's own writes are reported, and that is the #88 ruling rather than an oversight.**
  * A State File save writes `.tmp-<pid>-alice.state.json` into the Workspace root, where State
  * Files live, and renames it onto the real name. Nothing here tries to recognise either event,
- * because the count they feed is one number `server/src/api.ts` serves to every poller, so a
+ * because the count they feed is one number `server/src/workspace.api.ts` serves to every poller, so a
  * write hidden from the page that made it is hidden from the other tab too — for which it is
  * exactly an external change (ADR-0013).
  *

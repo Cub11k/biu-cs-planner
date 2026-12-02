@@ -12,7 +12,7 @@ import type { Workspace, WorkspaceWatcher } from "./workspace.ts";
  * moves one counter, `web` asks for it through the HTTP API and reloads when it has moved.
  * A number is the smallest thing that can carry "something changed" over a plain request,
  * which is what let the notification stay inside the one edge `web` is allowed to use — see
- * `server/src/api.ts` for why that ruled out Server-Sent Events and a websocket.
+ * `server/src/workspace.api.ts` for why that ruled out Server-Sent Events and a websocket.
  *
  * The collapsing lives here rather than in either adapter, so that both get it and a test
  * can drive a burst through the in-memory Workspace without a disk and without a clock.
@@ -27,7 +27,7 @@ import type { Workspace, WorkspaceWatcher } from "./workspace.ts";
  * because nothing in it is ever shown.)
  *
  * **This counter is why suppression cannot live below it.** There is one of it per server and
- * `server/src/api.ts` serves the same number to every poller, with no per-connection state on
+ * `server/src/workspace.api.ts` serves the same number to every poller, with no per-connection state on
  * that path. So there is no such thing as hiding a write from the page that made it: an
  * adapter that dropped the event its own write caused would drop it for every page, and two
  * tabs on one document are in scope (ADR-0013). One tab's save is the other tab's external

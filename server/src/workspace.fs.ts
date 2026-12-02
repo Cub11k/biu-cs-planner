@@ -110,7 +110,7 @@ const BACKUP_FILE = /^(.+)\.(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{
  * loopback request and nothing visible.
  *
  * **Why not suppress here, which is the obvious shape.** Because the count is *global*:
- * `app/src/changes.ts` keeps one counter and `server/src/api.ts` serves it to every poller,
+ * `app/src/changes.ts` keeps one counter and `server/src/workspace.api.ts` serves it to every poller,
  * with no per-connection state anywhere on that path. An adapter that swallowed the event its
  * own write caused would swallow it for every page — and **two tabs on one document are in
  * scope** (ADR-0013: one undo history, one save guard, one document). Tab A's save *is* tab

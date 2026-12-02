@@ -78,6 +78,8 @@ These hold regardless of what the table says:
   a repo this size some parents still name a file in common — `issue-tracker.md` says so, and says
   not to answer it by splitting a parent back into atoms. Sequence them across runs instead. Do not
   put both in one table and hope the overlapping file is one neither of them reaches.
+  `npm run lanes -- <path>…` lists the open tickets that name a path, so you can see which parents
+  intersect.
 - **The table names `GLOSSARY.md` and every `docs/adr/` file the run expects to be touched**, each
   one assigned to **at most one** agent. There is one `GLOSSARY.md` and one `docs/adr/` for the whole
   repo (`domain.md`, "Layout: single-context"), so two agents amending one entry are two agents in

@@ -1,6 +1,6 @@
 # BIU CS Planner
 
-A local course planner for Bar-Ilan CS students: degree Plan across Semesters plus a Timetable per Academic Year. Status: design agreed, no code yet.
+A local course planner for Bar-Ilan CS students: degree Plan across Semesters plus a Timetable per Academic Year. Status: 0.2.0 is released on npm, with the Timetable, Plan, Progress and Workspace screens.
 
 ## Read first
 
@@ -28,7 +28,7 @@ Development happens on temporary machines. The project lives on GitHub at `Cub11
 - The API exposes domain operations, never file paths.
 - Data from files is interpreted, never executed: no `eval`, `new Function`, or regular expressions built from data.
 - Every domain check produces a Warning; edits always go through.
-- **Every State File write goes through `editStateFile`** (`app/src/edit.ts`); no other production code calls `workspace.saveStateFile`, and the only other callers are the two Workspace adapters' own tests, which are testing the port itself. An editing use case is a pure `state -> state` function in `core` plus a label it hands that wrapper — recording a Pick, creating a Variant, adding an Attempt, setting a Blocked Time. The wrapper is the only place that carries the revision a save was based on, so a second write path is a hole in the external-edit guard, and the only place that puts the previous value on the undo stacks `server/src/history.ts` holds, so a second one is an edit that cannot be undone. A use case that answers with a view goes through `editAndAnswer`, which hands its view the Workspace reads that cannot fail after a save. Undo is that same wrapper putting an earlier snapshot back, never an inverse (ADR-0013).
+- **Every State File write goes through `editStateFile`** (`app/src/edit.ts`); no other production code calls `workspace.saveStateFile`, and the only other callers are the Workspace contract suite (`app/src/workspace.contract.ts`) that both adapters run and the two adapters' own tests, all of which are testing the port itself. An editing use case is a pure `state -> state` function in `core` plus a label it hands that wrapper — recording a Pick, creating a Variant, adding an Attempt, setting a Blocked Time. The wrapper is the only place that carries the revision a save was based on, so a second write path is a hole in the external-edit guard, and the only place that puts the previous value on the undo stacks `server/src/history.ts` holds, so a second one is an edit that cannot be undone. A use case that answers with a view goes through `editAndAnswer`, which hands its view the Workspace reads that cannot fail after a save. Undo is that same wrapper putting an earlier snapshot back, never an inverse (ADR-0013).
 - UI strings go through translation files, and styling uses direction-neutral classes only (`ms-`/`me-`/`start-`/`end-`), so Hebrew right-to-left layout works from day one.
 - Colors come from tokens that a dark scheme redefines; component styles hold no raw color values.
 - **Every install in `.github/workflows/` passes `--ignore-scripts`**, and every workflow declares its own `permissions:` block, no wider than what it does. A dependency's install script is arbitrary code on a runner, and a runner can hold a token that writes to this repository. `tools/ci/workflows.test.ts` fails the build on an install without the flag, on a workflow that declares no `permissions:`, and on a write scope outside the short list it keeps — whether a token is *no wider than needed* stays a judgement made in review.
@@ -40,7 +40,7 @@ Development happens on temporary machines. The project lives on GitHub at `Cub11
 GitHub Issues on `Cub11k/biu-cs-planner`, driven through the `gh` CLI. **A ticket's body is
 frozen once written** — amendments go in the comment thread, as the exact edit they would be, so
 the ticket stays the independent record of what was asked for. **A ticket is two or three atomic
-asks that share a file lane**, composed as a parent ticket with the atomic tickets as its
+asks that share a file lane**, or a fix sweep of small tickets (`docs/agents/orchestration.md`), composed as a parent ticket with the atomic tickets as its
 sub-issues, and it lands as one worktree and one pull request. See
 `docs/agents/issue-tracker.md`.
 
