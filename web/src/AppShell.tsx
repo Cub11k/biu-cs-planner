@@ -150,7 +150,8 @@ const HISTORY_REFUSAL_STRING = {
   "history-invalidated": "historyInvalidated",
   "state-file-changed": "historyStale",
   "state-file-unreadable": "historyUnreadable",
-  "workspace-refused": "historyUnreadable",
+  // raised for a failed write as well as a read, so not `historyUnreadable` (#262)
+  "workspace-refused": "historyRefused",
   "workspace-not-ready": "workspaceNotReady",
   "backup-refused": "historyBackupRefused",
   // the step was written and its revision could not be read, so it may have moved (#326)

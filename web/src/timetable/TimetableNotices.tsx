@@ -16,7 +16,8 @@ export const REFUSAL_STRING = {
   "workspace-not-ready": "workspaceNotReady",
   "state-file-unreadable": "picksUnreadable",
   "state-file-changed": "picksStale",
-  "workspace-refused": "picksUnreadable",
+  // raised for a failed write as well as a read, so not `picksUnreadable` (#262)
+  "workspace-refused": "picksRefused",
   // The State File read fine and the backup could not be made, so not `picksUnreadable` (#229).
   "backup-refused": "picksBackupRefused",
   // The save was made and its revision could not be read (#326): not `picksUnreadable`, which

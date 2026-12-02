@@ -1059,3 +1059,22 @@ it("says no timetable changed only when the answer said so", async () => {
   await saying(mounted, t("en", "undoneEdit", { edit: t("en", "editSetCohort") }));
   expect(mounted.textContent).not.toContain(stem(t("en", "undoneEditElsewhere")));
 });
+
+/**
+ * **`workspace-refused` is raised for a failed write as well as a failed read (#262)**, so its
+ * sentence names both and claims neither: an undo whose save the folder refused is not a file
+ * that "could not be read".
+ */
+it("says a refused folder as a file that could not be read or written, not as one that could not be read", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  refuseStep = { reason: "workspace-refused" };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "historyRefused"));
+  expect(mounted.textContent).not.toContain(t("en", "historyUnreadable"));
+});

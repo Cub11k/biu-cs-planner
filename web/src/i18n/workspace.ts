@@ -59,7 +59,9 @@ export const workspaceEnglish = {
   workspaceRestoreUnchanged: "Your work already matches the backup from {when}, so nothing changed.",
   workspaceRestoreStale: "Your work changed elsewhere since this page read it, so the backup was not restored. The page is reading it again.",
   workspaceRestoreFileUnreadable: "The file your work is saved in could not be read, so the backup was not restored.",
-  workspaceRestoreRefused: "The workspace would not let the app read that backup or your saved work, so it was not restored.",
+  /** `workspace-refused`, raised by a failed write too, so the save is "read or written" (#262). */
+  workspaceRestoreRefused:
+    "The workspace would not let the app read that backup, or read or write your saved work, so it was not restored.",
   /**
    * The restore's `backup-refused` (#229): a restore is a save, and a save first copies what it
    * replaces; that copy could not be written, so the restore was refused and the work is as it was.
@@ -123,7 +125,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceRestoreUnchanged: "העבודה שלך כבר זהה לגיבוי מ-{when}, ולכן דבר לא השתנה.",
   workspaceRestoreStale: "העבודה שלך השתנתה במקום אחר מאז שהדף קרא אותה, ולכן הגיבוי לא שוחזר. הדף קורא אותה מחדש.",
   workspaceRestoreFileUnreadable: "לא ניתן היה לקרוא את הקובץ שבו העבודה שלך שמורה, ולכן הגיבוי לא שוחזר.",
-  workspaceRestoreRefused: "סביבת העבודה לא אפשרה לאפליקציה לקרוא את הגיבוי או את העבודה השמורה, ולכן הוא לא שוחזר.",
+  workspaceRestoreRefused:
+    "סביבת העבודה לא אפשרה לאפליקציה לקרוא את הגיבוי, או לקרוא או לכתוב את העבודה השמורה, ולכן הוא לא שוחזר.",
   workspaceRestoreBackupRefused: "לא ניתן היה לשמור קודם עותק של העבודה הנוכחית, ולכן הגיבוי לא שוחזר והעבודה שלך נשארה כפי שהייתה.",
   workspaceRestoreNotFound: "הגיבוי הזה כבר אינו קיים. הרשימה נקראת מחדש.",
   workspaceRestoreUnreadable: "לא ניתן היה לקרוא את הגיבוי הזה כעבודה שמורה, ולכן הוא לא שוחזר.",

@@ -174,6 +174,11 @@ export const shellEnglish = {
   /** The file, or the folder, could not be read at all. Nothing was written. */
   historyUnreadable: "The file your work is saved in could not be read, so nothing changed.",
   /**
+   * `workspace-refused` (#262): raised for a failed write as well as a failed read
+   * (`app/src/edit.ts`), so it names both and claims neither — `settingsFileRefused`'s answer.
+   */
+  historyRefused: "The file your work is saved in could not be read or written, so nothing changed.",
+  /**
    * The save could not first make its backup, so it wrote nothing (#229). Three of these, one
    * per place a save is answered — a Pick, an undo or redo, a preference — each ending as that
    * place's other refusals end; the first half is shared and is the whole of what the reason
@@ -224,11 +229,9 @@ export const shellEnglish = {
    * The Workspace refused the file — and this one must **not** say "could not be read", because
    * `workspace-refused` is raised for a failed *write* as well as a failed read (`app/src/edit.ts`).
    * On a read-only folder or a full disk the read succeeded and the save did not, so naming the
-   * read would be a false account of what went wrong. It names both and claims neither.
-   *
-   * `picksUnreadable` and `historyUnreadable` do name the read for this same reason code, which is
-   * the precedent and is wrong in the same way; narrowing that is a change to what the domain
-   * reports and belongs in its own ticket.
+   * read would be a false account of what went wrong. It names both and claims neither, and so do
+   * the Timetable's and the undo's sentences for the same reason code, `picksRefused` and
+   * `historyRefused` (#262).
    */
   settingsFileRefused:
     "The file your preferences are saved in could not be read or written, so your preference was " +
@@ -488,6 +491,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
     "הדף הציג גרסה ישנה יותר של העבודה השמורה, ולכן לא השתנה דבר. " +
     "הדף קרא את הקובץ מחדש — נסו שוב.",
   historyUnreadable: "לא ניתן היה לקרוא את הקובץ שבו נשמרת העבודה שלכם, ולכן לא השתנה דבר.",
+  historyRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרת העבודה שלכם, ולכן לא השתנה דבר.",
   historyBackupRefused:
     "היישום לא הצליח ליצור גיבוי של העבודה השמורה שלכם לפני שינויה, ולכן לא השתנה דבר.",
   historyNotDone: "לא השתנה דבר.",

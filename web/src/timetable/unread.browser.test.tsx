@@ -202,3 +202,18 @@ it("draws the red pen once the answer is served, so the test above can tell the 
     }
   });
 });
+
+/**
+ * **`workspace-refused` is raised for a failed write as well as a failed read (#262)**, so the
+ * Timetable's sentence for it names both and claims neither, and says nothing of what the week
+ * shows — which a refused read and a refused save leave differently.
+ */
+it("says a refused folder as a file that could not be read or written", async () => {
+  refuse = "workspace-refused";
+  const mounted = mount();
+
+  await vi.waitFor(() => {
+    if (!(mounted.textContent ?? "").includes(t("en", "picksRefused"))) throw new Error("the refusal was never said");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "picksUnreadable"));
+});
