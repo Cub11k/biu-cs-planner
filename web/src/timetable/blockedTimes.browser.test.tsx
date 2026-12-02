@@ -299,6 +299,15 @@ it("keeps the form open with its input when the save is refused, and closes it o
     );
   });
   expect(mounted.querySelector("[data-blocked-not-saved]")?.textContent).toContain(t("en", "picksStale"));
+  // its own class and token (#345), not the Tray's incomplete mark
+  const note = mounted.querySelector<HTMLElement>("[data-blocked-not-saved]")!;
+  expect(note.classList.contains("tray-incomplete")).toBe(false);
+  const probe = document.createElement("span");
+  probe.style.color = "var(--not-saved)";
+  mounted.append(probe);
+  expect(getComputedStyle(probe).color, "the token is defined").not.toBe(getComputedStyle(mounted).color);
+  expect(getComputedStyle(note).color).toBe(getComputedStyle(probe).color);
+  probe.remove();
   expect((await field(mounted, t("en", "blockedLabel"))).value).toBe("night class");
   expect(rows(mounted)).toHaveLength(0);
 

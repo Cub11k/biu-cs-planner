@@ -76,8 +76,9 @@ type HeldClick = { group: WeekGroup; query: TimetableQuery };
 type Served = Extract<TimetableResult, { kind: "served" }>;
 
 /**
- * An edit made while a `state-file-changed` re-read is in flight (#334): sent on the answer that
- * re-read brings, or dropped and said so when it brings none. `variant` is the Variant on screen
+ * An edit made while a `state-file-changed` re-read is in flight (#334), or while held edits are
+ * still being sent (#345): sent on the answer that re-read, or the last of them, brings, or dropped
+ * and said so when it brings none. `variant` is the Variant on screen
  * when it was made, because an edit is about the week it was made on or about none.
  */
 type HeldEdit = {
@@ -348,6 +349,12 @@ function SemesterTimetable({
    */
   const [awaitingFrom, setAwaitingFrom] = useState<TimetableState | undefined>(undefined);
   /**
+   * The answer on screen when the shell asked for a step's re-read: the shell holds undo and redo
+   * off while it is still the one shown (`steppedOn` in `../AppShell.tsx`), as `awaitingFrom` does
+   * here, and a kept week (#218) keeps it shown. Held so the screen can say why (#345).
+   */
+  const [stepRereadFrom, setStepRereadFrom] = useState<TimetableState | undefined>(undefined);
+  /**
    * Clicks made before the first Timetable answer arrived, in the order they were made.
    *
    * The Catalog and the Picks are asked for in parallel, so the week is clickable while the
@@ -391,6 +398,14 @@ function SemesterTimetable({
   const heldEdits = useRef<HeldEdit[]>([]);
   /** How many edits are held, so the screen can say so while they wait. */
   const [heldEditCount, setHeldEditCount] = useState(0);
+  /**
+   * Drains of `heldEdits` begun, and those whose last answer has been drawn (#345). While one is in
+   * flight, an edit made now would go out on a revision the held edits are about to spend, so it is
+   * held too and sent after them. Begun is a ref, so a click sees a drain the moment it starts; done
+   * is state, so the drain ends with the render that draws its last answer and not before.
+   */
+  const drainsBegun = useRef(0);
+  const [drainsDone, setDrainsDone] = useState(0);
   useEffect(() => {
     unsent.current = () => held.length > 0 || heldEdits.current.length > 0;
   });
@@ -483,6 +498,8 @@ function SemesterTimetable({
     rereadingFrom !== undefined &&
     rereadingFrom === timetable &&
     readsKept <= keptWhenRereadBegan.current;
+  /** Whether an edit made now is held: for that re-read, or behind held edits still being sent (#345). */
+  const holding = (): boolean => waitingForReread || drainsBegun.current > drainsDone;
 
   const offerings = catalog.kind === "served" ? catalog.offerings : [];
   /**
@@ -637,6 +654,11 @@ function SemesterTimetable({
     setHeldLost(false);
   }, [steps]);
 
+  // only when a step asks for a re-read: the week on screen then is the one it was taken on
+  useEffect(() => {
+    if (stepRereads > 0) setStepRereadFrom(timetable);
+  }, [stepRereads]);
+
   /** The tab shown goes into the URL, so a reload or a bookmark opens it again (#325). */
   const shownName = timetable.kind === "served" ? timetable.variantName : undefined;
   const shownPosition = timetable.kind === "served" ? timetable.variantPosition : undefined;
@@ -690,7 +712,7 @@ function SemesterTimetable({
       const query = { academicYear, semester, variant: on.variantName, position: on.variantPosition };
       return edit(query, on.version).then((answer) => settle(answer, on, follow));
     };
-    return waitingForReread ? hold(timetable.variantName, sendOn) : sendOn(timetable);
+    return holding() ? hold(timetable.variantName, sendOn) : sendOn(timetable);
   };
 
   /**
@@ -715,25 +737,29 @@ function SemesterTimetable({
    * the answer the one before it brought, because each save moves the revision. One that is
    * refused, or a re-read that brought no week, ends the queue, and the rest are dropped with
    * `picksHeldLost` rather than vanishing (#334). So is one made on a Variant no longer shown.
+   * Edits held while a drain is in flight are the next drain, on the answer the last one drew (#345).
    */
   useEffect(() => {
-    if (rereadingFrom === undefined || timetable.kind === "loading") return;
-    // The re-read came back unreadable and the week on screen was kept (#218): no revision came
-    // with it, so the held edits are not sent on the one they were waiting to leave — they are
-    // reported as not sent, never re-sent on a state that may have changed.
-    if (timetable === rereadingFrom && readsKept > keptWhenRereadBegan.current) {
+    if (timetable.kind === "loading" || drainsBegun.current > drainsDone) return;
+    if (rereadingFrom !== undefined) {
+      // The re-read came back unreadable and the week on screen was kept (#218): no revision came
+      // with it, so the held edits are not sent on the one they were waiting to leave — they are
+      // reported as not sent, never re-sent on a state that may have changed.
+      if (timetable === rereadingFrom && readsKept > keptWhenRereadBegan.current) {
+        setRereadingFrom(undefined);
+        const dropped = heldEdits.current.splice(0);
+        setHeldEditCount(0);
+        for (const edit of dropped) edit.drop();
+        if (dropped.length > 0) setHeldLost(true);
+        return;
+      }
+      if (timetable === rereadingFrom) return;
       setRereadingFrom(undefined);
-      const dropped = heldEdits.current.splice(0);
-      setHeldEditCount(0);
-      for (const edit of dropped) edit.drop();
-      if (dropped.length > 0) setHeldLost(true);
-      return;
     }
-    if (timetable === rereadingFrom) return;
-    setRereadingFrom(undefined);
     const waiting = heldEdits.current.splice(0);
-    setHeldEditCount(0);
     if (waiting.length === 0) return;
+    setHeldEditCount(0);
+    drainsBegun.current += 1;
 
     void waiting.reduce<Promise<TimetableState | undefined>>(
       (previous, next) =>
@@ -746,8 +772,8 @@ function SemesterTimetable({
           return next.send(on);
         }),
       Promise.resolve(timetable),
-    );
-  }, [timetable, rereadingFrom, readsKept]);
+    ).then(() => setDrainsDone((count) => count + 1));
+  }, [timetable, rereadingFrom, readsKept, drainsDone]);
 
   /**
    * A form's edit, answered with whether it landed (#324): the Blocked Time form stays open, with
@@ -990,7 +1016,7 @@ function SemesterTimetable({
     // ink removes the Pick; a click on pencil records one — decided on the week it was made on,
     // and kept if it has to wait for a re-read (#334).
     const remove = group.picked === true;
-    if (waitingForReread) {
+    if (holding()) {
       void hold(timetable.variantName, (on) =>
         save(group, remove, on.version, { ...query, position: on.variantPosition }, on),
       );
@@ -1175,6 +1201,9 @@ function SemesterTimetable({
             planDiffStale={planDiffStale}
             unknownSave={unknownSave}
             readsKept={readsKept}
+            undoWaitsForRead={
+              readsKept > 0 && (awaitingFrom === timetable || stepRereadFrom === timetable)
+            }
             notices={notices}
             clashes={clashes}
             variantWarnings={variantWarnings}

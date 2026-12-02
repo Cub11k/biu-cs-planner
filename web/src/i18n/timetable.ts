@@ -118,16 +118,21 @@ export const timetableEnglish = {
    */
   picksHeldLost: "Your click was not saved.",
   /**
-   * An edit made while the page re-reads a file that changed under it (#334): it is held, and sent
-   * on what the re-read brings.
+   * An edit made while the page re-reads a file that changed under it (#334), or while edits held
+   * for that are still being saved (#345): it is held, and sent once the page has caught up.
    */
-  picksHeldForReread: "Reading the file again. Your change will be sent once it has been read.",
+  picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
   /**
    * A re-read whose answer could not be read, over a week the page had read (#218): the week stays,
    * as the last one read, and this says so.
    */
   picksReadStale:
     "The file could not be read again just now, so this is the week as it was last read. It may be out of date.",
+  /**
+   * Beside `picksReadStale` when the edit or the undo before that re-read may have moved the file
+   * (#345): undo and redo stay off until a read lands, and this says why.
+   */
+  undoWaitsForRead: "Undo and redo are off until the file can be read again, since your last change may have moved it.",
   /** Beside the Blocked Time form when its save did not land; the reason follows it (#324). */
   blockedNotSaved: "Not saved. What you typed is still here.",
 
@@ -344,8 +349,9 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeld: "הבחירות השמורות עדיין נטענות. הלחיצה שלכם ממתינה להן.",
   picksHeldLost: "הלחיצה שלכם לא נשמרה.",
   blockedNotSaved: "לא נשמר. מה שהקלדתם עדיין כאן.",
-  picksHeldForReread: "הקובץ נקרא שוב. השינוי שלכם יישלח מיד לאחר מכן.",
+  picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
+  undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
 
   variantTabs: "חלופות",
   variantPrimaryMark: "ראשית",
