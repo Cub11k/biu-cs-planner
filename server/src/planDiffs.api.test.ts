@@ -386,3 +386,28 @@ it("applies a move-here by its kind and Course, and never plans the Course twice
   expect(add.status).toBe(409);
   expect(await attempts()).toEqual([["89-110", "fall", "planned"]]);
 });
+
+it("serves no drop to apply for a Course another Semester's primary Variant holds, only a note (#363)", async () => {
+  await workspace.write(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+      academicYear: 2027,
+      sources: [],
+      offerings: [offering("89-220", "fall"), offering("89-220", "spring")],
+    },
+  );
+  await plan("89-220");
+  await post("/api/timetable/2027/spring/tray", { courseNumber: "89-220", basedOn: await version() });
+
+  expect((await read("/api/timetable/2027/spring")).planDiffs).toMatchObject([
+    { kind: "move-here", courseNumber: "89-220", from: "fall" },
+  ]);
+  expect((await read()).planDiffs).toEqual([
+    { kind: "drop", courseNumber: "89-220", academicYear: 2027, semester: "fall", attemptIds: expect.any(Array), scheduledIn: "spring" },
+  ]);
+  const basedOn = await version();
+  const refused = await post(APPLY, { kind: "drop", courseNumber: "89-220", basedOn });
+  expect(refused.status).toBe(409);
+  expect(await attempts()).toEqual([["89-220", "fall", "planned"]]);
+});

@@ -250,3 +250,16 @@ it("offers to move a Course planned in another Semester here, and says a held mo
   expect(applies()[0]?.body).toMatchObject({ kind: "move-here", courseNumber: "89-210" });
   expect(fake!.labels).toEqual(["apply-plan-diff-move-here"]);
 });
+
+it("says a Course another Semester is scheduling is being scheduled there, with no drop to press (#363)", async () => {
+  const scheduled: PlanDiff = { ...DROP, scheduledIn: "spring" } as PlanDiff;
+  const mounted = await openWeek({ A: [scheduled, ADD] });
+
+  await until(() => expect(badges(mounted, "89-110")).toEqual(["drop: being scheduled in Semester B"]));
+  // a label, never a button: nothing about it can be applied
+  expect(badge(mounted, "89-110", "drop").tagName).toBe("SPAN");
+  const said = [...panel(mounted)!.querySelectorAll("li")].map((li) => li.querySelector("span")?.textContent);
+  expect(said[0]).toBe("Intro is planned for this semester, and is being scheduled in Semester B.");
+  const buttons = [...panel(mounted)!.querySelectorAll<HTMLButtonElement>("button[data-plan-diff-apply]")];
+  expect(buttons.map((button) => button.dataset.planDiffApply)).toEqual(["add"]);
+});

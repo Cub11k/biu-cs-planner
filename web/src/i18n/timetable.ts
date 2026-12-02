@@ -268,6 +268,10 @@ export const timetableEnglish = {
   lessonExam: "Exam",
   lessonRegistration: "Registration",
 
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "being scheduled in {semester}",
+  planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
+
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   /**
    * Above the Course list while the Picks are not read — loading, refused, or unreadable (#119). Once
@@ -465,6 +469,10 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   lessonDissertation: "דיסרטציה",
   lessonExam: "בחינה",
   lessonRegistration: "רישום",
+
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
+  planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
 
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
