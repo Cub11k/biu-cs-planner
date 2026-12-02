@@ -487,6 +487,8 @@ function SemesterTimetable({
   const keptWhenRereadBegan = useRef(0);
   /** `readsKept` when the held-click drain's `refusedOn` was set. */
   const keptWhenRefused = useRef(0);
+  /** `readsKept` when `awaitingFrom` was set, for the drain below to tell a kept re-read (#345). */
+  const keptWhenAwaitBegan = useRef(0);
   /**
    * Whether an edit made now has to wait for a `state-file-changed` re-read (#334): the answer the
    * refusal was sent on is still the one on screen, **and** that re-read has not come back
@@ -578,6 +580,7 @@ function SemesterTimetable({
       );
       // and the undo buttons wait for that re-read, as they do after a step: a press sent
       // on a revision this click may have spent would come back `historyStale`
+      keptWhenAwaitBegan.current = readsKeptNow.current;
       setAwaitingFrom(sentOn);
       setRereads((count) => count + 1);
       onEdited();
@@ -756,6 +759,16 @@ function SemesterTimetable({
       if (timetable === rereadingFrom) return;
       setRereadingFrom(undefined);
     }
+    // A held edit's answer could not show its week (no view, unreadable): the revision on screen is
+    // spent, so edits held behind it wait for that re-read, and are dropped and said so if it is kept.
+    if (awaitingFrom === timetable && heldEdits.current.length > 0) {
+      if (readsKept <= keptWhenAwaitBegan.current) return;
+      const dropped = heldEdits.current.splice(0);
+      setHeldEditCount(0);
+      for (const edit of dropped) edit.drop();
+      setHeldLost(true);
+      return;
+    }
     const waiting = heldEdits.current.splice(0);
     if (waiting.length === 0) return;
     setHeldEditCount(0);
@@ -772,8 +785,8 @@ function SemesterTimetable({
           return next.send(on);
         }),
       Promise.resolve(timetable),
-    ).then(() => setDrainsDone((count) => count + 1));
-  }, [timetable, rereadingFrom, readsKept, drainsDone]);
+    ).finally(() => setDrainsDone((count) => count + 1));
+  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom]);
 
   /**
    * A form's edit, answered with whether it landed (#324): the Blocked Time form stays open, with

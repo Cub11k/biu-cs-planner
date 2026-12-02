@@ -790,6 +790,41 @@ it("holds a click made while a held edit is still being saved, and sends it afte
   expect(mounted.textContent).not.toContain(t("en", "picksStale"));
 });
 
+/** …and when the held edit's answer has no view, the click behind it waits for the re-read that brings one. */
+it("holds a click behind a held edit answered with no view until the re-read lands", async () => {
+  const mounted = await openWeek();
+
+  changedUnderneath = true;
+  const releaseRead = holdTheRead();
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksStale"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  noViewSave = true;
+  const releaseAnswer = holdTheAnswerFor("03");
+  releaseRead();
+  await vi.waitFor(() => {
+    if (sent.filter((request) => request.method === "POST").length < 2) throw new Error("the held edit was never sent");
+  });
+  await vi.waitFor(() => {
+    if (mounted.textContent?.includes(t("en", "picksHeldForReread"))) throw new Error("the re-read was never drawn");
+  });
+
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  releaseAnswer();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`the click was not saved\n${traffic()}`);
+  });
+  expect(sent.filter((request) => request.method === "POST").map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+    { groupNumber: "02", basedOn: "v2" },
+  ]);
+  expect(mounted.textContent).not.toContain(t("en", "picksStale"));
+});
+
 /** …and one held while the re-read then fails is said to be not saved, never dropped in silence. */
 it("says a click held for a refusal's re-read was not saved when that re-read fails", async () => {
   const mounted = await openWeek();
