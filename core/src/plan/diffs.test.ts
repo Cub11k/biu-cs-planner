@@ -9,6 +9,7 @@ import {
   isActionable,
   planDiffs,
   planDiffsDigest,
+  type PlanDiff,
   type PlanDiffContext,
   type PlanDiffOffering,
 } from "./diffs.ts";
@@ -390,6 +391,37 @@ it("reports a move whose target Semester already holds the Course, with nothing 
     expect(diffs.filter(isActionable)).toEqual([]);
     expect(applyPlanDiff(state, diffs[0]!, newId)).toBe(state);
   }
+});
+
+it("never offers to drop a Course another Semester's primary Variant holds: it says where it is being scheduled", () => {
+  // 89-220 planned in Fall; Fall's Variant holds something else, Spring's primary Variant holds 89-220
+  const fall = addToTray(withAttempts(empty(), [{ courseNumber: "89-220" }]), FALL, "89-110");
+  const both = addToTray(fall, SPRING, "89-220");
+  const plain = { kind: "drop", courseNumber: "89-220", academicYear: 2027, semester: "fall", attemptIds: ["a1"] };
+
+  // Spring offers to move it there; Fall offers nothing that contradicts it, only a note
+  expect(planDiffs(both, SPRING, TWICE)).toEqual([
+    { kind: "move-here", courseNumber: "89-220", academicYear: 2027, semester: "spring", from: "fall", attemptIds: ["a1"] },
+  ]);
+  const notes = planDiffs(both, FALL, TWICE).filter((diff) => diff.courseNumber === "89-220");
+  expect(notes).toEqual([{ ...plain, scheduledIn: "spring" }]);
+  expect(notes.filter(isActionable)).toEqual([]);
+  // ADR-0008: nothing applies on its own, and this one has nothing to apply at all
+  expect(applyPlanDiff(both, notes[0]!, newId)).toBe(both);
+  expect(planDiffsDigest(notes)).not.toBe(planDiffsDigest([plain as PlanDiff]));
+
+  // only the primary Variant counts: a Spring Variant the student is merely trying out leaves the drop
+  const tryingOut = addToTray(createVariant(addToTray(fall, SPRING, "89-230"), { ...SPRING, variant: "B" }), { ...SPRING, variant: "B" }, "89-220");
+  expect(planDiffs(tryingOut, FALL, TWICE).filter((diff) => diff.courseNumber === "89-220")).toEqual([plain]);
+
+  // planned in Spring as well, the Course is a double: Spring offers nothing, and Fall's drop is what removes it
+  const double = { ...both, attempts: [...both.attempts, { id: "a2", courseNumber: "89-220", academicYear: 2027, semester: "spring" as const, status: "planned" as const }] };
+  expect(planDiffs(double, SPRING, TWICE)).toEqual([]);
+  expect(planDiffs(double, FALL, TWICE).filter((diff) => diff.courseNumber === "89-220")).toEqual([plain]);
+
+  // a hand-edited file that marks no Spring Variant primary is read by its first, as the Spring read shows it
+  const unmarked = { ...both, timetables: both.timetables.map((t) => ({ ...t, variants: t.variants.map((v) => ({ ...v, primary: false })) })) };
+  expect(planDiffs(unmarked, FALL, TWICE).filter((diff) => diff.courseNumber === "89-220")).toEqual([{ ...plain, scheduledIn: "spring" }]);
 });
 
 /** How many planned Attempts of each Course the Academic Year holds, by course number. */

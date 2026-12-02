@@ -42,20 +42,36 @@ const SAID = {
   "not-offered": "planDiffSaidNotOffered",
 } as const satisfies Record<PlanDiff["kind"], StringKey>;
 
-/** The other Semester a Plan Diff names — where a `move` goes, where a `move-here` comes from — or nothing. */
+/**
+ * The other Semester a Plan Diff names — where a `move` goes, where a `move-here` comes from, where
+ * a held-back `drop` is being scheduled — or nothing.
+ */
 const targetOf = (language: Language, diff: PlanDiff): Record<string, string> =>
   diff.kind === "move"
     ? { semester: t(language, SEMESTER_STRING[diff.to]) }
     : diff.kind === "move-here"
       ? { semester: t(language, SEMESTER_STRING[diff.from]) }
-      : {};
+      : diff.kind === "drop" && diff.scheduledIn !== undefined
+        ? { semester: t(language, SEMESTER_STRING[diff.scheduledIn]) }
+        : {};
 
 /** A `move` whose target already holds the Course (#355): said in words of its own, with nothing to apply. */
 const targetHolds = (diff: PlanDiff): boolean => diff.kind === "move" && diff.targetHolds === true;
 
+/** A `drop` another Semester's primary Variant is scheduling (#363): a note in words of its own, with nothing to apply. */
+const scheduledElsewhere = (diff: PlanDiff): boolean => diff.kind === "drop" && diff.scheduledIn !== undefined;
+
 /** What a Tray badge says. */
 export const planDiffBadge = (language: Language, diff: PlanDiff): string =>
-  t(language, targetHolds(diff) ? "planDiffBadgeMoveHeld" : BADGE[diff.kind], targetOf(language, diff));
+  t(
+    language,
+    targetHolds(diff)
+      ? "planDiffBadgeMoveHeld"
+      : scheduledElsewhere(diff)
+        ? "planDiffBadgeScheduledElsewhere"
+        : BADGE[diff.kind],
+    targetOf(language, diff),
+  );
 
 /** What the button that applies a Plan Diff says. */
 export const planDiffApply = (language: Language, diff: ActionablePlanDiff): string =>
@@ -63,7 +79,15 @@ export const planDiffApply = (language: Language, diff: ActionablePlanDiff): str
 
 /** The sentence the side panel says about a Plan Diff. */
 export const planDiffSaid = (language: Language, diff: PlanDiff, course: string): string =>
-  t(language, targetHolds(diff) ? "planDiffSaidMoveHeld" : SAID[diff.kind], { course, ...targetOf(language, diff) });
+  t(
+    language,
+    targetHolds(diff)
+      ? "planDiffSaidMoveHeld"
+      : scheduledElsewhere(diff)
+        ? "planDiffSaidScheduledElsewhere"
+        : SAID[diff.kind],
+    { course, ...targetOf(language, diff) },
+  );
 
 /** What tells two Plan Diffs of one Variant apart: their kind and their Course (#295). */
 export const planDiffKey = (diff: PlanDiff): string => `${diff.kind}:${diff.courseNumber}`;
