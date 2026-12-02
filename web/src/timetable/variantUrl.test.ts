@@ -20,11 +20,16 @@ const SPRING = { academicYear: 2027, semester: "spring" } as const;
 it("honours a Variant only for the Semester the URL stored it with (#345's item 3)", () => {
   const url = browser("?year=2027&semester=fall&variant=B&position=1");
 
-  expect(variantInUrl(url, FALL)).toEqual({ name: "B", position: 1 });
-  expect(variantInUrl(url, SPRING)).toBeUndefined();
-  expect(variantInUrl(url, { academicYear: 2028, semester: "fall" })).toBeUndefined();
-  // a URL from before the Semester was kept names no Semester, so its Variant is no Semester's
-  expect(variantInUrl(browser("?variant=B"), FALL)).toBeUndefined();
+  expect(variantInUrl(url, FALL, SPRING)).toEqual({ name: "B", position: 1 });
+  expect(variantInUrl(url, SPRING, SPRING)).toBeUndefined();
+  expect(variantInUrl(url, { academicYear: 2028, semester: "fall" }, FALL)).toBeUndefined();
+});
+
+it("reads a URL that names no Semester as naming today's, so an old bookmark keeps its Variant (#428)", () => {
+  const old = browser("?variant=B&position=1");
+
+  expect(variantInUrl(old, FALL, FALL)).toEqual({ name: "B", position: 1 });
+  expect(variantInUrl(old, SPRING, FALL)).toBeUndefined();
 });
 
 it("reads the Semester the URL names, and nothing from one it cannot read", () => {
@@ -45,5 +50,5 @@ it("writes the Semester with the Variant, and drops the Variant when none is sho
   });
 
   keepVariantInUrl(url, SPRING, { name: "Plan", position: 0 });
-  expect(variantInUrl(url, SPRING)).toEqual({ name: "Plan", position: 0 });
+  expect(variantInUrl(url, SPRING, FALL)).toEqual({ name: "Plan", position: 0 });
 });

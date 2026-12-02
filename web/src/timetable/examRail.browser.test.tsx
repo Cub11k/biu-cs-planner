@@ -133,6 +133,26 @@ it("draws one mark per sitting, spaced by the days between them, with a later Mo
   expect(rail(mounted)!.querySelector("ol")?.getAttribute("aria-label")).toBe(t("en", "examRailHeading"));
 });
 
+/**
+ * #428's item 3: one Course can have two Offerings whose Moed A dates differ, so a later sitting is a
+ * later Moed only when its Moed says so, not because it comes second on the rail.
+ */
+it("draws a second Moed A of one Course as a Moed A, not as a later Moed", async () => {
+  install({
+    sittings: [
+      sitting("89-110", "מועד א", "2027-01-21", undefined),
+      sitting("89-110", "מועד א", "2027-01-25", 4),
+      sitting("89-110", "מועד ב", "2027-02-06", 12),
+    ],
+    warnings: [],
+    coursesWithUnknownExams: 0,
+  });
+  const mounted = mount();
+
+  await until(() => expect(marks(mounted)).toHaveLength(3));
+  expect(marks(mounted).map((mark) => mark.dataset.resit)).toEqual(["false", "false", "true"]);
+});
+
 it("draws the gap the spacing Warning names in red, and says the Warning in words", async () => {
   install(PERIOD);
   const mounted = mount();
@@ -217,6 +237,37 @@ it("follows a Pick without a reload", async () => {
 
   await until(() => expect(marks(mounted)).toHaveLength(1));
   expect(fake.labels).toEqual(["remove-pick"]);
+});
+
+/**
+ * #428's item 1: two Variants can share a name (#322), and the rail's read is matched to the Variant
+ * shown by its position as well. Switching between two "A"s draws no exam period until the new one's
+ * read answers, rather than the other "A"'s.
+ */
+it("draws no exam period of another Variant of the same name while the new one's is read", async () => {
+  fake = installFakeApi({
+    offerings: [INTRO, LOGIC],
+    variants: [
+      { name: "A", primary: true, picks: [pickOf(INTRO), pickOf(LOGIC)], tray: [] },
+      { name: "A", primary: false, picks: [pickOf(INTRO)], tray: [] },
+    ],
+    exams: PERIOD,
+  });
+  const mounted = mount();
+  await until(() => expect(marks(mounted)).toHaveLength(3));
+  let release: () => void = () => {};
+  fake.examGate = new Promise((resolve) => {
+    release = resolve;
+  });
+
+  const second = mounted.querySelectorAll<HTMLButtonElement>('[role="tab"][data-variant="A"]')[1]!;
+  second.click();
+
+  await until(() => expect(second.getAttribute("aria-selected")).toBe("true"));
+  await until(() => expect(fake.sent.some((r) => r.pathname.endsWith("/exams") && r.search.includes("position=1"))).toBe(true));
+  expect(marks(mounted)).toEqual([]);
+  release();
+  await until(() => expect(marks(mounted)).toHaveLength(3));
 });
 
 it("never draws an exam period it could not read as an empty one (#184's ruling)", async () => {

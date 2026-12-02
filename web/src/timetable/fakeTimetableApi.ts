@@ -60,6 +60,9 @@ export type FakeExams =
     }
   | "unreadable";
 
+/** One entry on the fake's undo or redo stack. */
+export type FakeStep = { label: string; key: string; variants: FakeVariant[]; blockedTimes: FakeBlockedTime[] };
+
 /** One Semester's Timetable as the fake holds it. */
 export type FakeSemester = {
   variants: FakeVariant[];
@@ -82,10 +85,18 @@ export type FakeApi = FakeSemester & {
   sent: FakeRequest[];
   /** The labels of the saves accepted, in order — what the undo stack would hold. */
   labels: string[];
+  /**
+   * One undo stack and one redo stack for every Semester, as the server keeps them (ADR-0013): each
+   * entry is the Semester a save changed, keyed `year/semester`, and that Semester as it stood before.
+   */
+  undo: FakeStep[];
+  redo: FakeStep[];
   /** The Plan Diffs each Variant is served with; a test may change them between answers. */
   planDiffs: FakePlanDiffs;
   /** While set, the registration preview waits for it before answering (#297). */
   registrationGate: Promise<void> | undefined;
+  /** While set, the exam period waits for it before answering (#428). */
+  examGate: Promise<void> | undefined;
   /** Set to refuse the next save as a file that changed under the page. */
   changeUnderneath: boolean;
   version: number;
@@ -164,8 +175,11 @@ export function installFakeApi(options: {
     ),
     saveGate: undefined,
     registrationGate: undefined,
+    examGate: undefined,
     sent: [],
     labels: [],
+    undo: [],
+    redo: [],
     changeUnderneath: false,
     version: 0,
     restore: () => {
@@ -314,7 +328,29 @@ export function installFakeApi(options: {
     fake.sent.push({ method, pathname, search, body });
 
     if (pathname === "/api/workspace/changes") return json({ changeCount: 0 });
-    if (pathname === "/api/history") return json({ canUndo: fake.labels.length > 0, canRedo: false });
+    const available = () => ({ canUndo: fake.undo.length > 0, canRedo: fake.redo.length > 0 });
+    if (pathname === "/api/history") return json(available());
+    // A step puts the Semester it names back as it stood and keeps what it displaced for the other
+    // direction, and answers with the Semester it changed, as `server/src/history.ts` does (#427).
+    if (pathname === "/api/history/undo" || pathname === "/api/history/redo") {
+      const [from, onto] = pathname.endsWith("undo") ? [fake.undo, fake.redo] : [fake.redo, fake.undo];
+      const held = from.pop();
+      if (held === undefined) return json({ reason: `nothing-to-${pathname.slice(13)}`, ...available(), warnings: [] }, 409);
+      const s = storeOf(held.key);
+      onto.push({ ...held, variants: structuredClone(s.variants), blockedTimes: structuredClone(s.blockedTimes) });
+      s.variants = held.variants;
+      s.blockedTimes = held.blockedTimes;
+      fake.version += 1;
+      const [academicYear, semester] = held.key.split("/");
+      return json({
+        label: held.label,
+        at: 0,
+        version: `v${fake.version}`,
+        semesters: [{ academicYear: Number(academicYear), semester }],
+        ...available(),
+        warnings: [],
+      });
+    }
     if (pathname === "/api/settings") {
       return json({ language: "en", examSpacingDays: 3, version: `v${fake.version}`, warnings: [] });
     }
@@ -329,6 +365,7 @@ export function installFakeApi(options: {
     const s = storeOf(`${year}/${semester}`);
     const { resolve, resolved, freeName, edited, view } = on(s);
     if (method === "GET" && route === "/exams") {
+      await fake.examGate;
       if (s.exams === "unreadable") return new Response("<html>500</html>", { status: 500 });
       const position = url.searchParams.get("position");
       return json({
@@ -397,6 +434,12 @@ export function installFakeApi(options: {
       }
     }
     fake.version += 1;
+    const before: FakeStep = {
+      label: "",
+      key: `${year}/${semester}`,
+      variants: structuredClone(s.variants),
+      blockedTimes: structuredClone(s.blockedTimes),
+    };
 
     let answerAbout: string | undefined = request.variant;
     let answerAt: number | undefined = at;
@@ -536,6 +579,8 @@ export function installFakeApi(options: {
       default:
         return json({ error: `the fake has no ${key}` }, 404);
     }
+    fake.undo.push({ ...before, label: fake.labels.at(-1)! });
+    fake.redo = [];
 
     return json(view(answerAbout, answerAt));
   }) as typeof fetch;

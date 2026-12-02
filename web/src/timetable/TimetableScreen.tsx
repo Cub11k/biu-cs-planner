@@ -278,6 +278,7 @@ function SemesterTimetable({
   semester,
   language,
   tokenHeld,
+  today,
   workspaceChanges,
   stepRereads,
   steps,
@@ -417,7 +418,10 @@ function SemesterTimetable({
   const seeded = useRef(false);
   if (!seeded.current) {
     seeded.current = true;
-    variantWanted.current = variantInUrl(pageUrl(), { academicYear, semester });
+    variantWanted.current = variantInUrl(pageUrl(), { academicYear, semester }, {
+      academicYear: academicYearOf(today),
+      semester: semesterOf(today),
+    });
   }
   /** The week, as the panel the Variant tabs control (#324). */
   const weekPanelId = useId();
@@ -657,10 +661,10 @@ function SemesterTimetable({
         timetable.version !== undefined &&
         awaitingFrom !== timetable &&
         !waitingForReread
-        ? { version: timetable.version, answer: timetable }
+        ? { version: timetable.version, answer: timetable, semester: { academicYear, semester } }
         : undefined,
     );
-  }, [timetable, awaitingFrom, waitingForReread, onRevision]);
+  }, [timetable, awaitingFrom, waitingForReread, onRevision, academicYear, semester]);
 
   /** Whatever became of the last click or press, the one being made now is the account owed. */
   const retireNotices = (): void => {
@@ -872,26 +876,32 @@ function SemesterTimetable({
    * The exam rail's read (#419), and which Variant it is about. Asked again for every Timetable
    * answer that lands — a Pick, a step, a Workspace change, another tab — because the exam period
    * is the Picks' and every one of those is a new account of them. The rail on screen stays until
-   * the next read arrives, but only over the Variant it was read for.
+   * the next read arrives, but only over the Variant it was read for — by position as well as
+   * name, since two Variants can share one (#322, #428).
    */
-  const [examRead, setExamRead] = useState<{ variantName: string; state: ExamRailState } | undefined>(undefined);
+  const [examRead, setExamRead] = useState<
+    { variantName: string; variantPosition: number | undefined; state: ExamRailState } | undefined
+  >(undefined);
   const examAsked = useRef(0);
   /** The rail is drawn while the Semester has picked Courses: an unread week has none to draw by. */
   const railShown = timetable.kind === "served" && timetable.picks.length > 0;
   useEffect(() => {
     if (timetable.kind !== "served" || timetable.picks.length === 0) return;
     const mine = (examAsked.current += 1);
-    const about = timetable.variantName;
-    void fetchExams(api, { academicYear, semester, variant: about, position: timetable.variantPosition }).then(
+    const about = { variantName: timetable.variantName, variantPosition: timetable.variantPosition };
+    void fetchExams(api, { academicYear, semester, variant: about.variantName, position: about.variantPosition }).then(
       (period) => {
         // an older read answering after a newer one was asked is not the account on screen
         if (examAsked.current !== mine) return;
-        setExamRead({ variantName: about, state: period === undefined ? { kind: "unread" } : { kind: "served", period } });
+        setExamRead({ ...about, state: period === undefined ? { kind: "unread" } : { kind: "served", period } });
       },
     );
   }, [timetable, academicYear, semester]);
   const railState: ExamRailState =
-    examRead !== undefined && timetable.kind === "served" && examRead.variantName === timetable.variantName
+    examRead !== undefined &&
+    timetable.kind === "served" &&
+    examRead.variantName === timetable.variantName &&
+    examRead.variantPosition === timetable.variantPosition
       ? examRead.state
       : { kind: "loading" };
   const sidePane = planDiffs.length > 0 || railShown;

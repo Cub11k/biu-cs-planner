@@ -3614,3 +3614,19 @@ it("takes a year in a route path only as four digits", async () => {
   // and the digits themselves still name the year
   expect((await get("/api/timetable/2027/fall/exams")).status).toBe(200);
 });
+
+/**
+ * #427: one history serves every Semester (ADR-0013), so the answer names the Semesters a step
+ * changed, and a page showing another Semester can say which one moved.
+ */
+it("names the Semester an undo changed", async () => {
+  await post("/api/workspace", {});
+  await post(PICKS, LECTURE);
+
+  const undone = await step(UNDO);
+
+  expect(undone.status).toBe(200);
+  await expect(undone.json()).resolves.toMatchObject({
+    semesters: [{ academicYear: 2027, semester: "fall" }],
+  });
+});

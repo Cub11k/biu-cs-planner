@@ -6,9 +6,10 @@ import {
   type EditHistory,
   type EditRefusal,
   type StateEdit,
+  type StateSnapshot,
   type Workspace,
 } from "@biu-cs-planner/app";
-import type { StateFileVersion, StateFileWarning } from "@biu-cs-planner/core";
+import type { Semester, StateFileVersion, StateFileWarning } from "@biu-cs-planner/core";
 
 /**
  * Undo and redo: one snapshot stack pair per State File, held here for the life of the
@@ -82,6 +83,11 @@ export type HistoryMove =
       at: number;
       /** The revision the file holds now: what the caller's next save is based on. */
       version: StateFileVersion | undefined;
+      /**
+       * The Semesters this step changed (#427): one stack serves every Semester (ADR-0013), so a
+       * page showing another one is told which, rather than seeing nothing move.
+       */
+      semesters: SemesterRef[];
       warnings: StateFileWarning[];
     } & HistoryAvailability)
   | ({
@@ -105,6 +111,32 @@ export type EditHistories = {
   undo(name: string, basedOn: StateFileVersion | undefined): Promise<HistoryMove>;
   redo(name: string, basedOn: StateFileVersion | undefined): Promise<HistoryMove>;
 };
+
+/** One Semester of one Academic Year, the way a Timetable and an Attempt both name it. */
+export type SemesterRef = { academicYear: number; semester: Semester };
+
+/**
+ * The Semesters whose Timetable or Attempts differ between two documents (#427), in the order
+ * they are first met. Derived from what a step wrote rather than recorded with the edit, so it
+ * is true of whatever the snapshot holds and needs nothing from the use case that made it.
+ */
+export function semestersChanged(before: StateSnapshot, after: StateSnapshot): SemesterRef[] {
+  const bySemester = (state: StateSnapshot) => {
+    const held = new Map<string, { ref: SemesterRef; items: unknown[] }>();
+    for (const item of [...state.timetables, ...state.attempts]) {
+      const key = `${item.academicYear}/${item.semester}`;
+      const entry = held.get(key) ?? { ref: { academicYear: item.academicYear, semester: item.semester }, items: [] };
+      entry.items.push(item);
+      held.set(key, entry);
+    }
+    return held;
+  };
+  const was = bySemester(before);
+  const is = bySemester(after);
+  const differs = (key: string): boolean =>
+    JSON.stringify(was.get(key)?.items) !== JSON.stringify(is.get(key)?.items);
+  return [...new Map([...was, ...is])].filter(([key]) => differs(key)).map(([, { ref }]) => ref);
+}
 
 /** Injected so a test can cross a bound without building eight megabytes of Picks. */
 export type HistoryBounds = { maxEntries?: number; maxBytes?: number };
@@ -322,6 +354,7 @@ export function editHistories(
       label: held.edit.label,
       at: held.edit.at,
       version: outcome.version,
+      semesters: semestersChanged(loaded.state, held.edit.previous),
       warnings: outcome.warnings,
       ...availability(stacks),
     };
