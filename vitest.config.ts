@@ -20,6 +20,15 @@ import { configDefaults, defineConfig } from "vitest/config";
  * the postinstall back, `--ignore-scripts` would stop it, so this stays the way it is
  * rather than becoming implicit again.) Without a browser, `npm run test:node` runs the
  * whole node project and passes.
+ *
+ * **Coverage is collected from both projects**, which is why `npm run coverage` names no
+ * project and therefore does need a browser. Measured on this tree, the node project alone
+ * reported `web/src/history.ts` at 68.51% of statements and 53.84% of functions, and
+ * `web/src/settings.ts` at 42.66% and 43.47%, while 18 browser tests exercised the first and
+ * the second is reached through a page. Both read 100% of functions once the browser project
+ * is counted, and the repository's never-entered functions drop from 38 to 12. A number that
+ * calls tested code untested is one a reader learns to discount, and then the measurement is
+ * worth nothing (issue #163).
  */
 export default defineConfig({
   test: {
@@ -32,7 +41,7 @@ export default defineConfig({
       reportsDirectory: "coverage",
       // `.tsx` is left out: a component is not measured until it can be rendered.
       include: ["{core,app,server,web}/src/**/*.ts"],
-      exclude: ["**/*.test.ts", "**/__fixtures__/**"],
+      exclude: ["**/*.test.ts", "**/*.contract.ts", "**/__fixtures__/**"],
     },
     projects: [
       {
@@ -62,7 +71,11 @@ export default defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            provider: playwright(),
+            // The one place the browser's language is pinned (#410): with no stored choice the
+            // page shows `navigator.languages`' first match (#173), so an unpinned run on a
+            // Hebrew host would render Hebrew where a test expects English. Tests that want a
+            // Hebrew browser override `navigator.languages` themselves.
+            provider: playwright({ contextOptions: { locale: "en-US" } }),
             // A desk, not a phone: the default 414px viewport leaves a five-column week
             // about a hundred pixels to live in, and every geometry assertion would then
             // be measuring a collapsed grid rather than the one a student sees. Wide

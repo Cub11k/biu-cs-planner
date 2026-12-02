@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DIRECTION, LANGUAGES, t } from "./strings.ts";
+import { DIRECTION, LANGUAGES, STRING_KEYS, t } from "./strings.ts";
 
 it("fills a placeholder with the value given for it", () => {
   expect(t("en", "catalogMissing", { year: 2027 })).toContain("2027");
@@ -15,4 +15,38 @@ it("answers in every language it offers, each with a direction", () => {
     expect(t(language, "timetable")).not.toBe("");
     expect(["ltr", "rtl"]).toContain(DIRECTION[language]);
   }
+});
+
+/**
+ * A placeholder is the one part of a string a translator can silently drop, and the type
+ * system cannot see it: `Record<StringKey, string>` says Hebrew has a row for `undoneEdit`,
+ * not that the row still has `{edit}` in it. A translation that lost one would print a
+ * sentence with a hole where the name of the edit belonged, in one language only.
+ */
+const placeholdersIn = (template: string): string[] =>
+  [...template.matchAll(/\{(\w+)\}/g)].map((found) => found[1]!).sort();
+
+it("keeps every placeholder in every language, so a translation cannot lose one", () => {
+  for (const key of STRING_KEYS) {
+    const [first = "en", ...rest] = LANGUAGES;
+    const expected = placeholdersIn(t(first, key));
+    for (const language of rest) {
+      expect(placeholdersIn(t(language, key)), `${key} in ${language}`).toEqual(expected);
+    }
+  }
+});
+
+/**
+ * The four sentences #232 added, in Hebrew as well as English (`CLAUDE.md`). The type makes a
+ * Hebrew row exist; this says it is not the English sentence copied across.
+ */
+it.each([
+  "picksBackupRefused",
+  "historyBackupRefused",
+  "settingsBackupRefused",
+  "picksSaveAnswerUnreadable",
+  "saveUnconfirmed",
+] as const)("has %s in Hebrew, and not as the English sentence", (key) => {
+  expect(t("he", key)).not.toBe(t("en", key));
+  expect(t("he", key)).toMatch(/[\u0590-\u05FF]/);
 });

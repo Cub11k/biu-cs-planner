@@ -6,7 +6,7 @@
  * tested against.
  *
  * The set it reads is the set the schemas let in, and not a wider one: `hh:mm` from `00:00`
- * through `23:59`, zero-padded, which is the spelling `CONTEXT.md` gives a time. `core` once
+ * through `23:59`, zero-padded, which is the spelling `GLOSSARY.md` gives a time. `core` once
  * read an unpadded hour that every one of those schemas refuses, and #54 ruled that second
  * opinion out (ADR-0012) — the schemas are the single source of truth for what a clock string
  * is, and this module turns one that has already passed one of them into a number.
@@ -17,7 +17,9 @@
  * a span carry — `pickedMeetingSchema` and `blockedTimeSchema` in `core/src/state/schema.ts`,
  * `meetingSchema` in `core/src/catalog/schema.ts`, `isClockTime` in `core/src/shoham/dialect.ts`
  * — and the same one `web/src/timetable/week.ts` reads with. Keeping the five spellings equal is
- * a matter of review: no test compares them (ADR-0012).
+ * guarded rather than left to review: `tools/ci/clock-pattern.test.ts` fails when a clock
+ * pattern anywhere in the repository reads an hour and a minute without this body (ADR-0012,
+ * issue #89).
  */
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 

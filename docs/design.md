@@ -1,6 +1,6 @@
 # Design
 
-Agreed on 2026-09-11 in a design interview. No code exists yet. Terms follow [`CONTEXT.md`](../CONTEXT.md); the reasons behind hard-to-reverse decisions are in [`docs/adr/`](adr/); background research is in [`docs/research/`](research/).
+Agreed on 2026-09-11 in a design interview, and built since in the order under [Build order](#build-order), which says how far that has got. Terms follow [`GLOSSARY.md`](../GLOSSARY.md); the reasons behind hard-to-reverse decisions are in [`docs/adr/`](adr/); background research is in [`docs/research/`](research/).
 
 **Next step:** build in the order under [Build order](#build-order).
 
@@ -12,6 +12,7 @@ The Timetable screen was settled by a throwaway prototype (`prototypes/timetable
 - The planner is used mostly around registration windows: right before each Semester, or once a year when registering for Spring in advance.
 - Two jobs: laying out a degree across Semesters (the Plan), and building the Timetable for an Academic Year. **The Timetable is the main reason the app exists** and works with only a Catalog, without a Plan or Requirements File.
 - It works offline. Personal data lives in real files on disk; the browser is only the screen.
+- **Several views of the same plan, open at once.** The workflow this replaces was a spreadsheet with four tabs open side by side, compared against each other — the author's own. So two tabs on one State File is a way of working the app supports, not an edge case it tolerates. It is why undo is one stack per document rather than per tab ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)), why a save the app made is not hidden from the watcher that saw it, and why the page carries the revision of the file its edit was based on instead of the server remembering the bytes it last served — see [External edits](#storage) and [ADR 0015](adr/0015-a-revision-is-a-content-hash-the-page-carries.md).
 
 ## Data
 
@@ -20,8 +21,8 @@ Three kinds of file, each with its own lifecycle, each carrying a `schemaVersion
 | File | Content | Changes |
 |---|---|---|
 | Catalog | Offerings of one Academic Year (Groups, Meetings, credits, Exams, Hebrew and English names) | Crawled once a year, re-crawled before registration windows |
-| Requirements File | Rules, Pools, Prerequisites, Offering Patterns, Equivalences, policies and Suggested Layout for one Program and Cohort | Yearly or less often |
-| State File | Attempts, Timetables, Pins, settings | Whenever the student edits |
+| Requirements File | Rules, Pools, Prerequisites, Offering Patterns, Equivalences, policies and Suggested Layout for one Program, across one or more Cohorts (`cohorts` in `core/src/requirements/schema.ts`, PR #319) | Yearly or less often |
+| State File | Attempts, Timetables, Pins, the student's Cohort and Programs, ticked Manual Requirements, settings (`stateSchema` in `core/src/state/schema.ts`, PR #330) | Whenever the student edits |
 
 - Zod schemas in `core` are the single source of truth. They generate TypeScript types, validate every file on load and every request, and export JSON Schema so hand-written Requirements Files get editor autocomplete and inline errors.
 - Migration functions upgrade older files on load, so old State Files keep opening.
@@ -61,18 +62,19 @@ Three kinds of file, each with its own lifecycle, each carrying a `schemaVersion
 Requirements form a tree of these building blocks:
 
 - `course(X)`, `allOf[…]`, `nOf(k, […])`, `credits(min, Pool)`
+- `total(min, Pool?)`: at least this many credits from every Course the student counts, or from a Pool's (#328). It takes no Course of its own, so it never competes with its siblings, needs no double-counting permission, is never reduced by a `cap` or an `exclusive`, counts each Course once, and cannot be Pinned to — the "totals count everything" of [Assignment](#assignment). A grand total written as a `credits` Requirement competes for Courses instead. See `core/src/requirements/schema.ts`.
 - `cap(max, Pool)`: at most this many credits from a Pool count
 - `exclusive[A, B]`: only one of them counts
 - Equivalence declarations for renumbered Courses
 - Prerequisites: `passed(X, minGrade?)`, concurrent taking allowed, a reference to a named set ("all first-year Courses"), or a Manual Requirement carrying the original text
 - Offering Pattern per Course: Fall, Spring or Year-long
-- Policies: passing grade, and whether a minimum grade is checked against the best or the latest passing Attempt
+- Policies: the passing grade, and which passing Attempt's grade counts — the best or the latest — when a Course was passed more than once. **The policy never decides whether a Course is completed**: any passing Attempt completes it, so a pass followed by a failed retake is still a pass under either policy (#327). It chooses the grade a minimum-grade check reads (ADR-0009). See `policiesSchema` in `core/src/requirements/schema.ts`.
 - Non-course requirements (English level, Hebrew expression, Jewish studies): Manual Requirements, or satisfied by exempt or credited Attempts
 - Programs: a base rule set plus a Track. A double major is two Programs evaluated against the same Attempts, with overlap rules.
 
 Anything the vocabulary cannot express becomes a Manual Requirement with its text. New building blocks are added only when real data forces them.
 
-**Every Requirement carries a stable id.** A Pin in the State File references a Requirement by that id and by nothing else, so an id has to survive a Requirements File being re-edited or reissued for a new Cohort — otherwise every Pin a student has made silently stops resolving. Ids are assigned by the maintainer writing the file, not derived from a Requirement's position in the tree or from its text, both of which move.
+**Every Requirement carries a stable id.** A Pin in the State File references a Requirement by that id and the Requirements File it is in, and a ticked Manual Requirement the same way (`GLOSSARY.md`, "Pin", ruled on #287), so an id has to survive a Requirements File being re-edited or reissued for a new Cohort — otherwise every Pin a student has made silently stops resolving. Ids are assigned by the maintainer writing the file, not derived from a Requirement's position in the tree or from its text, both of which move.
 
 ### Assignment
 
@@ -92,9 +94,10 @@ Anything the vocabulary cannot express becomes a Manual Requirement with its tex
   - Prerequisite order, allowing concurrent taking where the rule says so
   - Semester against the Offering Pattern, skipped when the pattern is unknown
   - Year-long Course split across years
-  - credit load per Semester
+  - credit load per Semester, against the student's credit load limit (a setting, default 24)
   - missing Requirements
   - progression deadlines, when the Requirements File defines them
+- **Each Warning names its target**, so a screen can put it on the right card: an Attempt (by its id) for the Prerequisite, Offering Pattern and Year-long checks, a Semester for credit load and a deadline, and a Program (by its Requirements File) for the missing Requirements, which it lists by id. For planning, a planned or registered Attempt counts as passed by the end of its Semester, and **a Warning that relied on one says which** (`reliesOn`, by Attempt id), so the screen can say "assuming you pass 89-110". See `core/src/plan/checks.ts`.
 
 ## Timetable
 
@@ -110,8 +113,11 @@ Decided in the prototype, because Pick state has to be readable at a glance acro
 - **Ink** (solid border, a thick edge and a tint in the Lesson Type's color) is a Pick.
 - **Red pen** (red border plus a diagonal wash) is a Clash.
 - **Hatching** is time already taken: Blocked Time, or a pencil option that would Clash.
+- **Not read yet** (dotted, in the pencil grey rather than a Lesson Type hue) is a Group whose Pick state nobody has read: the Catalog and the State File are asked for in parallel, so the week is drawn before the Picks are known, and drawing that as pencil would be a week affirming that nothing is picked. A click made on it is held and sent once the Picks arrive (#111).
 
-The three states need to differ in more than one property at once. Border style alone was too quiet to read. A previewed Group keeps its Clash styling, so hovering an option never makes it look safe.
+  Usually it lasts milliseconds, but it is **not** only transient: it is also what a week looks like when the State File could not be read at all, which does not resolve on its own. So it may not be drawn by dimming the tile — that composites its 11px detail line toward the paper and takes it below 3:1, and an opacity is the one colour change a token the dark scheme redefines cannot rescue. It carries no legend entry even so, because whenever it persists the notice line beside the week says in words *why* the Picks are unknown, which a swatch cannot; the legend is about Pick state, and this is about what has been read.
+
+The states need to differ in more than one property at once. Border style alone was too quiet to read. A previewed Group keeps its Clash styling, so hovering an option never makes it look safe.
 
 **Light and dark.** Every color is a CSS token, and the dark scheme redefines the tokens rather than filtering the page: the ground becomes a dark desk, "paper" a raised surface, and each Lesson Type hue is lifted until it reads on a dark tile. It follows the operating system, and an explicit choice overrides it in both directions. Component styles never hold raw color values.
 
@@ -129,20 +135,21 @@ The three states need to differ in more than one property at once. Border style 
 - **Untimed Groups** sit in a "No fixed time" strip under the grid. They count toward credits and Exams and never Clash.
 - **Clashes:** picked blocks that overlap sit side by side with a red border, as a Warning only.
 - **Tray contents:** the Semester's planned Attempts plus Courses added directly. Each Tray entry carries one chip per Lesson Type the Course has, filled with the Group number once picked and empty while missing, so what is still needed is visible without opening the Course.
-- **Tray badges:** "offered in the other Semester", "not in this year's Catalog", "not in Plan". Each badge links to its Plan Diff action.
+- **Tray badges:** "offered in the other Semester", "not in this year's Catalog", "not in Plan", "not scheduled", "planned in the other Semester", and "offered in the other Semester, already planned there", which has nothing to apply. Each actionable badge opens its Plan Diff action.
 - **Guidance:** a hint line above the grid tells a first-time student what to do, names what the selected Course still needs, and carries a legend for pencil, ink and red pen.
 
 ### Exams
 
 - Exams belong to the Offering and are shared by all Groups.
 - Every Moed is checked. A Clash is any two Exams on the same day, whichever Moed each belongs to; students decide what matters.
-- Spacing Warning when Exams are fewer than **3 days** apart (adjustable in settings).
+- Spacing Warning when Exams are fewer than **3 days** apart, adjustable in settings — and the stored setting is what the check is given, never a default standing in for it. The exam period is read per request, from the State File the threshold and the Picks are in plus that year's Catalog, because an Exam belongs to the Offering and no Pick carries one.
+- The threshold is a count of calendar days: **whole, and never negative**. `0` is allowed and means *never warn me about spacing* — the check warns on a gap *fewer* than the threshold and two Exams on one day are a Clash, so zero raises nothing. A write of anything else is refused as the shape of the request it is, before the domain sees it; a State File already holding one still opens, with the field at its default and a Warning naming it, because a bound on a value is not a reason to lose a student's file.
 - v1 draws the exam period as a **vertical rail** in the side pane rather than a list, so the gaps can be felt: one mark per Exam, the distance between marks proportional to the days between them, מועד ב lighter, tight gaps in red.
 
 ### Plan Diff
 
-- A Variant and the Plan never sync automatically. Divergences show as Plan Diffs, each with a one-click "apply to Plan" (move to the other Semester, drop, add).
-- Marking a Variant as registered offers to apply all its Plan Diffs at once.
+- A Variant and the Plan never sync automatically. Divergences show as Plan Diffs, each with a one-click "apply to Plan" (add, move here from another Semester, drop, move to the other Semester). No apply plans a Course twice in one Academic Year (#355).
+- Marking a Variant as registered offers to apply all its Plan Diffs at once, and applies the list the student was shown or nothing.
 
 ### Generator (after the manual grid)
 
@@ -151,7 +158,7 @@ The three states need to differ in more than one property at once. Border style 
 
 ## Screens
 
-1. **Timetable** (landing): year, Semester and Variant tabs on top; Tray on the left; grid in the middle; side panel with Clashes, Exams and Plan Diffs.
+1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed a Semester other than the one shown names that Semester (#427).
 2. **Plan:** a column per Semester, grouped by year. Course cards drag between columns, and Warnings show on the cards.
 3. **Progress:** the Requirement tree with satisfied and missing items, Pinning, and "what if I switched Track".
 4. **Courses:** Catalog search (department, Semester, day and time, Lesson Type). A Course page shows Groups, Exams, Prerequisites and the Requirements it can count toward.
@@ -160,7 +167,9 @@ The three states need to differ in more than one property at once. Border style 
    - State Files, with a picker when there are several
    - import and "check for data updates"
    - backups and restore
-   - settings: language, Exam spacing
+   - settings: language, Exam spacing, credit load limit (#291, default 24)
+
+   **First cut (#238):** whether the folder is a Workspace, with "create the workspace folders" when it is not (`POST /api/workspace`, whose refusal is worded without claiming nothing changed), and backups and restore: the snapshots newest first with a Restore on each (`GET /api/backups`, `POST /api/backups/restore`). A restore is based on the State File revision the listing serves beside the snapshots; it is an ordinary undoable edit, and every refusal it can answer with — `backup-refused` among them — has a sentence about a restore, not one borrowed from another screen — except the two generic save sentences, `workspaceNotReady` and `saveUnconfirmed`, which are true of any save. Over a State File that cannot be read (#412) the listing still serves that file's revision and a restore replaces it, its bytes kept in `.backups/` first; that one restore is not undoable ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)). Import, the State File picker and settings come later.
 
 ## Architecture
 
@@ -188,16 +197,38 @@ web/      thin React UI; talks only to the HTTP API through Hono's typed client.
     alice.state.json          (one or more State Files)
     .backups/
   ```
-- On first run the app offers to create this layout. Nothing is written without asking.
+- On first run the app offers to create this **Workspace Layout** — the folders above, which is what the code and both Workspace adapters mean by "the layout", and not the department's Suggested Layout. Nothing is written without asking.
+  - **Creating it is not transactional, and does not need to be** (#166). The adapter makes the folders one at a time and does not roll back, so a create refused part way — a `requirements` it cannot make after `catalogs` was made — leaves the earlier folders standing. What a refused create guarantees is that nothing already there was replaced, not that the folder is untouched. `status()` is how to see what it left: it reports which parts of the Workspace Layout are missing, and accepting the Workspace Layout again makes the rest once whatever refused it is fixed. A name the Workspace Layout needs that a plain file holds is not missing: `status()` reports it apart, under `notAFolder`, and the Workspace is not ready (`statusOf` in `app/src/workspace.ts`, #243, PR #316); `create` cannot make it, and the next create or write refuses it by name. A half-made Workspace Layout is a state the app can describe and recover from, of empty folders that cost nothing; a half-written State File is neither, which is why the write path is atomic and this one is not. So whatever the Workspace screen (#238) says after a refused create, it must not say that nothing was changed.
 - **Autosave:** every edit saves the State File after a short delay, using atomic writes.
 - **Undo/redo:** an edit is a pure function in `core`; `app` keeps the previous State File value on a
   stack with the label the use case supplied, and undo writes an earlier value back through the same
   guarded save. One stack per open State File, settings excluded, the last 100 edits or 8 MB, held in
   memory and gone on restart. There is no command concept ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)).
-- **Backups:** rotating snapshots in `.backups/` (last 20 saves plus one per day for 30 days), restorable from the Workspace screen.
-- **External edits:** each save carries the file version it was based on. If the file changed on disk meanwhile (Dropbox, git, an editor), the server refuses the overwrite. The app then reloads and reports whether the last edit could be re-applied.
+- **Backups:** rotating snapshots in `.backups/` (last 20 saves plus one per day for 30 days), restorable from the Workspace screen. Built in #67, and these are the decisions it made:
+  - **A snapshot is a copy of what a save replaced**, taken out of the bytes the save read for the external-edit guard and written before the rename. So a first save leaves no snapshot — it replaced nothing — and every save after it does. That reading is what makes "restoring first backs up what it replaced" fall out of the save path rather than being arranged: a restore is an ordinary save, so it snapshots like one.
+  - **Both halves of the retention rule keep, and what is left over is deleted**, never the other way round. The two disagree in the interesting cases: 200 saves in one afternoon keeps the last 20 *and* that day's newest once those age out; the app opened once a month keeps saves from months ago because they are among the last 20, so age alone deletes nothing; a day with nothing saved is a day with nothing to keep and no reason to hold on to something older. The rule is one pure function in the Workspace port (`backupsToPrune`), shared by both adapters so neither can prune differently, and the day a snapshot belongs to is a **UTC** day — a local one would re-bucket a student's snapshots when they changed timezone, and pruning is the part that destroys data.
+  - **A snapshot that cannot be written refuses the save.** `.backups/` is part of the Workspace Layout and a save already refuses when a part of it is missing, so an unwritable one refuses the save too — under a reason of its own, `backup-refused` (`BackupRefusedError` in the port, #229), and not `workspace-refused`, because the State File it was saving read perfectly well and the student must not be told otherwise. Saving anyway and quietly keeping no backup is invisible until the day it matters. **Pruning is the other way round**: it runs after the save, it only deletes, and a snapshot it could not remove is one too many rather than one too few, so it never costs a student their save.
+  - **A backup is not a `WorkspaceRef`.** Nothing above the port ever asks for one to be written, so there is no write for a ref to name; a third kind in that union would hand `write` a third target and would weaken `requireCatalogRef`, whose last line refuses on `ref.name`. `app` reaches snapshots through `listBackups` and `readBackup` and through nothing else, which costs it the ability to enumerate the folder itself and buys that the only thing writing into `.backups/` is the save.
+  - **A snapshot is read through the same reader a State File is**, `parseStateFile`, with the same migration table behind it — because opening a file an older build wrote is what a backup is *for*. It is forgiving in the same way too: a snapshot with one unreadable entry restores the rest and says what it dropped, and only one that is not a State File at all is refused.
+  - **The current `settings` survive a restore.** [ADR 0013](adr/0013-undo-is-snapshots-not-commands.md) keeps `settings` off a snapshot's type, so a restore cannot put a preference back — a restore is an undo of many edits at once, and undoing a Pick may not flip the UI language. The file in `.backups/` does hold the settings of its moment; the restore leaves them there.
+  - **The newest thing in `.backups/` is the state *before* the last save**, and never the last-saved content itself. A snapshot is of what a save replaced, and a save over a file somebody else wrote is refused by the external-edit guard before it reaches the snapshot — so when Dropbox, git or a second tab overwrites a State File, no copy of the student's last-saved content is taken. That is the right trade: the other writer's bytes are still on disk unoverwritten, which is the thing worth keeping, and the refusal is what keeps them. Written down so nobody reads `.backups/` as holding every revision of the file.
+  - **The Workspace screen calls the routes** (#238). `GET /api/backups` lists the moments and `POST /api/backups/restore` names one. A snapshot is named by **when it was taken** and never by a path, as every other route names a year, a Semester or a course number.
+  - **What a student is told when `.backups/` is the problem is that no backup could be made, so nothing was saved** (#229, PR #266). A `.backups` that is a plain file, or one the app may not write into, refuses the *save*; the adapter raises `BackupRefusedError` for anything that goes wrong in the snapshot step, `app/src/edit.ts` answers it as `backup-refused`, and each screen's map — exhaustive over `EditRefusal`, so the arm forced a string on every one — words it for what the student did: `picksBackupRefused` on the Timetable, `progressBackupRefused` on Progress, `settingsBackupRefused` for a preference, `planBackupRefused` on the Plan screen and `historyBackupRefused` for an undo or redo. None of them says the saved work could not be read, which before #229 the Timetable said about Picks that had read perfectly and were on screen.
+  - **Sentences the Workspace screen must not inherit when it is built.** `catalogRefusedByWorkspace` in `web/src/i18n/strings.ts` is about a *Catalog* read — "The workspace would not read the catalog file", said for the Catalog query's refused arm (#149) — and the Timetable's `workspace-refused` → `picksUnreadable` mapping is about Picks, and the five `…BackupRefused` sentences above are each about a change the student made on its own screen. None of them is true of a Workspace screen, and the reason word is shared across routes deliberately while the sentence must not be: a screen that reused one would tell a student their Picks are unreadable, or their click unsaved, when what happened is that a folder could not be created. The row that route wants was written out and measured on PR #150, and the Workspace screen (#238) is its caller: `workspaceCreateRefused` in `web/src/i18n/workspace.ts`.
+- **External edits:** each save carries the revision of the file it was based on. If the file changed on disk meanwhile (Dropbox, git, an editor, another tab), the server refuses the overwrite, and the page says so and re-reads the file as it now is.
+  - **A revision is a SHA-256 of the file's bytes as read, taken in the Workspace adapter, and the page holds it and hands it back.** Not an mtime, not the parsed document, and not the server remembering the bytes it last served: [ADR 0015](adr/0015-a-revision-is-a-content-hash-the-page-carries.md) records why each of those loses, and `GLOSSARY.md` glosses **Revision** against the other things this repo calls a version. The type is still spelled `StateFileVersion` and the field `version`.
+  - A save based on **no** revision is the claim that the file does not exist, and is refused when it does. So a client that forgets to send one can create a State File and can never overwrite one: forgetting fails closed.
+  - This is a refusal and not a Warning, and it is not the only one: every refusal in the app is about the folder or the file rather than about what the student chose. A folder that is not a Workspace yet is not silently made into one. A State File or a stored Catalog this build cannot read back is not overwritten, because it may be hand-edited and replacing it would lose whatever it holds — except by a restore of a backup (#412), which keeps the replaced bytes in `.backups/` first. And a target the Workspace will not touch at all — a name that is a path, a file resolving outside the folder, a file that is there and cannot be read — is refused as a `WorkspaceRefusedError` and not by this guard's `StateFileChangedError`, because nothing changed and there is no revision it could honestly report as found; reporting an unreadable file as absence instead would let a save based on there being no file overwrite one that was there all along. Every domain check, by contrast, is a Warning and the edit goes through, because a Warning costs the student nothing and leaves them the decision; here going through means destroying work nobody can see any more, and the Warning would be a note attached to the loss. **A read can be refused too, and that is not a Warning either** (#149): a Warning is a problem found in something that was read, and a Catalog query the Workspace would not let read has nothing to find one in. So `listOfferings` and `getOffering` answer a refusal with an arm of their own (`CatalogRefused` in `app/src/queries.ts`: #249's reason code and `app`'s sentence), a 409 on the Catalog routes and `catalogRefused` inside the exam period's 200, and their Warnings hold only what is wrong with a Catalog that was looked for.
+  - Reporting whether the refused edit could be re-applied is not built yet. ADR-0013 makes it tractable — an edit is a pure `state -> state` function, so it can simply be called again on the newly-read State — but what "could be re-applied" means when the function succeeds and produces something unrecognisable (a Pick re-applied into a Variant somebody deleted) needs its own ruling.
+- **Encoding:** a leading UTF-8 BOM is not content, and is dropped on read. Several Windows editors add one, and a Catalog dropped into `catalogs/` by hand or a State File somebody edited is exactly the file that arrives carrying one, so a file whose bytes begin with a BOM is read as the JSON it holds rather than coming back as text nothing can parse. The **revision is still of the bytes as read, BOM included**: two files differing only by a BOM are two files on disk, so one State File stored with a BOM and without it has two revisions — and a guard that called them one revision would be blind to whichever tool added or removed it.
 - The server watches the Workspace folder, not individual files, and the UI reloads on external changes. Watching the folder is what sees a Catalog *appear* — dropped into `catalogs/` by hand, arriving with a git clone, landing over Dropbox — which watching a file cannot. One `fs.watch` per watched folder — the Workspace root, `catalogs/` and `requirements/` — non-recursive, so that a `.git` inside the Workspace does not turn every git operation into a reload. `.backups/` is not watched: a rotating snapshot is written only by the app and nothing in it is shown, so once autosave lands its snapshots would otherwise be a reload each.
-- **How the page hears about it:** each settled burst of filesystem events moves a count, and `GET /api/workspace/changes` serves it; the page remembers the last count it saw and reloads what it is showing when the number differs. A count and not a version: it restarts at 0 with the server, and nothing compares a file against it. A number the page **asks for**, not news the server pushes: `web` reaches the domain only through the HTTP API and may gain no second source of truth, an `EventSource` cannot send the launch token in an `Authorization` header (which would put it in a query string, the arrangement [ADR-0004](adr/0004-localhost-auth-bearer-token.md) turned down), and a websocket upgrade needs a different adapter on each of Node, Bun and Deno — a Node-only API in a server that avoids them. Pushing can be added behind the same count later without `web` learning anything new.
+  - **The app's own writes move the count, on purpose.** Autosave, a Catalog import, an undo and a restore from a backup all land in a watched folder, and every one of them is reported: the folder really did change, and a counter that said otherwise would be lying. **Nothing suppresses anything** — the page is what stops being harmed. It re-fetches and reconciles rather than resetting, keeping what is on screen until the new answer arrives, so a reload a page triggered itself costs one loopback request and nothing visible. The fix lives in `web`, where the harm was, and not in the watcher (#88).
+    - Suppression in the Workspace adapter was rejected because **the count is global**: one number serves every poller and there is no per-connection state anywhere on that path, so an adapter that swallowed the event its own write caused would swallow it for *every* page. **Two tabs on one document**, which this app supports: tab A's save **is** tab B's external change, and both tabs hear it, including the tab that made it. The saving tab re-reads its own bytes — a wasted request, never a wrong screen — and tab B reloads, which is the behaviour the bullet above promises and the one a global suppression would quietly take away.
+    - Suppressing only the temporary file is insufficient: the rename onto the real name is the event that matters and is indistinguishable from an editor saving that file. Having the page tolerate exactly the next bump after its own save was rejected too, because a genuine external edit landing inside the same settle window is swallowed with it. And a save cannot simply *return* the count it caused: the count moves once the folder has gone quiet, which is long after the save's response went back.
+    - **Telling the app's own write from someone else's is the save guard's job, not the watcher's.** The guard answers it from content — the revision a save was based on — which is why it is exact where a filesystem event cannot be. The undo stacks answer the same question the same way, and it is why a State File changed on disk empties them ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)).
+    - **So `.backups/` stays a special case on its own merits, not as an instance of a general rule.** Nothing in it is ever shown, so watching it could only ever cause work. That is the whole reason, and it does not reach the root or `catalogs/`, where what is written *is* shown and an external edit to it is exactly what the watcher exists for.
+    - This binds the three tickets that save: the first save from the UI (#80), backups (#67) and undo (#73). None may add suppression, and each must leave the page able to tolerate its own write.
+- **How the page hears about it:** each settled burst of filesystem events moves a count, and `GET /api/workspace/changes` serves it; the page remembers the last count it saw and reloads what it is showing when the number differs. A count and not a revision: it restarts at 0 with the server, and nothing compares a file against it. A number the page **asks for**, not news the server pushes: `web` reaches the domain only through the HTTP API and may gain no second source of truth, an `EventSource` cannot send the launch token in an `Authorization` header (which would put it in a query string, the arrangement [ADR-0004](adr/0004-localhost-auth-bearer-token.md) turned down), and a websocket upgrade needs a different adapter on each of Node, Bun and Deno — a Node-only API in a server that avoids them. Pushing can be added behind the same count later without `web` learning anything new.
 - Bursts are debounced rather than throttled: an editor writing one file emits several events and a clone emits many, and each should be one reload, after the folder is quiet.
 
 ## Security
@@ -211,9 +242,10 @@ web/      thin React UI; talks only to the HTTP API through Hono's typed client.
 | Network access beyond loopback | Password required |
 | Another process running as the same user | Out of scope: it can read the Workspace directly |
 
-- The server binds `127.0.0.1` only. It rejects a non-localhost `Host`, cross-site `Origin` on writes, and non-`application/json` write bodies.
+- The server binds loopback only: `127.0.0.1` by default, and `--host` also accepts `localhost` and `::1` (bracketed as `[::1]` too), (`LOOPBACK_ADDRESSES` in `server/src/cli.ts`), the same three names the `Host` check accepts (`LOOPBACK_NAMES` in `server/src/guard.ts`). It rejects a non-localhost `Host`, cross-site `Origin` on writes, and non-`application/json` write bodies.
 - **Launch token:** the CLI opens `http://localhost:<port>/#t=<token>`. The page stores the token in `localStorage`, removes it from the URL, and sends `Authorization: Bearer <token>` on every request.
 - **Token storage:** the token lives in the user config directory, never the Workspace (which may be synced or committed). It is stable across restarts, so bookmarks keep working.
+- **Rotation:** `biu-cs-planner rotate-token` replaces it, and replacing the file is the whole of the revocation — the token has no expiry and nothing keeps a list of retired ones. This is the other half of the bullet above rather than a separate feature: stability is what makes a leak permanent, and the launcher prints the token inside a URL, which is what ends up in a pasted bug report or a screenshot. Written to a temporary name in the same directory and renamed over the token file, `0600` inside a `0700` directory, so an interrupted rotation leaves the old token whole rather than a truncated one the next launch would still match against `TOKEN_PATTERN` and trust for good. It prints the path and no URL: nothing is listening yet, so a port would be a guess, and reprinting a fresh secret into the scrollback that leaked the last one would undo the rotation being reported. **A command and not a button in the page:** a page holding a leaked token would otherwise be authorising its own replacement, and could lock the student out of their own planner — reaching the terminal proves more than holding the token does. **It finishes at the restart, not at the command:** a running server read the token once at startup and holds it in memory, so the retired token keeps opening that process until it exits. That is ruled, not merely current behaviour (#128): re-reading the file per request would put a filesystem touch and a new failure mode on the authentication path — a token file missing or unreadable mid-run would have to mean something other than "let everyone in" — and watching it would be a second watcher for one file, while the server is bound to loopback anyway. The reasoning is kept at the top of `server/src/token.ts`. So the cost is paid in words: `rotate-token`'s output and `--help` both say plainly that a server already running keeps the old token until it is restarted, and the output says to stop it with Ctrl-C, because a notice claiming the old token was refused already would tell a student they were safe with the leak still open. From the next start every bookmark and every open tab is refused, which is the point of it. An open tab keeps its retired token in `localStorage` and goes on sending it, so every read and write comes back 401 — and since #126 **it finds out on its own**: the change poll reports a refusal once on entering it and once on leaving it, the screens re-read, and the page says its launch token was refused (`tokenRetired`, distinct from `tokenMissing` for a page that never had one) — the Picks still leave the week, because they cannot be read, but the page says why instead of looking healthy.
 - **Pairing code:** a browser without a token is asked for a 6-digit code printed in the terminal. The code is single-use, expires after 5 minutes, and allows 5 attempts. Later, `biu-cs-planner url` prints the token URL.
 - **Password:** binding beyond loopback (`--host`) is refused unless a password is set. It is stored as a scrypt hash in the user config directory, with rate-limited login.
 
@@ -228,7 +260,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 5. **UI hardening:**
    - no `dangerouslySetInnerHTML`
    - links from data allowed only with `https:`
-   - strict CSP (`default-src 'self'`, no inline scripts)
+   - strict CSP, built in `server/src/ui.ts` (#170): `default-src 'self'`; the one inline script in the entry document, the scheme stamp, allowed by its hash — see `web/index.html`; `style-src 'self'` without `'unsafe-inline'`, since the Timetable grid's `style={{…}}` goes through the CSSOM, which CSP does not govern
    - `frame-ancestors 'none'`
    - `X-Content-Type-Options: nosniff`
 6. The "check for data updates" fetch happens on the server, as described under [Data repo](#data-repo).
@@ -245,6 +277,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 - **Port:** a fixed default port, **8900** (echoing BIU's 89- Computer Science prefix), so the URL is bookmarkable. If it is taken, the server uses the next free port and says so.
 - **Single instance:** a lock file in the Workspace. Launching again while one is running opens the browser to the running instance.
 - **Browser:** opens by default; `--no-open` skips it. The URL is always printed. The server runs in the foreground of the terminal.
+- **Logging:** none by default (#165). `--debug` writes every error the Workspace port throws to stderr, the external-edit guard's `StateFileChangedError` aside: a `WorkspaceRefusedError` — a refusal the app answers with a named reason — with its reason code (`refusalLine`), and any other error in its own words (`failureLine`, #357), each with its errno and `cause` chain and the launch token scrubbed out; the absolute Workspace path may appear, because the flag is opt-in and the terminal is the student's own. **The launch token never appears in it, in any mode**, and the page's answer is the same with or without the flag. Never a file: one in the Workspace would be data the app writes into the student's folder (ADR-0003). The rule is kept in `server/src/debug.ts` and on `WorkspaceRefusedError`'s `cause`.
 - **App updates:** `npx biu-cs-planner@latest`, or an in-app "check for app update" button (explicit click) that shows the command.
 - **Releases:** pushing a git tag triggers CI to test, build and publish.
 
@@ -278,9 +311,12 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 1. Schemas and migrations
 2. Shoham Importer and Catalog import (crawler built alongside, in its own repo)
 3. Timetable: manual grid, Variants, Clashes, Exams, Blocked Times; then the State File and Workspace storage
+   - Built, the Tray included: Variants, Blocked Times and the Tray landed in PR #317. Exams are checked (`app/src/exams.ts`, served at `/api/timetable/:year/:semester/exams`) and drawn as the side pane's exam-period rail, and every Semester of every Academic Year is reachable from the Semester tabs (PR #423).
 4. Requirement engine, Assignment solver, Progress
+   - The engine and the solver exist in `core` (`core/src/requirements/`, PR #319): the Requirements File, Progress evaluation and the Assignment solver. The app reaches them and the Progress screen shows them since PR #330 (`app/src/progress.ts`, `web/src/progress/`).
 5. Plan screen and Plan checks
 6. Plan Diffs
+   - Built: computed and applied in `core/src/plan/diffs.ts` (PR #353, #355), served with every Timetable answer, shown as Tray badges and in the side panel, and "mark registered" with "apply all" (`core/src/plan/registration.ts`).
 7. Generator
 8. Data repo index and "check for data updates"
 9. Hebrew translations
@@ -300,6 +336,8 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 ## Open facts
 
 - Is a minimum-grade Prerequisite checked against the best or the latest passing Attempt? A policy setting in the Requirements File until the author checks.
+- **Where does a Spring Cohort's Suggested Layout land?** Built (#293) as: a study year begins at the Cohort's own Semester and every Semester keeps the one the layout gives, so a Spring 2027 Cohort's year-1 Spring is 2027 Spring and its year-1 Fall is 2028 Fall (`studyPointAt` in `core/src/state/semester-order.ts`). It keeps every Offering Pattern and never puts two study points in one Semester; the cost is that year-1 Fall Courses land after year-1 Spring ones. Progression deadlines are placed by the same rule. Unconfirmed against the department's convention for mid-year Cohorts.
+- **What credit load is normal for a BIU CS Semester?** The Plan checks warn above the student's `creditLoadLimit`, which defaults to 24 (`DEFAULT_CREDIT_LOAD_LIMIT`, #291), on an estimate of about 20 credits in a full Semester. Unconfirmed against the department's figures.
 
 Answered on 2026-09-13 from a real crawl, in [`research/shoham-raw-shape.md`](research/shoham-raw-shape.md):
 

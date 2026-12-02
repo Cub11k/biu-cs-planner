@@ -83,9 +83,13 @@ beforeEach(() => {
     // the screen asks two routes as it opens: the Catalog, and the Picks it has to draw.
     // This fixture picks nothing, so the week here is pencil throughout.
     const { pathname } = new URL(url, location.href);
-    const body = pathname.startsWith("/api/timetable")
-      ? { variantName: "A", picks: [], clashes: [], warnings: [] }
-      : { offerings: [OFFERING] };
+    const body =
+      pathname === "/api/history"
+        ? // the header's two buttons ask this; nothing here is about them
+          { canUndo: false, canRedo: false }
+        : pathname.startsWith("/api/timetable")
+          ? { variantName: "A", picks: [], clashes: [], warnings: [] }
+          : { offerings: [OFFERING] };
 
     return new Response(JSON.stringify(body), {
       status: 200,
@@ -137,7 +141,11 @@ async function openWeek(language: Language): Promise<HTMLElement> {
   return mounted;
 }
 
-/** Emulates the media feature the dark scheme keys off. There is no `data-theme` stamp. */
+/**
+ * Emulates the media feature the dark scheme keys off. Nothing here stamps a
+ * `data-theme`, so these assertions are about the operating system's half of the
+ * scheme; an explicit choice overriding it is `../scheme.browser.test.tsx` (#114).
+ */
 async function colorScheme(scheme: "light" | "dark"): Promise<void> {
   const session = await cdp();
   await session.send("Emulation.setEmulatedMedia", {

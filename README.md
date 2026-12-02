@@ -3,24 +3,28 @@
 A local course planner for Bar-Ilan University Computer Science students: lay a degree out across
 Semesters, and build the weekly Timetable for an Academic Year.
 
-> **Status: early, and honest about it.** `0.1.0` is the first real release, and the Timetable
-> is what works: import a Catalog, pick a Group per Lesson Type, see Clashes, and find your
-> picks still there after a restart. The Plan, Progress and Requirements are designed and not
-> built. See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
+> **Status: early, and honest about it.** `0.2.0` adds the degree Plan, Progress and the
+> Workspace screen to the Timetable that `0.1.0` shipped. The Timetable now reaches every Semester
+> of every Academic Year, holds several named Variants, and draws the exam period beside the week.
+> Real Requirements Files for BIU's Programs are not published yet, and the Generator is not built.
+> See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
 
 ## What it is for
 
 - **The Timetable** is the main reason the app exists: pick a Group per Lesson Type and see
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
-  File. **This is the part that works today**, with one Variant per Semester — Exam spacing
-  and several named Variants side by side are designed and not built yet.
-- **The Plan** lays Attempts out across Semesters, and **Progress** evaluates them against a
-  Program's Requirements. **Neither is built yet.**
+  File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and a rail
+  that shows the exam period with Exam Clashes and dates that are too close together.
+- **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
+  evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
+  Variant and the Plan disagree.
+- **The Workspace screen** creates the folders it needs, and lists backups to restore from.
+  Edits can be undone and redone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
   browser is only the screen. The planner is used mostly around registration windows.
 - **Hebrew and English**, right-to-left supported from the first component.
 
-The vocabulary above is precise, and [`CONTEXT.md`](CONTEXT.md) defines every term in it.
+The vocabulary above is precise, and [`GLOSSARY.md`](GLOSSARY.md) defines every term in it.
 
 ## Running it
 
@@ -38,20 +42,71 @@ and opens a browser.
 | `--workspace <path>` | the Workspace folder to use (default: the current directory) |
 | `--no-open` | print the URL but open no browser |
 | `--host <address>` | the address to bind; loopback only, because serving further out needs a password and there is none yet ([ADR-0004](docs/adr/0004-localhost-auth-bearer-token.md)) |
-| `--help` | the same list |
+| `--help` | the same list, and the `rotate-token` command below |
 
 If port 8900 is taken it uses the next free one and says so. Stop it with Ctrl-C.
 
+## If somebody else has seen your launch token
+
+The launch token is what stops anything else on your machine from reading your plan, and the
+URL printed above carries it — so it is in your terminal scrollback, in your browser history,
+and in any screenshot or pasted bug report that included either. If that has happened:
+
+```sh
+biu-cs-planner rotate-token
+```
+
+That writes a new token and prints where it went. **A server already running keeps the old
+token until it is restarted** — it read the token once when it started and goes on accepting it
+until it exits — so stop the app with Ctrl-C if it is still running: the rotation only takes
+effect when you restart. That is deliberate rather than an oversight; the reasoning is at the
+top of [`server/src/token.ts`](server/src/token.ts).
+
+After that the old token is refused, and so is everything holding it: every bookmark you
+saved, and every tab still open on the planner. A tab that was already loaded notices within a
+couple of seconds, without being touched: it tells you its launch token was refused and to
+start the app from a terminal, and your picks leave the week, because the page cannot read them
+any more. They are safe on disk; the page simply cannot see them, and it says so rather than
+showing an empty week.
+
+Start the app again and open the address it prints. If it lands on port 8900 again, the tab you
+left open starts working on its own and its screen catches up by itself, because both tabs
+share the one stored token. If port 8900 was taken and the app moved, the old tab is on a
+different address, will only ever say the app is unreachable, and is worth closing.
+
+The token is one file, in your user config directory and never in your Workspace, because a
+Workspace gets synced and committed:
+
+| Where | Path |
+| --- | --- |
+| Linux, and anywhere `XDG_CONFIG_HOME` is set and `%APPDATA%` is not | `$XDG_CONFIG_HOME/biu-cs-planner/token`, or `~/.config/biu-cs-planner/token` |
+| macOS | `~/.config/biu-cs-planner/token` |
+| Windows | `%APPDATA%\biu-cs-planner\token` — `%APPDATA%` comes first here and is all but always set; on the rare Windows without it, the first row applies |
+
+Deleting that file does the same thing as the command, restart and all: the next launch finds
+no token and writes a fresh one, and a server already running keeps the old one until then. The
+command is only the way to do it without going near a dotfile.
+
+Rotating is a terminal command and not a button in the page on purpose. A page that had your
+leaked token could otherwise use it to replace itself, and lock you out of your own planner.
+
 ## Your files, and removing it
 
-Everything it keeps is in the folder you started it in, in plain JSON:
+Everything it keeps for *you* is in the folder you started it in, in plain JSON — the launch
+token above is the app's own and lives elsewhere:
 
 | Path | Holds |
 | --- | --- |
 | `catalogs/<year>.json` | a Catalog you imported, one file per Academic Year |
 | `requirements/` | Requirements Files, once there are any to put there |
 | `me.state.json` | your picks. One State File, and `me` is the only name it uses so far |
-| `.backups/` | reserved for backups; nothing writes here yet ([#67](https://github.com/Cub11k/biu-cs-planner/issues/67)) |
+| `.backups/` | a copy of your State File as it stood before each save: the last 20, plus one a day for 30 days |
+
+Every save but the first copies the file it is replacing into `.backups/` before overwriting
+it, so there is always something to go back to, and the oldest copies are cleared out on the
+rule in that table. They are ordinary JSON files named after the moment they were taken, so you
+can open one in any editor — but there is no button for putting one back yet: the screen that
+will offer it is not built, and the app has the route behind it and nothing that calls it.
 
 Those files are the whole of your data, and they are yours: removing the app never touches
 them, and deleting them never breaks the app.
@@ -104,7 +159,7 @@ your own.
 
 ## Documentation
 
-- [`CONTEXT.md`](CONTEXT.md) — the domain glossary; the words the code uses
+- [`GLOSSARY.md`](GLOSSARY.md) — the domain glossary; the words the code uses
 - [`docs/design.md`](docs/design.md) — the agreed design, build order, deferred items, open facts
 - [`docs/adr/`](docs/adr/) — why the hard-to-reverse decisions went the way they did
 - [`docs/research/`](docs/research/) — findings on BIU's data sources and on distribution

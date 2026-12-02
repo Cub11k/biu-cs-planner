@@ -184,7 +184,7 @@ credits at all — 100 of 186 Offerings managed it. Reading `sections` settles *
 Every per-Group record here carries `terms` too, but they add nothing: the `details` block already
 carries the same Exams for all 186 (course, Semester) pairs.
 
-**The word.** `CONTEXT.md` reserves *section* as a term to avoid for a **Group**, and that stands.
+**The word.** `GLOSSARY.md` reserves *section* as a term to avoid for a **Group**, and that stands.
 `sections` survives only where this file and the code quote the crawl's own key, the way `points`
 and `name_en` do. Everywhere else — prose, type names, Warnings — a record of this kind is a
 **per-Group detail record**, because a Group is what it describes.
@@ -237,6 +237,28 @@ over one without, whichever arrived later.
 first lecture Group carries both Moadim, while the second lecture Group and both tirgul Groups have
 **no exam table element on the page at all** — not an empty one. So an absent Exam list is silence,
 never a statement that the Offering has no Exam.
+
+### A sitting carries no Semester
+
+**Checked for #214 on 2026-10-25, against the 2026-09-13 Raw Crawl: no.** Every one of the 320
+sittings in its `details` and `sections` blocks has exactly three fields, `type`, `date` and
+`hour`, and the `type` is only ever `מועד א'` or `מועד ב'` — no `סמסטר א'` in the label and no
+other field beside it. A Year-long record carries the sittings of both exam periods in one list.
+Of the 57 Year-long records (those whose `hours` names two Semesters), two carry Exams, and both
+are 89-1100, read twice (once per block):
+
+```
+891100 Year-long: [ מועד א' 21/01/2027, מועד ב' 11/02/2027, מועד א' 30/06/2027, מועד ב' 25/07/2027 ]
+```
+
+Two `מועד א'` and two `מועד ב'`, told apart by nothing but their dates. The order happens to be
+Fall's pair then Spring's, but an order is not a field, and nothing says it holds for every page.
+So the Shoham Importer has nothing to record a sitting's Semester from, and the only route left
+is a date-to-Semester calendar — which the app does not have. The live `CourseDetails.aspx` page
+was not re-read for this; the crawl is that page's exam table as the crawler parsed it.
+
+Until one of those exists, the rail lists a Year-long Offering's sittings as Year-long with no
+Semester recorded and leaves them out of the spacing check (the maintainer's stopgap on #214).
 
 ## The raw files on hand
 
@@ -296,7 +318,7 @@ For the Importer:
 - Read provenance from the `meta` block, and warn only when there is none to read. The older
   crawls have no `meta`, and that is not an error.
 
-For the domain model: `CONTEXT.md` defines a Group as having "a lecturer", but the data has **zero
+For the domain model: `GLOSSARY.md` defines a Group as having "a lecturer", but the data has **zero
 or more**, and Untimed Groups are 144 of 510 rather than an edge case.
 
 ## Open facts this answers

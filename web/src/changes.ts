@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type createApiClient } from "./api.ts";
+import { askApi } from "./body.ts";
 
 /*
  * How the page hears that the Workspace changed under it: a Catalog dropped into
@@ -32,6 +33,9 @@ const realRepeat: Repeat = (poll, everyMs) => {
   return () => clearInterval(handle);
 };
 
+/** What the poll makes of an answer the route wrote. */
+type Count = { kind: "counted"; changeCount: number } | { kind: "refused" };
+
 export type WorkspacePollOptions = {
   everyMs?: number;
   repeat?: Repeat;
@@ -44,7 +48,28 @@ export type WorkspacePollOptions = {
  *
  * A count, never a value with meaning: the server restarts it at 0, so only the movement
  * says anything. An unanswered ask changes nothing and leaves the baseline alone — the
- * server being briefly away is not a change to the folder.
+ * server being briefly away is not a change to the folder. **Its coming back is reported once**,
+ * whatever the count: a screen whose re-read never arrived is showing what it last read, and a
+ * server restarted at the count the page last saw would otherwise never send it to look (#406).
+ *
+ * **A refused ask is the one exception, and it is #126's whole remedy.** A poll that fails is
+ * not news about the Workspace, which is why every other failure here is silent; a poll that
+ * fails *with a 401* is news about **the page**, and it is the only signal there is without a
+ * click. `biu-cs-planner rotate-token` replaces the launch token (ADR-0004), so a tab that
+ * was open and authenticated when the app was restarted holds a retired one — and before this
+ * it discarded every refused poll, kept showing what it had last read, and looked healthy
+ * until a reload or the next click.
+ *
+ * So a refusal is reported, and the reporting is deliberately a **transition** and not an
+ * answer: once per entry into refused, and once more when an ask is answered again. Reporting
+ * every refused ask would re-read the whole page twice a second for as long as the token
+ * stayed retired, and reporting none of the recoveries would leave a tab that *has* picked up
+ * the fresh token (the same origin's store, so opening the new address in the same browser is
+ * enough) still showing the sentence until something else re-rendered it.
+ *
+ * What it reports is still only "ask again". The sentence the student reads comes from the
+ * screens' own reads, each of which says what it is about the pane it owns — one source for
+ * it, rather than this module growing an opinion about the Picks.
  */
 export function workspaceChangePoll(
   client: ApiClient,
@@ -52,21 +77,46 @@ export function workspaceChangePoll(
 ): () => Promise<void> {
   let seen: number | undefined;
   let asking = false;
+  /** That the last answered ask was refused, so the next thing either way is worth reporting. */
+  let refused = false;
+  /** That the last ask never arrived: a screen may be keeping what it last read, labelled stale (#406). */
+  let away = false;
 
   return async (): Promise<void> => {
     if (asking) return; // a slow answer must not queue a second ask behind it
     asking = true;
     try {
-      const answer = await client.api.workspace.changes.$get();
-      if (!answer.ok) return;
+      const answer = await askApi<Count, unknown, { changeCount: unknown }>(
+        () => client.api.workspace.changes.$get(),
+        {
+          refused: () => ({ kind: "refused" }),
+          served: (body) =>
+            typeof body.changeCount === "number" ? { kind: "counted", changeCount: body.changeCount } : undefined,
+        },
+      );
+      if (answer.kind === "unauthorized") {
+        if (refused) return;
+        refused = true;
+        onChanged();
+        return;
+      }
+      // Any other refusal keeps the old silence, and leaves `refused` alone: a 500 from the
+      // route says nothing about this page's token, and nothing here can act on it. Nor does a
+      // server that is not answering: the next ask tries again, and the page shows what it has
+      // rather than an error for something the student did not do.
+      if (answer.kind === "unreachable") away = true;
+      if (answer.kind !== "counted") return;
 
-      const { changeCount } = await answer.json();
+      const { changeCount } = answer;
       const moved = seen !== undefined && changeCount !== seen;
+      // This page can be heard again, which is news about the page in the same way the refusal
+      // was: the screens are still showing whatever they could last read.
+      // So is a server answering again, which may have restarted at the count this page last saw.
+      const heard = refused || away;
+      refused = false;
+      away = false;
       seen = changeCount;
-      if (moved) onChanged();
-    } catch {
-      // the server is not answering: the next ask tries again, and the page shows what it
-      // has rather than an error for something the student did not do
+      if (moved || heard) onChanged();
     } finally {
       asking = false;
     }

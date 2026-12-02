@@ -19,6 +19,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "./index.css";
 import { App } from "./App.tsx";
+import { t } from "./i18n/strings.ts";
 import type { Offering } from "./timetable/catalog.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
 
@@ -77,6 +78,13 @@ beforeEach(() => {
     if (pathname === "/api/workspace/changes") {
       polls += 1;
       return json({ changeCount });
+    }
+    // answered before the fall-through, which counts Catalog asks: the header asks this one
+    if (pathname === "/api/history") return json({ canUndo: false, canRedo: false });
+    // and `App` asks this one, for the language the State File holds (#115). English and the
+    // schema's default spacing, so this file's assertions are about the Catalog and nothing else.
+    if (pathname === "/api/settings") {
+      return json({ language: "en", examSpacingDays: 3, version: "v1", warnings: [] });
     }
     if (pathname.startsWith("/api/timetable")) {
       // nothing is picked in this fixture: what is under test here is the Catalog
@@ -227,7 +235,7 @@ it("keeps the Catalog on screen while it re-reads after a change", async () => {
     if (asks < 2) throw new Error("the screen has not asked for the Catalog again");
   });
   expect(courseNumbers(mounted)).toEqual([BEFORE.courseNumber]);
-  expect(mounted.textContent).not.toContain("Loading the catalog");
+  expect(mounted.textContent).not.toContain(t("en", "catalogLoading"));
 
   release();
   await vi.waitFor(() => {
@@ -249,7 +257,7 @@ it("says it is loading on the first read, when there is nothing to keep", async 
   root.render(<TimetableScreen language="en" onLanguage={() => {}} today={TODAY} />);
 
   await vi.waitFor(() => {
-    if (!(mounted.textContent ?? "").includes("Loading the catalog")) {
+    if (!(mounted.textContent ?? "").includes(t("en", "catalogLoading"))) {
       throw new Error("the first load said nothing about loading");
     }
   });

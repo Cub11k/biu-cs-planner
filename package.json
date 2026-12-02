@@ -1,7 +1,7 @@
 {
   "name": "biu-cs-planner",
-  "version": "0.1.0",
-  "description": "A local course planner for Bar-Ilan University Computer Science students: build the weekly Timetable for an Academic Year, offline, in a folder you own. The degree Plan and Progress are not built yet.",
+  "version": "0.2.0",
+  "description": "A local course planner for Bar-Ilan University Computer Science students: lay a degree out across Semesters and build the weekly Timetable for an Academic Year, offline, in a folder you own.",
   "keywords": [
     "bar-ilan",
     "biu",
@@ -50,9 +50,13 @@
     "dev:web": "npm run dev --workspace web",
     "build": "npm run build --workspaces --if-present && npm run build:package",
     "build:package": "node tools/package/main.ts",
-    "coverage": "vitest run --project node --coverage",
+    "coverage": "vitest run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-results.json",
     "report": "npm run coverage --silent && node tools/pr-report/main.ts",
-    "review": "node tools/pr-review/main.ts"
+    "review": "node tools/pr-review/main.ts",
+    "lanes": "node tools/lanes/main.ts",
+    "mutate": "node tools/mutate/main.ts",
+    "test:repeat": "node tools/test-repeat/main.ts",
+    "test:counts": "node tools/test-counts/main.ts"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^0.126.0",

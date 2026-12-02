@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { DEFAULT_SETTLE_MS, watchWorkspace, type Schedule } from "./changes.ts";
 import { memoryWorkspace } from "./workspace.memory.ts";
+import { editStateFile } from "./edit.ts";
+import type { Workspace } from "./workspace.ts";
 
 /**
  * The settling is asserted against a clock the test holds, not the machine's: `settle()`
@@ -26,6 +28,27 @@ function manualClock(): { schedule: Schedule; settle: () => void; waiting: () =>
 }
 
 const CATALOG_2027 = { kind: "catalog" as const, academicYear: 2027 };
+
+const PIN = { courseNumber: "83112", requirementId: "core" };
+
+/**
+ * The app's own State File save, made the way production makes one: through `editStateFile`,
+ * which is the only path that writes a State File (`CLAUDE.md`, "Code guardrails", enforced by
+ * `tools/ci/state-file-writer.test.ts`). Calling `workspace.saveStateFile` from here would be a
+ * second write path, and it would also weaken what these tests claim — "the app's own write" is
+ * the write the app actually makes, and the events the counter has to count are that path's.
+ */
+async function saveThroughTheApp(workspace: Workspace): Promise<void> {
+  const outcome = await editStateFile(
+    workspace,
+    "alice",
+    { label: "pin-course", apply: (state) => ({ ...state, pins: [...state.pins, PIN] }) },
+    { basedOn: undefined },
+  );
+  // A save that did not happen would leave the counts below proving nothing.
+  expect(outcome.kind).toBe("saved");
+}
+
 
 it("starts at nothing having changed", async () => {
   const workspace = memoryWorkspace({ created: true });
@@ -104,8 +127,8 @@ it("counts a file that went away from outside", async () => {
 
 /**
  * A real watcher cannot tell the app's own write from an editor's, so this counts both. The
- * save-time guard that tells them apart — "each save carries the file version it was based
- * on" — is the other half of the design's paragraph and belongs with the writer (#63).
+ * save-time guard that tells them apart — "each save carries the revision of the file it
+ * was based on" — is the other half of the design's paragraph and belongs with the writer (#63).
  */
 it("counts the app's own write, because a watcher cannot tell whose it was", async () => {
   const workspace = memoryWorkspace({ created: true });
@@ -116,6 +139,76 @@ it("counts the app's own write, because a watcher cannot tell whose it was", asy
   clock.settle();
 
   expect(changes.changeCount()).toBe(1);
+  changes.stop();
+});
+
+/**
+ * The same for a State File save, which is the write autosave will make every few seconds and
+ * the one #88 was filed about. It is counted, deliberately: **the fix is that a page tolerates
+ * its own write, not that it is spared one** (see the ruling in `./changes.ts`). This counter
+ * is a single number served to every poller, so sparing the saving page would spare the other
+ * tab too, and for that tab the save is an external change (ADR-0013).
+ */
+it("counts the app's own State File save, which is the autosave case", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const clock = manualClock();
+  const changes = await watchWorkspace(workspace, clock);
+
+  await saveThroughTheApp(workspace);
+  clock.settle();
+
+  expect(changes.changeCount()).toBe(1);
+  changes.stop();
+});
+
+/**
+ * The app's own save and somebody else's edit in one burst are one reported change — one
+ * reload, which re-reads both, because collapsing is not swallowing.
+ *
+ * **What this cannot prove, and the next test can.** One is what a working counter reports and
+ * also what a counter that heard only one of the two would report, so this asserts the
+ * collapsing and not that both were heard. A single number is not separable that way; the
+ * discriminating question is whether an external edit is still counted *after* the app has
+ * written, which is the test below.
+ */
+it("collapses the app's own save and an external edit into one change", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const clock = manualClock();
+  const changes = await watchWorkspace(workspace, clock);
+
+  await saveThroughTheApp(workspace);
+  // somebody else, into the same still-open window
+  workspace.seed(CATALOG_2027, { schemaVersion: 1 });
+  clock.settle();
+
+  expect(changes.changeCount()).toBe(1);
+  changes.stop();
+});
+
+/**
+ * **A genuine external edit is never lost to the app having written.** The app saves, that
+ * burst settles, and somebody else's edit moves the count *again* — two changes, not one.
+ *
+ * This is the discriminating one, and the failure it guards is a suppression that latches:
+ * anything that decides "the app is the writer here" and keeps deciding it, or whose window
+ * outlives the write that opened it, reports one change instead of two and the student's own
+ * editor, Dropbox or git goes unheard. Unlike the test above, the two events are in separate
+ * bursts, so the count can say which of them it missed.
+ */
+it("counts an external edit that follows the app's own save, as a second change", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const clock = manualClock();
+  const changes = await watchWorkspace(workspace, clock);
+
+  await saveThroughTheApp(workspace);
+  clock.settle();
+  expect(changes.changeCount()).toBe(1);
+
+  // and now somebody else, in a burst of their own
+  workspace.seed(CATALOG_2027, { schemaVersion: 1 });
+  clock.settle();
+
+  expect(changes.changeCount()).toBe(2);
   changes.stop();
 });
 

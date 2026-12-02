@@ -1,3 +1,9 @@
+import { planEnglish, planHebrew } from "./plan.ts";
+import { progressEnglish, progressHebrew } from "./progress.ts";
+import { shellEnglish, shellHebrew } from "./shell.ts";
+import { timetableEnglish, timetableHebrew } from "./timetable.ts";
+import { workspaceEnglish, workspaceHebrew } from "./workspace.ts";
+
 /**
  * Every UI string goes through translation files, and right-to-left support is
  * mandatory from the first component (docs/design.md, "Language and direction").
@@ -14,146 +20,52 @@ export const LANGUAGES = ["en", "he"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 
+/**
+ * Every English string, composed from one table per screen (`./shell.ts`, `./plan.ts`,
+ * `./progress.ts`, `./timetable.ts`, `./workspace.ts`), so a feature adds its strings to its own screen's file and
+ * two features on two screens never edit one file (#366).
+ */
 const english = {
-  appName: "BIU CS Planner",
-  apiUnreachable: "API unreachable",
-
-  /** The other language, named in itself: the switch says where it takes you. */
-  otherLanguage: "עברית",
-
-  timetable: "Timetable",
-  academicYear: "{first}-{second}",
-  semesterFall: "Semester A",
-  semesterSpring: "Semester B",
-  semesterSummer: "Summer",
-
-  catalogHeading: "Courses in the catalog",
-  catalogSearch: "Search by name or number",
-  catalogLoading: "Loading the catalog…",
-  catalogEmpty: "No course matches",
-  catalogMissing: "No catalog for {year} yet. Import a crawl of Shoham to fill it.",
-  catalogUnreadable: "The catalog for {year} is there, but could not be read:",
-  catalogUnauthorized:
-    "This page has no launch token. Start the app from a terminal and open the address it prints.",
-
-  warningFileUnreadable: "The catalog file is not a catalog this app can read.",
-  warningSchemaTooNew: "The catalog was written by a newer version of the app.",
-  warningSchemaUnsupported: "The catalog's schema version is not one this app reads.",
-  warningWorkspaceRefused: "The workspace would not read the catalog file.",
-
-  hintChoose: "Choose a course to see when its groups meet, and click one to pick it.",
-  hintShowing: "Every group of {course} is on the week. Click one to pick it.",
-  legendPencil: "option",
-  legendInk: "picked",
-  legendClash: "clash",
-
-  pickedLabel: "Picked:",
-  picksNone: "Nothing picked yet.",
-  picksCount: "{count} groups picked.",
-  picksCountOne: "1 group picked.",
-  clashesCount: "{count} clashes.",
-  clashesCountOne: "1 clash.",
-  picksUnreadable: "Your saved picks could not be read, so the week shows none of them.",
-  picksNotSaved: "This folder is not a workspace yet, so nothing can be saved in it.",
-
-  noFixedTime: "No fixed time",
-  groupsCount: "{count} groups",
-  groupsCountOne: "1 group",
-
-  sunday: "Sunday",
-  monday: "Monday",
-  tuesday: "Tuesday",
-  wednesday: "Wednesday",
-  thursday: "Thursday",
-  friday: "Friday",
-
-  lessonLecture: "Lecture",
-  lessonTirgul: "Tirgul",
-  lessonLab: "Lab",
-  lessonSeminar: "Seminar",
-  lessonWorkshop: "Workshop",
-  lessonProject: "Project",
-  lessonSupport: "Support class",
-  lessonGuidance: "Guidance",
-  lessonColloquiumRequired: "Colloquium (required)",
-  lessonColloquiumElective: "Colloquium (elective)",
-  lessonDepartmentHours: "Department hours",
-  lessonThesis: "Thesis",
-  lessonDissertation: "Dissertation",
-  lessonExam: "Exam",
-  lessonRegistration: "Registration",
+  ...shellEnglish,
+  ...planEnglish,
+  ...progressEnglish,
+  ...timetableEnglish,
+  ...workspaceEnglish,
 } as const;
+
+/**
+ * A key in two tables would be one string silently winning the spread over the other, so a key
+ * in more than one is a compile error naming it.
+ */
+type Tables = [
+  typeof shellEnglish,
+  typeof planEnglish,
+  typeof progressEnglish,
+  typeof timetableEnglish,
+  typeof workspaceEnglish,
+];
+type KeysOf<T> = T extends unknown ? keyof T : never;
+type InTwoTables<T extends readonly unknown[]> = T extends readonly [infer First, ...infer Rest]
+  ? (keyof First & KeysOf<Rest[number]>) | InTwoTables<Rest>
+  : never;
+const noKeyInTwoTables: [InTwoTables<Tables>] extends [never] ? true : InTwoTables<Tables> = true;
+void noKeyInTwoTables;
 
 export type StringKey = keyof typeof english;
 
+/**
+ * Every key there is, so a test can walk them. Off the English object rather than written
+ * out, because a hand-kept list's failure mode is quietly ceasing to be the list.
+ */
+export const STRING_KEYS = Object.keys(english) as StringKey[];
+
 /** Typed against the English keys, so a missing Hebrew string is a compile error. */
 const hebrew: Record<StringKey, string> = {
-  appName: "מתכנן מדעי המחשב בר־אילן",
-  apiUnreachable: "ה-API אינו זמין",
-
-  otherLanguage: "English",
-
-  timetable: "מערכת שעות",
-  academicYear: "{first}-{second}",
-  semesterFall: "סמסטר א",
-  semesterSpring: "סמסטר ב",
-  semesterSummer: "קיץ",
-
-  catalogHeading: "קורסים בקטלוג",
-  catalogSearch: "חיפוש לפי שם או מספר",
-  catalogLoading: "טוען את הקטלוג…",
-  catalogEmpty: "אין קורס מתאים",
-  catalogMissing: "אין עדיין קטלוג לשנת {year}. ייבאו זחילה משוהם כדי למלא אותו.",
-  catalogUnreadable: "הקטלוג לשנת {year} קיים, אך לא ניתן לקרוא אותו:",
-  catalogUnauthorized:
-    "לדף הזה אין אסימון הפעלה. הפעילו את היישום מהמסוף ופתחו את הכתובת שהוא מדפיס.",
-
-  warningFileUnreadable: "הקובץ אינו קטלוג שהיישום יודע לקרוא.",
-  warningSchemaTooNew: "הקטלוג נכתב בגרסה חדשה יותר של היישום.",
-  warningSchemaUnsupported: "גרסת הסכימה של הקטלוג אינה נתמכת ביישום הזה.",
-  warningWorkspaceRefused: "סביבת העבודה סירבה לקרוא את קובץ הקטלוג.",
-
-  hintChoose: "בחרו קורס כדי לראות מתי הקבוצות שלו נפגשות, ולחצו על קבוצה כדי לבחור אותה.",
-  hintShowing: "כל הקבוצות של {course} מוצגות בשבוע. לחצו על קבוצה כדי לבחור אותה.",
-  legendPencil: "אפשרות",
-  legendInk: "נבחרה",
-  legendClash: "התנגשות",
-
-  pickedLabel: "נבחרו:",
-  picksNone: "עדיין לא נבחרה אף קבוצה.",
-  picksCount: "{count} קבוצות נבחרו.",
-  picksCountOne: "קבוצה אחת נבחרה.",
-  clashesCount: "{count} התנגשויות.",
-  clashesCountOne: "התנגשות אחת.",
-  picksUnreadable: "לא ניתן לקרוא את הבחירות השמורות, ולכן הן אינן מוצגות בשבוע.",
-  picksNotSaved: "התיקייה הזו אינה עדיין סביבת עבודה, ולכן לא ניתן לשמור בה דבר.",
-
-  noFixedTime: "ללא שעה קבועה",
-  groupsCount: "{count} קבוצות",
-  groupsCountOne: "קבוצה אחת",
-
-  sunday: "ראשון",
-  monday: "שני",
-  tuesday: "שלישי",
-  wednesday: "רביעי",
-  thursday: "חמישי",
-  friday: "שישי",
-
-  lessonLecture: "הרצאה",
-  lessonTirgul: "תרגיל",
-  lessonLab: "מעבדה",
-  lessonSeminar: "סמינריון",
-  lessonWorkshop: "סדנה",
-  lessonProject: "פרויקט",
-  lessonSupport: "תגבור",
-  lessonGuidance: "הדרכה",
-  lessonColloquiumRequired: "קולוקויום חובה",
-  lessonColloquiumElective: "קולוקויום רשות",
-  lessonDepartmentHours: "שעות מחלקה",
-  lessonThesis: "תיזה",
-  lessonDissertation: "דיסרטציה",
-  lessonExam: "בחינה",
-  lessonRegistration: "רישום",
+  ...shellHebrew,
+  ...planHebrew,
+  ...progressHebrew,
+  ...timetableHebrew,
+  ...workspaceHebrew,
 };
 
 const strings: Record<Language, Record<StringKey, string>> = { en: english, he: hebrew };

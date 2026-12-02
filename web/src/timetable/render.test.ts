@@ -14,7 +14,8 @@ import { courseName, type Group, type Offering } from "./catalog.ts";
 import type { GroupPick } from "./picks.ts";
 import { weekGroups } from "./week.ts";
 import { CoursePicker } from "./CoursePicker.tsx";
-import { CatalogNotice, TimetableScreen } from "./TimetableScreen.tsx";
+import { CatalogNotice } from "./CatalogPane.tsx";
+import { TimetableScreen } from "./TimetableScreen.tsx";
 import { WeekGrid } from "./WeekGrid.tsx";
 
 const group = (
@@ -54,12 +55,13 @@ const week = (
   offer: Offering | undefined,
   options: {
     language?: "en" | "he";
-    picks?: readonly GroupPick[];
+    /** The Picks, or `"unread"` for the State File nobody has read yet. */
+    picks?: readonly GroupPick[] | "unread";
     clashing?: ReadonlySet<string>;
   } = {},
 ): string => {
   const language = options.language ?? "en";
-  const picks = options.picks ?? [];
+  const picks = options.picks === "unread" ? undefined : options.picks ?? [];
 
   return renderToStaticMarkup(
     createElement(WeekGrid, {
@@ -118,6 +120,25 @@ it("draws a Group nobody picked in pencil, with no ink and no red pen", () => {
   expect(markup).toContain('class="tile"');
   expect(markup).toContain('aria-pressed="false"');
   for (const forbidden of ["is-picked", "is-clashing", "hatch", "blocked"]) {
+    expect(markup).not.toContain(forbidden);
+  }
+});
+
+/**
+ * #111: before the first Timetable answer the page has not read the State File, so a Group
+ * is neither a Pick nor an option that nobody took. It is drawn as neither — and
+ * `aria-pressed="mixed"` is what a screen reader is told, because `false` there would be
+ * the affirmative claim that this Group is not picked.
+ */
+it("draws a Group whose pick state has not been read as neither ink nor pencil", () => {
+  const markup = week(offering(THREE_GROUPS), { picks: "unread" });
+
+  expect(markup).toContain("tile is-unread");
+  // `mixed` and `busy` together: partly pressed on its own would claim the Group is half a
+  // Pick, which is as untrue as `false` claiming it is none
+  expect(markup).toContain('aria-pressed="mixed"');
+  expect(markup).toContain('aria-busy="true"');
+  for (const forbidden of ['aria-pressed="false"', "is-picked", "is-clashing"]) {
     expect(markup).not.toContain(forbidden);
   }
 });
@@ -239,6 +260,23 @@ it("offers the import only when the year simply has no Catalog", () => {
   );
 
   expect(markup).toContain("Import a crawl");
+});
+
+/**
+ * #149: a Workspace that would not touch the Catalog reaches this notice as a refusal, with no
+ * Warnings, and must still read as a file that could not be read — never as a year with no
+ * Catalog, which an empty Warnings list would otherwise mean. Both languages, from the tables.
+ */
+it("says a refused Catalog could not be read, in both languages, and never offers the import", () => {
+  const notice = (language: "en" | "he"): string =>
+    renderToStaticMarkup(
+      createElement(CatalogNotice, { language, academicYear: "2026-27", warnings: [], workspaceRefused: true }),
+    );
+
+  expect(notice("en")).toContain("could not be read");
+  expect(notice("en")).toContain("The workspace would not read the catalog file.");
+  expect(notice("en")).not.toContain("Import a crawl");
+  expect(notice("he")).toContain("סביבת העבודה סירבה לקרוא את קובץ הקטלוג.");
 });
 
 it("counts one Group as one, in both languages", () => {

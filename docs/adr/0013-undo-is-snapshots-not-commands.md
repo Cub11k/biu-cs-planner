@@ -25,10 +25,25 @@ Restoring a value cannot drift that way.
 - **It does not survive a restart.** The stack is in memory. `.backups/` is the durable record, and
   a second durable history of the same document would be a trap rather than a feature.
 - **It is bounded**: the last 100 edits, dropped sooner if the stack passes 8 MB.
+  **Amended 2026-10-11 (#145): the byte bound never drops the only entry.** The 8 MB protects the
+  process from a *long session*, a stack that grows an edit at a time without limit; it does not
+  protect it from a *large document*. The process already holds the document in order to have saved
+  it, so one snapshot of it costs no more than what is already in memory, and dropping it would make
+  the edit just made the one edit that cannot be taken back. An 8 MB State File is effectively
+  unreachable in any case. The count bound has no such exception.
 - **One API call is one entry.** The UI decides what an intent is, so a drag sends one call on drop
   and "apply all Plan Diffs" is a single labelled entry.
 - **One stack covers the document, minus settings.** Language and exam spacing are preferences that
   the control which set them can set back, and folding them in would let undoing a Pick flip the UI
   language.
-- **The save path is the undo path**, so the State File writer takes the version it is based on and
+- **The save path is the undo path**, so the State File writer takes the revision it is based on and
   the external-edit guard applies equally to an undo. A file changed on disk invalidates the stack.
+- **Amended 2026-10-25 (#412): a restore over a State File that cannot be read is not on the
+  stack.** It is the one edit allowed to replace such a file, because putting a backup back is the
+  remedy for exactly that file. There is no previous value to keep: the file was never a State, and
+  a snapshot of `newState()` would make an undo empty the document rather than put the file back.
+  The unreadable bytes are kept in `.backups/` instead, by the same guarded save that keeps every
+  replaced file, and the Workspace screen says so rather than offering an undo. The stack is
+  emptied too, by the rule above: the save was based on a revision the stack never wrote. And it
+  brings the snapshot's `settings` back, the one restore that does: there are no current settings
+  to keep, and the defaults would flip a Hebrew reader's page to English.
