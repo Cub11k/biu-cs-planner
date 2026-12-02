@@ -120,8 +120,12 @@ function Period({
               previous !== undefined &&
               warning?.kind === "exam-spacing" &&
               warning.nearby.some((near) => keyOf(near) === keyOf(previous));
-            // a later sitting of a Course already on the rail: its next Moed, drawn lighter
-            const resit = onRail.slice(0, index).some((before) => before.courseNumber === sitting.courseNumber);
+            // a later Moed of a Course on the rail, drawn lighter: one whose Moed is not the Course's
+            // first, by the Moed it names rather than by date — two Offerings of one Course can sit
+            // their Moed A on different days (#428), and מועד א sorts before ב and ג
+            const resit = onRail.some(
+              (other) => other.courseNumber === sitting.courseNumber && other.moed < sitting.moed,
+            );
             const gap = sitting.daysSincePrevious;
             const red = tight || clashing.has(key);
             return (

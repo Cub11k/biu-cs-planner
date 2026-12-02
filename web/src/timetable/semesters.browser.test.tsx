@@ -218,6 +218,15 @@ it("ignores a Variant the URL stored with another Semester", async () => {
   expect(reads("/api/timetable/2027/spring").every((r) => r.search === "")).toBe(true);
 });
 
+it("opens a bookmark from before the Semester was kept on its Variant in today's Semester (#428)", async () => {
+  history.replaceState(null, "", `${location.pathname}?variant=B&position=1`);
+  const mounted = mount();
+
+  await until(() => expect(selectedVariant(mounted)).toBe("B"));
+  expect(selectedSemester(mounted)).toBe("fall");
+  expect(reads("/api/timetable/2027/fall").at(0)?.search).toBe("?variant=B&position=1");
+});
+
 /**
  * #418's criterion 4: a click in flight while the tab changes. The save is held at the server, the
  * student shows Spring, and then the save answers. It was sent for Fall, the Semester it was made on,

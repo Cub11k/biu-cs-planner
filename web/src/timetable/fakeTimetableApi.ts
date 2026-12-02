@@ -95,6 +95,8 @@ export type FakeApi = FakeSemester & {
   planDiffs: FakePlanDiffs;
   /** While set, the registration preview waits for it before answering (#297). */
   registrationGate: Promise<void> | undefined;
+  /** While set, the exam period waits for it before answering (#428). */
+  examGate: Promise<void> | undefined;
   /** Set to refuse the next save as a file that changed under the page. */
   changeUnderneath: boolean;
   version: number;
@@ -173,6 +175,7 @@ export function installFakeApi(options: {
     ),
     saveGate: undefined,
     registrationGate: undefined,
+    examGate: undefined,
     sent: [],
     labels: [],
     undo: [],
@@ -362,6 +365,7 @@ export function installFakeApi(options: {
     const s = storeOf(`${year}/${semester}`);
     const { resolve, resolved, freeName, edited, view } = on(s);
     if (method === "GET" && route === "/exams") {
+      await fake.examGate;
       if (s.exams === "unreadable") return new Response("<html>500</html>", { status: 500 });
       const position = url.searchParams.get("position");
       return json({

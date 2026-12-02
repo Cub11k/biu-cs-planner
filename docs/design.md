@@ -158,7 +158,7 @@ The states need to differ in more than one property at once. Border style alone 
 
 ## Screens
 
-1. **Timetable** (landing): year, Semester and Variant tabs on top; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that today holds only the Plan Diffs, and only while there are any. The exam-period rail meant for it is not drawn yet (build order step 3).
+1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed a Semester other than the one shown names that Semester (#427).
 2. **Plan:** a column per Semester, grouped by year. Course cards drag between columns, and Warnings show on the cards.
 3. **Progress:** the Requirement tree with satisfied and missing items, Pinning, and "what if I switched Track".
 4. **Courses:** Catalog search (department, Semester, day and time, Lesson Type). A Course page shows Groups, Exams, Prerequisites and the Requirements it can count toward.
@@ -311,7 +311,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 1. Schemas and migrations
 2. Shoham Importer and Catalog import (crawler built alongside, in its own repo)
 3. Timetable: manual grid, Variants, Clashes, Exams, Blocked Times; then the State File and Workspace storage
-   - Built, the Tray included: Variants, Blocked Times and the Tray landed in PR #317. Exams are checked (`app/src/exams.ts`, served at `/api/timetable/:year/:semester/exams`), and the side pane's exam-period rail is not drawn yet.
+   - Built, the Tray included: Variants, Blocked Times and the Tray landed in PR #317. Exams are checked (`app/src/exams.ts`, served at `/api/timetable/:year/:semester/exams`) and drawn as the side pane's exam-period rail, and every Semester of every Academic Year is reachable from the Semester tabs (PR #423).
 4. Requirement engine, Assignment solver, Progress
    - The engine and the solver exist in `core` (`core/src/requirements/`, PR #319): the Requirements File, Progress evaluation and the Assignment solver. The app reaches them and the Progress screen shows them since PR #330 (`app/src/progress.ts`, `web/src/progress/`).
 5. Plan screen and Plan checks

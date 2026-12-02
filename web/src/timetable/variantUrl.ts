@@ -52,13 +52,19 @@ export function semesterInUrl(browser: VariantUrlBrowser | undefined): SemesterI
 
 /**
  * The Variant the URL names for the Semester `at`, or `undefined` for none — the primary. A Variant
- * the URL stored with another Semester, or with none, is not this Semester's to open.
+ * the URL stored with another Semester is not this Semester's to open. A URL that names no Semester
+ * is read as naming `today`'s, which is the Semester such a URL opens on: a bookmark from before the
+ * Semester was kept (#418) still opens its Variant (#428).
  */
-export function variantInUrl(browser: VariantUrlBrowser | undefined, at: SemesterInUrl): VariantInUrl | undefined {
+export function variantInUrl(
+  browser: VariantUrlBrowser | undefined,
+  at: SemesterInUrl,
+  today: SemesterInUrl,
+): VariantInUrl | undefined {
   try {
     if (browser === undefined) return undefined;
-    const stored = semesterInUrl(browser);
-    if (stored?.academicYear !== at.academicYear || stored.semester !== at.semester) return undefined;
+    const stored = semesterInUrl(browser) ?? today;
+    if (stored.academicYear !== at.academicYear || stored.semester !== at.semester) return undefined;
     const query = new URLSearchParams(browser.location.search);
     const name = query.get(NAME);
     if (name === null || name.trim() === "") return undefined;
