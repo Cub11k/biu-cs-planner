@@ -312,3 +312,30 @@ it("keeps the form open with its input when the save is refused, and closes it o
   expect(rows(mounted)[0]).toContain("night class");
   expect(mounted.querySelector("form.blocked-form")).toBeNull();
 });
+
+/**
+ * A save answered with no view landed (#414, #426): the form closes as for a served answer, says
+ * nothing about it not being saved, and the re-read draws the new row.
+ */
+it("closes the form when its save is answered with no view", async () => {
+  const mounted = await openWeek();
+  const served = globalThis.fetch;
+  // the fake accepts the save, and its answer is replaced by the no-view body the server sends
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await served(input, init);
+    return init?.method === "POST" && answer.ok
+      ? new Response(JSON.stringify({ noView: true, version: `v${fake.version}`, warnings: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : answer;
+  }) as typeof fetch;
+
+  blockedAction(mounted, "new").click();
+  await userEvent.fill(await field(mounted, t("en", "blockedLabel")), "night class");
+  blockedAction(mounted, "save").click();
+
+  await until(() => expect(mounted.querySelector("form.blocked-form")).toBeNull());
+  expect(mounted.querySelector("[data-blocked-not-saved]")).toBeNull();
+  await until(() => expect(rows(mounted)[0]).toContain("night class"));
+});

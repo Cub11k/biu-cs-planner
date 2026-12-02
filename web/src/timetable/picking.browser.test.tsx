@@ -1365,6 +1365,33 @@ it("sends the rest of the queue on the re-read after an answer it could not read
 });
 
 /**
+ * …and after one answered with no view (#414, #426): it landed and moved the file, so the next held
+ * click waits for the re-read rather than going out on the revision the first one spent.
+ */
+it("sends the rest of the queue on the re-read after an answer with no view", async () => {
+  const release = holdTheRead();
+  const mounted = await openWeek();
+
+  tileFor(mounted, "01").click();
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, STILL_LOADING);
+
+  noViewSave = true;
+  release();
+
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) {
+      throw new Error(`the click behind the no-view answer was not saved\n${traffic()}`);
+    }
+  });
+  expect(sent.filter((request) => request.method === "POST").map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+  ]);
+  expect(mounted.textContent).not.toContain(FILE_CHANGED);
+});
+
+/**
  * Two saves can be in flight at once now — a held click draining while the student clicks
  * again — and the second is refused because the first moved the file. If the success clears
  * the refusal's notice, the refused click is dropped with no account at all: #111's own

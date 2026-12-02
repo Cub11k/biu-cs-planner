@@ -481,8 +481,9 @@ export type Landed = Extract<EditOutcome, { kind: "saved" | "unchanged" }>;
  *
  * **Nor for a view that throws** (#395): a throw from `answer`'s own computation after the edit
  * landed — the solver, a check — is answered `no-view`, the landed revision and Warnings without a
- * view, on a 200 the server marks `noView`. No page reads that body yet: each takes it as an answer
- * it cannot read, which already re-reads the file, so the student is never told the edit failed.
+ * view, on a 200 the server marks `noView`. Every page reads that body as an edit that landed (#425):
+ * it keeps the revision, says the edit was saved, and re-reads for a view, so the student is never
+ * told the edit failed.
  */
 export async function editAndAnswer<Answer>(
   workspace: Workspace,
