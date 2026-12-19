@@ -55,6 +55,14 @@ export type ScreenRevision = {
   semester?: StepSemester;
 };
 
+/**
+ * The step the shell holds undo and redo off for, by the answer it was sent on, and — once that
+ * step's answer has asked the screen to re-read — why: it moved the file or may have (`moved`), or
+ * it was refused because someone else did (`stale`). Handed to the screen (#440), so the screen says
+ * why undo is off from the same moment the shell holds it, never from a moment of its own.
+ */
+export type StepWait = { on: object; why?: "moved" | "stale" };
+
 /** What the shell hands every screen. */
 export type ScreenProps = {
   language: Language;
@@ -69,6 +77,8 @@ export type ScreenProps = {
   stepRereads: number;
   /** How many presses of undo or redo there have been: a screen retires its own notices on one. */
   steps: number;
+  /** The step undo and redo are waiting on, while they wait (`StepWait`). */
+  steppedOn: StepWait | undefined;
   /**
    * The screen wrote the State File, or may have: the shell re-asks whether there is anything to
    * undo, and tells whatever else holds a revision — the language switch — to go and look. The
@@ -288,7 +298,7 @@ export function AppShell({
    * for the screen to catch up, because the revision on screen is spent from the moment a step
    * succeeds until the re-read lands. Held by identity, for the reason `ScreenRevision.answer` is.
    */
-  const [steppedOn, setSteppedOn] = useState<object | undefined>(undefined);
+  const [steppedOn, setSteppedOn] = useState<StepWait | undefined>(undefined);
   /**
    * The undo or redo this page last took, which way it went (the answer does not say), and the
    * Semester shown when it was pressed.
@@ -325,7 +335,7 @@ export function AppShell({
     setLastStep(undefined);
     setEditWarned(false);
     // claimed before the request goes out, so a press landing before its answer is not a second one
-    setSteppedOn(from.answer);
+    setSteppedOn({ on: from.answer });
 
     void history.step(direction, from.version).then((answer) => {
       setLastStep({ direction, answer, shown: from.semester });
@@ -341,6 +351,7 @@ export function AppShell({
         answer.kind === "unreadable-answer" ||
         (answer.kind === "refused" && answer.reason === "save-revision-unreadable");
       if (answer.kind === "moved" || stale || unknown) {
+        setSteppedOn({ on: from.answer, why: stale ? "stale" : "moved" });
         setStepRereads((count) => count + 1);
         // a move is a save, so it moved the revision the language switch is holding too
         if (answer.kind === "moved" || unknown) onEdited?.();
@@ -358,7 +369,7 @@ export function AppShell({
    * be in flight or waiting for its re-read.
    */
   const stepFrom =
-    revision !== undefined && !history.stepping && steppedOn !== revision.answer
+    revision !== undefined && !history.stepping && steppedOn?.on !== revision.answer
       ? (direction: Direction): void => takeStep(direction, revision)
       : undefined;
 
@@ -464,6 +475,7 @@ export function AppShell({
         workspaceChanges,
         stepRereads,
         steps,
+        steppedOn,
         onEdited: edited,
         onActed: acted,
         onRevision,

@@ -61,7 +61,7 @@ const REFUSAL_STRING = {
   "workspace-not-ready": "workspaceNotReady",
   "state-file-unreadable": "planFileUnreadable",
   "state-file-changed": "planStale",
-  "workspace-refused": "planFileUnreadable",
+  "workspace-refused": "planFileRefused",
   "backup-refused": "planBackupRefused",
   "save-revision-unreadable": "saveUnconfirmed",
 } as const satisfies Record<NonNullable<PlanRefusal>, StringKey>;

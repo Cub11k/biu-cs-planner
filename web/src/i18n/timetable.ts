@@ -133,6 +133,10 @@ export const timetableEnglish = {
    * (#345): undo and redo stay off until a read lands, and this says why.
    */
   undoWaitsForRead: "Undo and redo are off until the file can be read again, since your last change may have moved it.",
+  /** The same wait after an undo or redo refused because the file changed elsewhere (#440): no blame on the student's change. */
+  undoWaitsForReadElsewhere: "Undo and redo are off until the file can be read again, since it changed somewhere else.",
+  /** The button beside `picksStaleStillPossible` for a refused Pick (#409): sends that click again. */
+  picksReapply: "Do it again",
   /** Beside the Blocked Time form when its save did not land; the reason follows it (#324). */
   blockedNotSaved: "Not saved. What you typed is still here.",
 
@@ -370,6 +374,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
+  undoWaitsForReadElsewhere: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי הוא השתנה במקום אחר.",
+  picksReapply: "בצעו שוב",
 
   variantTabs: "חלופות",
   variantPrimaryMark: "ראשית",

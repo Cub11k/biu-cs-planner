@@ -17,6 +17,8 @@ export const progressEnglish = {
   progressMissing: "Missing",
   progressLoading: "Reading your progress…",
   progressFileUnreadable: "The file your work is saved in could not be read, so your progress cannot be shown.",
+  /** `workspace-refused`, raised by a failed write as well as a read (#262, #436): names both, claims neither. */
+  progressFileRefused: "The file your work is saved in could not be read or written.",
   progressStale:
     "The file your work is saved in changed somewhere else since this page read it, so that change was not saved. The page has been reloaded.",
   progressBackupRefused:
@@ -103,6 +105,7 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressMissing: "חסר",
   progressLoading: "קורא את ההתקדמות שלך…",
   progressFileUnreadable: "לא ניתן היה לקרוא את הקובץ שבו העבודה שלך שמורה, ולכן לא ניתן להציג את ההתקדמות.",
+  progressFileRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו העבודה שלך שמורה.",
   progressStale:
     "הקובץ שבו העבודה שלך שמורה השתנה במקום אחר מאז שהדף קרא אותו, ולכן השינוי לא נשמר. הדף נטען מחדש.",
   progressBackupRefused: "השינוי לא נשמר: לא ניתן היה ליצור קודם גיבוי של הקובץ שבו העבודה שלך שמורה.",

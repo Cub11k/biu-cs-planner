@@ -52,6 +52,7 @@ export function TimetableNotices({
   heldEditCount,
   heldLost,
   staleSave,
+  onReapply,
   planDiffStale,
   unknownSave,
   readsKept,
@@ -72,11 +73,13 @@ export function TimetableNotices({
   heldLost: boolean;
   /** The sentence for a click refused because the file had changed, while it is the account owed. */
   staleSave: StringKey | undefined;
+  /** Re-sends a refused Pick that would still work (#409), while that is offered. */
+  onReapply: (() => void) | undefined;
   planDiffStale: boolean;
   unknownSave: StringKey | undefined;
   readsKept: number;
-  /** That undo and redo are off until a re-read lands, and the week shown is one kept (#345). */
-  undoWaitsForRead: boolean;
+  /** Why undo and redo are off until a re-read lands, while the week shown is one kept (#345, #440). */
+  undoWaitsForRead: StringKey | undefined;
   notices: React.ReactNode;
   clashes: readonly Clash[];
   variantWarnings: readonly VariantWarning[];
@@ -105,6 +108,16 @@ export function TimetableNotices({
         {heldEditCount > 0 && <span>{t(language, "picksHeldForReread")}</span>}
         {heldLost && <span>{t(language, "picksHeldLost")}</span>}
         {staleSave !== undefined && <span>{t(language, staleSave)}</span>}
+        {onReapply !== undefined && (
+          <button
+            type="button"
+            data-reapply
+            onClick={onReapply}
+            className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-sm text-ink"
+          >
+            {t(language, "picksReapply")}
+          </button>
+        )}
         {planDiffStale && <span>{t(language, "planDiffStale")}</span>}
         {unknownSave !== undefined && <span>{t(language, unknownSave)}</span>}
         {/* the week is the last one read, kept over an answer nobody could read (#218) */}
@@ -112,7 +125,7 @@ export function TimetableNotices({
           <span>{t(language, "picksReadStale")}</span>
         )}
         {/* the edit or step before that read may have moved the file, so its revision is spent */}
-        {undoWaitsForRead && timetable.kind === "served" && <span>{t(language, "undoWaitsForRead")}</span>}
+        {undoWaitsForRead !== undefined && timetable.kind === "served" && <span>{t(language, undoWaitsForRead)}</span>}
         {/* the shell's own: the last press of undo or redo, the last preference */}
         {notices}
         {clashes.length > 0 && <span>{clashesSaid(language, clashes.length)}</span>}
