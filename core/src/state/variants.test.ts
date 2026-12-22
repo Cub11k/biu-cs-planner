@@ -7,6 +7,8 @@ import {
   deleteVariant,
   duplicateVariant,
   freeVariantName,
+  generatedVariantName,
+  generateVariant,
   renameVariant,
   resolveVariant,
   resolveVariantName,
@@ -446,4 +448,56 @@ it("reads a registered flag that is not a boolean as not registered, and keeps t
     ["A", undefined, 1],
     ["B", true, 0],
   ]);
+});
+
+describe("a Variant the Generator makes (#444)", () => {
+  const TIRGUL: GroupPick = { ...LECTURE, lessonType: "תרגיל", groupNumber: "02" };
+  const source = {
+    name: "A",
+    primary: true,
+    registered: true,
+    picks: [{ ...LECTURE, courseNumber: "89-999" }, LECTURE],
+    tray: ["89-120", "89-110"],
+  };
+  const other = { name: "B", primary: false, picks: [], tray: [] };
+  const held = (): State =>
+    stateSchema.parse({ schemaVersion: 1, timetables: [{ ...FALL_2027, variants: [source, other] }] });
+
+  it("goes right after its source with the candidate's Picks and the source's Tray, and is no primary", () => {
+    const state = generateVariant(held(), at("A"), "A (generated 1)", [TIRGUL]);
+
+    expect(state.timetables[0]?.variants).toEqual([
+      source,
+      // 89-999 was in the source's Tray through its Pick, so it is not lost with that Pick
+      { name: "A (generated 1)", primary: false, picks: [TIRGUL], tray: ["89-120", "89-110", "89-999"] },
+      other,
+    ]);
+  });
+
+  it("is made beside the Variant shown in a Semester that holds none yet, which is the primary", () => {
+    const state = generateVariant(empty(), at("A"), "A (generated 1)", [LECTURE]);
+
+    expect(tabs(state)).toEqual([
+      ["A", true],
+      ["A (generated 1)", false],
+    ]);
+    expect(state.timetables[0]?.variants[1]?.picks).toEqual([LECTURE]);
+  });
+
+  it("fills the copy and not another Variant that has its name already", () => {
+    const twice = generateVariant(held(), at("B"), "A", [TIRGUL]);
+
+    expect(twice.timetables[0]?.variants[0]).toEqual(source);
+    expect(twice.timetables[0]?.variants[2]).toMatchObject({ name: "A", picks: [TIRGUL] });
+  });
+
+  it("is named after its source with the first number free, within what the API can address", () => {
+    const once = createVariant(held(), at("A (generated 1)"));
+    const long = "x".repeat(200);
+
+    expect(generatedVariantName(held(), at("A"))).toBe("A (generated 1)");
+    expect(generatedVariantName(once, at("A"))).toBe("A (generated 2)");
+    expect(generatedVariantName(once, at("B"))).toBe("B (generated 1)");
+    expect(generatedVariantName(held(), at(long))).toBe(`${"x".repeat(186)} (generated 1)`);
+  });
 });

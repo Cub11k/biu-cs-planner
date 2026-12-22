@@ -114,8 +114,8 @@ function sourcesFor(courseNumbers: readonly string[], offerings: readonly ExamSo
  * The threshold is the **stored** one and never a caller-supplied one: it is a preference, and a
  * caller that could override it would be a second opinion about a student's own setting. The
  * value is always there to pass — `settingsSchema` gives the field a non-null default — so
- * `checkExams`'s own default is not what this path relies on; that default stays for the callers
- * which have no State File to read, the generator among them (`core/src/timetable/exams.ts`).
+ * `checkExams`'s own default is not what this path relies on; that default stays for a caller
+ * which has no State File to read (`core/src/timetable/exams.ts`).
  *
  * Refused only for the State File, as `readTimetable` is: the Picks and the threshold are in it,
  * so without it there is no question to answer. A Catalog that cannot be served is not a refusal

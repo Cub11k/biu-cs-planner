@@ -1,0 +1,268 @@
+/// <reference types="@vitest/browser-playwright" />
+/**
+ * The Generator pane on the Timetable (#445): the candidates listed best first with why, a Variant
+ * made of one and its tab shown, and a sentence for every answer that has no candidate to list.
+ *
+ * A browser, because what is under test is a press, a request and a re-render. The API is the fake in
+ * `./fakeTimetableApi.ts`, with the Generator's two routes answered here: the ranking is `core`'s.
+ * Every wait is on something the screen shows, never on time. Fixture data is invented (ADR-0006).
+ */
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import "../index.css";
+import { t, type Language } from "../i18n/strings.ts";
+import type { Offering } from "./catalog.ts";
+import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
+import type { Candidates } from "./generator.ts";
+import { TimetableScreen } from "./TimetableScreen.tsx";
+
+const LECTURE = "הרצאה";
+const OFFERING: Offering = {
+  courseNumber: "89-110",
+  nameHebrew: "מבוא",
+  nameEnglish: "Intro",
+  credits: { known: true, total: 5 },
+  semesters: ["fall"],
+  groups: ["01", "02"].map((number) => ({ number, lessonType: LECTURE, lecturers: [], meetings: [] })),
+  exams: { known: false, sittings: [] },
+};
+const choices = (groupNumber: string) => [{ courseNumber: "89-110", lessonType: LECTURE, groupNumber }];
+
+const FOUND: Candidates = {
+  variantName: "A",
+  variantPosition: 0,
+  trayCourses: 1,
+  candidates: [
+    { choices: choices("02"), blockedMinutes: 0, freeDays: 4, gapMinutes: 30, earliestStart: "10:00" },
+    { choices: choices("01"), blockedMinutes: 60, freeDays: 1, gapMinutes: 0, earliestStart: null },
+  ],
+  leftOut: [],
+  stopped: null,
+  version: "v0",
+  warnings: [],
+  catalogWarnings: [],
+  catalogRefused: null,
+};
+
+let fake: FakeApi;
+let host: HTMLElement;
+let root: Root;
+let startedAt = "";
+/** What the candidates route answers: a body, or `undefined` for one that cannot be read. */
+let found: Candidates | undefined;
+/** While set, the edit answers this refusal instead of making a Variant. */
+let refuse: string | undefined;
+
+beforeEach(() => {
+  startedAt = `${location.pathname}${location.search}${location.hash}`;
+  found = FOUND;
+  refuse = undefined;
+});
+afterEach(() => {
+  history.replaceState(null, "", startedAt);
+  root.unmount();
+  host.remove();
+  fake.restore();
+});
+
+async function openPane(language: Language = "en"): Promise<HTMLElement> {
+  fake = installFakeApi({
+    offerings: [OFFERING],
+    variants: [{ name: "A", primary: true, picks: [], tray: ["89-110"] }],
+  });
+  const rest = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), location.href);
+    const about = found === undefined ? undefined : { ...found, variantName: "A" };
+    if (pathname.endsWith("/candidates")) {
+      return about === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json(about);
+    }
+    if (!pathname.endsWith("/variants/generated")) return rest(input, init);
+    const body = JSON.parse(String(init?.body)) as { basedOn: string; choices: ReturnType<typeof choices> };
+    fake.sent.push({ method: "POST", pathname, search: "", body });
+    if (refuse !== undefined || body.basedOn !== `v${fake.version}`) {
+      return Response.json({ reason: refuse ?? "state-file-changed", warnings: [] }, { status: 409 });
+    }
+    fake.version += 1;
+    fake.variants.push({
+      name: "A (generated 1)",
+      primary: false,
+      picks: body.choices.map((choice) => ({ ...choice, meetings: [] })),
+      tray: ["89-110"],
+    });
+    return rest(pathname.replace("/variants/generated", "?variant=A%20(generated%201)&position=1"));
+  }) as typeof fetch;
+
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  root.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />,
+  );
+  await vi.waitFor(() => expect(toggle().disabled).toBe(false));
+  toggle().click();
+  await vi.waitFor(() => {
+    expect(pane()).not.toBeNull();
+    expect(pane()!.textContent).not.toContain(t(language, "generatorLoading"));
+  });
+  return pane()!;
+}
+
+const toggle = () => host.querySelector<HTMLButtonElement>('[data-generator="toggle"]')!;
+const pane = () => host.querySelector<HTMLElement>('[data-generator="pane"]');
+const listed = () => [...host.querySelectorAll<HTMLElement>('[data-generator="candidate"]')];
+const why = (candidate: HTMLElement) =>
+  [...candidate.querySelectorAll('[data-generator="why"] li')].map((line) => line.textContent);
+const make = (index: number) => listed()[index]!.querySelector<HTMLButtonElement>('[data-generator="make"]')!;
+const said = () => host.querySelector('[data-generator="said"]')?.textContent;
+
+it("lists the candidates best first, each with its four numbers in words", async () => {
+  await openPane();
+
+  expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  expect(listed().map(why)).toEqual([
+    [
+      "0 minutes inside blocked times",
+      "4 free days, Sunday to Friday",
+      "30 minutes of gaps between meetings",
+      "Earliest start 10:00",
+    ],
+    [
+      "60 minutes inside blocked times",
+      "1 free day, Sunday to Friday",
+      "0 minutes of gaps between meetings",
+      "No meetings at a fixed time",
+    ],
+  ]);
+  expect(listed()[0]!.textContent).toContain("Intro: Lecture 02");
+  expect(said()).toBeUndefined();
+});
+
+it("makes a Variant of the candidate pressed, and shows its tab", async () => {
+  await openPane();
+
+  make(1).click();
+
+  await vi.waitFor(() =>
+    expect(host.querySelector<HTMLElement>('[role="tab"][data-variant][aria-selected="true"]')?.dataset.variant).toBe(
+      "A (generated 1)",
+    ),
+  );
+  expect(fake.sent.filter(({ pathname }) => pathname.endsWith("/generated")).map(({ body }) => body)).toEqual([
+    { variant: "A", position: 0, choices: choices("01"), basedOn: "v0" },
+  ]);
+  // the pane gives way to the week it made, and the focus goes back to what opened it
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(document.activeElement).toBe(toggle());
+});
+
+it("says a candidate is gone, and stays open over the list worked out again", async () => {
+  await openPane();
+  refuse = "group-not-in-catalog";
+  found = { ...FOUND, candidates: FOUND.candidates.slice(0, 1) };
+
+  make(1).click();
+
+  await vi.waitFor(() => {
+    expect(pane()!.textContent).toContain(t("en", "generatorGone"));
+    expect(listed()).toHaveLength(1);
+  });
+  expect(make(0).disabled).toBe(false);
+});
+
+it("is refused as stale like any other edit, and can be pressed again on the week read since", async () => {
+  await openPane();
+  fake.version += 1; // another tab saved
+
+  make(0).click();
+  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksStale")));
+  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  make(0).click();
+
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "A (generated 1)"]);
+});
+
+it("says when a limit stopped the search, with candidates found and without", async () => {
+  found = { ...FOUND, stopped: "time" };
+  await openPane();
+  expect(said()).toBe(t("en", "generatorStopped"));
+  expect(listed()).toHaveLength(2);
+
+  toggle().click();
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  found = { ...FOUND, stopped: "iterations", candidates: [] };
+  toggle().click();
+  await vi.waitFor(() => expect(said()).toBe(t("en", "generatorStoppedNone")));
+});
+
+it("names the Courses left out, and why each was", async () => {
+  found = {
+    ...FOUND,
+    trayCourses: 3,
+    leftOut: [
+      { courseNumber: "89-999", why: "no-offering" },
+      { courseNumber: "89-110", why: "no-groups" },
+    ],
+  };
+  await openPane();
+
+  expect([...host.querySelectorAll("[data-generator-left-out]")].map((line) => line.textContent)).toEqual([
+    "89-999 is left out: this semester's catalog does not have it.",
+    "Intro is left out: the catalog lists no groups for it.",
+  ]);
+  expect(listed()).toHaveLength(2);
+});
+
+it.each([
+  ["every combination has a Clash", { trayCourses: 2 }, "generatorNone"],
+  ["the Tray is empty", { trayCourses: 0 }, "generatorTrayEmpty"],
+  [
+    "every Course is left out",
+    { trayCourses: 1, leftOut: [{ courseNumber: "89-999", why: "no-offering" }] },
+    "generatorNothingToCombine",
+  ],
+] as const)("says why there is no candidate when %s", async (_when, over, key) => {
+  found = { ...FOUND, candidates: [], ...over, leftOut: "leftOut" in over ? [...over.leftOut] : [] };
+  await openPane();
+
+  expect(said()).toBe(t("en", key));
+  expect(listed()).toEqual([]);
+});
+
+it("says the answer could not be read, and never that there is nothing", async () => {
+  found = undefined;
+  const opened = await openPane();
+
+  expect(opened.textContent).toContain(t("en", "generatorUnread"));
+  expect(said()).toBeUndefined();
+});
+
+it("says there is no Catalog, rather than that its Courses are left out", async () => {
+  found = {
+    ...FOUND,
+    candidates: [],
+    leftOut: [{ courseNumber: "89-110", why: "no-offering" }],
+    catalogWarnings: [{ kind: "no-catalog-for-year", academicYear: 2027 }],
+  };
+  const opened = await openPane();
+
+  expect(opened.textContent).toContain("No catalog for");
+  expect(opened.querySelector("[data-generator-left-out]")).toBeNull();
+  expect(said()).toBeUndefined();
+});
+
+it("is in Hebrew and runs right to left", async () => {
+  const opened = await openPane("he");
+
+  expect(getComputedStyle(opened).direction).toBe("rtl");
+  expect(why(listed()[0]!)).toEqual([
+    "0 דקות בתוך זמנים חסומים",
+    "4 ימים פנויים, ראשון עד שישי",
+    "30 דקות חלון בין מפגשים",
+    "ההתחלה המוקדמת ביותר 10:00",
+  ]);
+  // the first candidate is on the right, and the second to its left
+  const [first, second] = listed().map((candidate) => candidate.getBoundingClientRect());
+  expect(second!.right).toBeLessThanOrEqual(first!.left);
+});

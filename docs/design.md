@@ -153,12 +153,14 @@ The states need to differ in more than one property at once. Border style alone 
 
 ### Generator (after the manual grid)
 
-- It lists valid Group combinations for the Tray, ranked by preferences: free days, earliest start, gaps, Exam spacing, Blocked Times. It creates Variants that the student then adjusts by hand.
-- It runs under hard time and iteration limits.
+- It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. The Variant's own Picks are not kept fixed.
+- **The default ranking, in this order:** fewer minutes inside a Blocked Time, more free days (of Sunday to Friday), fewer gap minutes between Meetings on one day, a later earliest start. A Blocked Time is ranked against and never drops a candidate. Exam spacing is not a key: Exams belong to a Course and not to a Group, so every candidate over one Tray has the same spacing. Tuning the preferences is deferred.
+- It runs under hard time and iteration limits (`GENERATOR_LIMITS` in `app/src/generator.ts`). A search a limit stopped says so and still lists the best found up to then, which may not be the best there is.
+- The candidates are computed on every read and never stored. "Make a Variant of this" records one as a new Variant, `<source name> (generated N)`, beside the one it was generated for and with its Tray: one undo step, never primary and never registered, refused when the Catalog no longer holds one of its Groups. The student then adjusts it by hand (#444, #445).
 
 ## Screens
 
-1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
+1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them, with the button that opens the Generator's suggestions below those; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
 2. **Plan:** a column per Semester, grouped by year. Course cards drag between columns, and Warnings show on the cards.
 3. **Progress:** the Requirement tree with satisfied and missing items, Pinning, and "what if I switched Track".
 4. **Courses:** Catalog search (department, Semester, day and time, Lesson Type). A Course page shows Groups, Exams, Prerequisites and the Requirements it can count toward.
@@ -320,6 +322,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 6. Plan Diffs
    - Built: computed and applied in `core/src/plan/diffs.ts` (PR #353, #355), served with every Timetable answer, shown as Tray badges and in the side panel, and "mark registered" with "apply all" (`core/src/plan/registration.ts`).
 7. Generator
+   - Built, its first slice (#442): the search and the ranking in `core`, served at `/api/timetable/:year/:semester/candidates`, and the pane under the Variant tabs that makes a Variant of a candidate. Tuning the preferences, generating across several Semesters and picking into an existing Variant are not.
 8. Data repo index and "check for data updates"
 9. Hebrew translations
 
@@ -332,7 +335,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 - Manual English name edits (an overrides file in the Workspace)
 - Full exam calendar view, beyond the timeline
 - Refining the dark palette: the current lesson-type hues read as too neon
-- Generator preference details
+- Tuning the Generator's preferences: its ranking order is fixed
 - Data repo index format
 
 ## Open facts

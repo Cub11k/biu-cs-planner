@@ -1,0 +1,62 @@
+/**
+ * The Generator pane's strings (#445), in the Timetable.
+ *
+ * One of the tables `./strings.ts` composes into one `t()`. Hebrew is typed against this file's
+ * English keys, so a key missing from either language fails the typecheck.
+ */
+export const generatorEnglish = {
+  generatorOpen: "Suggest timetables",
+  generatorHeading: "Suggested timetables for {name}",
+  generatorLoading: "Working out timetables…",
+  generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
+  generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
+  generatorNothingToCombine: "No course to schedule here has groups to choose from.",
+  generatorNone: "Every combination of groups has a clash, so there is no timetable to suggest.",
+  generatorStopped:
+    "The search stopped at its limit before trying every combination, so there may be a better one than these.",
+  generatorStoppedNone:
+    "The search stopped at its limit before finding a timetable without a clash. There may still be one.",
+  generatorLeftOutNoOffering: "{course} is left out: this semester's catalog does not have it.",
+  generatorLeftOutNoGroups: "{course} is left out: the catalog lists no groups for it.",
+  generatorOption: "Option {number}",
+  generatorCourseGroups: "{course}: {groups}",
+  generatorGroup: "{lessonType} {number}",
+  generatorSeparator: ", ",
+  generatorBlocked: "{minutes} minutes inside blocked times",
+  generatorFreeDays: "{days} free days, Sunday to Friday",
+  generatorFreeDaysOne: "1 free day, Sunday to Friday",
+  generatorGaps: "{minutes} minutes of gaps between meetings",
+  generatorStart: "Earliest start {time}",
+  generatorNoStart: "No meetings at a fixed time",
+  generatorMake: "Make a variant of this",
+  generatorGone: "That variant was not made: the catalog or your variants changed. The suggestions were worked out again.",
+  /** The undo stack's name for it, said by the shell. */
+  editGenerateVariant: "making a suggested variant",
+} as const;
+
+export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
+  generatorOpen: "הצעת מערכות",
+  generatorHeading: "מערכות מוצעות עבור {name}",
+  generatorLoading: "מחשב מערכות…",
+  generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
+  generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
+  generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",
+  generatorNone: "בכל צירוף של קבוצות יש התנגשות, ולכן אין מערכת להציע.",
+  generatorStopped: "החיפוש נעצר במגבלה שלו לפני שנוסו כל הצירופים, ולכן ייתכן שיש מערכת טובה מאלה.",
+  generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
+  generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
+  generatorLeftOutNoGroups: "{course} לא נכלל: בקטלוג אין לו קבוצות.",
+  generatorOption: "אפשרות {number}",
+  generatorCourseGroups: "{course}: {groups}",
+  generatorGroup: "{lessonType} {number}",
+  generatorSeparator: ", ",
+  generatorBlocked: "{minutes} דקות בתוך זמנים חסומים",
+  generatorFreeDays: "{days} ימים פנויים, ראשון עד שישי",
+  generatorFreeDaysOne: "יום פנוי אחד, ראשון עד שישי",
+  generatorGaps: "{minutes} דקות חלון בין מפגשים",
+  generatorStart: "ההתחלה המוקדמת ביותר {time}",
+  generatorNoStart: "אין מפגשים בשעה קבועה",
+  generatorMake: "יצירת חלופה מזו",
+  generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
+  editGenerateVariant: "יצירת חלופה מוצעת",
+};

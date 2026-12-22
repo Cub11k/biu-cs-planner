@@ -1,5 +1,5 @@
-import { DEFAULT_VARIANT_NAME, type VariantRef } from "./picks.ts";
-import type { State, Timetable, Variant } from "./schema.ts";
+import { DEFAULT_VARIANT_NAME, variantAt, withVariant, type VariantRef } from "./picks.ts";
+import type { GroupPick, State, Timetable, Variant } from "./schema.ts";
 import { timetableAt, variantNamed, withTimetable, type TimetableAt } from "./timetable.ts";
 
 /**
@@ -149,6 +149,51 @@ export function duplicateVariant(state: State, from: VariantRef, name: string): 
     const index = variants.indexOf(source);
     return [...variants.slice(0, index + 1), copy, ...variants.slice(index + 1)];
   });
+}
+
+/** The longest Variant name the API takes, so a longer one could never be addressed again. */
+const LONGEST_NAME = 200;
+
+/**
+ * What a Variant the Generator makes from another is called (#444): `<source name> (generated N)`,
+ * with the smallest `N` no Variant of the Timetable has. A long source name is cut to make room.
+ */
+export function generatedVariantName(state: State, from: VariantRef): string {
+  const taken = new Set(timetableAt(state, from)?.variants.map((variant) => variant.name));
+  for (let count = 1; ; count++) {
+    const suffix = ` (generated ${count})`;
+    const name = from.variant.slice(0, LONGEST_NAME - suffix.length) + suffix;
+    if (!taken.has(name)) return name;
+  }
+}
+
+/**
+ * Makes a new Variant of one Generator candidate (#444), right after the one it was generated for:
+ * the candidate's Picks, and the source's Tray. Never primary and never registered, as a duplicate
+ * is not.
+ *
+ * The Courses the source had picked are written into the copied Tray, because they were in the
+ * source's through its Picks, and one the Generator left out would otherwise vanish from the copy.
+ *
+ * A source the file does not hold is made first, empty: a Semester whose Tray is only planned
+ * Attempts shows a Variant no file holds yet, and without it the new one would be the Timetable's
+ * only Variant and not primary.
+ */
+export function generateVariant(
+  state: State,
+  from: VariantRef,
+  name: string,
+  picks: readonly GroupPick[],
+): State {
+  const held = variantAt(state, from) === undefined ? createVariant(state, from) : state;
+  const source = variantAt(held, from)!;
+  const tray = [...new Set([...source.tray, ...source.picks.map((pick) => pick.courseNumber)])];
+  const position = variantPosition(held, from)! + 1;
+  return withVariant(duplicateVariant(held, from, name), { ...from, variant: name, position }, (copy) => ({
+    ...copy,
+    tray,
+    picks: [...picks],
+  }));
 }
 
 /** Renames a Variant where it stands. A name already in use is a Warning, not a refusal. */

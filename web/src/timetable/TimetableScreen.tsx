@@ -59,6 +59,8 @@ import {
   type VariantUrlBrowser,
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
+import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
+import { generateVariant, type Candidate } from "./generator.ts";
 import { ExamRail, type ExamRailState } from "./ExamRail.tsx";
 import { fetchExams } from "./exams.ts";
 
@@ -883,6 +885,23 @@ function SemesterTimetable({
         }
       : undefined;
 
+  /**
+   * "Make a Variant of this" for one of the Generator's candidates (#445): an ordinary edit, and the
+   * Variant made is the one shown next. One the server would no longer make wrote nothing, so the
+   * Timetable is read again in its place, as after a stale Plan Diff.
+   */
+  const onMakeGenerated = async (choices: Candidate["choices"]): Promise<MadeAnswer> => {
+    let gone = false;
+    const answer = await sendEdit(async (query, basedOn) => {
+      const made = await generateVariant(api, query, choices, basedOn);
+      if (made.kind !== "candidate-gone") return made;
+      gone = true;
+      return fetchTimetable(api, query);
+    }, followAnswer);
+    if (gone) return "gone";
+    return answer?.kind === "served" || answer?.kind === "no-view" ? "made" : "not-made";
+  };
+
   /** Adding a Course to the Tray, which also shows its Groups: it is there to be scheduled. */
   const onAddToTray =
     timetable.kind === "served"
@@ -1197,6 +1216,14 @@ function SemesterTimetable({
             onShow={showVariant}
             panelId={weekPanelId}
             edits={variantEdits}
+          />
+          <GeneratorPane
+            language={language}
+            academicYear={academicYear}
+            semester={semester}
+            timetable={timetable}
+            nameOf={nameOf}
+            onMake={onMakeGenerated}
           />
           {confirming !== undefined && (
             <RegistrationConfirm
