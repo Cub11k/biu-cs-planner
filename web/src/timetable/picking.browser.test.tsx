@@ -1849,6 +1849,48 @@ it("says a click refused after the student left its Semester was not saved", asy
   await waitForText(mounted, NOT_SAVED);
 });
 
+/** …and one held behind it, which the answer brings no week for. */
+it("says a click held behind one answered with no view after the student left was not saved", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "03", "Tirgul").click();
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  const releaseSaves = holdTheSaves();
+  release();
+  await vi.waitFor(() => {
+    if (saves().length !== 2) throw new Error("the first held click was never sent");
+  });
+  mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click();
+  await vi.waitFor(() => {
+    if (!sent.some((request) => request.pathname.includes("/spring"))) throw new Error("never left");
+  });
+  noViewSave = true;
+  releaseSaves();
+  await waitForText(mounted, NOT_SAVED);
+  expect(saves().length, traffic()).toBe(2);
+});
+
+/** A click refused is no Pick of the student's, so it does not make another writer's of that Group theirs. */
+it("never sends a held Pick over another writer's, though the student had clicked that Group and been refused", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  changedUnderneath = true;
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, FILE_CHANGED);
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  picks = [pickOf("02")];
+  release();
+  await waitForText(mounted, NOT_SAVED);
+  expect(tileFor(mounted, "02").classList.contains("is-picked")).toBe(true);
+  expect(saves().length, traffic()).toBe(1);
+});
+
 /** Of two Variants sharing a name one may have taken the other's place: by a deletion of either, or of one before. */
 it.each([
   ["one of the two is gone", [{ name: "A", primary: true }, { name: "A", primary: false }], 0, [{ name: "A", primary: true }]],

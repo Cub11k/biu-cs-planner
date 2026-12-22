@@ -608,8 +608,15 @@ function SemesterTimetable({
       answer: TimetableResult,
       follow?: (served: Extract<TimetableResult, { kind: "served" }>) => void,
     ): TimetableResult => {
-    // Refused after the student left, so nothing below is drawn. The one reason left out may have saved.
-    if (left.current && answer.kind === "refused" && answer.reason !== "save-revision-unreadable") onUnsent();
+    // Not saved, and answered after the student left, so nothing below is drawn. The one reason left
+    // out may have saved.
+    if (
+      left.current &&
+      (answer.kind === "unauthorized" ||
+        (answer.kind === "refused" && answer.reason !== "save-revision-unreadable"))
+    ) {
+      onUnsent();
+    }
     // The file is not what this page was showing, so the click was refused rather than
     // allowed to destroy whoever else's edit (#90). The week on screen is kept and
     // re-read: replacing it with the refusal would blank a week the student can still
@@ -678,7 +685,7 @@ function SemesterTimetable({
     [setTimetable, onEdited, onUnsent, onScreen, dropRead],
   );
 
-  /** The last Group this page sent a Pick of, by Course and Lesson Type: not another writer's (#440). */
+  /** The last Group this page picked, or may have, by Course and Lesson Type: not another writer's (#440). */
   const lastPicked = useRef(new Map<string, string>());
 
   /**
@@ -704,7 +711,6 @@ function SemesterTimetable({
       sentOn: TimetableState,
     ): Promise<TimetableResult> => {
       const slot = { courseNumber: group.courseNumber, lessonType: group.lessonType };
-      if (!remove) lastPicked.current.set(JSON.stringify(slot), group.number);
       const done = remove
         ? removePick(api, query, slot, basedOn)
         : // the snapshot is taken from the Meetings the page was showing: a Pick carries the
@@ -722,6 +728,8 @@ function SemesterTimetable({
 
       return done.then((answer) => {
         settle(answer);
+        const mayHaveSaved = answer.kind !== "refused" || answer.reason === "save-revision-unreadable";
+        if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), group.number);
         if (
           answer.kind === "refused" &&
           answer.reason === "state-file-changed" &&
@@ -816,8 +824,13 @@ function SemesterTimetable({
     madeOn: Served,
     send: (on: Served) => Promise<TimetableResult | undefined>,
     still: HeldEdit["still"] = () => true,
-  ): Promise<TimetableResult | undefined> =>
-    new Promise((resolve) => {
+  ): Promise<TimetableResult | undefined> => {
+    // asked for by a read answered after the student left, when nothing drains the queue any more
+    if (left.current) {
+      onUnsent();
+      return Promise.resolve(undefined);
+    }
+    return new Promise((resolve) => {
       heldEdits.current.push({
         madeOn,
         still,
@@ -826,6 +839,7 @@ function SemesterTimetable({
       });
       setHeldEditCount(heldEdits.current.length);
     });
+  };
 
   /**
    * The held edits, once the answer they wait for is on screen: sent one after another, each on
