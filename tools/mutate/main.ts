@@ -1,5 +1,6 @@
 import { execFile, type ChildProcess } from "node:child_process";
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { runVitest } from "../test-run/vitest.ts";
@@ -37,16 +38,18 @@ const headOf = async (file: string): Promise<string> =>
 /** The file on disk mutated now, and its text before the mutation. */
 let mutated: { file: string; original: string } | undefined;
 let child: ChildProcess | undefined;
-let stopping = false;
 
-const interrupted = async (): Promise<never> => {
-  stopping = true; // the loop may still be running: nothing more is written after this
+/**
+ * Synchronous, like every write below: an `await` here lets the loop go on, which could exit 1 on
+ * the stopped test run before this exits 130, or start a test run that nothing stops (#439).
+ */
+const interrupted = (): never => {
   child?.kill("SIGTERM");
-  if (mutated !== undefined) await writeFile(join(root, mutated.file), mutated.original);
+  if (mutated !== undefined) writeFileSync(join(root, mutated.file), mutated.original);
   console.error(mutated === undefined ? "interrupted" : `interrupted; restored ${mutated.file}`);
   process.exit(130);
 };
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => void interrupted());
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, interrupted);
 
 const outcomes = await mutate(mutations, {
   read: async (file) => {
@@ -55,12 +58,11 @@ const outcomes = await mutate(mutations, {
     return readFile(join(root, file), "utf8");
   },
   write: async (file, text) => {
-    if (stopping) throw new Error("interrupted");
     mutated = { file, original: await readFile(join(root, file), "utf8") };
-    await writeFile(join(root, file), text);
+    writeFileSync(join(root, file), text);
   },
   restore: async (file, original) => {
-    await writeFile(join(root, file), original);
+    writeFileSync(join(root, file), original);
     mutated = undefined;
   },
   runTests: async (tests): Promise<Verdict> => {
