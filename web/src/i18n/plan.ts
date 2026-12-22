@@ -15,6 +15,8 @@ export const planEnglish = {
   plan: "Plan",
   planLoading: "Reading your Plan…",
   planFileUnreadable: "The file your work is saved in could not be read, so your Plan cannot be shown.",
+  /** `workspace-refused`, raised by a failed write as well as a read (#262, #436): names both, claims neither. */
+  planFileRefused: "The file your work is saved in could not be read or written.",
   planStale: "Your Plan changed elsewhere since this page read it, so that change was not made. The page is reading it again.",
   planBackupRefused: "A backup could not be taken before saving, so that change was not made.",
   planNotDone: "That change was not made.",
@@ -94,6 +96,7 @@ export const planHebrew: Record<keyof typeof planEnglish, string> = {
   plan: "תוכנית",
   planLoading: "קורא את התוכנית שלך…",
   planFileUnreadable: "לא ניתן היה לקרוא את הקובץ שבו העבודה שלך שמורה, ולכן אי אפשר להציג את התוכנית.",
+  planFileRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו העבודה שלך שמורה.",
   planStale: "התוכנית שלך השתנתה במקום אחר מאז שהדף קרא אותה, ולכן השינוי לא בוצע. הדף קורא אותה מחדש.",
   planBackupRefused: "לא ניתן היה לגבות לפני השמירה, ולכן השינוי לא בוצע.",
   planNotDone: "השינוי לא בוצע.",

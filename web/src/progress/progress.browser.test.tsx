@@ -1211,3 +1211,26 @@ it("says a tick answered with no view was saved, and draws it from the re-read",
   });
   expect(lastSent("/api/progress/ticks")).toMatchObject({ method: "DELETE", body: { basedOn: "v2" } });
 });
+
+/**
+ * #436: `workspace-refused` is raised for a failed write as well as a failed read (#262), so the
+ * sentence for it names both and claims neither, on a read and on an edit alike. A file that truly
+ * could not be read keeps `progressFileUnreadable`.
+ */
+it("says a refused folder as read or written, never as a file that could not be read", async () => {
+  refuseNextRead = "workspace-refused";
+  const mounted = await mount();
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t("en", "progressFileRefused"))) throw new Error("the refusal was not said");
+  });
+  expect(said(mounted)).not.toContain(t("en", "progressFileUnreadable"));
+
+  await mount("en", 1);
+  await served(mounted);
+  refuseNextEdit = "workspace-refused";
+  mounted.querySelector<HTMLInputElement>('input[data-tick="hebrew"]')!.click();
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t("en", "progressFileRefused"))) throw new Error("the refusal was not said");
+  });
+  expect(said(mounted)).not.toContain(t("en", "progressFileUnreadable"));
+});

@@ -66,7 +66,7 @@ const REFUSAL_STRING = {
   "workspace-not-ready": "workspaceNotReady",
   "state-file-unreadable": "progressFileUnreadable",
   "state-file-changed": "progressStale",
-  "workspace-refused": "progressFileUnreadable",
+  "workspace-refused": "progressFileRefused",
   "backup-refused": "progressBackupRefused",
   "save-revision-unreadable": "saveUnconfirmed",
 } as const satisfies Record<NonNullable<ProgressRefusal>, StringKey>;

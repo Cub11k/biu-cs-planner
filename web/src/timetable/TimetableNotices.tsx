@@ -52,6 +52,7 @@ export function TimetableNotices({
   heldEditCount,
   heldLost,
   staleSave,
+  onReapply,
   planDiffStale,
   unknownSave,
   readsKept,
@@ -72,11 +73,13 @@ export function TimetableNotices({
   heldLost: boolean;
   /** The sentence for a click refused because the file had changed, while it is the account owed. */
   staleSave: StringKey | undefined;
+  /** Re-sends a refused Pick that would still work (#409), while that is offered. */
+  onReapply: (() => void) | undefined;
   planDiffStale: boolean;
   unknownSave: StringKey | undefined;
   readsKept: number;
-  /** That undo and redo are off until a re-read lands, and the week shown is one kept (#345). */
-  undoWaitsForRead: boolean;
+  /** Why undo and redo are off until a re-read lands, while the week shown is one kept (#345, #440). */
+  undoWaitsForRead: StringKey | undefined;
   notices: React.ReactNode;
   clashes: readonly Clash[];
   variantWarnings: readonly VariantWarning[];
@@ -92,7 +95,7 @@ export function TimetableNotices({
           refused, a Clash found. Nothing moves focus and a `mixed` tile does not change
           state when clicked, so without this a screen-reader user's click is silently
           dropped — which is the failure #111 is about, for them. */}
-      <span role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span role="status" tabIndex={-1} className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {picksNotice(language, timetable, tokenHeld) === undefined ? null : (
           <span>{picksNotice(language, timetable, tokenHeld)}</span>
         )}
@@ -101,18 +104,32 @@ export function TimetableNotices({
         {heldWaiting && timetable.kind !== "served" && (
           <span>{t(language, "picksHeld")}</span>
         )}
-        {/* an edit waiting for the re-read a refusal asked for (#334) */}
+        {/* an edit waiting for a re-read, or behind others that did (#334, #345, #440) */}
         {heldEditCount > 0 && <span>{t(language, "picksHeldForReread")}</span>}
         {heldLost && <span>{t(language, "picksHeldLost")}</span>}
         {staleSave !== undefined && <span>{t(language, staleSave)}</span>}
+        {onReapply !== undefined && (
+          <button
+            type="button"
+            data-reapply
+            onClick={(event) => {
+              // the press takes the button away, and focus would fall to the top of the page
+              event.currentTarget.parentElement?.focus();
+              onReapply();
+            }}
+            className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-sm text-ink"
+          >
+            {t(language, "picksReapply")}
+          </button>
+        )}
         {planDiffStale && <span>{t(language, "planDiffStale")}</span>}
         {unknownSave !== undefined && <span>{t(language, unknownSave)}</span>}
         {/* the week is the last one read, kept over an answer nobody could read (#218) */}
         {readsKept > 0 && timetable.kind === "served" && (
           <span>{t(language, "picksReadStale")}</span>
         )}
-        {/* the edit or step before that read may have moved the file, so its revision is spent */}
-        {undoWaitsForRead && timetable.kind === "served" && <span>{t(language, "undoWaitsForRead")}</span>}
+        {/* the file has moved or may have, so the revision of the week shown is spent */}
+        {undoWaitsForRead !== undefined && timetable.kind === "served" && <span>{t(language, undoWaitsForRead)}</span>}
         {/* the shell's own: the last press of undo or redo, the last preference */}
         {notices}
         {clashes.length > 0 && <span>{clashesSaid(language, clashes.length)}</span>}
@@ -184,6 +201,7 @@ function picksNotice(
     case "refused":
       return t(
         language,
+        // no reason, and a read: an edit refused with none never replaces the week (`settle`, #436)
         timetable.reason === undefined ? "picksUnreadable" : REFUSAL_STRING[timetable.reason],
       );
     case "served":

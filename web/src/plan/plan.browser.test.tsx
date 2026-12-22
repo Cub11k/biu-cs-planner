@@ -1018,3 +1018,26 @@ it("says an edit answered with no view was saved, and draws it from the re-read"
   });
   expect(lastSent("DELETE", "/api/plan/attempts/a2")?.body).toEqual({ basedOn: "v2" });
 });
+
+/**
+ * #436: `workspace-refused` is raised for a failed write as well as a failed read (#262), so the
+ * sentence for it names both and claims neither, on a read and on an edit alike. A file that truly
+ * could not be read keeps `planFileUnreadable`.
+ */
+it("says a refused folder as read or written, never as a file that could not be read", async () => {
+  refuseNextRead = "workspace-refused";
+  const mounted = await mount();
+  await vi.waitFor(() => {
+    if (!status(mounted).includes(t("en", "planFileRefused"))) throw new Error("the refusal was not said");
+  });
+  expect(status(mounted)).not.toContain(t("en", "planFileUnreadable"));
+
+  await mount("en", 1);
+  await served(mounted);
+  refuseNextEdit = "workspace-refused";
+  removeButton(mounted, "a1").click();
+  await vi.waitFor(() => {
+    if (!status(mounted).includes(t("en", "planFileRefused"))) throw new Error("the refusal was not said");
+  });
+  expect(status(mounted)).not.toContain(t("en", "planFileUnreadable"));
+});

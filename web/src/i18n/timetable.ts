@@ -89,7 +89,7 @@ export const timetableEnglish = {
     "The week is the file as it is now — click again if you still want it.",
   /**
    * `picksStale` with what clicking again would do to the file as it now is (#104), which the
-   * server works out by re-running the refused edit. The app re-applies nothing: the student does.
+   * server works out by re-running the refused edit. Nothing is re-applied until the student asks.
    */
   picksStaleStillPossible:
     "The file changed since this page read it, so your click was not saved. " +
@@ -111,14 +111,13 @@ export const timetableEnglish = {
    */
   picksHeld: "Your saved picks are still loading. Your click is waiting for them.",
   /**
-   * …and the same click when it had to be dropped. It names no cause on purpose: the three
-   * are a file that could not be read, a page that cannot reach the server, and a screen
-   * now showing another week, and in every one of them the answer beside this sentence
-   * already says which. Naming one here made it wrong in the other two.
+   * …and a click that was not saved, when no sentence of its own says so. It names no cause on
+   * purpose, because there are several: a file that could not be read, a server out of reach, a
+   * student who left the week, something the click named that is gone, a refusal with no reason.
    */
   picksHeldLost: "Your click was not saved.",
   /**
-   * An edit made while the page re-reads a file that changed under it (#334), or while edits held
+   * An edit made while the page re-reads a file that changed or may have (#334, #440), or while edits held
    * for that are still being saved (#345): it is held, and sent once the page has caught up.
    */
   picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
@@ -133,6 +132,10 @@ export const timetableEnglish = {
    * (#345): undo and redo stay off until a read lands, and this says why.
    */
   undoWaitsForRead: "Undo and redo are off until the file can be read again, since your last change may have moved it.",
+  /** The same wait after an undo or redo refused because the file changed elsewhere (#440): no blame on the student's change. */
+  undoWaitsForReadElsewhere: "Undo and redo are off until the file can be read again, since it changed somewhere else.",
+  /** The button beside `picksStaleStillPossible` for a refused Pick (#409): sends that click again. */
+  picksReapply: "Do it again",
   /** Beside the Blocked Time form when its save did not land; the reason follows it (#324). */
   blockedNotSaved: "Not saved. What you typed is still here.",
 
@@ -370,6 +373,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
+  undoWaitsForReadElsewhere: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי הוא השתנה במקום אחר.",
+  picksReapply: "שלחו שוב את הלחיצה",
 
   variantTabs: "חלופות",
   variantPrimaryMark: "ראשית",
