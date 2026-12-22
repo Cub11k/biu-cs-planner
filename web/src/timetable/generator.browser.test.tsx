@@ -96,9 +96,7 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  root.render(
-    <TimetableScreen language={language} onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />,
-  );
+  render(language, 0);
   await vi.waitFor(() => expect(toggle().disabled).toBe(false));
   toggle().click();
   await vi.waitFor(() => {
@@ -107,6 +105,16 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
   });
   return pane()!;
 }
+
+const render = (language: Language, workspaceChanges: number) =>
+  root.render(
+    <TimetableScreen
+      language={language}
+      onLanguage={() => {}}
+      today={new Date(2026, 9, 15)}
+      workspaceChanges={workspaceChanges}
+    />,
+  );
 
 const toggle = () => host.querySelector<HTMLButtonElement>('[data-generator="toggle"]')!;
 const pane = () => host.querySelector<HTMLElement>('[data-generator="pane"]');
@@ -154,6 +162,13 @@ it("makes a Variant of the candidate pressed, and shows its tab", async () => {
   // the pane gives way to the week it made, and the focus goes back to what opened it
   await vi.waitFor(() => expect(pane()).toBeNull());
   expect(document.activeElement).toBe(toggle());
+
+  // and it is the Variant asked for from now on, so the next re-read does not go back to the primary
+  const reads = () => fake.sent.filter(({ method, pathname }) => method === "GET" && pathname === "/api/timetable/2027/fall");
+  const before = reads().length;
+  render("en", 1);
+  await vi.waitFor(() => expect(reads().length).toBeGreaterThan(before));
+  expect(new URLSearchParams(reads().at(-1)!.search).get("variant")).toBe("A (generated 1)");
 });
 
 it("says a candidate is gone, and stays open over the list worked out again", async () => {
