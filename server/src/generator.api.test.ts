@@ -1,0 +1,155 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { CURRENT_CATALOG_SCHEMA_VERSION, type Offering } from "@biu-cs-planner/core";
+import { createApi } from "./api.ts";
+import { fileSystemWorkspace } from "./workspace.fs.ts";
+
+/**
+ * The Generator over HTTP (#444), against a real temp-dir Workspace: the candidates read, the
+ * Variant made of one and undone, and what each route refuses.
+ *
+ * Fixture data is invented, the course numbers apart (ADR-0006).
+ */
+const TOKEN = "test-launch-token-long-enough-to-look-like-a-real-one";
+const bearer = { Authorization: `Bearer ${TOKEN}` };
+const TIMETABLE = "/api/timetable/2027/fall";
+const CANDIDATES = `${TIMETABLE}/candidates`;
+const GENERATED = `${TIMETABLE}/variants/generated`;
+const LECTURE = "הרצאה";
+
+const offering = (courseNumber: string): Offering => ({
+  courseNumber,
+  nameHebrew: courseNumber,
+  credits: { known: true, total: 5 },
+  semesters: ["fall"],
+  groups: [
+    {
+      number: "01",
+      lessonType: LECTURE,
+      lecturers: [],
+      meetings: [{ semester: "fall", day: "tuesday", start: "10:00", end: "12:00" }],
+    },
+  ],
+  exams: { known: false, sittings: [] },
+});
+
+let root: string;
+let api: ReturnType<typeof createApi>;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), "biu-generator-"));
+  const workspace = fileSystemWorkspace(root);
+  api = createApi({ workspace, token: TOKEN, changes: { changeCount: () => 0 } });
+  await post("/api/workspace", {});
+  await workspace.write(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+      academicYear: 2027,
+      sources: [],
+      offerings: [offering("89-110")],
+    },
+  );
+  await post(`${TIMETABLE}/tray`, { courseNumber: "89-110" });
+});
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true });
+});
+
+const get = (path: string) => api.request(path, { headers: bearer });
+const post = (path: string, body: unknown) =>
+  api.request(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...bearer },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+
+type View = { version: string; variants: Array<{ name: string }>; variantName: string; picks: unknown[] };
+const week = async (): Promise<View> => (await (await get(TIMETABLE)).json()) as View;
+
+const CHOICE = { courseNumber: "89-110", lessonType: LECTURE, groupNumber: "01" };
+const candidate = async (over: Record<string, unknown> = {}) => ({
+  variant: "A",
+  position: 0,
+  choices: [CHOICE],
+  basedOn: (await week()).version,
+  ...over,
+});
+
+it("serves the ranked candidates of the Variant asked for, and stores nothing", async () => {
+  const before = await week();
+
+  const answer = await get(`${CANDIDATES}?variant=A&position=0`);
+
+  expect(answer.status).toBe(200);
+  expect(await answer.json()).toEqual({
+    variantName: "A",
+    variantPosition: 0,
+    trayCourses: 1,
+    candidates: [{ choices: [CHOICE], blockedMinutes: 0, freeDays: 5, gapMinutes: 0, earliestStart: "10:00" }],
+    leftOut: [],
+    stopped: null,
+    version: before.version,
+    warnings: [],
+    catalogWarnings: [],
+    catalogRefused: null,
+  });
+  expect(await week()).toEqual(before);
+});
+
+it("makes a Variant of one, answering with it, and one undo removes it", async () => {
+  const made = await post(GENERATED, await candidate());
+
+  expect(made.status).toBe(200);
+  const view = (await made.json()) as View;
+  expect(view).toMatchObject({ variantName: "A (generated 1)", picks: [{ ...CHOICE, meetings: [{ day: "tuesday" }] }] });
+  expect(view.variants.map((variant) => variant.name)).toEqual(["A", "A (generated 1)"]);
+
+  const undone = await post("/api/history/undo", { basedOn: view.version });
+  expect(undone.status).toBe(200);
+  expect(await undone.json()).toMatchObject({ label: "generate-variant" });
+  expect((await week()).variants.map((variant) => variant.name)).toEqual(["A"]);
+});
+
+it("refuses a stale revision, a Group the Catalog does not hold and a Variant the file does not", async () => {
+  const before = await week();
+  const refusals = [
+    [{ basedOn: "0".repeat(64) }, 409, "state-file-changed"],
+    [{ choices: [{ ...CHOICE, groupNumber: "09" }] }, 409, "group-not-in-catalog"],
+    [{ variant: "Z" }, 404, "variant-not-found"],
+  ] as const;
+
+  for (const [over, status, reason] of refusals) {
+    const answer = await post(GENERATED, await candidate(over));
+    expect(answer.status).toBe(status);
+    expect(await answer.json()).toMatchObject({ reason, warnings: [] });
+  }
+  expect(await week()).toEqual(before);
+});
+
+it("refuses a request that is not the shape of one", async () => {
+  const bodies = [
+    ["{", "body-not-json"],
+    ['{"__proto__":{}}', "unsafe-keys"],
+    [await candidate({ choices: [] }), "not-a-candidate"],
+    [await candidate({ variant: undefined }), "not-a-candidate"],
+    // two Groups for one Lesson Type of one Course is not a set of Picks
+    [await candidate({ choices: [CHOICE, { ...CHOICE, groupNumber: "02" }] }), "not-a-candidate"],
+  ] as const;
+  for (const [body, error] of bodies) {
+    const answer = await post(GENERATED, body);
+    expect([answer.status, await answer.json()]).toEqual([400, { error }]);
+  }
+
+  for (const [path, error] of [
+    [`${CANDIDATES}?position=x`, "bad-variant"],
+    [`${CANDIDATES}?variant=`, "bad-variant"],
+    ["/api/timetable/20x7/fall/candidates", "bad-year"],
+    ["/api/timetable/2027/autumn/candidates", "bad-semester"],
+  ]) {
+    const answer = await get(path!);
+    expect([answer.status, await answer.json()]).toEqual([400, { error }]);
+  }
+});

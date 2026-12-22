@@ -1,0 +1,245 @@
+import { describe, expect, it } from "vitest";
+import type { Day, Group, Meeting } from "../catalog/schema.ts";
+import { findMeetingClashes } from "../timetable/clashes.ts";
+import { generateCandidates, type GeneratorCourse, type GeneratorInput } from "./generate.ts";
+
+/** Fixture data is invented (ADR-0006). */
+const meeting = (day: Day, start: string, end: string, semester: Meeting["semester"] = "fall"): Meeting => ({
+  semester,
+  day,
+  start,
+  end,
+});
+const group = (number: string, ...meetings: Meeting[]): Group => ({
+  number,
+  lessonType: "lecture",
+  lecturers: [],
+  meetings,
+});
+const tirgul = (number: string, ...meetings: Meeting[]): Group => ({
+  ...group(number, ...meetings),
+  lessonType: "tirgul",
+});
+const course = (courseNumber: string, ...groups: Group[]): GeneratorCourse => ({ courseNumber, groups });
+
+const run = (courses: GeneratorCourse[], over: Partial<GeneratorInput> = {}) =>
+  generateCandidates({
+    semester: "fall",
+    courses,
+    blockedTimes: [],
+    limits: { maxIterations: 10_000, maxMillis: 1_000, now: () => 0 },
+    ...over,
+  });
+
+/** The Group numbers of each candidate, best first. */
+const numbers = (generated: ReturnType<typeof run>): string[] =>
+  generated.candidates.map((candidate) => candidate.choices.map((choice) => choice.groupNumber).join("+"));
+
+it("chooses one Group for every Lesson Type of every Course", () => {
+  const generated = run([
+    course("89-110", group("01", meeting("sunday", "10:00", "12:00")), tirgul("01", meeting("monday", "10:00", "12:00"))),
+    course("89-120", group("02")),
+  ]);
+
+  expect(generated).toEqual({
+    candidates: [
+      {
+        choices: [
+          { courseNumber: "89-110", lessonType: "lecture", groupNumber: "01" },
+          { courseNumber: "89-110", lessonType: "tirgul", groupNumber: "01" },
+          { courseNumber: "89-120", lessonType: "lecture", groupNumber: "02" },
+        ],
+        blockedMinutes: 0,
+        freeDays: 4,
+        gapMinutes: 0,
+        earliestStart: "10:00",
+      },
+    ],
+    leftOut: [],
+    stopped: null,
+  });
+});
+
+describe("a Clash", () => {
+  it("never appears in a candidate", () => {
+    const at = (hour: number) => meeting("sunday", `${hour}:00`, `${hour + 2}:00`);
+    const courses = ["89-110", "89-120", "89-130"].map((number) =>
+      course(number, group("01", at(10)), group("02", at(11)), group("03", at(12)), group("04", at(14))),
+    );
+    const generated = run(courses, { top: 100 });
+
+    // three Courses on 10, 12 and 14, in every order; 11 overlaps both its neighbours
+    expect(generated.candidates).toHaveLength(6);
+    for (const { choices } of generated.candidates) {
+      const picked = choices.map((choice) => ({
+        courseNumber: choice.courseNumber,
+        lessonType: choice.lessonType,
+        number: choice.groupNumber,
+        meetings: courses
+          .find((held) => held.courseNumber === choice.courseNumber)!
+          .groups!.find((held) => held.number === choice.groupNumber)!.meetings,
+      }));
+      expect(findMeetingClashes(picked)).toEqual([]);
+    }
+  });
+
+  it("leaves no candidate when every combination has one", () => {
+    const only = group("01", meeting("sunday", "10:00", "12:00"));
+
+    expect(run([course("89-110", only), course("89-120", only)])).toEqual({
+      candidates: [],
+      leftOut: [],
+      stopped: null,
+    });
+  });
+
+  it("is not made by a Year-long Group's Meetings in the other Semester", () => {
+    const yearLong = (number: string, day: Day) =>
+      group(number, meeting(day, "10:00", "12:00"), meeting("friday", "08:00", "10:00", "spring"));
+    const [candidate] = run([course("89-110", yearLong("01", "sunday")), course("89-120", yearLong("01", "monday"))])
+      .candidates;
+
+    expect(candidate).toMatchObject({ freeDays: 4, earliestStart: "10:00" });
+  });
+});
+
+/** In each, the Group listed first ranks second, so the order found is not the order asked for. */
+describe("the ranking", () => {
+  it("puts fewer minutes inside a Blocked Time first", () => {
+    const generated = run(
+      [course("89-110", group("01", meeting("sunday", "10:00", "12:00")), group("02", meeting("monday", "10:00", "12:00")))],
+      {
+        // overlapping rows block an hour once, and a row of another Semester blocks nothing
+        blockedTimes: [
+          meeting("sunday", "11:00", "13:00"),
+          meeting("sunday", "11:00", "12:00"),
+          meeting("monday", "11:30", "13:00"),
+          meeting("monday", "10:00", "12:00", "spring"),
+        ],
+      },
+    );
+
+    expect(numbers(generated)).toEqual(["02", "01"]);
+    expect(generated.candidates.map((candidate) => candidate.blockedMinutes)).toEqual([30, 60]);
+  });
+
+  it("puts more free days first", () => {
+    const generated = run([
+      course(
+        "89-110",
+        group("01", meeting("sunday", "10:00", "11:00"), meeting("monday", "10:00", "11:00")),
+        group("02", meeting("sunday", "10:00", "11:00"), meeting("sunday", "11:00", "12:00")),
+      ),
+    ]);
+
+    expect(numbers(generated)).toEqual(["02", "01"]);
+    expect(generated.candidates.map((candidate) => candidate.freeDays)).toEqual([5, 4]);
+    expect(generated.candidates.map((candidate) => candidate.gapMinutes)).toEqual([0, 0]);
+  });
+
+  it("puts fewer gap minutes first", () => {
+    const generated = run([
+      course(
+        "89-110",
+        group("01", meeting("sunday", "10:00", "11:00"), meeting("sunday", "13:30", "14:00")),
+        group("02", meeting("sunday", "10:00", "11:00"), meeting("sunday", "11:30", "12:00")),
+      ),
+    ]);
+
+    expect(numbers(generated)).toEqual(["02", "01"]);
+    expect(generated.candidates.map((candidate) => candidate.gapMinutes)).toEqual([30, 150]);
+  });
+
+  it("puts a later earliest start first, and no Meeting at all before any", () => {
+    const generated = run([
+      course(
+        "89-110",
+        group("01", meeting("sunday", "09:00", "10:00")),
+        group("02", meeting("sunday", "10:00", "11:00")),
+      ),
+    ]);
+
+    expect(numbers(generated)).toEqual(["02", "01"]);
+    expect(generated.candidates.map((candidate) => candidate.earliestStart)).toEqual(["10:00", "09:00"]);
+    expect(run([course("89-110", group("01"))]).candidates[0]).toMatchObject({ freeDays: 6, earliestStart: null });
+  });
+
+  it("asks each key only when the ones before it tie", () => {
+    const generated = run(
+      [
+        course(
+          "89-110",
+          // the latest start, and the only one inside the Blocked Time
+          group("01", meeting("friday", "20:00", "21:00")),
+          // no gap, and one more day
+          group("02", meeting("sunday", "09:00", "10:00"), meeting("monday", "09:00", "10:00")),
+          // a later start, and a longer gap than 04
+          group("03", meeting("sunday", "11:00", "12:00"), meeting("sunday", "14:00", "15:00")),
+          group("04", meeting("sunday", "08:00", "09:00"), meeting("sunday", "10:00", "11:00")),
+        ),
+      ],
+      { blockedTimes: [meeting("friday", "20:00", "21:00")] },
+    );
+
+    expect(numbers(generated)).toEqual(["04", "03", "02", "01"]);
+  });
+
+  it("keeps ties in the order they were found, and at most `top` of them, 5 unless said", () => {
+    const same = ["01", "02", "03", "04", "05", "06", "07"].map((number) => group(number));
+
+    expect(numbers(run([course("89-110", ...same)]))).toEqual(["01", "02", "03", "04", "05"]);
+    expect(numbers(run([course("89-110", ...same)], { top: 2 }))).toEqual(["01", "02"]);
+  });
+});
+
+describe("the limits", () => {
+  const courses = [
+    course("89-110", group("01", meeting("sunday", "08:00", "09:00")), group("02", meeting("sunday", "09:00", "10:00"))),
+    course("89-120", group("01"), group("02")),
+  ];
+
+  it("stops at the iteration limit, with the best found up to then", () => {
+    // 01, 01+01, 01+02, and the fourth would be 02
+    const generated = run(courses, { limits: { maxIterations: 3, maxMillis: 1_000, now: () => 0 } });
+
+    expect(generated.stopped).toBe("iterations");
+    expect(numbers(generated)).toEqual(["01+01", "01+02"]);
+  });
+
+  it("stops at the time limit, with the best found up to then", () => {
+    let millis = 0;
+    // read once for the deadline and once per combination
+    const generated = run(courses, { limits: { maxIterations: 10_000, maxMillis: 3, now: () => millis++ } });
+
+    expect(generated.stopped).toBe("time");
+    expect(numbers(generated)).toEqual(["01+01"]);
+  });
+
+  it("does not claim to have stopped when the last combination was the last allowed", () => {
+    const generated = run(courses, { limits: { maxIterations: 6, maxMillis: 1_000, now: () => 0 } });
+
+    expect(generated.stopped).toBeNull();
+    expect(generated.candidates).toHaveLength(4);
+  });
+});
+
+describe("a Course with nothing to choose", () => {
+  it("is reported as left out, and the others are still combined", () => {
+    const generated = run([
+      { courseNumber: "89-999", groups: undefined },
+      course("89-998"),
+      course("89-110", group("01")),
+    ]);
+
+    expect(generated.leftOut).toEqual([
+      { courseNumber: "89-999", why: "no-offering" },
+      { courseNumber: "89-998", why: "no-groups" },
+    ]);
+    expect(numbers(generated)).toEqual(["01"]);
+  });
+
+  it("makes no candidate on its own, rather than one that chooses nothing", () => {
+    expect(run([{ courseNumber: "89-999", groups: undefined }]).candidates).toEqual([]);
+    expect(run([]).candidates).toEqual([]);
+  });
+});
