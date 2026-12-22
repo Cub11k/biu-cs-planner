@@ -348,3 +348,25 @@ it("closes the form when its save is answered with no view", async () => {
   expect(mounted.querySelector("[data-blocked-not-saved]")).toBeNull();
   await until(() => expect(rows(mounted)[0]).toContain("night class"));
 });
+
+/** #436: a refusal the route named no reason for says nothing about a file, read or written. */
+it("claims no unreadable file beside the form when its save is refused with no reason", async () => {
+  const mounted = await openWeek();
+  const served = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "POST"
+      ? new Response(JSON.stringify({ error: "not-a-blocked-time" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        })
+      : served(input, init)) as typeof fetch;
+
+  blockedAction(mounted, "new").click();
+  await userEvent.fill(await field(mounted, t("en", "blockedLabel")), "night class");
+  blockedAction(mounted, "save").click();
+
+  await until(() => {
+    const note = mounted.querySelector("[data-blocked-not-saved]")?.textContent?.trim();
+    expect(note).toBe(t("en", "blockedNotSaved"));
+  });
+});

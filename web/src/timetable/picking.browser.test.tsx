@@ -98,6 +98,8 @@ let changedUnderneath: boolean;
 let reapplyNext: string | undefined;
 /** The Variants the fake's file holds, as the answer lists them; none until another writer adds one. */
 let variantsInFile: Array<{ name: string; primary: boolean }> | undefined;
+/** The Variant every answer is about, as the server says it. */
+let answerAbout: { variantName: string; variantPosition: number };
 /**
  * Set to answer the next save with a body that is not JSON, at this status, **after** the fake
  * has accepted it — so a 200 here is a click that landed and whose answer nobody could read,
@@ -240,6 +242,7 @@ beforeEach(() => {
   changedUnderneath = false;
   reapplyNext = undefined;
   variantsInFile = undefined;
+  answerAbout = { variantName: "A", variantPosition: 0 };
   unreadableSave = undefined;
   unconfirmedSave = false;
   noViewSave = false;
@@ -293,7 +296,7 @@ beforeEach(() => {
         changedUnderneath = false;
         // somebody else wrote the file, so the revision the page holds is not the file's
         version += 1;
-        variantsInFile = [
+        variantsInFile ??= [
           { name: "A", primary: true },
           { name: "B", primary: false },
         ];
@@ -372,7 +375,7 @@ beforeEach(() => {
         : [];
 
     return json({
-      variantName: "A",
+      ...answerAbout,
       picks,
       clashes,
       version: `v${version}`,
@@ -635,6 +638,186 @@ it.each([
   });
   expect(sent.filter((request) => request.method === "POST").length, traffic()).toBe(1);
   expect(tileFor(mounted, "01").classList.contains("is-picked"), traffic()).toBe(false);
+  // and only the one that would still work is offered again (#409)
+  expect(reapplyButton(mounted) !== null).toBe(reapply === "still-possible");
+});
+
+/** The button that offers a refused Pick again (#409), while it is offered. */
+const reapplyButton = (mounted: HTMLElement): HTMLButtonElement | null =>
+  mounted.querySelector<HTMLButtonElement>("button[data-reapply]");
+
+const offered = (mounted: HTMLElement): Promise<HTMLButtonElement> =>
+  vi.waitFor(() => {
+    const found = reapplyButton(mounted);
+    if (found === null) throw new Error(`the refused Pick was never offered again\n${traffic()}`);
+    return found;
+  });
+
+/** Waits for the other writer's Variant, which only the re-read a refusal asks for brings. */
+const rereadDrawn = (mounted: HTMLElement): Promise<void> =>
+  vi.waitFor(() => {
+    if (mounted.querySelector('[role="tab"][data-variant="B"]') === null) {
+      throw new Error(`the re-read was never drawn\n${traffic()}`);
+    }
+  });
+
+const saves = () => sent.filter((request) => request.method === "POST" || request.method === "DELETE");
+
+/**
+ * #409: the offer's button sends the refused click again, once, on the revision the re-read brought —
+ * at once when that re-read is drawn, and held for it when pressed sooner.
+ */
+it.each([
+  ["after the re-read is drawn", false],
+  ["before the re-read lands", true],
+] as const)("applies a refused Pick again when its offer is pressed %s", async (_when, early) => {
+  const mounted = await openWeek();
+  const release = early ? holdTheRead() : undefined;
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  tileFor(mounted, "01").click();
+  const button = await offered(mounted);
+  if (!early) await rereadDrawn(mounted);
+
+  button.click();
+  if (early) {
+    await waitForText(mounted, t("en", "picksHeldForReread"));
+    expect(saves().length, traffic()).toBe(1);
+    release?.();
+  }
+
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "01").classList.contains("is-picked")) throw new Error(`not applied\n${traffic()}`);
+  });
+  const [refused, again, ...more] = saves();
+  expect(more).toEqual([]);
+  expect(refused?.body).toMatchObject({ groupNumber: "01", basedOn: "v0" });
+  expect(again?.body).toEqual({ ...(refused?.body as object), basedOn: "v1" });
+  // it was the next click, so it retired the refusal and the offer with it
+  expect(reapplyButton(mounted)).toBeNull();
+  expect(mounted.textContent).not.toContain(t("en", "picksStaleStillPossible"));
+});
+
+it("offers a refused removal again as a removal", async () => {
+  picks = [pickOf("01")];
+  const mounted = await openWeek();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "01").classList.contains("is-picked")) throw new Error("not read");
+  });
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  tileFor(mounted, "01").click();
+  await rereadDrawn(mounted);
+  (await offered(mounted)).click();
+
+  await vi.waitFor(() => {
+    if (tileFor(mounted, "01").classList.contains("is-picked")) throw new Error(`not removed\n${traffic()}`);
+  });
+  expect(saves()).toMatchObject([
+    { method: "DELETE", body: { basedOn: "v0" } },
+    { method: "DELETE", body: { basedOn: "v1" } },
+  ]);
+});
+
+/** A removal is sent by Lesson Type, so it would remove whichever Group is picked there by now. */
+it("withdraws the offer of a removal once another Group is picked in its place", async () => {
+  picks = [pickOf("01")];
+  const mounted = await openWeek();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "01").classList.contains("is-picked")) throw new Error("not read");
+  });
+  const release = holdTheRead();
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  tileFor(mounted, "01").click();
+  await offered(mounted);
+
+  picks = [pickOf("02")];
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error("the re-read was never drawn");
+  });
+  expect(reapplyButton(mounted)).toBeNull();
+});
+
+/** The offer expires on the student's next click, whatever is clicked; none of these waits for an answer. */
+it.each([
+  ["another Group", (mounted: HTMLElement) => tileFor(mounted, "02").click()],
+  [
+    "an edit that is not a Pick",
+    (mounted: HTMLElement) =>
+      mounted.querySelector<HTMLButtonElement>('button[data-variant-action="duplicate"]')!.click(),
+  ],
+  ["undo", (mounted: HTMLElement) => undoButton(mounted).click()],
+  [
+    "another Variant",
+    (mounted: HTMLElement) => mounted.querySelector<HTMLButtonElement>('[role="tab"][data-variant="B"]')!.click(),
+  ],
+] as const)("withdraws the offer when the next click is on %s", async (_what, click) => {
+  picks = [pickOf("03", "תרגיל")];
+  const mounted = await openWeek();
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  tileFor(mounted, "01").click();
+  await rereadDrawn(mounted);
+  await offered(mounted);
+  await vi.waitFor(() => {
+    if (undoButton(mounted).disabled) throw new Error("undo never became available");
+  });
+
+  // nothing the click asks for is answered, so only the click itself can have withdrawn the offer
+  holdTheSaves();
+  holdTheRead();
+  click(mounted);
+  await vi.waitFor(() => {
+    if (reapplyButton(mounted) !== null) throw new Error("the offer outlived the next click");
+  });
+});
+
+/** Two Variants may share a name (#322), so the second row is told apart by its position alone. */
+it.each([
+  ["B", 1],
+  ["A", 1],
+] as const)("offers nothing on Variant %s at %i for a Pick refused on the one before it", async (name, position) => {
+  variantsInFile = [
+    { name: "A", primary: true },
+    { name, primary: false },
+  ];
+  const mounted = await openWeek();
+  const tabs = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll<HTMLButtonElement>('[role="tab"][data-variant]')];
+    if (found.length !== 2) throw new Error("the Variants were never drawn");
+    return found;
+  });
+  const releaseSaves = holdTheSaves();
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  tileFor(mounted, "01").click();
+  answerAbout = { variantName: name, variantPosition: position };
+  tabs[position]!.click();
+  await vi.waitFor(() => {
+    if (tabs[position]!.getAttribute("aria-selected") !== "true") throw new Error("the tab was never shown");
+  });
+
+  releaseSaves();
+  await waitForText(mounted, t("en", "picksStaleStillPossible"));
+  expect(reapplyButton(mounted)).toBeNull();
+});
+
+it("offers no other refused edit again, though it would still work", async () => {
+  variantsInFile = [{ name: "A", primary: true }];
+  const mounted = await openWeek();
+  const duplicate = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLButtonElement>('button[data-variant-action="duplicate"]:not([disabled])');
+    if (found === null) throw new Error("the Variant was never drawn");
+    return found;
+  });
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  duplicate.click();
+
+  await waitForText(mounted, t("en", "picksStaleStillPossible"));
+  expect(reapplyButton(mounted)).toBeNull();
 });
 
 /** The refused answer the screen has to say something honest about. */
@@ -1375,6 +1558,122 @@ it("says a click answered with no view was saved, and draws it from the re-read"
   expect(sent.filter((request) => request.method === "DELETE").map((request) => request.body)).toMatchObject([
     { basedOn: "v1" },
   ]);
+});
+
+/**
+ * #440: a click made before that re-read lands. It used to go out at once on the revision the first
+ * click had spent, and be refused; it is held, and sent on the revision the re-read brings.
+ */
+const SPENT = [
+  ["no view", () => (noViewSave = true), "editSavedRereading"],
+  ["a body nobody can read", () => (unreadableSave = 200), "picksSaveAnswerUnreadable"],
+  ["an unreadable revision", () => (unconfirmedSave = true), "saveUnconfirmed"],
+] as const;
+
+it.each(SPENT)("holds a click made right after an answer of %s, and lands it", async (_answer, arm, sentence) => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  arm();
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", sentence));
+
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  expect(saves().length, traffic()).toBe(1);
+
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) {
+      throw new Error(`the held click never landed\n${traffic()}`);
+    }
+  });
+  expect(saves().map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+  ]);
+  expect(mounted.textContent).not.toContain(FILE_CHANGED);
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread"));
+});
+
+/** …behind the clicks still held from before the first read, which wait for the same re-read. */
+it("sends a click held after a no-view answer behind those held before the first read", async () => {
+  const releaseFirst = holdTheRead();
+  const mounted = await openWeek();
+  tileFor(mounted, "01").click();
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, STILL_LOADING);
+
+  noViewSave = true;
+  const releaseAnswer = holdTheAnswerFor("01");
+  releaseFirst();
+  await vi.waitFor(() => {
+    if (saves().length !== 1) throw new Error("the first held click was never sent");
+  });
+  const releaseReread = holdTheRead();
+  releaseAnswer();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  releaseReread();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
+  });
+  expect(saves().map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+    { groupNumber: "02", basedOn: "v2" },
+  ]);
+});
+
+/** …and is said to be not saved, never left waiting, when that re-read brings no revision to send it on. */
+it("reports a click held after a no-view answer as not sent when the week is kept, and holds no later one", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  nextRead = "unreadable";
+  release();
+  await waitForText(mounted, t("en", "picksReadStale"));
+  await waitForText(mounted, NOT_SAVED);
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread"));
+  expect(saves().length, traffic()).toBe(1);
+
+  // no re-read is on its way now, so the next click is sent rather than held for one
+  tileFor(mounted, "03", "Tirgul").click();
+  await vi.waitFor(() => {
+    if (saves().length !== 2) throw new Error(`the click was held for nothing\n${traffic()}`);
+  });
+});
+
+it("reports a click held after a no-view answer as not sent when another Variant is shown instead", async () => {
+  variantsInFile = [
+    { name: "A", primary: true },
+    { name: "B", primary: false },
+  ];
+  const mounted = await openWeek();
+  const tab = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLButtonElement>('[role="tab"][data-variant="B"]');
+    if (found === null) throw new Error("the Variants were never drawn");
+    return found;
+  });
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  answerAbout = { variantName: "B", variantPosition: 1 };
+  tab.click();
+  release();
+  await waitForText(mounted, NOT_SAVED);
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread"));
+  expect(saves().length, traffic()).toBe(1);
 });
 
 /**

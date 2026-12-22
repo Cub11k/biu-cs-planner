@@ -335,13 +335,13 @@ function SemesterTimetable({
   const [planDiffStale, setPlanDiffStale] = useState(false);
   /**
    * A Pick refused `state-file-changed` that would still work on the file as it now is (#409): the
-   * Group, whether the click asked for its removal, and the Variant it was made on. Offered as one
+   * Group, whether the click asked for its removal, and the week it was made on. Offered as one
    * button beside `picksStaleStillPossible`, which re-sends it through the ordinary guarded save.
-   * Only a Pick, and only `still-possible`, as ruled on #409's thread on 2026-12-19; it expires on the
-   * next click, as `staleSave` does, so it is never sent for a week the student has since acted on.
+   * Only a Pick, and only `still-possible`, as ruled on #409's thread on 2026-12-19. It expires on the
+   * next click, as `staleSave` does, and on showing another Variant, which is not the one it is for.
    */
   const [reapplyOffer, setReapplyOffer] = useState<
-    { group: WeekGroup; remove: boolean; variant: string } | undefined
+    { group: WeekGroup; remove: boolean; madeOn: Served } | undefined
   >(undefined);
   /**
    * The confirmation marking a Variant registered is asking (#297): which Variant, and what "apply
@@ -511,7 +511,10 @@ function SemesterTimetable({
    * and that re-read has not come back unreadable and been kept. The drain below sends it on what the
    * re-read brings, as it does for `waitingForReread`.
    */
-  const waitingForAnswerReread = awaitingFrom !== undefined && awaitingFrom === timetable && readsKept <= keptWhenAwaitBegan.current;
+  const waitingForAnswerReread =
+    awaitingFrom !== undefined &&
+    awaitingFrom === timetable &&
+    readsKept <= keptWhenAwaitBegan.current;
   /** Whether an edit made now is held: for either re-read, or behind held edits still being sent (#345). */
   const holding = (): boolean => waitingForReread || waitingForAnswerReread || drainsBegun.current > drainsDone;
 
@@ -659,8 +662,13 @@ function SemesterTimetable({
 
       return done.then((answer) => {
         settle(answer, sentOn);
-        if (answer.kind === "refused" && answer.reason === "state-file-changed" && answer.reapply === "still-possible") {
-          setReapplyOffer({ group, remove, variant: sentOn.kind === "served" ? sentOn.variantName : "" });
+        if (
+          answer.kind === "refused" &&
+          answer.reason === "state-file-changed" &&
+          answer.reapply === "still-possible" &&
+          sentOn.kind === "served"
+        ) {
+          setReapplyOffer({ group, remove, madeOn: sentOn });
         }
         return answer;
       });
@@ -740,7 +748,7 @@ function SemesterTimetable({
   };
 
   /**
-   * Holds an edit until the re-read a `state-file-changed` refusal asked for has landed (#334),
+   * Holds an edit until the re-read that `holding` waits for has landed (#334, #440),
    * and answers with what became of it once it is sent — or `undefined` if it is dropped.
    */
   const hold = (
@@ -790,6 +798,8 @@ function SemesterTimetable({
       setHeldLost(true);
       return;
     }
+    // clicks held since before the first read go first: both queues at once would spend one revision
+    if (held.length > 0) return;
     const waiting = heldEdits.current.splice(0);
     if (waiting.length === 0) return;
     setHeldEditCount(0);
@@ -807,7 +817,7 @@ function SemesterTimetable({
         }),
       Promise.resolve(timetable),
     ).finally(() => setDrainsDone((count) => count + 1));
-  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom]);
+  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom, held]);
 
   /**
    * A form's edit, answered with whether it landed (#324): the Blocked Time form stays open, with
@@ -825,6 +835,7 @@ function SemesterTimetable({
   /** Showing another tab: a re-read of the same question, never a State File edit. */
   const showVariant = (name: string, position: number): void => {
     variantWanted.current = { name, position };
+    setReapplyOffer(undefined);
     setRereads((count) => count + 1);
   };
 
@@ -1064,12 +1075,20 @@ function SemesterTimetable({
   };
 
   /**
-   * The offer's button (#409): the refused Pick again, as the click it was, on the Variant it was
-   * made on. It is a click, so it retires the offer with every other notice, and it goes through
-   * `sendPick` — the guarded save, one undo entry, and refusable like any other.
+   * The offer's button (#409): the refused Pick again, as the click it was. It is a click, so it
+   * retires the offer with every other notice, and it goes through `sendPick` — the guarded save, one
+   * undo entry, and refusable like any other.
+   *
+   * Offered only on the Variant the click was made on, by position as well as name (#322), and only
+   * while it would still do what was clicked: a removal is sent by Lesson Type, so once a re-read
+   * shows another Group picked there, sending it would remove a Pick the student never clicked.
    */
   const offered =
-    reapplyOffer !== undefined && timetable.kind === "served" && timetable.variantName === reapplyOffer.variant
+    reapplyOffer !== undefined &&
+    timetable.kind === "served" &&
+    timetable.variantName === reapplyOffer.madeOn.variantName &&
+    timetable.variantPosition === reapplyOffer.madeOn.variantPosition &&
+    isPicked(timetable.picks, reapplyOffer.group) === reapplyOffer.remove
       ? { offer: reapplyOffer, on: timetable }
       : undefined;
   const onReapply =

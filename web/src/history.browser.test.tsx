@@ -110,6 +110,8 @@ let stepHeld: Promise<void> | undefined;
  * "nothing was sent" can be told from "something was sent and is waiting".
  */
 let readHeld: Promise<void> | undefined;
+/** Makes every read of the Timetable answer a body nobody can read, so the week shown is kept (#218). */
+let unreadableReads: boolean;
 
 /** Holds something open and gives back the release. */
 function hold(): [Promise<void>, () => void] {
@@ -220,6 +222,7 @@ beforeEach(() => {
   claimCanUndo = undefined;
   stepHeld = undefined;
   readHeld = undefined;
+  unreadableReads = false;
   noStateFile = false;
   fileWarnings = [];
   stepAnswered = undefined;
@@ -245,6 +248,7 @@ beforeEach(() => {
 
     if (!pathname.startsWith("/api/timetable")) return json({ offerings: [OFFERING] });
     if (method === "GET" && readHeld !== undefined) await readHeld;
+    if (method === "GET" && unreadableReads) return new Response("<!doctype html>", { status: 200 });
 
     if (method === "POST" || method === "DELETE") {
       const { basedOn } = body as { basedOn?: string };
@@ -293,6 +297,12 @@ afterEach(() => {
   applyScheme(ROOT, "system");
 });
 
+/** Draws the screen; a higher change count is news that the folder changed, and is read again. */
+const render = (language: Language, workspaceChanges: number): void =>
+  root?.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={workspaceChanges} />,
+  );
+
 /** The screen, with the fixture Course chosen so its Groups are on the week as options. */
 async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   // Focus starts from a button of this test's own, so a Tab assertion starts from a known
@@ -306,7 +316,7 @@ async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   host = mounted;
   document.body.append(mounted);
   root = createRoot(mounted);
-  root.render(<TimetableScreen language={language} onLanguage={() => {}} today={TODAY} />);
+  render(language, 0);
 
   const chooser = await vi.waitFor(() => {
     const found = [...mounted.querySelectorAll("button")].find((button) =>
@@ -1077,4 +1087,60 @@ it("says a refused folder as a file that could not be read or written, not as on
 
   await saying(mounted, t("en", "historyRefused"));
   expect(mounted.textContent).not.toContain(t("en", "historyUnreadable"));
+});
+
+/**
+ * #440: a refused undo moved nothing — someone else moved the file — so while the week kept after it
+ * holds undo off, the sentence does not blame the student's own change.
+ */
+it.each(["state-file-changed", "history-invalidated"])(
+  "says the file changed elsewhere while undo is off after a step refused %s",
+  async (reason) => {
+    const mounted = await openWeek();
+    await pickOne(mounted);
+    await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
+
+    claimCanUndo = true;
+    refuseStep = { reason };
+    unreadableReads = true;
+    buttonFor(mounted, "undo").click();
+
+    await saying(mounted, t("en", "picksReadStale"));
+    await saying(mounted, t("en", "undoWaitsForReadElsewhere"));
+    expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
+    expect(buttonFor(mounted, "undo").disabled).toBe(true);
+  },
+);
+
+/**
+ * #440: the sentence and the buttons read one moment, the press. A re-read landing between a press and
+ * its answer ends the shell's wait, so undo is on over the week that read brought, and the screen must
+ * not say it is off.
+ */
+it("does not say undo is off when a re-read landed between the press and its answer", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
+
+  const [held, release] = hold();
+  stepHeld = held;
+  unreadableStep = { status: 200 };
+  buttonFor(mounted, "undo").click();
+  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(true));
+
+  // someone else's change is read and drawn while the step is still out
+  picks = [pickOf("02")];
+  version += 1;
+  render("en", 1);
+  await vi.waitFor(() => {
+    if (!isPicked(mounted, "02")) throw new Error("the change elsewhere was never drawn");
+  });
+
+  // the step's own re-read is unreadable, so the week that change brought is kept
+  unreadableReads = true;
+  release();
+  await saying(mounted, t("en", "picksReadStale"));
+  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
+  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
+  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForReadElsewhere"));
 });
