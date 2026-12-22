@@ -286,8 +286,8 @@ it("makes an answer of a served body that is not JSON", async () => {
 
 /**
  * …and it is **not** `refused`, which is the half of the ticket that is about what the student
- * is told. `refused` with no reason is said as `picksUnreadable` — "your saved picks could not
- * be read" — and nothing about an unparseable body says the State File was reached at all.
+ * is told. `refused` with no reason is said as `picksRefused` — the file "could not be
+ * read or written" — and nothing about an unparseable body says the State File was reached at all.
  */
 it("does not call an unreadable answer a refusal, which would name a cause it does not know", async () => {
   const { api } = client(htmlFiveHundred);

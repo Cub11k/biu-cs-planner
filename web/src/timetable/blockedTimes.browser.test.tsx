@@ -369,4 +369,6 @@ it("claims no unreadable file beside the form when its save is refused with no r
     const note = mounted.querySelector("[data-blocked-not-saved]")?.textContent?.trim();
     expect(note).toBe(t("en", "blockedNotSaved"));
   });
+  // nor does the line above the week
+  expect(mounted.textContent).not.toContain(t("en", "picksUnreadable"));
 });

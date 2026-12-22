@@ -89,7 +89,7 @@ export const timetableEnglish = {
     "The week is the file as it is now — click again if you still want it.",
   /**
    * `picksStale` with what clicking again would do to the file as it now is (#104), which the
-   * server works out by re-running the refused edit. The app re-applies nothing: the student does.
+   * server works out by re-running the refused edit. Nothing is re-applied until the student asks.
    */
   picksStaleStillPossible:
     "The file changed since this page read it, so your click was not saved. " +
@@ -118,7 +118,7 @@ export const timetableEnglish = {
    */
   picksHeldLost: "Your click was not saved.",
   /**
-   * An edit made while the page re-reads a file that changed under it (#334), or while edits held
+   * An edit made while the page re-reads a file that changed or may have (#334, #440), or while edits held
    * for that are still being saved (#345): it is held, and sent once the page has caught up.
    */
   picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
@@ -375,7 +375,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
   undoWaitsForReadElsewhere: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי הוא השתנה במקום אחר.",
-  picksReapply: "בצעו שוב",
+  picksReapply: "שלחו שוב את הלחיצה",
 
   variantTabs: "חלופות",
   variantPrimaryMark: "ראשית",

@@ -104,7 +104,7 @@ export function TimetableNotices({
         {heldWaiting && timetable.kind !== "served" && (
           <span>{t(language, "picksHeld")}</span>
         )}
-        {/* an edit waiting for the re-read a refusal asked for (#334) */}
+        {/* an edit waiting for a re-read, or behind others that did (#334, #345, #440) */}
         {heldEditCount > 0 && <span>{t(language, "picksHeldForReread")}</span>}
         {heldLost && <span>{t(language, "picksHeldLost")}</span>}
         {staleSave !== undefined && <span>{t(language, staleSave)}</span>}
@@ -124,7 +124,7 @@ export function TimetableNotices({
         {readsKept > 0 && timetable.kind === "served" && (
           <span>{t(language, "picksReadStale")}</span>
         )}
-        {/* the edit or step before that read may have moved the file, so its revision is spent */}
+        {/* the file has moved or may have, so the revision of the week shown is spent */}
         {undoWaitsForRead !== undefined && timetable.kind === "served" && <span>{t(language, undoWaitsForRead)}</span>}
         {/* the shell's own: the last press of undo or redo, the last preference */}
         {notices}
@@ -197,7 +197,8 @@ function picksNotice(
     case "refused":
       return t(
         language,
-        timetable.reason === undefined ? "picksUnreadable" : REFUSAL_STRING[timetable.reason],
+        // no reason: an edit may have been refused as well as a read, so it claims neither (#436)
+        timetable.reason === undefined ? "picksRefused" : REFUSAL_STRING[timetable.reason],
       );
     case "served":
       return picksSaid(language, timetable.picks.length);

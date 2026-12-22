@@ -127,9 +127,8 @@ export type TimetableResult =
    * bundle asks for (`readBody` in ../body.ts).
    *
    * Its own arm and not `refused` with no reason, which is what `settings.ts` makes of the
-   * same body. That arm's sentence here is `picksUnreadable` — "your saved picks could not be
-   * read" — and nothing about an unparseable body says the State File was read at all, let
-   * alone that it could not be. Naming a cause the page does not know is the mistake #111 is
+   * same body. That arm's sentence here is `picksRefused` — the file "could not be read or
+   * written" — and nothing about an unparseable body says the State File was reached at all. Naming a cause the page does not know is the mistake #111 is
    * about and #171 says not to repeat.
    */
   | { kind: "unreadable-answer" }

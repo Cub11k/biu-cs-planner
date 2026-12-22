@@ -415,6 +415,22 @@ afterEach(() => {
   history.replaceState(null, "", urlAtStart);
 });
 
+/** Draws the screen; a higher change count is news that the folder changed, and is read again. */
+function renderScreen(workspaceChanges: number, strict = false): void {
+  const screen = (
+    <TimetableScreen
+      language="en"
+      onLanguage={() => {}}
+      onEdited={() => {
+        edits += 1;
+      }}
+      today={TODAY}
+      workspaceChanges={workspaceChanges}
+    />
+  );
+  root?.render(strict ? <StrictMode>{screen}</StrictMode> : screen);
+}
+
 /**
  * The screen, with the Course chosen, so its Groups are on the week as options.
  *
@@ -427,17 +443,7 @@ async function openWeek(options: { strict?: boolean } = {}): Promise<HTMLElement
   host = mounted;
   document.body.append(mounted);
   root = createRoot(mounted);
-  const screen = (
-    <TimetableScreen
-      language="en"
-      onLanguage={() => {}}
-      onEdited={() => {
-        edits += 1;
-      }}
-      today={TODAY}
-    />
-  );
-  root.render(options.strict === true ? <StrictMode>{screen}</StrictMode> : screen);
+  renderScreen(0, options.strict);
 
   const chooser = await vi.waitFor(() => {
     const found = [...mounted.querySelectorAll("button")].find((button) =>
@@ -1615,6 +1621,55 @@ it.each(SPENT)("holds a click made right after an answer of %s, and lands it", a
   expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread"));
 });
 
+/** …and when a re-read served before the save replaced the week the first click was made on. */
+it("holds a click after a no-view answer though the week was read again while it was out", async () => {
+  const mounted = await openWeek();
+  const releaseSaves = holdTheSaves();
+  tileFor(mounted, "01").click();
+  await vi.waitFor(() => {
+    if (saves().length !== 1) throw new Error("the click was never sent");
+  });
+  // the folder's change count moved: the same revision, drawn as a new answer
+  variantsInFile = [{ name: "A", primary: true }];
+  renderScreen(1);
+  await vi.waitFor(() => {
+    if (mounted.querySelector('[role="tab"][data-variant="A"]') === null) throw new Error("the re-read was never drawn");
+  });
+
+  const release = holdTheRead();
+  noViewSave = true;
+  releaseSaves();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
+  });
+  expect(saves().map((request) => request.body)).toMatchObject([{ basedOn: "v0" }, { basedOn: "v1" }]);
+});
+
+/** A Variant alone in its name is the same one after another writer moved it, so its held click is sent. */
+it("sends a held click to its Variant when the re-read shows it at another position", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  variantsInFile = [
+    { name: "B", primary: false },
+    { name: "A", primary: true },
+  ];
+  answerAbout = { variantName: "A", variantPosition: 1 };
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
+  });
+});
+
 /** …behind the clicks still held from before the first read, which wait for the same re-read. */
 it("sends a click held after a no-view answer behind those held before the first read", async () => {
   const releaseFirst = holdTheRead();
@@ -1635,7 +1690,17 @@ it("sends a click held after a no-view answer behind those held before the first
   tileFor(mounted, "02").click();
   await waitForText(mounted, t("en", "picksHeldForReread"));
 
+  // and one made while those are still going out waits behind it
+  const releaseSaves = holdTheSaves();
   releaseReread();
+  await vi.waitFor(() => {
+    if (saves().length !== 2) throw new Error("the second held click was never sent");
+  });
+  tileFor(mounted, "02").click();
+  releaseSaves();
+  await vi.waitFor(() => {
+    if (saves().length !== 4) throw new Error(`not every click was sent\n${traffic()}`);
+  });
   await vi.waitFor(() => {
     if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
   });
@@ -1643,7 +1708,9 @@ it("sends a click held after a no-view answer behind those held before the first
     { groupNumber: "01", basedOn: "v0" },
     { groupNumber: "03", basedOn: "v1" },
     { groupNumber: "02", basedOn: "v2" },
+    { groupNumber: "02", basedOn: "v3" },
   ]);
+  expect(mounted.textContent).not.toContain(FILE_CHANGED);
 });
 
 /** …and is said to be not saved, never left waiting, when that re-read brings no revision to send it on. */
@@ -1670,15 +1737,15 @@ it("reports a click held after a no-view answer as not sent when the week is kep
   });
 });
 
-it("reports a click held after a no-view answer as not sent when another Variant is shown instead", async () => {
+it.each(["B", "A"])("never sends a held click to another Variant, shown instead and named %s", async (name) => {
   variantsInFile = [
     { name: "A", primary: true },
-    { name: "B", primary: false },
+    { name, primary: false },
   ];
   const mounted = await openWeek();
   const tab = await vi.waitFor(() => {
-    const found = mounted.querySelector<HTMLButtonElement>('[role="tab"][data-variant="B"]');
-    if (found === null) throw new Error("the Variants were never drawn");
+    const found = mounted.querySelectorAll<HTMLButtonElement>('[role="tab"][data-variant]')[1];
+    if (found === undefined) throw new Error("the Variants were never drawn");
     return found;
   });
   const release = holdTheRead();
@@ -1688,7 +1755,7 @@ it("reports a click held after a no-view answer as not sent when another Variant
   tileFor(mounted, "03", "Tirgul").click();
   await waitForText(mounted, t("en", "picksHeldForReread"));
 
-  answerAbout = { variantName: "B", variantPosition: 1 };
+  answerAbout = { variantName: name, variantPosition: 1 };
   tab.click();
   release();
   await waitForText(mounted, NOT_SAVED);

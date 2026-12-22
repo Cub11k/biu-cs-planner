@@ -77,7 +77,7 @@ export type ScreenProps = {
   stepRereads: number;
   /** How many presses of undo or redo there have been: a screen retires its own notices on one. */
   steps: number;
-  /** The step undo and redo are waiting on, while they wait (`StepWait`). */
+  /** The last step's wait (`StepWait`), over once the answer on screen is no longer its `on`. */
   steppedOn: StepWait | undefined;
   /**
    * The screen wrote the State File, or may have: the shell re-asks whether there is anything to
@@ -294,7 +294,7 @@ export function AppShell({
     [reportRevision, open],
   );
   /**
-   * The answer a step was sent on, while that step's own re-read is still in flight: a press waits
+   * The last step's wait, which holds while its `on` is the answer on screen: a press waits
    * for the screen to catch up, because the revision on screen is spent from the moment a step
    * succeeds until the re-read lands. Held by identity, for the reason `ScreenRevision.answer` is.
    */
