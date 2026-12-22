@@ -279,7 +279,9 @@ it("holds the last hundred edits and no more", async () => {
 
   expect(MAX_HISTORY_ENTRIES).toBe(100);
   expect(walkedBack).toBe(MAX_HISTORY_ENTRIES);
-});
+  // A hundred undos are about 4,500 small filesystem calls, half of them `realpath`: 0.2 s on an
+  // idle machine, seconds when every core is busy, whatever the disk (#447).
+}, 30_000);
 
 it("drops entries sooner than a hundred once a stack passes eight megabytes", async () => {
   await pick(LECTURE);
