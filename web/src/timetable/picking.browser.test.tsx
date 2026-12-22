@@ -774,6 +774,26 @@ it.each([
   });
 });
 
+/** Two clicks can be in flight at once: the refusal said is the latest, so the offer is its or nobody's. */
+it("withdraws an offer when a click already in flight is refused without one", async () => {
+  const mounted = await openWeek();
+  const releaseSaves = holdTheSaves();
+  tileFor(mounted, "01").click();
+  tileFor(mounted, "03", "Tirgul").click();
+  await vi.waitFor(() => {
+    if (saves().length !== 2) throw new Error("the two clicks were never sent");
+  });
+  // the first is refused as still possible, the second on the same spent revision with nothing said
+  changedUnderneath = true;
+  reapplyNext = "still-possible";
+  releaseSaves();
+
+  await waitForText(mounted, FILE_CHANGED);
+  await rereadDrawn(mounted);
+  expect(mounted.textContent).not.toContain(t("en", "picksStaleStillPossible"));
+  expect(reapplyButton(mounted)).toBeNull();
+});
+
 /** Two Variants may share a name (#322), so the second row is told apart by its position alone. */
 it.each([
   ["B", 1],
