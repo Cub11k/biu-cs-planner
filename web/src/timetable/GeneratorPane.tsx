@@ -19,11 +19,18 @@ export type GeneratorPaneProps = {
   timetable: TimetableState;
   /** The Course name to show; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
-  onMake: (choices: Candidate["choices"]) => Promise<MadeAnswer>;
+  /** `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
+  onMake: (choices: Candidate["choices"], basedOn: Candidates["version"]) => Promise<MadeAnswer>;
 };
 
-/** The answer on screen, `undefined` within it for one that could not be had, and the Variant asked about. */
-type Read = { variantName: string; variantPosition: number | undefined; answer: Candidates | undefined };
+type Shown = Extract<TimetableState, { kind: "served" }>;
+
+/** The answer on screen, `undefined` within it for one that could not be had, and the Timetable it was asked for. */
+type Read = { askedFor: Shown; answer: Candidates | undefined };
+
+type VariantShown = { variantName: string; variantPosition?: number | undefined };
+const sameVariant = (a: VariantShown, b: VariantShown): boolean =>
+  a.variantName === b.variantName && a.variantPosition === b.variantPosition;
 
 /**
  * The Generator (#445; GLOSSARY.md), under the Variant tabs: a button that opens the ranked
@@ -42,47 +49,52 @@ export function GeneratorPane({
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<Read | undefined>(undefined);
   const [making, setMaking] = useState(false);
-  const [gone, setGone] = useState(false);
+  /** The Variant whose candidate could not be made, so the sentence is not said over another's list. */
+  const [gone, setGone] = useState<Shown | undefined>(undefined);
   const opener = useRef<HTMLButtonElement>(null);
   const shown = timetable.kind === "served" ? timetable : undefined;
 
   useEffect(() => {
     if (!open || shown === undefined) return;
     let current = true;
-    const { variantName, variantPosition } = shown;
-    void fetchCandidates(api, { academicYear, semester, variant: variantName, position: variantPosition }).then(
-      (answer) => {
-        if (current) setRead({ variantName, variantPosition, answer });
-      },
-    );
+    void fetchCandidates(api, {
+      academicYear,
+      semester,
+      variant: shown.variantName,
+      position: shown.variantPosition,
+    }).then((answer) => {
+      if (current) setRead({ askedFor: shown, answer });
+    });
     return () => {
       current = false;
     };
   }, [open, shown, academicYear, semester]);
 
-  // the last answer stays while the next is on its way, but only over the Variant it is about
+  // the last answer stays while the next is on its way, but only over the Variant it is about: the
+  // server answers about the primary when the one asked for is gone
   const about =
-    read !== undefined && read.variantName === shown?.variantName && read.variantPosition === shown.variantPosition
-      ? read
-      : undefined;
+    read !== undefined && shown !== undefined && sameVariant(read.answer ?? read.askedFor, shown) ? read : undefined;
+  const found = about?.answer;
+  const noCatalog = found !== undefined && (found.catalogRefused !== null || found.catalogWarnings.length > 0);
 
   const toggle = (): void => {
     setOpen(!open);
     setRead(undefined);
-    setGone(false);
+    setGone(undefined);
   };
 
-  const make = (choices: Candidate["choices"]): void => {
+  const make = (choices: Candidate["choices"], basedOn: Candidates["version"]): void => {
     setMaking(true);
-    setGone(false);
-    void onMake(choices).then((answer) => {
+    setGone(undefined);
+    void onMake(choices, basedOn).then((answer) => {
       setMaking(false);
-      setGone(answer === "gone");
+      setGone(answer === "gone" ? shown : undefined);
+      // the button pressed is disabled or gone by now, and would leave the focus nowhere
+      opener.current?.focus();
       if (answer !== "made") return;
       // the week of the Variant just made is what the student asked for, so the pane gives way to it
       setOpen(false);
       setRead(undefined);
-      opener.current?.focus();
     });
   };
 
@@ -105,20 +117,33 @@ export function GeneratorPane({
           <h2 id={`${paneId}-heading`} className="font-semibold">
             {t(language, "generatorHeading", { name: shown.variantName })}
           </h2>
-          {gone && <p role="status">{t(language, "generatorGone")}</p>}
-          {about === undefined ? (
-            <p className="text-pencil">{t(language, "generatorLoading")}</p>
-          ) : about.answer === undefined ? (
-            <p>{t(language, "generatorUnread")}</p>
-          ) : about.answer.catalogRefused !== null || about.answer.catalogWarnings.length > 0 ? (
+          {/* there for as long as the pane is, since a live region that arrives with its text may go unread */}
+          <div role="status">
+            {gone !== undefined && sameVariant(gone, shown) && <p>{t(language, "generatorGone")}</p>}
+            {about === undefined ? (
+              <p className="text-pencil">{t(language, "generatorLoading")}</p>
+            ) : found === undefined ? (
+              <p>{t(language, "generatorUnread")}</p>
+            ) : noCatalog ? null : (
+              <SearchSaid language={language} found={found} />
+            )}
+          </div>
+          {found === undefined ? null : noCatalog ? (
             <CatalogNotice
               language={language}
               academicYear={t(language, "academicYear", academicYearSpan(academicYear))}
-              warnings={about.answer.catalogWarnings}
-              workspaceRefused={about.answer.catalogRefused !== null}
+              warnings={found.catalogWarnings}
+              workspaceRefused={found.catalogRefused !== null}
             />
           ) : (
-            <Found language={language} found={about.answer} nameOf={nameOf} making={making} onMake={make} />
+            <Found
+              language={language}
+              found={found}
+              nameOf={nameOf}
+              // a list worked out for an earlier Tray waits for the next one
+              disabled={making || about?.askedFor !== shown}
+              onMake={(choices) => make(choices, found.version)}
+            />
           )}
         </section>
       )}
@@ -135,24 +160,27 @@ function searchSaid(language: Language, found: Candidates): string | undefined {
   return t(language, found.leftOut.length === found.trayCourses ? "generatorNothingToCombine" : "generatorNone");
 }
 
+function SearchSaid({ language, found }: { language: Language; found: Candidates }): React.JSX.Element | null {
+  const said = searchSaid(language, found);
+  return said === undefined ? null : <p data-generator="said">{said}</p>;
+}
+
 function Found({
   language,
   found,
   nameOf,
-  making,
+  disabled,
   onMake,
 }: {
   language: Language;
   found: Candidates;
   nameOf: (courseNumber: string) => string;
-  making: boolean;
+  disabled: boolean;
   onMake: (choices: Candidate["choices"]) => void;
 }): React.JSX.Element {
   const id = useId();
-  const said = searchSaid(language, found);
   return (
     <>
-      {said !== undefined && <p data-generator="said">{said}</p>}
       {found.leftOut.length > 0 && (
         <ul className="list-disc ps-5">
           {found.leftOut.map(({ courseNumber, why }) => (
@@ -190,7 +218,7 @@ function Found({
               type="button"
               data-generator="make"
               aria-describedby={`${id}-${index}`}
-              disabled={making}
+              disabled={disabled}
               onClick={() => onMake(candidate.choices)}
               className="variant-action"
             >

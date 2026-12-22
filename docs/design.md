@@ -153,10 +153,10 @@ The states need to differ in more than one property at once. Border style alone 
 
 ### Generator (after the manual grid)
 
-- It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. The Variant's own Picks are not kept fixed.
+- It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. Of a Course with several Offerings in the Semester only one is combined, the one its Tray entry describes (#335), so a clash-free week through another Offering is not found. The Variant's own Picks are not kept fixed.
 - **The default ranking, in this order:** fewer minutes inside a Blocked Time, more free days (of Sunday to Friday), fewer gap minutes between Meetings on one day, a later earliest start. A Blocked Time is ranked against and never drops a candidate. Exam spacing is not a key: Exams belong to a Course and not to a Group, so every candidate over one Tray has the same spacing. Tuning the preferences is deferred.
 - It runs under hard time and iteration limits (`GENERATOR_LIMITS` in `app/src/generator.ts`). A search a limit stopped says so and still lists the best found up to then, which may not be the best there is.
-- The candidates are computed on every read and never stored. "Make a Variant of this" records one as a new Variant, `<source name> (generated N)`, beside the one it was generated for and with its Tray: one undo step, never primary and never registered, refused when the Catalog no longer holds one of its Groups. The student then adjusts it by hand (#444, #445).
+- The candidates are computed on every read and never stored. "Make a Variant of this" records one as a new Variant, `<source name> (generated N)`, beside the one it was generated for and with its Tray: one undo step, never primary and never registered, refused when the Catalog no longer holds one of its Groups, or as stale when the State File changed since the candidate was worked out. The student then adjusts it by hand (#444, #445).
 
 ## Screens
 

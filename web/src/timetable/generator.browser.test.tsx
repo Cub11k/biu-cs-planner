@@ -52,11 +52,23 @@ let startedAt = "";
 let found: Candidates | undefined;
 /** While set, the edit answers this refusal instead of making a Variant. */
 let refuse: string | undefined;
+/** While set, the candidates route waits for it before it answers. */
+let gate: Promise<void> | undefined;
+/** While set, the edit waits for it before it answers. */
+let editGate: Promise<void> | undefined;
+/** How many times the candidates route has answered. */
+let answered = 0;
+/** The Variant the candidates route says its answer is about; the one asked for unless set. */
+let answersAbout: string | undefined;
 
 beforeEach(() => {
   startedAt = `${location.pathname}${location.search}${location.hash}`;
   found = FOUND;
   refuse = undefined;
+  gate = undefined;
+  editGate = undefined;
+  answered = 0;
+  answersAbout = undefined;
 });
 afterEach(() => {
   history.replaceState(null, "", startedAt);
@@ -68,18 +80,26 @@ afterEach(() => {
 async function openPane(language: Language = "en"): Promise<HTMLElement> {
   fake = installFakeApi({
     offerings: [OFFERING],
-    variants: [{ name: "A", primary: true, picks: [], tray: ["89-110"] }],
+    variants: [
+      { name: "A", primary: true, picks: [], tray: ["89-110"] },
+      { name: "B", primary: false, picks: [], tray: ["89-110"] },
+    ],
   });
   const rest = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { pathname } = new URL(String(input), location.href);
-    const about = found === undefined ? undefined : { ...found, variantName: "A" };
+    const { pathname, searchParams } = new URL(String(input), location.href);
     if (pathname.endsWith("/candidates")) {
-      return about === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json(about);
+      const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
+      const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
+      const body = found;
+      await gate;
+      answered += 1;
+      return body === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json({ ...body, ...about });
     }
     if (!pathname.endsWith("/variants/generated")) return rest(input, init);
     const body = JSON.parse(String(init?.body)) as { basedOn: string; choices: ReturnType<typeof choices> };
     fake.sent.push({ method: "POST", pathname, search: "", body });
+    await editGate;
     if (refuse !== undefined || body.basedOn !== `v${fake.version}`) {
       return Response.json({ reason: refuse ?? "state-file-changed", warnings: [] }, { status: 409 });
     }
@@ -90,7 +110,7 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       picks: body.choices.map((choice) => ({ ...choice, meetings: [] })),
       tray: ["89-110"],
     });
-    return rest(pathname.replace("/variants/generated", "?variant=A%20(generated%201)&position=1"));
+    return rest(pathname.replace("/variants/generated", "?variant=A%20(generated%201)&position=2"));
   }) as typeof fetch;
 
   host = document.createElement("div");
@@ -122,6 +142,10 @@ const listed = () => [...host.querySelectorAll<HTMLElement>('[data-generator="ca
 const why = (candidate: HTMLElement) =>
   [...candidate.querySelectorAll('[data-generator="why"] li')].map((line) => line.textContent);
 const make = (index: number) => listed()[index]!.querySelector<HTMLButtonElement>('[data-generator="make"]')!;
+const tab = (name: string) => host.querySelector<HTMLElement>(`[role="tab"][data-variant="${name}"]`)!;
+const generated = () => fake.sent.filter(({ pathname }) => pathname.endsWith("/generated")).map(({ body }) => body);
+/** The Timetable reads sent. */
+const weeks = () => fake.sent.filter(({ method, pathname }) => method === "GET" && pathname === "/api/timetable/2027/fall");
 const said = () => host.querySelector('[data-generator="said"]')?.textContent;
 
 it("lists the candidates best first, each with its four numbers in words", async () => {
@@ -156,7 +180,7 @@ it("makes a Variant of the candidate pressed, and shows its tab", async () => {
       "A (generated 1)",
     ),
   );
-  expect(fake.sent.filter(({ pathname }) => pathname.endsWith("/generated")).map(({ body }) => body)).toEqual([
+  expect(generated()).toEqual([
     { variant: "A", position: 0, choices: choices("01"), basedOn: "v0" },
   ]);
   // the pane gives way to the week it made, and the focus goes back to what opened it
@@ -164,11 +188,10 @@ it("makes a Variant of the candidate pressed, and shows its tab", async () => {
   expect(document.activeElement).toBe(toggle());
 
   // and it is the Variant asked for from now on, so the next re-read does not go back to the primary
-  const reads = () => fake.sent.filter(({ method, pathname }) => method === "GET" && pathname === "/api/timetable/2027/fall");
-  const before = reads().length;
+  const before = weeks().length;
   render("en", 1);
-  await vi.waitFor(() => expect(reads().length).toBeGreaterThan(before));
-  expect(new URLSearchParams(reads().at(-1)!.search).get("variant")).toBe("A (generated 1)");
+  await vi.waitFor(() => expect(weeks().length).toBeGreaterThan(before));
+  expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("A (generated 1)");
 });
 
 it("says a candidate is gone, and stays open over the list worked out again", async () => {
@@ -182,7 +205,76 @@ it("says a candidate is gone, and stays open over the list worked out again", as
     expect(pane()!.textContent).toContain(t("en", "generatorGone"));
     expect(listed()).toHaveLength(1);
   });
-  expect(make(0).disabled).toBe(false);
+  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  expect(document.activeElement).toBe(toggle());
+
+  // and it is said of that Variant's candidate only
+  tab("B").click();
+  await vi.waitFor(() => {
+    expect(pane()!.textContent).toContain(t("en", "generatorHeading", { name: "B" }));
+    expect(listed()).toHaveLength(1);
+  });
+  expect(pane()!.textContent).not.toContain(t("en", "generatorGone"));
+});
+
+it("leaves the student on the tab they moved to while a candidate was being refused", async () => {
+  await openPane();
+  refuse = "group-not-in-catalog";
+  let answer = () => {};
+  editGate = new Promise((resolve) => (answer = resolve));
+  make(0).click();
+  await vi.waitFor(() => expect(generated()).toHaveLength(1));
+
+  tab("B").click();
+  await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
+  const reads = fake.sent.length;
+  answer();
+
+  // the re-read the refusal asks for is about B
+  await vi.waitFor(() => expect(fake.sent.length).toBeGreaterThan(reads));
+  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("B");
+  expect(tab("B").getAttribute("aria-selected")).toBe("true");
+});
+
+it("makes nothing of a list the Tray has moved on from, until it is worked out again", async () => {
+  await openPane();
+  let answer = () => {};
+  gate = new Promise((resolve) => (answer = resolve));
+  fake.version += 1;
+  render("en", 1);
+
+  await vi.waitFor(() => expect(make(0).disabled).toBe(true));
+  answer();
+  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+});
+
+it("sends the revision a candidate was worked out from, not the one on screen", async () => {
+  await openPane();
+  // the list is read again, and the file moves on without this page hearing of it
+  fake.version += 1;
+  toggle().click();
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  toggle().click();
+  await vi.waitFor(() => expect(listed()).toHaveLength(2));
+
+  make(0).click();
+
+  await vi.waitFor(() => expect(generated()).toHaveLength(1));
+  expect(generated()[0]).toMatchObject({ basedOn: "v1" });
+});
+
+it("does not show another Variant's candidates under the name of the one shown", async () => {
+  await openPane();
+  answersAbout = "A";
+  tab("B").click();
+
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "generatorHeading", { name: "B" })));
+  // the answer about A has arrived, and been drawn if it was going to be
+  await vi.waitFor(() => expect(answered).toBe(2));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(pane()!.textContent).toContain(t("en", "generatorLoading"));
+  expect(listed()).toEqual([]);
 });
 
 it("is refused as stale like any other edit, and can be pressed again on the week read since", async () => {
@@ -195,7 +287,7 @@ it("is refused as stale like any other edit, and can be pressed again on the wee
   make(0).click();
 
   await vi.waitFor(() => expect(pane()).toBeNull());
-  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "A (generated 1)"]);
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
 it("says when a limit stopped the search, with candidates found and without", async () => {

@@ -11,7 +11,7 @@ export const generatorEnglish = {
   generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
   generatorNothingToCombine: "No course to schedule here has groups to choose from.",
-  generatorNone: "Every combination of groups has a clash, so there is no timetable to suggest.",
+  generatorNone: "Every combination of the groups offered here has a clash, so there is no timetable to suggest.",
   generatorStopped:
     "The search stopped at its limit before trying every combination, so there may be a better one than these.",
   generatorStoppedNone:
@@ -35,13 +35,13 @@ export const generatorEnglish = {
 } as const;
 
 export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
-  generatorOpen: "הצעת מערכות",
-  generatorHeading: "מערכות מוצעות עבור {name}",
-  generatorLoading: "מחשב מערכות…",
+  generatorOpen: "הצעת מערכות שעות",
+  generatorHeading: "מערכות שעות מוצעות עבור {name}",
+  generatorLoading: "מחשב הצעות למערכת שעות…",
   generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
   generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",
-  generatorNone: "בכל צירוף של קבוצות יש התנגשות, ולכן אין מערכת להציע.",
+  generatorNone: "בכל צירוף של הקבוצות המוצעות כאן יש התנגשות, ולכן אין מערכת להציע.",
   generatorStopped: "החיפוש נעצר במגבלה שלו לפני שנוסו כל הצירופים, ולכן ייתכן שיש מערכת טובה מאלה.",
   generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
   generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
