@@ -369,6 +369,51 @@ it("claims no unreadable file beside the form when its save is refused with no r
     const note = mounted.querySelector("[data-blocked-not-saved]")?.textContent?.trim();
     expect(note).toBe(t("en", "blockedNotSaved"));
   });
-  // nor does the line above the week
-  expect(mounted.textContent).not.toContain(t("en", "picksUnreadable"));
+  // nor does the line above the week, which stays as it was read
+  expect(mounted.textContent).toContain(t("en", "picksHeldLost"));
+  expect(mounted.textContent).toContain(t("en", "picksNone"));
+  for (const claim of ["picksUnreadable", "picksRefused"] as const) {
+    expect(mounted.textContent).not.toContain(t("en", claim));
+  }
+});
+
+/**
+ * #440: a Blocked Time is named by its index alone, so an edit held for a re-read is sent only while
+ * the same one is still at that index. Otherwise it would remove or replace one nobody clicked.
+ */
+it.each(["remove", "replace"] as const)("never sends a held %s to the Blocked Time now at its index", async (what) => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] });
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // the first removal lands and is answered with no view, and its re-read is held open
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    const answer = await served(input, init);
+    return init?.method === "DELETE"
+      ? new Response(JSON.stringify({ noView: true, version: `v${fake.version}`, warnings: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : answer;
+  }) as typeof fetch;
+  const edits = () => fake.sent.filter((request) => request.method === "DELETE" || request.method === "PUT").length;
+
+  blockedAction(mounted, "remove", 0).click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "editSavedRereading")));
+  // the row just removed is still drawn, and by the time this is sent its index is the other one's
+  if (what === "remove") blockedAction(mounted, "remove", 0).click();
+  else {
+    blockedAction(mounted, "edit", 0).click();
+    await field(mounted, t("en", "blockedLabel"));
+    blockedAction(mounted, "save").click();
+  }
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  release();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+  expect(edits()).toBe(1);
+  expect(fake.blockedTimes).toEqual([GYM]);
 });

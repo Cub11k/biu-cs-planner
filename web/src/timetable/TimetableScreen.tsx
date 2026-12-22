@@ -83,18 +83,32 @@ type Served = Extract<TimetableResult, { kind: "served" }>;
  */
 type HeldEdit = {
   madeOn: Served;
+  /** Whether what the edit names is still there on `on`: it is dropped, and said so, when it is not. */
+  still: (on: Served) => boolean;
   send: (on: Served) => Promise<TimetableResult | undefined>;
   drop: () => void;
 };
 
 /**
  * Whether two answers are about one Variant: by name, and by position while two share that name
- * (#322) — a Variant alone in its name is the same one wherever another writer moved it.
+ * (#322) — a Variant alone in its name is the same one wherever another writer moved it. With one
+ * namesake more or fewer than before, the position may be the other one's, so it is neither's.
  */
-const sameVariant = (on: Served, madeOn: Served): boolean =>
-  on.variantName === madeOn.variantName &&
-  (on.variantPosition === madeOn.variantPosition ||
-    on.variants.filter((variant) => variant.name === on.variantName).length <= 1);
+const sameVariant = (on: Served, madeOn: Served): boolean => {
+  const namesakes = (of: Served): number =>
+    Math.max(1, of.variants.filter((variant) => variant.name === madeOn.variantName).length);
+  return (
+    on.variantName === madeOn.variantName &&
+    namesakes(on) === namesakes(madeOn) &&
+    (namesakes(on) === 1 || on.variantPosition === madeOn.variantPosition)
+  );
+};
+
+/** The Blocked Time at `index` is still the one it was: a held edit names it by that index alone (#440). */
+const sameBlockedTime =
+  (madeOn: Served, index: number) =>
+  (on: Served): boolean =>
+    JSON.stringify(on.blockedTimes[index]) === JSON.stringify(madeOn.blockedTimes[index]);
 
 /** The tab a student chose: a Variant's name, and its position for when two share it (#322). */
 type VariantWanted = { name: string; position: number | undefined };
@@ -124,13 +138,20 @@ type TimetableEdit = (query: TimetableQuery, basedOn: StateFileVersion) => Promi
  * `keep` decides whether a fresh answer is **not** put on screen, the one on screen being kept
  * instead (#218). The count that comes back third is how many answers in a row were kept, `0`
  * once one is taken, so the screen can say what it is showing is the last it read. Fourth is the
- * answer on screen as of now, for a callback made by an earlier render.
+ * answer on screen as of now, for a callback made by an earlier render. Fifth drops the read in
+ * flight, for a caller that has learned the file moved after it was asked and is asking again.
  */
 function useReloading<T>(
   load: () => Promise<T>,
   workspaceChanges: number,
   keep: (fresh: T, onScreen: { kind: "loading" } | T) => boolean = () => false,
-): [{ kind: "loading" } | T, (answer: T) => void, number, { readonly current: { kind: "loading" } | T }] {
+): [
+  { kind: "loading" } | T,
+  (answer: T) => void,
+  number,
+  { readonly current: { kind: "loading" } | T },
+  () => void,
+] {
   const [answer, setAnswerState] = useState<{ kind: "loading" } | T>({ kind: "loading" });
   const [kept, setKept] = useState(0);
   /** What is on screen, for `keep` to compare a fresh answer with. */
@@ -180,7 +201,11 @@ function useReloading<T>(
     };
   }, [load, workspaceChanges, setAnswer]);
 
-  return [answer, showAnswer, kept, onScreen];
+  const dropRead = useCallback((): void => {
+    shown.current += 1;
+  }, []);
+
+  return [answer, showAnswer, kept, onScreen, dropRead];
 }
 
 /**
@@ -235,13 +260,8 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
     () => semesterInUrl(pageUrl()) ?? { academicYear: academicYearOf(props.today), semester: semesterOf(props.today) },
   );
   const panelId = useId();
-  /** Whether the Semester shown holds a click or an edit not yet sent, which leaving it drops. */
-  const unsent = useRef<() => boolean>(() => false);
-  /** That leaving the last Semester dropped one, which the next says as `picksHeldLost` (#111). */
-  const [leftUnsent, setLeftUnsent] = useState(false);
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
-    setLeftUnsent(unsent.current());
     // the Semester goes into the URL at once, without a Variant: another Semester opens on its primary
     keepVariantInUrl(pageUrl(), next, undefined);
     setShown(next);
@@ -262,13 +282,7 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
           over, the next: an edit in flight when the tab changes answers into the Semester it was made
           on, which is no longer mounted, and the one shown reads its own week.
         */}
-        <SemesterTimetable
-          key={`${shown.academicYear}/${shown.semester}`}
-          {...props}
-          {...shown}
-          unsent={unsent}
-          leftUnsent={leftUnsent}
-        />
+        <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} />
       </div>
     </>
   );
@@ -298,15 +312,9 @@ function SemesterTimetable({
   onActed,
   onRevision,
   notices,
-  unsent,
-  leftUnsent,
+  onUnsent,
 }: ScreenProps &
-  SemesterInUrl & {
-    /** Set to whether this Semester holds a click or an edit not yet sent, for `TimetablePane`. */
-    unsent: React.MutableRefObject<() => boolean>;
-    /** That the Semester shown before this one was left with one, so it was dropped unsent. */
-    leftUnsent: boolean;
-  }): React.JSX.Element {
+  SemesterInUrl): React.JSX.Element {
   const [selected, setSelected] = useState<string | undefined>(undefined);
   /**
    * That a click was refused because the file had changed, and how many times this screen
@@ -365,9 +373,10 @@ function SemesterTimetable({
   /**
    * The answer on screen when a click's answer could not show a week, while the re-read that asks
    * for is still in flight (#231) — on screen, not the one the click was sent on, which a re-read
-   * served before the save may have replaced with another answer at the same spent revision (#440). The click may have spent the revision on screen, so this screen tells the shell
-   * it has no revision to step from until a newer answer lands — a press sent on a revision the
-   * click may have spent would come back `historyStale`. Held by identity, as `refusedOn` is.
+   * served before the save may have replaced with another answer at the same spent revision (#440).
+   * The click may have spent the revision on screen, so this screen tells the shell it has no
+   * revision to step from until a newer answer lands — a press sent on a revision the click may
+   * have spent would come back `historyStale`. Held by identity, as `refusedOn` is.
    */
   const [awaitingFrom, setAwaitingFrom] = useState<TimetableState | undefined>(undefined);
   /**
@@ -387,7 +396,7 @@ function SemesterTimetable({
    * That held clicks had to be dropped, because the file could not be read at all — or because the
    * student showed another Semester while they waited, which drops them with the Semester (#418).
    */
-  const [heldLost, setHeldLost] = useState(leftUnsent);
+  const [heldLost, setHeldLost] = useState(false);
   /** That a held click is in flight, so the drain below sends one at a time. */
   const sending = useRef(false);
   /**
@@ -422,9 +431,18 @@ function SemesterTimetable({
    */
   const drainsBegun = useRef(0);
   const [drainsDone, setDrainsDone] = useState(0);
+  /** Leaving this Semester or this screen drops what is not sent yet, and the shell says so (#111, #440). */
+  const unsent = useRef<() => boolean>(() => false);
   useEffect(() => {
-    unsent.current = () => held.length > 0 || heldEdits.current.length > 0;
+    // a click on its way is sent, whatever becomes of it
+    unsent.current = () => held.length > (sending.current ? 1 : 0) || heldEdits.current.length > 0;
   });
+  useEffect(
+    () => () => {
+      if (unsent.current()) onUnsent();
+    },
+    [onUnsent],
+  );
 
   /**
    * The Variant tab the student chose, or `undefined` for the primary — which is what a Semester
@@ -487,11 +505,12 @@ function SemesterTimetable({
 
   const [catalog]: [CatalogState, ...unknown[]] = useReloading(askCatalog, workspaceChanges);
   /** How many re-reads in a row came back unreadable over the week on screen, which stays (#218). */
-  const [timetable, setTimetable, readsKept, onScreen]: [
+  const [timetable, setTimetable, readsKept, onScreen, dropRead]: [
     TimetableState,
     (answer: TimetableResult) => void,
     number,
     { readonly current: TimetableState },
+    () => void,
   ] = useReloading(askTimetable, workspaceChanges + rereads + stepRereads, keepReadWeek);
   /**
    * `readsKept` as of now, for the two waits below to note when they start: a wait ends with a
@@ -527,10 +546,11 @@ function SemesterTimetable({
     awaitingFrom !== undefined &&
     awaitingFrom === timetable &&
     readsKept <= keptWhenAwaitBegan.current;
-  /** Whether an edit made now is held: for either re-read, or behind held edits waiting or being sent (#345). */
+  /** Whether an edit made now is held: for either re-read, or behind clicks and edits waiting or being sent (#345). */
   const holding = (): boolean =>
     waitingForReread ||
     waitingForAnswerReread ||
+    held.length > 0 ||
     heldEdits.current.length > 0 ||
     drainsBegun.current > drainsDone;
 
@@ -588,6 +608,7 @@ function SemesterTimetable({
       // and until the re-read lands, an edit made on this answer waits for it (#334)
       keptWhenRereadBegan.current = readsKeptNow.current;
       setRereadingFrom(onScreen.current);
+      dropRead();
       setRereads((count) => count + 1);
       return answer;
     }
@@ -617,8 +638,15 @@ function SemesterTimetable({
       // on a revision this click may have spent would come back `historyStale`
       keptWhenAwaitBegan.current = readsKeptNow.current;
       setAwaitingFrom(onScreen.current);
+      dropRead();
       setRereads((count) => count + 1);
       onEdited(answer.kind === "no-view" ? answer.warnings : undefined);
+      return answer;
+    }
+    // A refusal with no reason is about the request and says nothing of the file (#436): the week it
+    // was made on is still what was read, and the click was not saved.
+    if (answer.kind === "refused" && answer.reason === undefined) {
+      setHeldLost(true);
       return answer;
     }
     if (answer.kind === "served") follow?.(answer);
@@ -634,7 +662,7 @@ function SemesterTimetable({
     if (answer.kind === "served") onEdited(answer.warnings);
     return answer;
     },
-    [setTimetable, onEdited, onScreen],
+    [setTimetable, onEdited, onScreen, dropRead],
   );
 
   /**
@@ -752,6 +780,7 @@ function SemesterTimetable({
   const sendEdit = (
     edit: TimetableEdit,
     follow?: (served: Extract<TimetableResult, { kind: "served" }>) => void,
+    still?: HeldEdit["still"],
   ): Promise<TimetableResult | undefined> => {
     if (timetable.kind !== "served") return Promise.resolve(undefined);
     retireNotices();
@@ -759,7 +788,7 @@ function SemesterTimetable({
       const query = { academicYear, semester, variant: on.variantName, position: on.variantPosition };
       return edit(query, on.version).then((answer) => settle(answer, follow));
     };
-    return holding() ? hold(timetable, sendOn) : sendOn(timetable);
+    return holding() ? hold(timetable, sendOn, still) : sendOn(timetable);
   };
 
   /**
@@ -769,10 +798,12 @@ function SemesterTimetable({
   const hold = (
     madeOn: Served,
     send: (on: Served) => Promise<TimetableResult | undefined>,
+    still: HeldEdit["still"] = () => true,
   ): Promise<TimetableResult | undefined> =>
     new Promise((resolve) => {
       heldEdits.current.push({
         madeOn,
+        still,
         send: (on) => send(on).then((answer) => (resolve(answer), answer)),
         drop: () => resolve(undefined),
       });
@@ -783,7 +814,8 @@ function SemesterTimetable({
    * The held edits, once the answer they wait for is on screen: sent one after another, each on
    * the answer the one before it brought, because each save moves the revision. One that is
    * refused, or a re-read that brought no week, ends the queue, and the rest are dropped with
-   * `picksHeldLost` rather than vanishing (#334). So is one made on a Variant no longer shown.
+   * `picksHeldLost` rather than vanishing (#334). So is one made on a Variant no longer shown, or
+   * naming something the answer no longer holds where it was (`still`).
    * Edits held while a drain is in flight are the next drain, on the answer the last one drew (#345).
    */
   useEffect(() => {
@@ -823,7 +855,7 @@ function SemesterTimetable({
     void waiting.reduce<Promise<TimetableState | undefined>>(
       (previous, next) =>
         previous.then((on) => {
-          if (on?.kind !== "served" || !sameVariant(on, next.madeOn)) {
+          if (on?.kind !== "served" || !sameVariant(on, next.madeOn) || !next.still(on)) {
             next.drop();
             setHeldLost(true);
             return undefined;
@@ -840,8 +872,8 @@ function SemesterTimetable({
    * it did not. Anything but a served answer is not "landed" — an answer nobody could read may have
    * landed, and the form is then the student's to close.
    */
-  const formEdit = (edit: TimetableEdit): Promise<FormAnswer> =>
-    sendEdit(edit).then((answer) =>
+  const formEdit = (edit: TimetableEdit, still?: HeldEdit["still"]): Promise<FormAnswer> =>
+    sendEdit(edit, undefined, still).then((answer) =>
       answer?.kind === "served" || answer?.kind === "no-view"
         ? { landed: true }
         : { landed: false, said: answer === undefined ? undefined : notSavedSaid(language, answer, tokenHeld) },
@@ -1044,9 +1076,16 @@ function SemesterTimetable({
           add: (range: Parameters<typeof addBlockedTime>[2]) =>
             formEdit((query, basedOn) => addBlockedTime(api, query, range, basedOn)),
           replace: (index: number, range: Parameters<typeof addBlockedTime>[2]) =>
-            formEdit((query, basedOn) => replaceBlockedTime(api, query, index, range, basedOn)),
+            formEdit(
+              (query, basedOn) => replaceBlockedTime(api, query, index, range, basedOn),
+              sameBlockedTime(timetable, index),
+            ),
           remove: (index: number) =>
-            void sendEdit((query, basedOn) => removeBlockedTime(api, query, index, basedOn)),
+            void sendEdit(
+              (query, basedOn) => removeBlockedTime(api, query, index, basedOn),
+              undefined,
+              sameBlockedTime(timetable, index),
+            ),
           copyTo: (target: Semester) =>
             void sendEdit((query, basedOn) =>
               copyBlockedTimes(api, query, { academicYear, semester: target }, basedOn),
@@ -1081,8 +1120,18 @@ function SemesterTimetable({
   /** One Pick or its removal, on the week on screen, or held for the re-read it waits on (#334, #440). */
   const sendPick = (group: WeekGroup, remove: boolean, query: TimetableQuery, on: Served): void => {
     if (holding()) {
-      void hold(on, (next) =>
-        save(group, remove, next.version, { ...query, position: next.variantPosition }, next),
+      void hold(
+        on,
+        (next) =>
+          // already so, by the click before it or another writer: nothing to send, as for `held` below
+          isPicked(next.picks, group) !== remove
+            ? Promise.resolve(next)
+            : save(group, remove, next.version, { ...query, position: next.variantPosition }, next),
+        // a removal is sent by Lesson Type, so over another Group picked there it is dropped
+        (next) =>
+          !remove ||
+          isPicked(next.picks, group) ||
+          !next.picks.some((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType),
       );
       return;
     }
@@ -1094,8 +1143,9 @@ function SemesterTimetable({
    * retires the offer with every other notice, and it goes through `sendPick` — the guarded save, one
    * undo entry, and refusable like any other.
    *
-   * Offered only on the Variant the click was made on, and only while it would still do what was clicked: a removal is sent by Lesson Type, so once a re-read
-   * shows another Group picked there, sending it would remove a Pick the student never clicked.
+   * Offered only on the Variant the click was made on, and only while it would still do what was
+   * clicked: a removal is sent by Lesson Type, so once a re-read shows another Group picked there,
+   * sending it would remove a Pick the student never clicked.
    */
   const offered =
     reapplyOffer !== undefined &&

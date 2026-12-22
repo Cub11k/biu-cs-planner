@@ -95,7 +95,7 @@ export function TimetableNotices({
           refused, a Clash found. Nothing moves focus and a `mixed` tile does not change
           state when clicked, so without this a screen-reader user's click is silently
           dropped — which is the failure #111 is about, for them. */}
-      <span role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <span role="status" tabIndex={-1} className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {picksNotice(language, timetable, tokenHeld) === undefined ? null : (
           <span>{picksNotice(language, timetable, tokenHeld)}</span>
         )}
@@ -112,7 +112,11 @@ export function TimetableNotices({
           <button
             type="button"
             data-reapply
-            onClick={onReapply}
+            onClick={(event) => {
+              // the press takes the button away, and focus would fall to the top of the page
+              event.currentTarget.parentElement?.focus();
+              onReapply();
+            }}
             className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-sm text-ink"
           >
             {t(language, "picksReapply")}
@@ -197,8 +201,8 @@ function picksNotice(
     case "refused":
       return t(
         language,
-        // no reason: an edit may have been refused as well as a read, so it claims neither (#436)
-        timetable.reason === undefined ? "picksRefused" : REFUSAL_STRING[timetable.reason],
+        // no reason, and a read: an edit refused with none never replaces the week (`settle`, #436)
+        timetable.reason === undefined ? "picksUnreadable" : REFUSAL_STRING[timetable.reason],
       );
     case "served":
       return picksSaid(language, timetable.picks.length);

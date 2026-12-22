@@ -87,6 +87,8 @@ export type ScreenProps = {
   onEdited: (warnings?: readonly { kind: string }[]) => void;
   /** The student did something on the screen, which retires the shell's account of the last step. */
   onActed: () => void;
+  /** The screen was left holding a click it had not sent, which is dropped: the shell says so (#440). */
+  onUnsent: () => void;
   /** The revision the screen is showing, or `undefined` while there is none a step may be based on. */
   onRevision: (revision: ScreenRevision | undefined) => void;
   /**
@@ -308,6 +310,9 @@ export function AppShell({
   const [steps, setSteps] = useState(0);
   /** That the screen's last edit was answered with the State File's Warnings: said once (#172). */
   const [editWarned, setEditWarned] = useState(false);
+  /** That a click was dropped unsent by leaving where it was made: said until the next act (#440). */
+  const [leftUnsent, setLeftUnsent] = useState(false);
+  const unsent = useCallback((): void => setLeftUnsent(true), []);
 
   const edited = useCallback(
     (warnings?: readonly { kind: string }[]): void => {
@@ -320,6 +325,7 @@ export function AppShell({
 
   const acted = useCallback((): void => {
     setLastStep(undefined);
+    setLeftUnsent(false);
     setEditWarned(false);
   }, []);
 
@@ -333,6 +339,7 @@ export function AppShell({
   const takeStep = (direction: Direction, from: ScreenRevision): void => {
     setSteps((count) => count + 1);
     setLastStep(undefined);
+    setLeftUnsent(false);
     setEditWarned(false);
     // claimed before the request goes out, so a press landing before its answer is not a second one
     setSteppedOn({ on: from.answer });
@@ -383,6 +390,7 @@ export function AppShell({
     <>
       {/* what the last press of undo or redo did, or why it did nothing */}
       {stepSaid === undefined ? null : <span>{stepSaid}</span>}
+      {leftUnsent && <span>{t(language, "picksHeldLost")}</span>}
       {/* the last click's answer carried the file's Warnings, which the Workspace screen lists */}
       {warned && <span data-click-warned>{t(language, "clickWarned")}</span>}
       {/* why the last change to a preference did nothing, and a preference that could not be read */}
@@ -478,6 +486,7 @@ export function AppShell({
         steppedOn,
         onEdited: edited,
         onActed: acted,
+        onUnsent: unsent,
         onRevision,
         notices,
         fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,

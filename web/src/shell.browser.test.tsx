@@ -37,6 +37,8 @@ let sent: Array<{ method: string; pathname: string; body: unknown }>;
 let canUndo: boolean;
 /** Whether the Catalog serves one Course, so the week has a Group to click. */
 let serveCatalog: boolean;
+/** While set, every read of the Timetable waits for it. */
+let readHeld: Promise<void> | undefined;
 
 const OFFERING = {
   courseNumber: "89-110",
@@ -63,6 +65,7 @@ beforeEach(() => {
   sent = [];
   canUndo = false;
   serveCatalog = false;
+  readHeld = undefined;
   ROOT.lang = "en";
   ROOT.dir = "ltr";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -84,6 +87,7 @@ beforeEach(() => {
     }
     if (pathname.startsWith("/api/catalog") && serveCatalog) return json({ offerings: [OFFERING], warnings: [] });
     if (pathname.startsWith("/api/timetable")) {
+      await readHeld;
       return json({
         variantName: "A",
         variants: [],
@@ -431,4 +435,55 @@ it("retires the Timetable's account of a refused click when undo is pressed", as
   await vi.waitFor(() => {
     if ((mounted.textContent ?? "").includes(stale)) throw new Error("the click's account outlived the press");
   });
+});
+
+/**
+ * #440: a click held for a re-read is never sent once the student leaves the week it was made on, so
+ * wherever they went says so — another screen or another Semester — until they act again.
+ */
+it.each([
+  ["another screen", (mounted: HTMLElement) => link(mounted, "/other").click(), onOther],
+  [
+    "another Semester",
+    (mounted: HTMLElement) => mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click(),
+    (mounted: HTMLElement) =>
+      mounted.querySelector('[role="tab"][data-semester="spring"]')?.getAttribute("aria-selected") === "true",
+  ],
+] as const)("says a held click was not saved when it is left for %s", async (_where, leave, arrived) => {
+  serveCatalog = true;
+  history.replaceState(null, "", "/");
+  const mounted = await mount();
+  const chooser = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll("button")].find((one) => one.textContent?.includes("89-110"));
+    if (found === undefined) throw new Error("no Course to choose");
+    return found;
+  });
+  chooser.click();
+  const tile = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLElement>(".day-column .tile:not(.is-unread)");
+    if (found === null) throw new Error("the week was never read");
+    return found;
+  });
+
+  let release = (): void => {};
+  readHeld = new Promise((resolve) => (release = resolve));
+  tile.click();
+  await vi.waitFor(() => {
+    if (!mounted.textContent?.includes(t("en", "picksStale"))) throw new Error("the click was never refused");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+  mounted.querySelector<HTMLElement>(".day-column .tile")!.click();
+  await vi.waitFor(() => {
+    if (!mounted.textContent?.includes(t("en", "picksHeldForReread"))) throw new Error("the click was never held");
+  });
+
+  leave(mounted);
+  await vi.waitFor(() => {
+    if (!arrived(mounted)) throw new Error("never left");
+    if (!mounted.querySelector('[role="status"]')?.textContent?.includes(t("en", "picksHeldLost"))) {
+      throw new Error("the click was dropped without a word");
+    }
+  });
+  release();
+  expect(sent.filter((request) => request.method === "POST").length).toBe(1);
 });
