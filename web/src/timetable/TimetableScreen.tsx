@@ -91,16 +91,17 @@ type HeldEdit = {
 
 /**
  * Whether two answers are about one Variant: by name, and by position while two share that name
- * (#322) — a Variant alone in its name is the same one wherever another writer moved it. With one
- * namesake more or fewer than before, the position may be the other one's, so it is neither's.
+ * (#322) — a Variant alone in its name is the same one wherever another writer moved it. A shared
+ * name's position counts only while the list of names is unchanged: a Variant added, deleted or
+ * moved may have put the namesake there.
  */
 const sameVariant = (on: Served, madeOn: Served): boolean => {
-  const namesakes = (of: Served): number =>
-    Math.max(1, of.variants.filter((variant) => variant.name === madeOn.variantName).length);
+  const names = (of: Served): string[] => of.variants.map((variant) => variant.name);
+  const alone = (of: Served): boolean => names(of).filter((name) => name === madeOn.variantName).length <= 1;
   return (
     on.variantName === madeOn.variantName &&
-    namesakes(on) === namesakes(madeOn) &&
-    (namesakes(on) === 1 || on.variantPosition === madeOn.variantPosition)
+    ((alone(on) && alone(madeOn)) ||
+      (on.variantPosition === madeOn.variantPosition && JSON.stringify(names(on)) === JSON.stringify(names(madeOn))))
   );
 };
 
@@ -109,6 +110,10 @@ const sameBlockedTime =
   (madeOn: Served, index: number) =>
   (on: Served): boolean =>
     JSON.stringify(on.blockedTimes[index]) === JSON.stringify(madeOn.blockedTimes[index]);
+
+/** The Group picked for this one's Course and Lesson Type. */
+const pickedInSlot = (on: Served, group: WeekGroup): string | undefined =>
+  on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType)?.groupNumber;
 
 /** The tab a student chose: a Variant's name, and its position for when two share it (#322). */
 type VariantWanted = { name: string; position: number | undefined };
@@ -393,14 +398,15 @@ function SemesterTimetable({
    */
   const [held, setHeld] = useState<readonly HeldClick[]>([]);
   /**
-   * That held clicks had to be dropped, because the file could not be read at all — or because the
-   * student showed another Semester while they waited, which drops them with the Semester (#418).
+   * That a click was not saved and nothing else says why: a held one was dropped, or one was refused
+   * with no reason (#436). Leaving the Semester or the screen is said by the shell instead (#440).
    */
   const [heldLost, setHeldLost] = useState(false);
   /** That a held click is in flight, so the drain below sends one at a time. */
   const sending = useRef(false);
   /**
-   * The answer a save was just refused on, held by identity.
+   * The answer on screen when a held click's save was refused as stale, or answered with no week to
+   * show, held by identity.
    *
    * A stale refusal leaves the week on screen alone — deliberately, so the student keeps a
    * week they can still read — and triggers a re-read. Until that re-read lands, the answer
@@ -433,16 +439,19 @@ function SemesterTimetable({
   const [drainsDone, setDrainsDone] = useState(0);
   /** Leaving this Semester or this screen drops what is not sent yet, and the shell says so (#111, #440). */
   const unsent = useRef<() => boolean>(() => false);
+  /** The student left: what this screen would say about a click is the shell's to say. */
+  const left = useRef(false);
   useEffect(() => {
     // a click on its way is sent, whatever becomes of it
     unsent.current = () => held.length > (sending.current ? 1 : 0) || heldEdits.current.length > 0;
   });
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
       if (unsent.current()) onUnsent();
-    },
-    [onUnsent],
-  );
+    };
+  }, [onUnsent]);
 
   /**
    * The Variant tab the student chose, or `undefined` for the primary — which is what a Semester
@@ -526,8 +535,8 @@ function SemesterTimetable({
   /** `readsKept` when `awaitingFrom` was set, to tell a kept re-read (#345, #440). */
   const keptWhenAwaitBegan = useRef(0);
   /**
-   * Whether an edit made now has to wait for a `state-file-changed` re-read (#334): the answer the
-   * refusal was sent on is still the one on screen, **and** that re-read has not come back
+   * Whether an edit made now has to wait for a `state-file-changed` re-read (#334): the answer
+   * on screen when the refusal came is still there, **and** that re-read has not come back
    * unreadable and been kept (#218). Decided from this render, not from the effect below that ends
    * the wait: the render that draws a kept week comes before that effect, and a click landing
    * between the two used to be held and then dropped, though the re-read it waited for was over.
@@ -597,6 +606,8 @@ function SemesterTimetable({
       answer: TimetableResult,
       follow?: (served: Extract<TimetableResult, { kind: "served" }>) => void,
     ): TimetableResult => {
+    // Refused after the student left, so nothing below is drawn. The one reason left out may have saved.
+    if (left.current && answer.kind === "refused" && answer.reason !== "save-revision-unreadable") onUnsent();
     // The file is not what this page was showing, so the click was refused rather than
     // allowed to destroy whoever else's edit (#90). The week on screen is kept and
     // re-read: replacing it with the refusal would blank a week the student can still
@@ -662,8 +673,11 @@ function SemesterTimetable({
     if (answer.kind === "served") onEdited(answer.warnings);
     return answer;
     },
-    [setTimetable, onEdited, onScreen, dropRead],
+    [setTimetable, onEdited, onUnsent, onScreen, dropRead],
   );
+
+  /** The last Group this page sent a Pick of, by Course and Lesson Type: not another writer's (#440). */
+  const lastPicked = useRef(new Map<string, string>());
 
   /**
    * Picking, and un-picking. One call per click, which is what ADR-0013 makes one undo
@@ -688,6 +702,7 @@ function SemesterTimetable({
       sentOn: TimetableState,
     ): Promise<TimetableResult> => {
       const slot = { courseNumber: group.courseNumber, lessonType: group.lessonType };
+      if (!remove) lastPicked.current.set(JSON.stringify(slot), group.number);
       const done = remove
         ? removePick(api, query, slot, basedOn)
         : // the snapshot is taken from the Meetings the page was showing: a Pick carries the
@@ -858,13 +873,16 @@ function SemesterTimetable({
           if (on?.kind !== "served" || !sameVariant(on, next.madeOn) || !next.still(on)) {
             next.drop();
             setHeldLost(true);
+            if (left.current) onUnsent();
             return undefined;
           }
           return next.send(on);
         }),
       Promise.resolve(timetable),
     ).finally(() => setDrainsDone((count) => count + 1));
-  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom, held]);
+    // `heldEditCount`: an edit held by a callback of an earlier render may come after the re-read it
+    // waits for was drawn, and nothing else would send it
+  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom, held, heldEditCount, onUnsent]);
 
   /**
    * A form's edit, answered with whether it landed (#324): the Blocked Time form stays open, with
@@ -1127,11 +1145,18 @@ function SemesterTimetable({
           isPicked(next.picks, group) !== remove
             ? Promise.resolve(next)
             : save(group, remove, next.version, { ...query, position: next.variantPosition }, next),
-        // a removal is sent by Lesson Type, so over another Group picked there it is dropped
-        (next) =>
-          !remove ||
-          isPicked(next.picks, group) ||
-          !next.picks.some((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType),
+        // over a Group another writer picked there since it is dropped, for the student to look first:
+        // a Pick would replace it, and a removal, sent by Lesson Type, would remove it
+        (next) => {
+          const now = pickedInSlot(next, group);
+          if (now === undefined || now === group.number) return true;
+          const { courseNumber, lessonType } = group;
+          return (
+            !remove &&
+            (now === pickedInSlot(on, group) ||
+              now === lastPicked.current.get(JSON.stringify({ courseNumber, lessonType })))
+          );
+        },
       );
       return;
     }

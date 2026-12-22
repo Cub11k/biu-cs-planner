@@ -111,10 +111,9 @@ export const timetableEnglish = {
    */
   picksHeld: "Your saved picks are still loading. Your click is waiting for them.",
   /**
-   * …and the same click when it had to be dropped. It names no cause on purpose: the three
-   * are a file that could not be read, a page that cannot reach the server, and a screen
-   * now showing another week, and in every one of them the answer beside this sentence
-   * already says which. Naming one here made it wrong in the other two.
+   * …and a click that was not saved, when no sentence of its own says so. It names no cause on
+   * purpose, because there are several: a file that could not be read, a server out of reach, a
+   * student who left the week, something the click named that is gone, a refusal with no reason.
    */
   picksHeldLost: "Your click was not saved.",
   /**

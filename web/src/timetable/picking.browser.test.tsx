@@ -1748,12 +1748,119 @@ it("never sends a held removal once another Group is picked in its place", async
   expect(saves().length, traffic()).toBe(1);
 });
 
-/** Of two Variants sharing a name one is deleted elsewhere: the one left may be the other. */
-it("never sends a held click to the namesake left when one of the two is gone", async () => {
-  variantsInFile = [
-    { name: "A", primary: true },
-    { name: "A", primary: false },
-  ];
+/** …nor, for the same reason, a held Pick, which would replace a Pick the student never saw. */
+it("never sends a held Pick over another writer's Pick in its place", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "03", "Tirgul").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+
+  picks = [...picks, pickOf("02")];
+  release();
+  await waitForText(mounted, NOT_SAVED);
+  expect(tileFor(mounted, "02").classList.contains("is-picked")).toBe(true);
+  expect(saves().length, traffic()).toBe(1);
+});
+
+/** …but over the student's own, clicked a moment before and not drawn yet, it is what they asked for. */
+it("sends a held Pick over the one the same student just made", async () => {
+  const mounted = await openWeek();
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  tileFor(mounted, "02").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "02").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
+  });
+});
+
+/**
+ * "Mark registered" reads a preview first, so it can be held after the re-read it would wait for was
+ * drawn. Nothing else then moves the queue, and every later click would join it for good.
+ */
+it("sends an edit held after the re-read was already drawn", async () => {
+  variantsInFile = [{ name: "A", primary: true }];
+  const mounted = await openWeek();
+  const mark = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLButtonElement>('button[data-variant-action="mark-registered"]:not([disabled])');
+    if (found === null) throw new Error("the Variant was never drawn");
+    return found;
+  });
+  const served = globalThis.fetch;
+  let answerPreview = (): void => {};
+  const previewHeld = new Promise<void>((resolve) => (answerPreview = resolve));
+  let previewAsked = false;
+  const marks: unknown[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url.includes("/variants") && init?.method !== undefined && init.method !== "GET") {
+      marks.push(JSON.parse(String(init.body)));
+      return json({ ...answerAbout, picks, clashes: [], version: `v${version}`, warnings: [], variants: variantsInFile });
+    }
+    if (!url.includes("/registration")) return served(input, init);
+    previewAsked = true;
+    await previewHeld;
+    return json({ variantName: "A", planDiffs: [], registers: [], digest: "d", version: `v${version}` });
+  }) as typeof fetch;
+
+  const release = holdTheRead();
+  noViewSave = true;
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "editSavedRereading"));
+  mark.click();
+  await vi.waitFor(() => {
+    if (!previewAsked) throw new Error("the preview was never asked for");
+  });
+  release();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "01").classList.contains("is-picked")) throw new Error("the re-read was never drawn");
+  });
+
+  answerPreview();
+  await vi.waitFor(() => {
+    if (marks.length !== 1) throw new Error(`the mark was never sent\n${traffic()}`);
+  });
+  await vi.waitFor(() => {
+    if (mounted.textContent?.includes(t("en", "picksHeldForReread"))) throw new Error("still waiting");
+  });
+});
+
+/** A click on its way when the student leaves is answered into a week no longer drawn. */
+it("says a click refused after the student left its Semester was not saved", async () => {
+  const mounted = await openWeek();
+  const releaseSaves = holdTheSaves();
+  tileFor(mounted, "01").click();
+  await vi.waitFor(() => {
+    if (saves().length !== 1) throw new Error("the click was never sent");
+  });
+  mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click();
+  await vi.waitFor(() => {
+    if (!sent.some((request) => request.pathname.includes("/spring"))) throw new Error("never left");
+  });
+  expect(mounted.textContent).not.toContain(NOT_SAVED);
+  changedUnderneath = true;
+  releaseSaves();
+  await waitForText(mounted, NOT_SAVED);
+});
+
+/** Of two Variants sharing a name one may have taken the other's place: by a deletion of either, or of one before. */
+it.each([
+  ["one of the two is gone", [{ name: "A", primary: true }, { name: "A", primary: false }], 0, [{ name: "A", primary: true }]],
+  [
+    "one before them is gone",
+    [{ name: "X", primary: false }, { name: "A", primary: true }, { name: "A", primary: false }],
+    1,
+    [{ name: "A", primary: true }, { name: "A", primary: false }],
+  ],
+])("never sends a held click to a namesake when %s", async (_what, before, position, after) => {
+  variantsInFile = before;
+  answerAbout = { variantName: "A", variantPosition: position };
   const mounted = await openWeek();
   const release = holdTheRead();
   noViewSave = true;
@@ -1762,7 +1869,7 @@ it("never sends a held click to the namesake left when one of the two is gone", 
   tileFor(mounted, "03", "Tirgul").click();
   await waitForText(mounted, t("en", "picksHeldForReread"));
 
-  variantsInFile = [{ name: "A", primary: true }];
+  variantsInFile = after;
   release();
   await waitForText(mounted, NOT_SAVED);
   expect(saves().length, traffic()).toBe(1);

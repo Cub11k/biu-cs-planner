@@ -485,5 +485,8 @@ it.each([
     }
   });
   release();
+  readHeld = undefined;
+  // time for a click sent on the read just released, which would come after it
+  await new Promise((resolve) => setTimeout(resolve, 200));
   expect(sent.filter((request) => request.method === "POST").length).toBe(1);
 });
