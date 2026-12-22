@@ -1,0 +1,257 @@
+import {
+  CURRENT_CATALOG_SCHEMA_VERSION,
+  parseStateFile,
+  type Catalog,
+  type Group,
+  type Meeting,
+  type Offering,
+  type Semester,
+  type State,
+} from "@biu-cs-planner/core";
+import { expect, it } from "vitest";
+import { restoring, editStateFile, type EditHistory, type StateEdit } from "./edit.ts";
+import { generateVariantOf, readCandidates } from "./generator.ts";
+import { DEFAULT_STATE_FILE, type TimetableRef } from "./picks.ts";
+import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
+import { WorkspaceRefusedError } from "./workspace.ts";
+
+/**
+ * The Generator through the Workspace port (#444): the candidates of the Tray a student sees, and a
+ * Variant made of one in one save and one undo step. The search and the ranking are `core`'s and are
+ * tested there.
+ *
+ * Fixture data is invented, the course numbers apart (ADR-0006).
+ */
+const FALL_2027 = { academicYear: 2027, semester: "fall" } as const;
+const REF = { kind: "state", name: DEFAULT_STATE_FILE } as const;
+
+const meeting = (day: Meeting["day"], start: string, end: string, semester: Semester = "fall"): Meeting => ({
+  semester,
+  day,
+  start,
+  end,
+});
+const group = (lessonType: string, number: string, ...meetings: Meeting[]): Group => ({
+  number,
+  lessonType,
+  lecturers: [],
+  meetings,
+});
+const offering = (courseNumber: string, semesters: Semester[], ...groups: Group[]): Offering => ({
+  courseNumber,
+  nameHebrew: courseNumber,
+  credits: { known: true, total: 5 },
+  semesters,
+  groups,
+  exams: { known: false, sittings: [] },
+});
+
+const YEAR_LONG = [meeting("monday", "10:00", "12:00"), meeting("tuesday", "10:00", "12:00", "spring")];
+const CATALOG: Catalog = {
+  schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+  academicYear: 2027,
+  sources: [],
+  offerings: [
+    offering(
+      "89-110",
+      ["fall"],
+      group("lecture", "01", meeting("sunday", "10:00", "12:00")),
+      group("lecture", "02", meeting("sunday", "14:00", "16:00")),
+    ),
+    offering("89-120", ["fall", "spring"], group("lecture", "01", ...YEAR_LONG)),
+    offering("89-230", ["spring"], group("lecture", "01")),
+    // one Course with two Offerings in Fall (#335), of which only the second has a tirgul 07
+    offering("89-300", ["fall"], group("lecture", "01")),
+    offering("89-300", ["fall", "spring"], group("lecture", "01"), group("tirgul", "07")),
+  ],
+};
+
+const variant = (over: Record<string, unknown> = {}) => ({ name: "A", primary: true, picks: [], tray: [], ...over });
+
+function ready(variants: unknown[], extra: Record<string, unknown> = {}): MemoryWorkspace {
+  const workspace = memoryWorkspace({ created: true });
+  workspace.seed({ kind: "catalog", academicYear: 2027 }, CATALOG);
+  workspace.seed(REF, { schemaVersion: 1, timetables: [{ ...FALL_2027, variants, ...extra }] });
+  return workspace;
+}
+
+const stored = async (workspace: MemoryWorkspace): Promise<State> =>
+  parseStateFile((await workspace.readStateFile(REF))?.data).state!;
+
+const now = async (workspace: MemoryWorkspace) => ({ basedOn: (await workspace.readStateFile(REF))?.version });
+
+async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027) {
+  const result = await readCandidates(workspace, at);
+  if (result.kind !== "served") throw new Error(result.reason);
+  return result;
+}
+
+const lecture = (courseNumber: string, groupNumber = "01") => ({ courseNumber, lessonType: "lecture", groupNumber });
+
+it("ranks the combinations of the Variant's Tray against the Semester's Blocked Times", async () => {
+  const workspace = ready([variant({ tray: ["89-110", "89-120", "89-230"] })], {
+    blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
+  });
+
+  expect(await served(workspace)).toMatchObject({
+    variantName: "A",
+    variantPosition: 0,
+    trayCourses: 3,
+    candidates: [
+      {
+        choices: [lecture("89-110"), lecture("89-120")],
+        blockedMinutes: 0,
+        freeDays: 4,
+        gapMinutes: 0,
+        earliestStart: "10:00",
+      },
+      { choices: [lecture("89-110", "02"), lecture("89-120")], blockedMinutes: 60 },
+    ],
+    // given in Spring only, so this Semester has no Offering of it
+    leftOut: [{ courseNumber: "89-230", why: "no-offering" }],
+    stopped: null,
+    catalogWarnings: [],
+    catalogRefused: null,
+  });
+});
+
+it("is about the Variant named, and takes the Tray's planned Courses with the added ones", async () => {
+  const workspace = ready([variant({ tray: ["89-110"] }), variant({ name: "B", primary: false, tray: ["89-120"] })]);
+  const file = await stored(workspace);
+  workspace.seed(REF, {
+    ...file,
+    attempts: [{ id: "a1", courseNumber: "89-300", ...FALL_2027, status: "planned" }],
+  });
+
+  const read = await served(workspace, { ...FALL_2027, variant: "B" });
+
+  expect(read.variantName).toBe("B");
+  expect(read.candidates.map((candidate) => candidate.choices)).toEqual([[lecture("89-120"), lecture("89-300")]]);
+});
+
+it("reads the Groups of the Offering the Variant's Picks belong to, as the Tray's chips are", async () => {
+  const tirgul = { courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07" };
+  const workspace = ready([variant({ picks: [{ ...tirgul, meetings: [] }] })]);
+
+  expect((await served(workspace)).candidates.map((c) => c.choices)).toEqual([[lecture("89-300"), tirgul]]);
+  // and the edit takes what the read offered
+  expect(
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-300"), tirgul], await now(workspace)),
+  ).toMatchObject({ kind: "served" });
+});
+
+it("says that a limit stopped the search of a Tray too large to finish", async () => {
+  const many = Array.from({ length: 12 }, (_, index) => group("lecture", String(index)));
+  const courses = ["1", "2", "3", "4", "5", "6"];
+  const workspace = ready([variant({ tray: courses })]);
+  workspace.seed(
+    { kind: "catalog", academicYear: 2027 },
+    { ...CATALOG, offerings: courses.map((course) => offering(course, ["fall"], ...many)) },
+  );
+
+  const read = await served(workspace);
+
+  expect(read.stopped).not.toBeNull();
+  expect(read.candidates).toHaveLength(5);
+});
+
+it("answers with the Catalog's own account when there is no Catalog to choose from", async () => {
+  const workspace = memoryWorkspace({ created: true });
+
+  expect(await served(workspace)).toMatchObject({
+    trayCourses: 0,
+    candidates: [],
+    catalogWarnings: [{ kind: "no-catalog-for-year", academicYear: 2027 }],
+    catalogRefused: null,
+  });
+
+  workspace.read = () => Promise.reject(
+    new WorkspaceRefusedError(
+      { reason: "not-a-folder", subject: { kind: "folder", folder: "catalogs" } },
+      "not this one",
+    ),
+  );
+  expect(await served(workspace)).toMatchObject({ catalogWarnings: [], catalogRefused: { kind: "refused" } });
+});
+
+it("refuses only for the State File", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  workspace.seed(REF, "not a State File");
+
+  expect(await readCandidates(workspace, FALL_2027)).toMatchObject({ kind: "refused", reason: "state-file-unreadable" });
+});
+
+it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step that removes it", async () => {
+  const workspace = ready([variant({ tray: ["89-110", "89-120"], registered: true })]);
+  const before = await stored(workspace);
+  const edits: StateEdit[] = [];
+  const history: EditHistory = { push: (edit) => edits.push(edit), wrote: () => {} };
+
+  const result = await generateVariantOf(
+    workspace,
+    { ...FALL_2027, variant: "A" },
+    [lecture("89-110", "02"), lecture("89-120")],
+    { ...(await now(workspace)), history },
+  );
+
+  expect(result).toMatchObject({
+    kind: "served",
+    view: {
+      variantName: "A (generated 1)",
+      variantPosition: 1,
+      variants: [
+        { name: "A", primary: true, registered: true },
+        { name: "A (generated 1)", primary: false },
+      ],
+      variantWarnings: [],
+      clashes: [],
+    },
+  });
+  expect((await stored(workspace)).timetables[0]?.variants[1]).toEqual({
+    name: "A (generated 1)",
+    primary: false,
+    tray: ["89-110", "89-120"],
+    picks: [
+      { ...lecture("89-110", "02"), meetings: [meeting("sunday", "14:00", "16:00")] },
+      // a Year-long Group's snapshot is the whole year's, as a Pick on the week takes it
+      { ...lecture("89-120"), meetings: YEAR_LONG },
+    ],
+  });
+
+  expect(edits.map((edit) => edit.label)).toEqual(["generate-variant"]);
+  await editStateFile(workspace, DEFAULT_STATE_FILE, restoring("undo", edits[0]!.previous), await now(workspace));
+  expect(await stored(workspace)).toEqual(before);
+});
+
+it.each([
+  ["a Group the Offering does not list", [lecture("89-110"), lecture("89-120", "09")]],
+  ["a Course the Semester does not offer", [lecture("89-230")]],
+])("records nothing for %s", async (_what, choices) => {
+  const workspace = ready([variant({ tray: ["89-110"] })]);
+  const before = await workspace.readStateFile(REF);
+
+  const result = await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, choices, await now(workspace));
+
+  expect(result).toMatchObject({ kind: "group-not-in-catalog", version: before?.version });
+  expect(await workspace.readStateFile(REF)).toEqual(before);
+});
+
+it("makes none for a Variant the file does not hold", async () => {
+  const workspace = ready([variant()]);
+  const before = await workspace.readStateFile(REF);
+
+  expect(
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "Z" }, [lecture("89-110")], await now(workspace)),
+  ).toMatchObject({ kind: "variant-not-found" });
+  expect(await workspace.readStateFile(REF)).toEqual(before);
+});
+
+it("refuses a stale revision as every edit does", async () => {
+  const workspace = ready([variant()]);
+  const before = await workspace.readStateFile(REF);
+
+  expect(
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-110")], { basedOn: undefined }),
+  ).toMatchObject({ kind: "refused", reason: "state-file-changed" });
+  expect(await workspace.readStateFile(REF)).toEqual(before);
+});

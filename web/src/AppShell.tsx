@@ -211,6 +211,7 @@ const EDIT_LABEL_STRING = new Map<string, StringKey>([
   ["remove-pick", "editRemovePick"],
   ["create-variant", "editCreateVariant"],
   ["duplicate-variant", "editDuplicateVariant"],
+  ["generate-variant", "editGenerateVariant"],
   ["rename-variant", "editRenameVariant"],
   ["delete-variant", "editDeleteVariant"],
   ["set-primary-variant", "editSetPrimaryVariant"],

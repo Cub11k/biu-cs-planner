@@ -5,6 +5,7 @@ import { editHistories } from "./history.ts";
 import { CURRENT_CATALOG_SCHEMA_VERSION } from "@biu-cs-planner/core";
 import { backupsRoutes } from "./backups.api.ts";
 import { catalogRoutes } from "./catalog.api.ts";
+import { generatorRoutes } from "./generator.api.ts";
 import { historyRoutes } from "./history.api.ts";
 import { planRoutes } from "./plan.api.ts";
 import { progressRoutes } from "./progress.api.ts";
@@ -84,6 +85,7 @@ export function createApi({ workspace, token, changes }: ApiDependencies) {
     .route("/", progressRoutes(routes))
     .route("/", planRoutes(routes))
     .route("/", timetableRoutes(routes))
+    .route("/", generatorRoutes(routes))
     .route("/", backupsRoutes(routes))
     .route("/", historyRoutes(routes, history));
 }

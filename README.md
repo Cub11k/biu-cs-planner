@@ -6,7 +6,8 @@ Semesters, and build the weekly Timetable for an Academic Year.
 > **Status: early, and honest about it.** `0.2.0` adds the degree Plan, Progress and the
 > Workspace screen to the Timetable that `0.1.0` shipped. The Timetable now reaches every Semester
 > of every Academic Year, holds several named Variants, and draws the exam period beside the week.
-> Real Requirements Files for BIU's Programs are not published yet, and the Generator is not built.
+> Real Requirements Files for BIU's Programs are not published yet. The Generator, which suggests
+> clash-free timetables, is built on `dev` and not in a release yet.
 > See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
 
 ## What it is for

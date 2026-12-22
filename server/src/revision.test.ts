@@ -272,6 +272,11 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
     variant: "B",
     applyDiffs: false,
   }),
+  // #444: a candidate names a Group the staged Catalog holds, so the Variant is made and saved
+  "POST /api/timetable/:year/:semester/variants/generated": (staged, basedOn) => ({
+    ...shared(staged, basedOn),
+    choices: [{ courseNumber: LECTURE.courseNumber, lessonType: LECTURE.lessonType, groupNumber: LECTURE.groupNumber }],
+  }),
 };
 
 /** Every route `createApi` registers, once each: the route table, less its middleware. */

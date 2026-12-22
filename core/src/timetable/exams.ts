@@ -88,10 +88,8 @@ export interface ExamCheckOptions {
    *
    * **Still optional, and the default still reachable** (#164). The app passes the student's
    * stored threshold on every call it makes — `app/src/exams.ts`, and `settingsSchema` gives the
-   * field a non-null default, so that path never omits it. This stays optional because the
-   * generator ranks combinations by Exam spacing before any State File is involved
-   * (`docs/design.md`, "Generator"), and because a pure function in `core` may not require its
-   * caller to have read a file. A caller that omits it asks for the design's spacing, which is
+   * field a non-null default, so that path never omits it. This stays optional because a
+   * pure function in `core` may not require its caller to have read a file. A caller that omits it asks for the design's spacing, which is
    * the same constant the setting defaults to.
    */
   spacingDays?: number;

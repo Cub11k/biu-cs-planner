@@ -118,6 +118,13 @@ export {
   renameVariantAs,
   type VariantNaming,
 } from "./variants.ts";
+// The Generator (#444): the ranked candidates of a Tray, and a new Variant made of one.
+export {
+  generateVariantOf,
+  readCandidates,
+  type CandidatesResult,
+  type GenerateVariantResult,
+} from "./generator.ts";
 // The Tray (#283): adding a Course to a Variant's Tray and removing one, with its Picks.
 export { addCourseToTray, removeCourseFromTray } from "./tray.ts";
 // Plan Diffs: "apply to Plan" for one of them (#295).
