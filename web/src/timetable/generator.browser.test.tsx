@@ -290,6 +290,39 @@ it("is refused as stale like any other edit, and can be pressed again on the wee
   expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
+/** #440 holds a press made before a re-read lands; it still goes out on the revision its list was worked out from. */
+it.each([
+  ["lands when the file had not moved", false],
+  ["is refused as stale when it had", true],
+] as const)("holds a press made while the week is read again, which then %s", async (_what, moved) => {
+  await openPane();
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const served = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if ((init?.method ?? "GET") === "GET" && new URL(String(input), location.href).pathname === "/api/timetable/2027/fall") {
+      await held;
+    }
+    return served(input, init);
+  }) as typeof fetch;
+  refuse = "save-revision-unreadable";
+  make(0).click();
+  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "saveUnconfirmed")));
+  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+
+  refuse = undefined;
+  make(0).click();
+  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksHeldForReread")));
+  expect(generated()).toHaveLength(1);
+  if (moved) fake.version += 1;
+  release();
+
+  if (moved) await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksStale")));
+  else await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(generated().map((body) => (body as { basedOn: string }).basedOn)).toEqual(["v0", "v0"]);
+  expect(fake.variants).toHaveLength(moved ? 2 : 3);
+});
+
 it("says when a limit stopped the search, with candidates found and without", async () => {
   found = { ...FOUND, stopped: "time" };
   await openPane();
