@@ -2096,8 +2096,8 @@ it("says why undo is off while a week kept after a step is shown", async () => {
   expect(undoButton(mounted).disabled).toBe(true);
 });
 
-/** A week kept after a refused click leaves undo on — nothing was written — and says nothing about it. */
-it("says nothing about undo while a week kept after a refused click is shown", async () => {
+/** A week kept after a refused click is one the file has moved past, so undo is off on it, and that is said (#455). */
+it("says undo is off, and that the file changed elsewhere, on a week kept after a refused click", async () => {
   const mounted = await openWeek();
   tileFor(mounted, "01").click();
   await vi.waitFor(() => {
@@ -2109,9 +2109,8 @@ it("says nothing about undo while a week kept after a refused click is shown", a
   tileFor(mounted, "03", "Tirgul").click();
 
   await waitForText(mounted, t("en", "picksReadStale"));
-  await vi.waitFor(() => {
-    if (undoButton(mounted).disabled) throw new Error("undo stayed off on the kept week");
-  });
+  await waitForText(mounted, t("en", "undoWaitsForReadElsewhere"));
+  expect(undoButton(mounted).disabled).toBe(true);
   expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
 });
 

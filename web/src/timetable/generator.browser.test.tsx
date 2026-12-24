@@ -60,6 +60,8 @@ let editGate: Promise<void> | undefined;
 let answered = 0;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
+/** Set to answer a candidate made with no view (#451). */
+let noView: boolean;
 
 beforeEach(() => {
   startedAt = `${location.pathname}${location.search}${location.hash}`;
@@ -69,6 +71,7 @@ beforeEach(() => {
   editGate = undefined;
   answered = 0;
   answersAbout = undefined;
+  noView = false;
 });
 afterEach(() => {
   history.replaceState(null, "", startedAt);
@@ -110,6 +113,9 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       picks: body.choices.map((choice) => ({ ...choice, meetings: [] })),
       tray: ["89-110"],
     });
+    if (noView) {
+      return Response.json({ noView: true, variantName: "A (generated 1)", variantPosition: 2, version: `v${fake.version}`, warnings: [] });
+    }
     return rest(pathname.replace("/variants/generated", "?variant=A%20(generated%201)&position=2"));
   }) as typeof fetch;
 
@@ -170,8 +176,12 @@ it("lists the candidates best first, each with its four numbers in words", async
   expect(said()).toBeUndefined();
 });
 
-it("makes a Variant of the candidate pressed, and shows its tab", async () => {
+it.each([
+  ["a week", false],
+  ["no view", true],
+] as const)("makes a Variant of the candidate pressed, and shows its tab when answered with %s", async (_what, without) => {
   await openPane();
+  noView = without;
 
   make(1).click();
 
@@ -405,4 +415,56 @@ it("is in Hebrew and runs right to left", async () => {
   // the first candidate is on the right, and the second to its left
   const [first, second] = listed().map((candidate) => candidate.getBoundingClientRect());
   expect(second!.right).toBeLessThanOrEqual(first!.left);
+});
+
+/** #455: a candidate found gone is said where the student now is, when its pane is not there to say it. */
+it.each([
+  ["left for another Semester", () => host.querySelector<HTMLElement>('[role="tab"][data-semester="spring"]')!.click()],
+  ["closed the pane", () => toggle().click()],
+  ["went to another tab", () => tab("B").click()],
+] as const)("says a candidate was not made to a student who %s", async (_what, leave) => {
+  await openPane();
+  refuse = "group-not-in-catalog";
+  let answer = () => {};
+  editGate = new Promise((resolve) => (answer = resolve));
+  make(0).click();
+  await vi.waitFor(() => expect(generated()).toHaveLength(1));
+
+  leave();
+  // the pane over A, which would say it, is not on screen any more
+  await vi.waitFor(() => expect(tab("A")?.getAttribute("aria-selected") === "true" && pane() !== null).toBe(false));
+  expect(host.textContent).not.toContain(t("en", "picksHeldLost"));
+  answer();
+
+  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksHeldLost")));
+});
+
+/** #455: the read that follows a gone candidate is about the tab shown when it went out, which may be left by then. */
+it("keeps the tab chosen before the read after a gone candidate is answered", async () => {
+  await openPane();
+  refuse = "group-not-in-catalog";
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  let held: Promise<void> | undefined = new Promise((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), location.href);
+    const wait = held;
+    const answer = await served(input, init);
+    if (wait !== undefined && (init?.method ?? "GET") === "GET" && pathname === "/api/timetable/2027/fall") await wait;
+    return answer;
+  }) as typeof fetch;
+  const before = weeks().length;
+  make(0).click();
+  await vi.waitFor(() => expect(weeks().length).toBe(before + 1));
+  held = undefined;
+  tab("B").click();
+  await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
+
+  const asked = weeks().length;
+  release();
+
+  await vi.waitFor(() => expect(weeks().length).toBeGreaterThan(asked));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(tab("B").getAttribute("aria-selected")).toBe("true");
+  expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("B");
 });

@@ -1113,11 +1113,10 @@ it.each(["state-file-changed", "history-invalidated"])(
 );
 
 /**
- * #440: the sentence and the buttons read one moment, the press. A re-read landing between a press and
- * its answer ends the shell's wait, so undo is on over the week that read brought, and the screen must
- * not say it is off.
+ * #440: the sentence and the buttons read one moment. #455: that moment is the step's answer, since a
+ * read landing between the press and its answer may be older than the step, which spent what it brought.
  */
-it("does not say undo is off when a re-read landed between the press and its answer", async () => {
+it("keeps undo off, and says so, when a re-read landed between the press and an answer nobody could read", async () => {
   const mounted = await openWeek();
   await pickOne(mounted);
   await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
@@ -1140,7 +1139,6 @@ it("does not say undo is off when a re-read landed between the press and its ans
   unreadableReads = true;
   release();
   await saying(mounted, t("en", "picksReadStale"));
-  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
-  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
-  expect(mounted.textContent).not.toContain(t("en", "undoWaitsForReadElsewhere"));
+  await saying(mounted, t("en", "undoWaitsForRead"));
+  expect(buttonFor(mounted, "undo").disabled).toBe(true);
 });

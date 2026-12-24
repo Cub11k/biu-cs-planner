@@ -43,6 +43,12 @@ const OFFERING: Offering = {
       lecturers: [],
       meetings: [{ semester: "fall", day: "sunday", start: "10:00", end: "12:00" }],
     },
+    {
+      number: "03",
+      lessonType: "הרצאה",
+      lecturers: [],
+      meetings: [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }],
+    },
   ],
   exams: { known: false, sittings: [] },
 };
@@ -495,4 +501,305 @@ it("still takes the Launch Token out of the fragment, and opens the tab the URL 
   } finally {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
   }
+});
+
+/** The tile of one Group of the Course chosen. */
+const tileOf = (mounted: HTMLElement, group: string): HTMLElement => {
+  const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].find((tile) => tile.textContent?.includes(`· ${group}`));
+  if (found === undefined) throw new Error(`no tile for ${group}`);
+  return found;
+};
+
+/** The screen with the Course chosen and one of its Groups clicked, while the first read is held by the test. */
+async function chooseBeforeTheRead(group: string): Promise<HTMLElement> {
+  const mounted = document.createElement("div");
+  host = mounted;
+  document.body.append(mounted);
+  root = createRoot(mounted);
+  render("en", 0);
+  const course = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll("aside button")].find((b) => b.textContent?.includes("89-110"));
+    if (found === undefined) throw new Error("no Course to choose");
+    return found as HTMLButtonElement;
+  });
+  course.click();
+  (await vi.waitFor(() => tileOf(mounted, group))).click();
+  return mounted;
+}
+
+/**
+ * #454: a click made before the first read, for a Variant the URL names and the read then does not
+ * list, is dropped and said so. Sent, it would make the Variant somebody deleted again.
+ */
+it.each([
+  ["another writer deleted", twoVariants(), "D", 0],
+  ["is still there", twoVariants(), "A", 1],
+  ["a Semester with no Variants has yet to make", [], "D", 1],
+] as const)("sends a click held for a Variant %s only if it may", async (_what, variants, variant, sent) => {
+  fake.variants = [...variants];
+  history.replaceState(null, "", `${location.pathname}?year=2027&semester=fall&variant=${variant}&position=0`);
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    return served(input, init);
+  }) as typeof fetch;
+  const mounted = await chooseBeforeTheRead("02");
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeld")));
+
+  release();
+
+  if (sent === 0) await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+  else {
+    await until(() => expect(inked(mounted)).toEqual(["02"]));
+    expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+  }
+  expect(saves()).toHaveLength(sent);
+  if (variants.length > 0) expect(fake.variants.map((held) => held.name)).toEqual(["A", "B"]);
+});
+
+/** Presses New variant or Duplicate, leaving the name to the server, which calls it C. */
+async function makeAnother(mounted: HTMLElement, which: "create" | "duplicate"): Promise<void> {
+  action(mounted, which).click();
+  if (which === "duplicate") return;
+  await nameField(mounted);
+  action(mounted, "save").click();
+}
+
+/** #451: a save that landed with no week to show still says which Variant it made. */
+it.each(["create", "duplicate"] as const)("shows the Variant made when its %s is answered with no view", async (which) => {
+  const mounted = await openWeek();
+  await until(() => expect(selectedTab(mounted)).toBe("B"));
+  fake.noViewNext = true;
+
+  await makeAnother(mounted, which);
+
+  await until(() => expect(selectedTab(mounted)).toBe("C"));
+  expect(fake.noViewNext).toBe(false);
+});
+
+it.each([
+  ["create", false],
+  ["create", true],
+  ["duplicate", false],
+  ["duplicate", true],
+] as const)("leaves the student on the tab chosen while a %s was saved (no view: %s)", async (which, noView) => {
+  const mounted = await openWeek();
+  await until(() => expect(selectedTab(mounted)).toBe("B"));
+  let release = (): void => {};
+  fake.saveGate = new Promise((resolve) => (release = resolve));
+  fake.noViewNext = noView;
+  await makeAnother(mounted, which);
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+  const shown: Array<string | undefined> = [];
+  const watcher = new MutationObserver(() => shown.push(selectedTab(mounted)));
+  watcher.observe(mounted, { subtree: true, attributes: true, childList: true });
+
+  release();
+
+  await until(() => expect(tabNames(mounted)).toContain("C"));
+  watcher.disconnect();
+  expect(selectedTab(mounted)).toBe("A");
+  // nor was the new one shown for a moment
+  expect(new Set(shown)).toEqual(new Set(["A"]));
+});
+
+it.each([
+  ["another Group", "01"],
+  ["the Group clicked", "02"],
+] as const)("sends the next click held since before the first read, over a tab chosen meanwhile holding %s", async (_what, group) => {
+  fake.variants[0]!.picks = [pickOf(group)];
+  const served = globalThis.fetch;
+  let read = (): void => {};
+  const held = new Promise<void>((resolve) => (read = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    return served(input, init);
+  }) as typeof fetch;
+  const mounted = await chooseBeforeTheRead("01");
+  tileOf(mounted, "02").click();
+  let save = (): void => {};
+  fake.saveGate = new Promise((resolve) => (save = resolve));
+  read();
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+
+  save();
+
+  await until(() => expect(saves()).toHaveLength(2));
+  expect(saves().map((request) => (request.body as { basedOn: string }).basedOn)).toEqual(["v0", "v1"]);
+  await until(() => expect(fake.variants[1]!.picks.map((pick) => pick.groupNumber)).toEqual(["02"]));
+  expect(selectedTab(mounted)).toBe("A");
+});
+
+/** Holds every request `matches` picks out until its release, by what `holdWhen` is asked with. */
+function holdWhen(matches: (method: string, pathname: string) => boolean): () => void {
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const answer = served(input, init);
+    if (matches(init?.method ?? "GET", pathname)) await held;
+    return answer;
+  }) as typeof fetch;
+  return release;
+}
+
+const isWeekRead = (method: string, pathname: string): boolean => method === "GET" && pathname.endsWith("/fall");
+const stepButton = (mounted: HTMLElement, which: "undo" | "redo"): HTMLButtonElement =>
+  mounted.querySelector<HTMLButtonElement>(`button[data-history="${which}"]`)!;
+
+/** The screen on Variant B after two saves of its own, so one undo leaves another to offer. */
+async function openWithTwoEdits(): Promise<HTMLElement> {
+  const mounted = await openWeek();
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
+  await until(() => expect(inked(mounted)).toEqual([]));
+  [...mounted.querySelectorAll<HTMLElement>("aside button, div button")].find((b) => b.textContent?.includes("89-110 ·"))!.click();
+  (await vi.waitFor(() => tileOf(mounted, "01"))).click();
+  await until(() => expect(inked(mounted)).toEqual(["01"]));
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+  return mounted;
+}
+
+/** #455, item 1: a refusal means the revision shown is spent, and a re-read nobody could read leaves it shown. */
+it("keeps undo off after a refused click until a week is read, and says why", async () => {
+  const mounted = await openWithTwoEdits();
+  const served = globalThis.fetch;
+  let unreadable = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    return unreadable && isWeekRead(init?.method ?? "GET", pathname) ? new Response("<html>") : served(input, init);
+  }) as typeof fetch;
+  fake.changeUnderneath = true;
+
+  tileOf(mounted, "02").click();
+
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksReadStale")));
+  expect(stepButton(mounted, "undo").disabled).toBe(true);
+  expect(mounted.textContent).toContain(t("en", "undoWaitsForReadElsewhere"));
+
+  unreadable = false;
+  render("en", 1);
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+});
+
+/** …and so does an older read drawn while the step was out: the step spent the revision it carries too. */
+it("keeps undo off until its re-read lands though an older read was drawn while it was out", async () => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  const reads = () => fake.sent.filter((request) => isWeekRead(request.method, request.pathname)).length;
+  // the read is served what the file held before the step
+  const before = await (await fetch("/api/timetable/2027/fall")).text();
+  const served = globalThis.fetch;
+  let older = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const answer = await served(input, init);
+    return older && isWeekRead(init?.method ?? "GET", pathname) ? new Response(before) : answer;
+  }) as typeof fetch;
+  stepButton(mounted, "undo").click();
+  const asked = reads();
+  render("en", 1);
+  await until(() => expect(reads()).toBeGreaterThan(asked));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  older = false;
+  const answerRead = holdWhen(isWeekRead);
+
+  answerStep();
+
+  await until(() => expect(mounted.textContent).toContain("Undid"));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(stepButton(mounted, "undo").disabled).toBe(true);
+  answerRead();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+});
+
+/** #455, item 2: a click between a press of undo and its re-read goes out once, on what the undo left. */
+it.each(["while the undo is out", "before its re-read lands"] as const)("holds a click made %s", async (when) => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  const answerRead = holdWhen(isWeekRead);
+  stepButton(mounted, "undo").click();
+  if (when === "before its re-read lands") {
+    answerStep();
+    await until(() => expect(mounted.textContent).toContain("Undid"));
+  }
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "02").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+  if (when === "while the undo is out") {
+    answerStep();
+    await until(() => expect(mounted.textContent).toContain("Undid"));
+  }
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  // two saves, the undo, and nothing yet for the click
+  expect(saves()).toHaveLength(3);
+
+  answerRead();
+
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  expect(saves().slice(3).map((request) => (request.body as { basedOn: string }).basedOn)).toEqual(["v3"]);
+});
+
+it("sends a click held behind an undo that did nothing, on the revision still shown", async () => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  fake.undo = [];
+  stepButton(mounted, "undo").click();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "02").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  answerStep();
+
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  expect(saves().at(-1)!.body).toMatchObject({ basedOn: "v2" });
+});
+
+it("replaces the Group an undo put back with the one clicked before it was read", async () => {
+  const mounted = await openWeek();
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  [...mounted.querySelectorAll<HTMLElement>("aside button")].find((b) => b.textContent?.includes("89-110 · 3"))!.click();
+  (await vi.waitFor(() => tileOf(mounted, "01"))).click();
+  await until(() => expect(inked(mounted)).toEqual(["01"]));
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  stepButton(mounted, "undo").click();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "03").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  answerStep();
+
+  await until(() => expect(inked(mounted)).toEqual(["03"]));
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+});
+
+/** The tab pressed while its Variant is being renamed is still that Variant's, and never the primary's. */
+it.each([false, true])("stays on a Variant renamed while its own tab was pressed (no view: %s)", async (noView) => {
+  const mounted = await openWeek();
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+  let release = (): void => {};
+  fake.saveGate = new Promise((resolve) => (release = resolve));
+  fake.noViewNext = noView;
+  action(mounted, "rename").click();
+  await userEvent.fill(await nameField(mounted), "X");
+  action(mounted, "save").click();
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+
+  release();
+
+  await until(() => expect(tabNames(mounted)).toEqual(["X", "B"]));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(selectedTab(mounted)).toBe("X");
 });

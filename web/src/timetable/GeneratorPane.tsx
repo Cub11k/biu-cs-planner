@@ -21,6 +21,8 @@ export type GeneratorPaneProps = {
   nameOf: (courseNumber: string) => string;
   /** `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
   onMake: (choices: Candidate["choices"], basedOn: Candidates["version"]) => Promise<MadeAnswer>;
+  /** A candidate was gone, and the pane that would say so was closed or is about another Variant (#455). */
+  onGoneUnseen: () => void;
 };
 
 type Shown = Extract<TimetableState, { kind: "served" }>;
@@ -44,6 +46,7 @@ export function GeneratorPane({
   timetable,
   nameOf,
   onMake,
+  onGoneUnseen,
 }: GeneratorPaneProps): React.JSX.Element {
   const paneId = useId();
   const [open, setOpen] = useState(false);
@@ -53,6 +56,9 @@ export function GeneratorPane({
   const [gone, setGone] = useState<Shown | undefined>(undefined);
   const opener = useRef<HTMLButtonElement>(null);
   const shown = timetable.kind === "served" ? timetable : undefined;
+  /** The Variant the pane is open over as of now, for an answer that comes back after the press. */
+  const openOver = useRef<Shown | undefined>(undefined);
+  openOver.current = open ? shown : undefined;
 
   useEffect(() => {
     if (!open || shown === undefined) return;
@@ -89,6 +95,8 @@ export function GeneratorPane({
     void onMake(choices, basedOn).then((answer) => {
       setMaking(false);
       setGone(answer === "gone" ? shown : undefined);
+      const over = openOver.current;
+      if (answer === "gone" && !(over !== undefined && shown !== undefined && sameVariant(over, shown))) onGoneUnseen();
       // the button pressed is disabled or gone by now, and would leave the focus nowhere
       opener.current?.focus();
       if (answer !== "made") return;

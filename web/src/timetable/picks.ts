@@ -82,6 +82,9 @@ export type StateWarning = Extract<Answer, { reason: unknown }>["warnings"][numb
  */
 export type StateFileVersion = ServedTimetable["version"];
 
+/** Which Variant an answer is about: its name, and its position for when two share it (#322). */
+export type VariantShown = { variantName: string; variantPosition: number | undefined };
+
 export type TimetableResult =
   | {
       kind: "served";
@@ -117,8 +120,11 @@ export type TimetableResult =
    * the three ask the student for three different things.
    */
   | { kind: "refused"; reason: StateRefusal | undefined; warnings: StateWarning[]; reapply?: Reapply }
-  /** The edit was saved at `version` and no week came with it, so the screen reads it again (#414). */
-  | { kind: "no-view"; version: NoViewed["version"]; warnings: StateWarning[] }
+  /**
+   * The edit was saved at `version` and no week came with it, so the screen reads it again (#414) —
+   * about the Variant the week would have shown, where the answer names it (#451).
+   */
+  | ({ kind: "no-view"; version: NoViewed["version"]; warnings: StateWarning[] } & Partial<VariantShown>)
   /** This page has no launch token, so the server will not talk to it (ADR-0004). */
   | { kind: "unauthorized" }
   /**
@@ -210,7 +216,14 @@ export const timetable: AnswerReaders<
           ...(Array.isArray(body.warnings) && body.warnings.length > 0 ? { warnings: body.warnings } : {}),
         }
       : undefined,
-  noView: (body) => ({ kind: "no-view", version: body.version, warnings: body.warnings ?? [] }),
+  noView: (body) => ({
+    kind: "no-view",
+    version: body.version,
+    warnings: body.warnings ?? [],
+    ...(typeof body.variantName === "string"
+      ? { variantName: body.variantName, variantPosition: body.variantPosition }
+      : {}),
+  }),
 };
 
 /**

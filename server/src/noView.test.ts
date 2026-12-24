@@ -43,7 +43,8 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-it("answers a Pick whose view throws with the landed revision and Warnings, not a 500", async () => {
+/** A Workspace on disk and its API, and a request to it. */
+async function open() {
   const root = await mkdtemp(join(tmpdir(), "biu-no-view-"));
   roots.push(root);
   const api = createApi({ workspace: fileSystemWorkspace(root), token: TOKEN, changes: { changeCount: () => 0 } });
@@ -54,6 +55,11 @@ it("answers a Pick whose view throws with the landed revision and Warnings, not 
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   expect((await send("POST", "/api/workspace", {})).status).toBe(200);
+  return send;
+}
+
+it("answers a Pick whose view throws with the landed revision and Warnings, not a 500", async () => {
+  const send = await open();
 
   broken.view = true;
   const answer = await send("POST", `${TIMETABLE}/picks`, { ...LECTURE, basedOn: undefined });
@@ -68,4 +74,18 @@ it("answers a Pick whose view throws with the landed revision and Warnings, not 
   const after = (await (await send("GET", TIMETABLE)).json()) as { version: string; picks: unknown[] };
   expect(after.version).toBe(body.version);
   expect(after.picks).toEqual([LECTURE]);
+});
+
+/** #451: a page follows a Variant it has just made, so the answer with no week still names it. */
+it("names the Variant made or copied when its view throws", async () => {
+  const send = await open();
+  const made = (await (await send("POST", `${TIMETABLE}/variants`, { name: "A" })).json()) as { version: string };
+  broken.view = true;
+
+  const created = await send("POST", `${TIMETABLE}/variants`, { basedOn: made.version });
+  const body = (await created.json()) as { version: string };
+  expect(body).toEqual({ noView: true, version: expect.any(String), warnings: [], variantName: "B", variantPosition: 1 });
+
+  const copied = await send("POST", `${TIMETABLE}/variants/duplicate`, { variant: "A", position: 0, basedOn: body.version });
+  expect(await copied.json()).toMatchObject({ noView: true, variantName: "C", variantPosition: 1 });
 });

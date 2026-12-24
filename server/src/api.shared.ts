@@ -114,15 +114,13 @@ type RefusalOf<R> = R extends { kind: "refused"; reason: infer Reason; warnings:
   : never;
 
 /**
- * An edit that landed with no view (#395), as its 200 carries it: the revision and the Warnings,
- * marked `noView` — without the mark the served body, which has both fields, would be a subtype of
+ * An edit that landed with no view (#395), as its 200 carries it: the revision, the Warnings and
+ * whatever else the arm says (the Variant a Timetable edit is about, #451), marked `noView` — without the mark the served body, which has both fields, would be a subtype of
  * this one, and the contract's union would reduce to this. `B` where the result has no such arm.
  */
 type NoViewOf<R, B> = [Extract<R, { kind: "no-view" }>] extends [never]
   ? B
-  : Extract<R, { kind: "no-view" }> extends { version: infer V; warnings: infer W }
-    ? { noView: true; version: V; warnings: W }
-    : never;
+  : { noView: true } & Omit<Extract<R, { kind: "no-view" }>, "kind">;
 
 /**
  * `unknown` when every refused arm of `R` carries `reason` and `warnings`, and `never` otherwise,
@@ -158,8 +156,8 @@ export function answer<R extends { kind: string }, B>(
     return c.json((reapply === undefined ? { reason, warnings } : { reason, warnings, reapply }) as RefusalOf<R>, 409);
   }
   if (result.kind === "no-view") {
-    const { version, warnings } = result as unknown as { version: unknown; warnings: unknown };
-    return c.json({ noView: true, version, warnings } as NoViewOf<R, B>);
+    const { kind: _landed, ...landed } = result;
+    return c.json({ noView: true, ...landed } as unknown as NoViewOf<R, B>);
   }
   return c.json(served(result as Served<R>));
 }

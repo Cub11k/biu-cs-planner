@@ -97,6 +97,8 @@ export type FakeApi = FakeSemester & {
   registrationGate: Promise<void> | undefined;
   /** While set, the exam period waits for it before answering (#428). */
   examGate: Promise<void> | undefined;
+  /** Set to answer the next save with no view after it landed, naming the Variant it is about (#451). */
+  noViewNext: boolean;
   /** Set to refuse the next save as a file that changed under the page. */
   changeUnderneath: boolean;
   version: number;
@@ -180,6 +182,7 @@ export function installFakeApi(options: {
     labels: [],
     undo: [],
     redo: [],
+    noViewNext: false,
     changeUnderneath: false,
     version: 0,
     restore: () => {
@@ -582,7 +585,11 @@ export function installFakeApi(options: {
     fake.undo.push({ ...before, label: fake.labels.at(-1)! });
     fake.redo = [];
 
-    return json(view(answerAbout, answerAt));
+    const answered = view(answerAbout, answerAt);
+    if (!fake.noViewNext) return json(answered);
+    fake.noViewNext = false;
+    const { variantName, variantPosition, version, warnings } = answered;
+    return json({ noView: true, variantName, variantPosition, version, warnings });
   }) as typeof fetch;
 
   return fake;

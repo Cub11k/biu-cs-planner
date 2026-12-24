@@ -284,3 +284,128 @@ it("draws the Tray in Hebrew, its chips named in Hebrew", async () => {
   expect(entry(mounted, "89-110")?.textContent).toContain(t("he", "lessonTirgul"));
   expect(entry(mounted, "89-110")?.textContent).toContain(t("he", "trayIncomplete"));
 });
+
+/** A Course with two Offerings in Fall (#459), whose untimed Group both number 01. */
+const PROJECT: Offering = {
+  courseNumber: "89-100",
+  nameHebrew: "פרויקט חונכות",
+  nameEnglish: "Tutoring Project",
+  credits: { known: true, total: 0 },
+  semesters: ["fall", "spring"],
+  groups: [
+    { number: "01", lessonType: "הדרכה", lecturers: [], meetings: [] },
+    {
+      number: "02",
+      lessonType: "הדרכה",
+      lecturers: [],
+      meetings: [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }],
+    },
+  ],
+  exams: { known: false, sittings: [] },
+};
+const PROJECT_FALL: Offering = {
+  ...PROJECT,
+  semesters: ["fall"],
+  groups: [
+    { number: "01", lessonType: "הדרכה", lecturers: [], meetings: [] },
+    {
+      number: "03",
+      lessonType: "הדרכה",
+      lecturers: [],
+      meetings: [{ semester: "fall", day: "thursday", start: "14:00", end: "16:00" }],
+    },
+  ],
+};
+
+/** Types a search into the Catalog, as a student does. */
+function search(mounted: HTMLElement, text: string): void {
+  const input = mounted.querySelector<HTMLInputElement>('input[type="search"]')!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+const addsOf = (mounted: HTMLElement, courseNumber: string): HTMLButtonElement[] => [
+  ...mounted.querySelectorAll<HTMLButtonElement>(`button[data-tray-add="${courseNumber}"]`),
+];
+
+it("lists exactly the rows a search matches, however often it changes, with a Course of two Offerings", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  fake.restore();
+  fake = installFakeApi({ offerings: [PROJECT, INTRO, PROJECT_FALL, DATA] });
+  const mounted = await openWeek();
+  const listed = (): string[] =>
+    [...mounted.querySelectorAll<HTMLElement>("button[data-tray-add]")].map((button) => button.dataset.trayAdd!);
+
+  for (const [text, rows] of [
+    ["89-210", ["89-210"]],
+    ["", ["89-100", "89-110", "89-100", "89-210"]],
+    ["89-1", ["89-100", "89-110", "89-100"]],
+    ["89-2", ["89-210"]],
+    ["tutoring", ["89-100", "89-100"]],
+  ] as const) {
+    search(mounted, text);
+    await until(() => expect(listed()).toEqual(rows));
+  }
+  expect(errors.mock.calls).toEqual([]);
+  errors.mockRestore();
+});
+
+it("bases every Add in the list on the revision shown, with a Course of two Offerings in it", async () => {
+  fake.restore();
+  fake = installFakeApi({ offerings: [PROJECT, INTRO, PROJECT_FALL, DATA] });
+  const mounted = await openWeek();
+  search(mounted, "89-210");
+  await until(() => expect(addsOf(mounted, "89-110")).toHaveLength(0));
+  addsOf(mounted, "89-210")[0]!.click();
+  await until(() => expect(trayCourses(mounted)).toEqual(["89-210"]));
+  search(mounted, "tutoring");
+  await until(() => expect(addsOf(mounted, "89-210")).toHaveLength(0));
+
+  // the first row, where one left over from the first search would stand
+  addsOf(mounted, "89-100")[0]!.click();
+  await until(() => expect(fake.sent.filter((request) => request.method === "POST")).toHaveLength(2));
+  expect(fake.sent.filter((request) => request.method === "POST").at(-1)!.body).toMatchObject({ basedOn: "v1" });
+  await until(() => expect(trayCourses(mounted)).toEqual(["89-210", "89-100"]));
+});
+
+it("draws the Groups of every Offering of the Course chosen, and picks one of the second", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  fake.restore();
+  fake = installFakeApi({ offerings: [PROJECT, PROJECT_FALL] });
+  const mounted = await openWeek();
+  [...mounted.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Tutoring Project"))!.click();
+
+  await until(() => tile(mounted, "· 03"));
+  tile(mounted, "· 02");
+  expect(mounted.querySelectorAll(".untimed .tile")).toHaveLength(2);
+  tile(mounted, "· 03").click();
+
+  await until(() => expect(tile(mounted, "· 03").classList.contains("is-picked")).toBe(true));
+  expect(fake.variants[0]!.picks).toEqual([
+    {
+      courseNumber: "89-100",
+      lessonType: "הדרכה",
+      groupNumber: "03",
+      meetings: [{ semester: "fall", day: "thursday", start: "14:00", end: "16:00" }],
+    },
+  ]);
+  expect(errors.mock.calls).toEqual([]);
+  errors.mockRestore();
+});
+
+it("keeps the focus on an untimed Group that picking moves up the strip", async () => {
+  fake.restore();
+  fake = installFakeApi({ offerings: [{ ...PROJECT, groups: [PROJECT.groups[0]!, { ...PROJECT.groups[0]!, number: "05" }] }] });
+  const mounted = await openWeek();
+  [...mounted.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Tutoring Project"))!.click();
+  const fifth = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll<HTMLElement>(".untimed .tile")].find((tile) => tile.textContent?.includes("· 05"));
+    if (found === undefined) throw new Error("no untimed Group 05");
+    return found;
+  });
+  fifth.focus();
+  fifth.click();
+
+  await until(() => expect(mounted.querySelector(".untimed .is-picked")).not.toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelector(".untimed .is-picked"));
+});

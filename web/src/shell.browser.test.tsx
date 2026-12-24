@@ -35,6 +35,10 @@ const realFetch = globalThis.fetch;
 /** What the fake server was asked, method and path, and with which body. */
 let sent: Array<{ method: string; pathname: string; body: unknown }>;
 let canUndo: boolean;
+/** While set, a step waits for it before it is answered. */
+let stepHeld: Promise<void> | undefined;
+/** Whether another undo is available after one. */
+let undoLeft: boolean;
 /** Whether the Catalog serves one Course, so the week has a Group to click. */
 let serveCatalog: boolean;
 /** While set, every read of the Timetable waits for it. */
@@ -64,6 +68,8 @@ beforeEach(() => {
   startedAt = location.pathname + location.search + location.hash;
   sent = [];
   canUndo = false;
+  stepHeld = undefined;
+  undoLeft = false;
   serveCatalog = false;
   readHeld = undefined;
   ROOT.lang = "en";
@@ -78,8 +84,9 @@ beforeEach(() => {
 
     if (pathname === "/api/history") return json({ canUndo, canRedo: false });
     if (pathname === "/api/history/undo") {
-      canUndo = false;
-      return json({ label: "set-programs", at: 1, version: "v2", canUndo: false, canRedo: true, warnings: [] });
+      await stepHeld;
+      canUndo = undoLeft;
+      return json({ label: "set-programs", at: 1, version: "v2", canUndo: undoLeft, canRedo: true, warnings: [] });
     }
     // every click is refused as stale: the case whose notice a press of undo has to retire
     if (pathname.endsWith("/picks") && method === "POST") {
@@ -489,4 +496,32 @@ it.each([
   // time for a click sent on the read just released, which would come after it
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(sent.filter((request) => request.method === "POST").length).toBe(1);
+});
+
+/** #455: the wait is on what is shown when the step is answered, not on what was shown at the press. */
+it("keeps undo off when an older read was drawn while the step was out, until the step's re-read", async () => {
+  canUndo = true;
+  undoLeft = true;
+  let readLands = (_answer: object): void => {};
+  const Rereading = ({ onRevision, stepRereads }: ScreenProps): React.JSX.Element => {
+    readLands = (answer) => onRevision({ version: "v1", answer });
+    useEffect(() => onRevision({ version: "v1", answer: {} }), [onRevision]);
+    return <main data-step-rereads={stepRereads} />;
+  };
+  const mounted = await mount({ screens: [{ path: "/", label: "timetable", render: (props) => <Rereading {...props} /> }] });
+  const undo = () => mounted.querySelector<HTMLButtonElement>('button[data-history="undo"]')!;
+  await vi.waitFor(() => expect(undo().disabled).toBe(false));
+  let release = (): void => {};
+  stepHeld = new Promise((resolve) => (release = resolve));
+  undo().click();
+  await vi.waitFor(() => expect(undo().disabled).toBe(true));
+  readLands({ asked: "before the step" });
+
+  release();
+
+  await vi.waitFor(() => expect(mounted.querySelector("[data-step-rereads='1']")).not.toBeNull());
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(undo().disabled).toBe(true);
+  readLands({ asked: "after it" });
+  await vi.waitFor(() => expect(undo().disabled).toBe(false));
 });

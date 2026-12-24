@@ -29,7 +29,8 @@ export type BlockedTimesEditorProps = {
     | {
         /** Each answered with whether the save landed, which is what closes the form (#324). */
         add: (range: BlockedRange) => Promise<FormAnswer>;
-        replace: (index: number, range: BlockedRange) => Promise<FormAnswer>;
+        /** `was` is the Blocked Time the form was opened on: nothing is sent once `index` is another's (#453). */
+        replace: (index: number, was: BlockedTime, range: BlockedRange) => Promise<FormAnswer>;
         remove: (index: number) => void;
         copyTo: (semester: Semester) => void;
       }
@@ -61,8 +62,8 @@ export function BlockedTimesEditor({
   warnings,
   edits,
 }: BlockedTimesEditorProps): React.JSX.Element {
-  /** The form: closed, a new Blocked Time, or the one at this position being changed. */
-  const [editing, setEditing] = useState<"new" | number | undefined>(undefined);
+  /** The form: closed, a new Blocked Time, or the one at this position, as it was when opened. */
+  const [editing, setEditing] = useState<"new" | { index: number; was: BlockedTime } | undefined>(undefined);
   const [range, setRange] = useState<BlockedRange>(EMPTY);
   const others = (["fall", "spring", "summer"] as const).filter((other) => other !== semester);
   const [copyTarget, setCopyTarget] = useState<Semester>(others[0]!);
@@ -72,14 +73,14 @@ export function BlockedTimesEditor({
   const [saving, setSaving] = useState(false);
   const ids = { day: useId(), start: useId(), end: useId(), label: useId(), copy: useId() };
 
-  const open = (which: "new" | number): void => {
-    const held = typeof which === "number" ? blockedTimes?.[which] : undefined;
+  const open = (index?: number): void => {
+    const held = index === undefined ? undefined : blockedTimes?.[index];
     setRange(
       held === undefined
         ? EMPTY
         : { day: held.day, start: held.start, end: held.end, label: held.label },
     );
-    setEditing(which);
+    setEditing(index === undefined || held === undefined ? "new" : { index, was: held });
     setNotSaved(undefined);
   };
 
@@ -91,7 +92,7 @@ export function BlockedTimesEditor({
   const submit = (event: React.FormEvent): void => {
     event.preventDefault();
     if (edits === undefined || editing === undefined) return;
-    const sent = editing === "new" ? edits.add(range) : edits.replace(editing, range);
+    const sent = editing === "new" ? edits.add(range) : edits.replace(editing.index, editing.was, range);
     setSaving(true);
     setNotSaved(undefined);
     void sent.then((answer) => {
@@ -156,7 +157,7 @@ export function BlockedTimesEditor({
             type="button"
             data-blocked-action="new"
             disabled={edits === undefined}
-            onClick={() => open("new")}
+            onClick={() => open()}
             className="variant-action text-xs"
           >
             {t(language, "blockedAdd")}

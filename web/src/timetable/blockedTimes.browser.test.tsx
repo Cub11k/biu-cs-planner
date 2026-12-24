@@ -417,3 +417,45 @@ it.each(["remove", "replace"] as const)("never sends a held %s to the Blocked Ti
   expect(edits()).toBe(1);
   expect(fake.blockedTimes).toEqual([GYM]);
 });
+
+/**
+ * #453: a form left open while another writer changes the list. Its position is then another Blocked
+ * Time's, and the second save goes out on a fresh revision, so only what the form was opened on tells.
+ */
+it.each(["en", "he"] as const)("never saves an open form over another Blocked Time, and says so (%s)", async (language) => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] }, language);
+  blockedAction(mounted, "edit", 0).click();
+  await userEvent.fill(await field(mounted, t(language, "blockedLabel")), "night class");
+
+  // another tab removes the one being edited, so its place is the other's
+  fake.blockedTimes = [GYM];
+  fake.version += 1;
+  blockedAction(mounted, "save").click();
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  await until(() => expect(blockedAction(mounted, "save").disabled).toBe(false));
+  blockedAction(mounted, "save").click();
+
+  await until(() =>
+    expect(mounted.querySelector("[data-blocked-not-saved]")?.textContent).toContain(t(language, "blockedChanged")),
+  );
+  expect(fake.blockedTimes).toEqual([GYM]);
+  expect(fake.sent.filter((request) => request.method === "PUT")).toHaveLength(1);
+  expect((await field(mounted, t(language, "blockedLabel"))).value).toBe("night class");
+});
+
+/** #453's other half: a row's Remove is drawn from the list it names a place in, so it has no such gap. */
+it("removes nothing else when a Remove is refused and pressed again", async () => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] });
+  fake.blockedTimes = [GYM];
+  fake.version += 1;
+  const button = blockedAction(mounted, "remove", 0);
+  button.click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksStale")));
+  // the button pressed, again: it went with its row, or it is still held for the re-read
+  button.click();
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  await until(() => expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread")));
+  expect(fake.blockedTimes).toEqual([GYM]);
+});
