@@ -22,6 +22,7 @@ import {
   type StudentCohort,
 } from "@biu-cs-planner/core";
 import { editAndAnswer, readStateFile, type EditHistory, type EditRefused, type Landed, type NoView } from "./edit.ts";
+import { namesIn, type ProgramNames } from "./names.ts";
 import { DEFAULT_STATE_FILE } from "./picks.ts";
 import { programsWarnings, type ProgramsWarning } from "./programs.ts";
 import { strictReads, type ViewReads } from "./reads.ts";
@@ -93,11 +94,16 @@ export type ProgressView = {
   programs: ProgramProgress[];
   /** The solver hit its time or iteration cap, so the Assignment may not be the best one. */
   stoppedEarly: boolean;
-  /** The solver's Warnings: a Pin it could not honour, a Track a file does not have. */
-  solverWarnings: SolverWarning[];
+  /**
+   * The solver's Warnings: a Pin it could not honour, with the Requirements File its id is an id in
+   * (#462), and a Track a file does not have.
+   */
+  solverWarnings: (SolverWarning & { requirementsFile?: string })[];
   /** A Programs entry naming a file the Workspace does not hold, or a Track it does not define. */
   programWarnings: ProgramsWarning[];
   pinWarnings: ProgressWarningAbout[];
+  /** What the ids above are called (#462): in each chosen Program, and each file a Warning names. */
+  programNames: ProgramNames[];
 };
 
 export type ProgressResult =
@@ -230,9 +236,22 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
     cohort: state.cohort,
     programs,
     stoppedEarly: solution.stoppedEarly,
-    solverWarnings: solution.warnings,
+    solverWarnings: solution.warnings.map((warning) => {
+      if (!("requirementId" in warning)) return warning;
+      const files = solverPins.flatMap((pin) =>
+        pin.courseNumber === warning.courseNumber && pin.requirementId === warning.requirementId
+          ? [solvable[pin.program!]!.requirementsFile]
+          : [],
+      );
+      // the same Course pinned to the same id in both Programs: the solver does not say which it means
+      return files.length === 1 ? { ...warning, requirementsFile: files[0]! } : warning;
+    }),
     programWarnings,
     pinWarnings,
+    programNames: namesIn(
+      [...state.programs, ...pinWarnings].map(({ requirementsFile }) => requirementsFile),
+      byName,
+    ),
   };
 }
 

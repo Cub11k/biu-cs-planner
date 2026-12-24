@@ -107,6 +107,7 @@ it("serves no Programs when none is chosen, and reads nothing it does not need",
     solverWarnings: [],
     programWarnings: [],
     pinWarnings: [],
+    programNames: [],
   });
 });
 
@@ -228,7 +229,7 @@ it("keeps a Pin the engine cannot honour, and says why", async () => {
   );
 
   expect(view.solverWarnings).toEqual([
-    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro" },
+    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro", requirementsFile: "cs-2027" },
   ]);
   expect(evaluated(view.programs[0]).pins).toEqual([{ courseNumber: "89-320", requirementId: "intro" }]);
 });
@@ -411,5 +412,62 @@ it("keeps an older Pin with no file meaning the file it meant under a what-if, a
   expect(evaluated(view.programs[0]).pins).toEqual([]);
   expect(view.pinWarnings).toEqual([
     { kind: "pin-file-not-chosen", courseNumber: "89-110", requirementId: "intro", requirementsFile: "cs-2027" },
+  ]);
+});
+
+/** #462: every Requirement by id, nested and in a Track too, with its name or its Course. */
+it("serves what the ids are called, in the chosen Programs and in a file only a Pin or a tick names", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }, { requirementsFile: "gone" }]);
+  workspace.seed({ kind: "requirements", name: "cs-2027" }, {
+    ...CS,
+    requirements: [{ id: "year-1", kind: "allOf", name: { he: "שנה א" }, of: CS.requirements }],
+  });
+  const chosen = {
+    requirementsFile: "cs-2027",
+    program: CS.program,
+    requirements: [
+      { id: "year-1", name: { he: "שנה א" } },
+      { id: "intro", course: "89-110" },
+      { id: "electives" },
+      { id: "hebrew" },
+      { id: "ml", course: "89-391" },
+    ],
+  };
+  expect(served(await readProgress(workspace, ALICE)).programNames).toEqual([chosen]);
+
+  workspace.seed(REF, {
+    schemaVersion: 1,
+    programs: [{ requirementsFile: "cs-2027" }],
+    manualTicks: [{ requirementId: "hebrew", requirementsFile: "math-2027" }],
+  });
+  expect(served(await readProgress(workspace, ALICE)).programNames).toEqual([
+    chosen,
+    {
+      requirementsFile: "math-2027",
+      program: MATH.program,
+      requirements: [{ id: "intro", course: "89-110" }, { id: "hebrew" }],
+    },
+  ]);
+});
+
+/** #462: an id is an id in one file, so a Pin's Warning says which, and is never named by the other's. */
+it("says which file a double major's refused Pin is in, though the other file has the id", async () => {
+  const workspace = await ready([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027" }]);
+
+  const view = served(
+    await pinCourseTo(
+      workspace,
+      { courseNumber: "89-110", requirementsFile: "math-2027", requirementId: "electives" },
+      { ...ALICE, basedOn: await versionOf(workspace) },
+    ),
+  );
+
+  expect(view.solverWarnings).toEqual([
+    {
+      kind: "pin-requirement-unknown",
+      courseNumber: "89-110",
+      requirementId: "electives",
+      requirementsFile: "math-2027",
+    },
   ]);
 });

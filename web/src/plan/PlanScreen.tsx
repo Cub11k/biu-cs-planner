@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { LANGUAGES, t, type Language, type StringKey } from "../i18n/strings.ts";
+import { localized, namesFor, type Names } from "../progress/names.ts";
 import { academicYearOf, academicYearSpan, semesterOf } from "../timetable/calendar.ts";
 import { columnCredits, gradeOf, planYears, retakeSemester } from "./columns.ts";
 import {
@@ -29,6 +30,7 @@ import {
   type StateWarning,
   type Status,
 } from "./plan.ts";
+import { useRead } from "./useRead.ts";
 
 /**
  * The Plan screen (#292, `docs/design.md` "Screens"): the student's Attempts laid out across
@@ -121,10 +123,6 @@ type AnyWarning = AttemptWarning | PlanWarning;
 
 const keyOf = (at: SemesterAt): string => `${at.academicYear}-${at.semester}`;
 
-/** Text a Requirements File or a Catalog carries: Hebrew always, English when it has one. */
-const localized = (language: Language, text: { he: string; en?: string | undefined } | undefined): string | undefined =>
-  text === undefined ? undefined : language === "en" ? (text.en ?? text.he) : text.he;
-
 function semesterSaid(language: Language, at: SemesterAt): string {
   return t(language, "planSemesterSaid", {
     semester: t(language, SEMESTER_STRING[at.semester]),
@@ -144,9 +142,15 @@ const GRADE_WORDS = {
   fail: LANGUAGES.map((language) => t(language, "planGradeFail")),
 };
 
-/** One Warning in words, its values filled from the fields its kind carries. */
-function warningSaid(language: Language, warning: AnyWarning, attempts: ReadonlyMap<string, Attempt>): string {
-  const list = (items: readonly string[]): string => items.join(t(language, "progressListSeparator"));
+/** One Warning in words, its values filled from the fields its kind carries and named as `names` has them. */
+function warningSaid(
+  language: Language,
+  warning: AnyWarning,
+  attempts: ReadonlyMap<string, Attempt>,
+  names: Names,
+): string {
+  const list = (courseNumbers: readonly string[]): string =>
+    courseNumbers.map(names.course).join(t(language, "progressListSeparator"));
   const assuming = (reliesOn: readonly string[]): string => {
     const courses = reliesOn.flatMap((id) => {
       const attempt = attempts.get(id);
@@ -160,7 +164,7 @@ function warningSaid(language: Language, warning: AnyWarning, attempts: Readonly
     case "prerequisite-grade-below":
       return (
         t(language, "planWarnPrerequisiteGrade", {
-          course: warning.prerequisite,
+          course: names.course(warning.prerequisite),
           grade: warning.grade,
           minGrade: warning.minGrade,
         }) + assuming(warning.reliesOn)
@@ -175,8 +179,10 @@ function warningSaid(language: Language, warning: AnyWarning, attempts: Readonly
       return t(language, "planWarnCreditLoad", { credits: warning.credits, limit: warning.limit });
     case "requirements-missing":
       return t(language, "planWarnRequirementsMissing", {
-        file: warning.target.requirementsFile,
-        requirements: list(warning.requirementIds),
+        program: names.program(warning.target.requirementsFile),
+        requirements: warning.requirementIds
+          .map((id) => names.requirement(id, warning.target.requirementsFile))
+          .join(t(language, "progressRequirementSeparator")),
       });
     case "deadline-missed":
       return (
@@ -186,7 +192,7 @@ function warningSaid(language: Language, warning: AnyWarning, attempts: Readonly
         }) + assuming(warning.reliesOn)
       );
     case "attempt-duplicate":
-      return t(language, "planWarnDuplicate", { course: warning.courseNumber });
+      return t(language, "planWarnDuplicate", { course: names.course(warning.courseNumber) });
     case "grade-out-of-range":
       return t(language, "planWarnGradeRange", { value: warning.value });
     case "grade-not-completed":
@@ -197,25 +203,6 @@ function warningSaid(language: Language, warning: AnyWarning, attempts: Readonly
       // a kind a newer server sends that this build has no sentence for
       return t(language, "planWarnOther");
   }
-}
-
-/**
- * One read the screen draws with and never edits through, re-asked as the Plan is. One that could
- * not be had keeps what was last read, as the Plan kept over it does (#406).
- */
-function useRead<T>(changes: number, read: () => Promise<T | undefined>, initial: T): T {
-  const [value, setValue] = useState<T>(initial);
-  useEffect(() => {
-    let current = true;
-    void read().then((fresh) => {
-      if (current && fresh !== undefined) setValue(fresh);
-    });
-    return () => {
-      current = false;
-    };
-    // `read` is a module function per call site, so the change count is the whole question
-  }, [changes]);
-  return value;
 }
 
 const readPlan = (): Promise<PlanResult> => fetchPlan(api);
@@ -256,6 +243,10 @@ export function PlanScreen({
   /** The empty Summers the student opened, by Academic Year: page state, never stored. */
   const [openSummers, setOpenSummers] = useState<ReadonlySet<number>>(new Set());
   const [extraYears, setExtraYears] = useState(0);
+  /** The cards whose controls are open (#463), by Attempt: page state, kept here so a moved card stays open. */
+  const [openCards, setOpenCards] = useState<ReadonlySet<string>>(new Set());
+  /** Where to put focus back once the edit in flight is answered: the card's control, else its column. */
+  const editedWith = useRef<string[] | undefined>(undefined);
 
   useEffect(() => {
     if (steps > 0) {
@@ -270,6 +261,19 @@ export function PlanScreen({
       plan.kind === "served" && plan.version !== undefined && !sending ? { version: plan.version, answer: plan } : undefined,
     );
   }, [plan, sending, onRevision]);
+
+  // sending disables the control an edit was made with, a move redraws its card in another column and
+  // a remove takes it away: each drops the focus, which is put back unless the student has moved it
+  useLayoutEffect(() => {
+    if (sending || editedWith.current === undefined) return;
+    const places = editedWith.current;
+    editedWith.current = undefined;
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    for (const place of places) {
+      const found = document.querySelector<HTMLElement>(place);
+      if (found !== null) return found.focus();
+    }
+  }, [sending]);
 
   /** One edit on the Plan on screen; the hook takes its answer, and this says what the student is owed. */
   const send = (edit: (basedOn: string | undefined) => Promise<PlanResult>): void => {
@@ -299,6 +303,7 @@ export function PlanScreen({
       }
     });
     if (!sent) return;
+    editedWith.current = focusedOnCard();
     onActed();
     setRefused(undefined);
     setSummary(undefined);
@@ -307,6 +312,7 @@ export function PlanScreen({
   const said = statusSaid(language, plan, tokenHeld);
   const served = plan.kind === "served" ? plan : undefined;
   const attempts = served?.attempts ?? [];
+  const names = namesFor(language, courseList, served?.programNames ?? []);
   const byId = new Map(attempts.map((attempt) => [attempt.id, attempt]));
   const warnings: AnyWarning[] = served === undefined ? [] : [...served.attemptWarnings, ...served.planWarnings];
   const onCard = (id: string) => warnings.filter((warning) => warning.target.kind === "attempt" && warning.target.id === id);
@@ -391,7 +397,7 @@ export function PlanScreen({
           {said === undefined ? null : <span>{said}</span>}
           {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
           {refused === undefined ? null : <span data-plan-refused>{t(language, refused.key, refused.values)}</span>}
-          {summary === undefined ? null : <SummarySaid language={language} summary={summary} />}
+          {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}
           {notices}
         </span>
       </div>
@@ -413,7 +419,7 @@ export function PlanScreen({
                   </li>
                 ))}
               {above.map((warning, index) => (
-                <li key={`plan:${index}`}>{warningSaid(language, warning, byId)}</li>
+                <li key={`plan:${index}`}>{warningSaid(language, warning, byId, names)}</li>
               ))}
             </ul>
             {cohort === null && <p className="mb-3 text-sm text-pencil">{t(language, "planNoCohort")}</p>}
@@ -459,6 +465,7 @@ export function PlanScreen({
                           total={columnCredits(served.semesterCredits, at)}
                           warnings={onColumn(at)}
                           byId={byId}
+                          names={names}
                           onCollapse={
                             collapsible
                               ? () => setOpenSummers(new Set([...openSummers].filter((year) => year !== academicYear)))
@@ -474,6 +481,16 @@ export function PlanScreen({
                               course={courses.get(attempt.courseNumber)}
                               warnings={onCard(attempt.id)}
                               byId={byId}
+                              names={names}
+                              open={openCards.has(attempt.id)}
+                              onOpen={(open) =>
+                                setOpenCards((held) => {
+                                  const next = new Set(held);
+                                  if (open) next.add(attempt.id);
+                                  else next.delete(attempt.id);
+                                  return next;
+                                })
+                              }
                               semesters={shown}
                               disabled={sending}
                               onStatus={(status) => send((basedOn) => updateAttempt(api, attempt.id, { status }, basedOn))}
@@ -549,7 +566,15 @@ function statusSaid(language: Language, plan: PlanState, tokenHeld: boolean): st
 }
 
 /** New Plan from Suggested Layout's summary: how many it created, and each Course it skipped and why. */
-function SummarySaid({ language, summary }: { language: Language; summary: LayoutSummary }): React.JSX.Element {
+function SummarySaid({
+  language,
+  summary,
+  names,
+}: {
+  language: Language;
+  summary: LayoutSummary;
+  names: Names;
+}): React.JSX.Element {
   return (
     <span data-plan-summary className="flex flex-wrap items-center gap-x-2">
       <span>
@@ -564,7 +589,7 @@ function SummarySaid({ language, summary }: { language: Language; summary: Layou
             <span key={`${skipped.courseNumber}:${index}`} data-plan-skipped={skipped.courseNumber}>
               {index === 0 ? "" : t(language, "progressListSeparator")}
               {t(language, skipped.reason === "attempted" ? "planLayoutSkippedAttempted" : "planLayoutSkippedTwice", {
-                course: skipped.courseNumber,
+                course: names.course(skipped.courseNumber),
               })}
             </span>
           ))}
@@ -584,6 +609,7 @@ function Column({
   total,
   warnings,
   byId,
+  names,
   onCollapse,
   onDrop,
   children,
@@ -595,6 +621,7 @@ function Column({
   warnings: readonly AnyWarning[];
   /** Every Attempt by id, so a deadline's "assuming you pass" can name the Courses it relies on. */
   byId: ReadonlyMap<string, Attempt>;
+  names: Names;
   /** How an empty Summer the student opened is closed again; absent for every other column. */
   onCollapse: (() => void) | undefined;
   onDrop: (id: string) => void;
@@ -605,6 +632,8 @@ function Column({
   return (
     <section
       data-semester={keyOf(at)}
+      // where focus goes when the card it was on is removed
+      tabIndex={-1}
       aria-label={semesterSaid(language, at)}
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes(DRAGGED)) return;
@@ -643,7 +672,7 @@ function Column({
       {warnings.length === 0 ? null : (
         <ul data-column-warnings className="list-disc space-y-1 ps-4 text-xs text-ink-soft">
           {warnings.map((warning, index) => (
-            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId)}</li>
+            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId, names)}</li>
           ))}
         </ul>
       )}
@@ -652,13 +681,33 @@ function Column({
   );
 }
 
-/** One Attempt: what it is, its Warnings, and every edit that can be made to it. */
+/** The card control that has the focus, and its column, as selectors: `undefined` when none has it. */
+function focusedOnCard(): string[] | undefined {
+  const control = document.activeElement;
+  const name = control?.getAttributeNames().find((attribute) => attribute.startsWith("data-attempt-"));
+  if (control === null || name === undefined) return undefined;
+  const column = control.closest<HTMLElement>("section[data-semester]")?.dataset.semester ?? "";
+  return [
+    `[${name}="${CSS.escape(control.getAttribute(name)!)}"]`,
+    `section[data-semester="${column}"]`,
+    // a Summer whose only card is gone is collapsed to its button
+    `[data-summer-toggle="${column.split("-")[0]}"]`,
+  ];
+}
+
+/**
+ * One Attempt: what it is and its Warnings, always, and every edit that can be made to it behind one
+ * button (#463), so that a Semester fits on screen.
+ */
 function Card({
   language,
   attempt,
   course,
   warnings,
   byId,
+  names,
+  open,
+  onOpen,
   semesters,
   disabled,
   onStatus,
@@ -672,6 +721,10 @@ function Card({
   course: CourseFacts | undefined;
   warnings: readonly AnyWarning[];
   byId: ReadonlyMap<string, Attempt>;
+  names: Names;
+  /** Whether its controls are shown. */
+  open: boolean;
+  onOpen: (open: boolean) => void;
   semesters: readonly SemesterAt[];
   disabled: boolean;
   onStatus: (status: Status) => void;
@@ -714,99 +767,112 @@ function Card({
           {t(language, STATUS_STRING[attempt.status])}
         </span>
         {attempt.grade === undefined ? null : <span data-card-grade>{gradeSaid(language, attempt.grade)}</span>}
+        <button
+          type="button"
+          data-attempt-edit={attempt.id}
+          aria-expanded={open}
+          aria-controls={open ? `${ids}-controls` : undefined}
+          aria-label={t(language, "planCardEditOf", { course: names.course(attempt.courseNumber) })}
+          onClick={() => onOpen(!open)}
+          className="ms-auto rounded-sm border border-rule bg-paper px-2 text-ink-soft"
+        >
+          {t(language, "planCardEdit")} <span aria-hidden>{open ? "▴" : "▾"}</span>
+        </button>
       </p>
       {warnings.length === 0 ? null : (
         <ul data-card-warnings className="mt-1 list-disc space-y-1 ps-4 text-xs text-ink-soft">
           {warnings.map((warning, index) => (
-            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId)}</li>
+            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId, names)}</li>
           ))}
         </ul>
       )}
-      <div className="mt-2 flex flex-wrap items-end gap-2 text-xs">
-        <label className="flex flex-col">
-          {t(language, "planStatus")}
-          <select
-            data-attempt-status={attempt.id}
-            value={attempt.status}
-            disabled={disabled}
-            onChange={(event) => onStatus(event.target.value as Status)}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-          >
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {t(language, STATUS_STRING[status])}
-              </option>
-            ))}
-          </select>
-        </label>
-        <form
-          className="flex items-end gap-1"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onGrade(grade);
-          }}
-        >
+      {open && (
+        <div id={`${ids}-controls`} className="mt-2 flex flex-wrap items-end gap-2 text-xs">
           <label className="flex flex-col">
-            {t(language, "planGrade")}
-            <input
-              data-attempt-grade={attempt.id}
-              value={grade}
+            {t(language, "planStatus")}
+            <select
+              data-attempt-status={attempt.id}
+              value={attempt.status}
               disabled={disabled}
-              size={5}
-              onChange={(event) => setGrade(event.target.value)}
+              onChange={(event) => onStatus(event.target.value as Status)}
               className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-            />
+            >
+              {STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {t(language, STATUS_STRING[status])}
+                </option>
+              ))}
+            </select>
           </label>
-          <button
-            type="submit"
-            data-attempt-grade-set={attempt.id}
-            disabled={disabled}
-            className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-          >
-            {t(language, "planGradeSet")}
-          </button>
-        </form>
-        {/* the keyboard's drag: every column a card could be dropped on, this one selected */}
-        <label className="flex flex-col">
-          {t(language, "planMoveTo")}
-          <select
-            data-attempt-move={attempt.id}
-            value={here}
-            disabled={disabled}
-            onChange={(event) => {
-              const to = semesters.find((at) => keyOf(at) === event.target.value);
-              if (to !== undefined) onMove(to);
+          <form
+            className="flex items-end gap-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onGrade(grade);
             }}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
           >
-            {semesters.map((at) => (
-              <option key={keyOf(at)} value={keyOf(at)}>
-                {semesterSaid(language, at)}
-              </option>
-            ))}
-          </select>
-        </label>
-        {attempt.status !== "failed" ? null : (
+            <label className="flex flex-col">
+              {t(language, "planGrade")}
+              <input
+                data-attempt-grade={attempt.id}
+                value={grade}
+                disabled={disabled}
+                size={5}
+                onChange={(event) => setGrade(event.target.value)}
+                className="rounded-sm border border-rule bg-paper px-1 py-0.5"
+              />
+            </label>
+            <button
+              type="submit"
+              data-attempt-grade-set={attempt.id}
+              disabled={disabled}
+              className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
+            >
+              {t(language, "planGradeSet")}
+            </button>
+          </form>
+          {/* the keyboard's drag: every column a card could be dropped on, this one selected */}
+          <label className="flex flex-col">
+            {t(language, "planMoveTo")}
+            <select
+              data-attempt-move={attempt.id}
+              value={here}
+              disabled={disabled}
+              onChange={(event) => {
+                const to = semesters.find((at) => keyOf(at) === event.target.value);
+                if (to !== undefined) onMove(to);
+              }}
+              className="rounded-sm border border-rule bg-paper px-1 py-0.5"
+            >
+              {semesters.map((at) => (
+                <option key={keyOf(at)} value={keyOf(at)}>
+                  {semesterSaid(language, at)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {attempt.status !== "failed" ? null : (
+            <button
+              type="button"
+              data-attempt-retake={attempt.id}
+              disabled={disabled}
+              onClick={onRetake}
+              className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
+            >
+              {t(language, "planRetake")}
+            </button>
+          )}
           <button
             type="button"
-            data-attempt-retake={attempt.id}
+            data-attempt-remove={attempt.id}
             disabled={disabled}
-            onClick={onRetake}
+            onClick={onRemove}
             className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
           >
-            {t(language, "planRetake")}
+            {t(language, "planRemove")}
           </button>
-        )}
-        <button
-          type="button"
-          data-attempt-remove={attempt.id}
-          disabled={disabled}
-          onClick={onRemove}
-          className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-        >
-          {t(language, "planRemove")}
-        </button>
-      </div>
+        </div>
+      )}
     </article>
   );
 }
