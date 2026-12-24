@@ -1,6 +1,6 @@
 /**
- * The Workspace screen's strings (#238): its first cut, which is the folder's own state, creating
- * the Workspace Layout, and the State File's backups and restoring one.
+ * The Workspace screen's strings: the folder's own state and creating the Workspace Layout (#238),
+ * importing a Catalog and a Requirements File (#460, #461), and the backups and restoring one.
  *
  * One of the tables `./strings.ts` composes into one `t()`; a string is added to the file of the
  * screen it is on, in both languages. Hebrew is typed against this file's English keys, so a key
@@ -31,6 +31,105 @@ export const workspaceEnglish = {
     "The app could not create its folders here. Check the folder it was started in — something may already be using one of those names, or the app may not be allowed to write in it.",
   workspaceCreateNotDone: "Not all of the workspace folders could be created.",
   workspaceAnswerUnreadable: "The answer from the app could not be read, so it is not known whether the folders were created.",
+
+  /** Importing a Catalog and a Requirements File (#460, #461). */
+  workspaceImportOff: "Import is off until this folder is a workspace.",
+  workspaceNoFile: "No file chosen.",
+  workspaceImportWarnings: "What the import noticed ({count})",
+  /** Said of either import, after which nothing was stored. */
+  workspaceImportNotDone: "The file was not imported.",
+  workspaceImportNotReady: "This folder is not a workspace yet, so the file was not imported.",
+  workspaceImportNotJson: "That file is not JSON, so it was not imported.",
+  workspaceImportUnsafe: "That file holds a name the app refuses to read, such as __proto__, so it was not imported.",
+  workspaceImportTooLarge: "That file is too large to import: the limit is 16 MB.",
+  workspaceImportFileUnreadable: "That file could not be read. It may have changed or moved since you chose it: choose it again.",
+  workspaceImportAnswerUnreadable:
+    "The answer to the import could not be read, so it may have been made. The lists here are being read again.",
+  /** Follows `apiUnreachable`: the request may have arrived before the connection failed. */
+  workspaceImportUnconfirmed: "The file may or may not have been imported.",
+
+  workspaceCatalogs: "Catalogs",
+  workspaceCatalogsAbout:
+    "A catalog holds the courses of one academic year. Import a crawl of Shoham to fill it; importing another crawl for the same year updates it.",
+  workspaceCatalogsNone: "No catalogs yet.",
+  workspaceCatalogsUnlisted: "The catalogs in your workspace could not be listed.",
+  workspaceCatalogChoose: "Choose a crawl file…",
+  workspaceCatalogYear: "Academic year",
+  workspaceCatalogImport: "Import the catalog",
+  /** The counts are of the whole year's Catalog, every part merged, not of the file alone. */
+  workspaceCatalogImported: "Imported. The catalog for {year} now holds {offerings} offerings and {groups} groups.",
+  workspaceCatalogNotACrawl: "That file is not a crawl of Shoham, so it was not imported.",
+  workspaceCatalogBadYear: "That is not an academic year the app can use, so the file was not imported.",
+  workspaceCatalogStoredUnreadable:
+    "The catalog for {year} already in your workspace could not be read, so the file was not imported and that catalog was left as it is. Move it out of the catalogs folder to import a new one.",
+  /** `workspace-refused`, raised by reading the stored Catalog and by writing the new one. */
+  workspaceCatalogRefused:
+    "The workspace would not let the app read or write the catalog for {year}, so the file was not imported.",
+
+  workspaceRequirements: "Requirements Files",
+  workspaceRequirementsAbout: "A Requirements File holds the rules of one program. Import yours, then choose it on the Progress screen.",
+  workspaceRequirementsNone: "No Requirements Files yet.",
+  workspaceRequirementsUnlisted: "The Requirements Files in your workspace could not be listed.",
+  /** A file in the folder that is no Requirements File, or that the Workspace would not read. */
+  workspaceRequirementsUnread: "could not be read as a Requirements File.",
+  workspaceRequirementsChoose: "Choose a Requirements File…",
+  workspaceRequirementsImport: "Import the Requirements File",
+  workspaceRequirementsImported: "Imported {program}. You can now choose it on the Progress screen.",
+  workspaceRequirementsReplaced: "Imported {program}, replacing the file {name}.",
+  workspaceRequirementsNotOne: "That file is not a Requirements File this version can read, so it was not imported.",
+  workspaceRequirementsBadName: "The app cannot use that file's name. Give it a shorter one and choose it again.",
+  /** `workspace-refused` is a name the Workspace will not take as well as a file it cannot touch. */
+  workspaceRequirementsRefused:
+    "The workspace would not take a file named {name}, so it was not imported. The name may be too long or hold a character a file name cannot, or the app may not be able to read or write that file.",
+  workspaceRequirementsNotListed:
+    "The Requirements Files in your workspace could not be listed, so the app cannot tell whether one would be replaced. Nothing was imported.",
+  workspaceReplaceAsk: "Your workspace already has a Requirements File named {name}. Replace it?",
+  workspaceReplaceCost: "The one there now is not kept.",
+  workspaceReplace: "Replace it",
+  workspaceReplaceKeep: "Keep the one there",
+
+  importWarnUnknown: "Something was noticed that this version of the page has no words for.",
+  importWarnHoursDoNotDivide: "{course}, group {group}: its hours do not match its days, so some of its meetings may be missing.",
+  importWarnMeetingUnreadable: "{course}, group {group}: a meeting's day or time could not be read, so it is missing.",
+  importWarnHoursCell: "{course}, group {group}: the hours “{cell}” are not one time range, so no meeting was made of them.",
+  importWarnSemesterUnreadable: "{course}, group {group}: its semester could not be read.",
+  importWarnMeetingsOverlap: "{course}, group {group} ({lesson}; {semesters}): two of its own meetings overlap: {first}, and {second}.",
+  importWarnMeetingNoTime: "{course}, group {group} ({lesson}; {semesters}): a meeting does not end after it starts: {meeting}.",
+  importWarnGroupSuperseded: "{course}, group {group} ({lesson}; {semesters}) is not in this crawl any more, so it was removed.",
+  importWarnUnusualNumber: "{course} is an unusual course number. It was imported as it is.",
+  importWarnNumberUnreadable: "“{code}” could not be read as a course number.",
+  importWarnDetailKey: "Course details under “{key}” could not be matched to a course.",
+  importWarnDetailWithoutOffering: "There are details for {course} ({semesters}), which the catalog does not hold, so they were left out.",
+  importWarnWeeklyHours: "{course}: its weekly hours could not be read.",
+  importWarnDetailGroupUnknown: "{course}: its weekly hours could not be matched to one of its groups, so they were left out.",
+  importWarnDetailGroupAmbiguous: "{course}: its weekly hours are for group {group}, and there is more than one, so they were left out.",
+  importWarnDetailWithoutGroup: "There are details for a group this crawl does not hold (Shoham id {lid}), so they were left out.",
+  importWarnLidNotUnique: "Two rows of the crawl share the Shoham id {lid}.",
+  importWarnExamUnreadable: "{course}: an exam could not be read.",
+  importWarnYearMismatch: "The file stored for {part} says it is the catalog for {catalog}, so it was left as it is.",
+  importWarnProvenanceMissing: "The crawl does not say when or where it was made.",
+
+  requirementsWarnFileUnreadable: "It has no readable version and program.",
+  requirementsWarnTooNew: "It was written for a newer version of the app (format {found}).",
+  requirementsWarnUnsupported: "Its format, {found}, is not one this app reads.",
+  requirementsWarnUnsafeKey: "It holds a name the app refuses to read: {key}, at {at}.",
+  requirementsWarnEntryDropped: "{at} could not be read and was left out.",
+  requirementsWarnEntryDroppedField: "{at} was left out, because its {field} could not be read.",
+  requirementsWarnListUnreadable: "{at} should be a list and is not, so it was read as empty.",
+  requirementsWarnSection: "{at} could not be read, so its defaults are used.",
+  requirementsWarnSectionField: "{field} in {at} could not be read, so its default is used.",
+  requirementsWarnTooDeep: "{at} is nested too deep and was left out, with everything inside it.",
+  requirementsWarnDuplicateId: "{at} was left out, because its id {id} is already used at {first}.",
+  requirementsWarnUnknownPool: "{at} names the pool {pool}, which the file does not define.",
+  requirementsWarnUnknownSet: "{at} names the course set {set}, which the file does not define.",
+  requirementsWarnUnknownRequirement: "{at} names the requirement {id}, which the file does not define.",
+  /** `{id}` is the one of the two that is no credits Requirement: the one named, or the one at `{at}` itself. */
+  requirementsWarnSurplusNotCredits:
+    "{at} takes only courses beyond another requirement's quota, which only two credits requirements can do. {id} is not one, so that was ignored.",
+  requirementsWarnSurplusLoop:
+    "{at} takes only courses beyond the quota of {id}, which leads back to where it started, so that was ignored.",
+  requirementsWarnEquivalenceLoop: "The equivalences at {at} lead back to where they start, so all of them are read as {course}.",
+  requirementsWarnCreditsMissing: "{at}: the credits of {course} are missing, so it counts as 0 credits.",
 
   workspaceBackups: "Backups",
   workspaceBackupsAbout:
@@ -106,6 +205,95 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
     "לא ניתן היה ליצור את תיקיות האפליקציה כאן. בדקו את התיקייה שממנה הופעלה האפליקציה — ייתכן שאחד מהשמות האלה כבר בשימוש, או שאין לאפליקציה הרשאת כתיבה בה.",
   workspaceCreateNotDone: "לא ניתן היה ליצור את כל תיקיות סביבת העבודה.",
   workspaceAnswerUnreadable: "לא ניתן היה לקרוא את התשובה מהאפליקציה, ולכן לא ידוע אם התיקיות נוצרו.",
+
+  workspaceImportOff: "הייבוא כבוי עד שהתיקייה הזו תהיה סביבת עבודה.",
+  workspaceNoFile: "לא נבחר קובץ.",
+  workspaceImportWarnings: "מה עלה בייבוא ({count})",
+  workspaceImportNotDone: "הקובץ לא יובא.",
+  workspaceImportNotReady: "התיקייה הזו אינה עדיין סביבת עבודה, ולכן הקובץ לא יובא.",
+  workspaceImportNotJson: "הקובץ הזה אינו JSON, ולכן הוא לא יובא.",
+  workspaceImportUnsafe: "בקובץ הזה יש שם שהאפליקציה מסרבת לקרוא, כמו __proto__, ולכן הוא לא יובא.",
+  workspaceImportTooLarge: "הקובץ הזה גדול מדי לייבוא: המגבלה היא 16 MB.",
+  workspaceImportFileUnreadable: "לא ניתן היה לקרוא את הקובץ. ייתכן שהוא השתנה או הועבר מאז שנבחר: בחרו אותו שוב.",
+  workspaceImportAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לייבוא, ולכן ייתכן שהוא בוצע. הרשימות כאן נקראות מחדש.",
+  workspaceImportUnconfirmed: "לא ידוע אם הקובץ יובא.",
+
+  workspaceCatalogs: "קטלוגים",
+  workspaceCatalogsAbout:
+    "קטלוג מכיל את הקורסים של שנה אקדמית אחת. ייבאו זחילה משוהם כדי למלא אותו; ייבוא של זחילה נוספת לאותה שנה מעדכן אותו.",
+  workspaceCatalogsNone: "אין עדיין קטלוגים.",
+  workspaceCatalogsUnlisted: "לא ניתן היה להציג את הקטלוגים שבסביבת העבודה שלכם.",
+  workspaceCatalogChoose: "בחירת קובץ זחילה…",
+  workspaceCatalogYear: "שנה אקדמית",
+  workspaceCatalogImport: "ייבוא הקטלוג",
+  workspaceCatalogImported: "הייבוא הושלם. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
+  workspaceCatalogNotACrawl: "הקובץ הזה אינו זחילה משוהם, ולכן הוא לא יובא.",
+  workspaceCatalogBadYear: "זו אינה שנה אקדמית שהאפליקציה יכולה להשתמש בה, ולכן הקובץ לא יובא.",
+  workspaceCatalogStoredUnreadable:
+    "לא ניתן היה לקרוא את הקטלוג לשנת {year} שכבר נמצא בסביבת העבודה, ולכן הקובץ לא יובא והקטלוג ההוא נשאר כפי שהוא. כדי לייבא קטלוג חדש, הוציאו אותו מתיקיית הקטלוגים.",
+  workspaceCatalogRefused: "סביבת העבודה לא אפשרה לאפליקציה לקרוא או לכתוב את הקטלוג לשנת {year}, ולכן הקובץ לא יובא.",
+
+  workspaceRequirements: "קובצי דרישות",
+  workspaceRequirementsAbout: "קובץ דרישות מכיל את הכללים של תוכנית לימודים אחת. ייבאו את שלכם, ואז בחרו אותה במסך ההתקדמות.",
+  workspaceRequirementsNone: "אין עדיין קובצי דרישות.",
+  workspaceRequirementsUnlisted: "לא ניתן היה להציג את קובצי הדרישות שבסביבת העבודה שלכם.",
+  workspaceRequirementsUnread: "לא ניתן היה לקרוא אותו כקובץ דרישות.",
+  workspaceRequirementsChoose: "בחירת קובץ דרישות…",
+  workspaceRequirementsImport: "ייבוא קובץ הדרישות",
+  workspaceRequirementsImported: "תוכנית הלימודים {program} יובאה. אפשר לבחור אותה עכשיו במסך ההתקדמות.",
+  workspaceRequirementsReplaced: "תוכנית הלימודים {program} יובאה והחליפה את הקובץ {name}.",
+  workspaceRequirementsNotOne: "הקובץ הזה אינו קובץ דרישות שגרסה זו יודעת לקרוא, ולכן הוא לא יובא.",
+  workspaceRequirementsBadName: "האפליקציה אינה יכולה להשתמש בשם של הקובץ הזה. תנו לו שם קצר יותר ובחרו אותו שוב.",
+  workspaceRequirementsRefused:
+    "סביבת העבודה לא קיבלה קובץ בשם {name}, ולכן הוא לא יובא. ייתכן שהשם ארוך מדי או שיש בו תו שאסור בשם של קובץ, או שהאפליקציה אינה יכולה לקרוא או לכתוב את הקובץ הזה.",
+  workspaceRequirementsNotListed:
+    "לא ניתן היה להציג את קובצי הדרישות שבסביבת העבודה שלכם, ולכן לא ידוע אם אחד מהם יוחלף. דבר לא יובא.",
+  workspaceReplaceAsk: "בסביבת העבודה כבר יש קובץ דרישות בשם {name}. להחליף אותו?",
+  workspaceReplaceCost: "הקובץ שנמצא שם עכשיו לא יישמר.",
+  workspaceReplace: "החלפה",
+  workspaceReplaceKeep: "להשאיר את הקיים",
+
+  importWarnUnknown: "עלה משהו שלגרסה הזו של הדף אין מילים בשבילו.",
+  importWarnHoursDoNotDivide: "{course}, קבוצה {group}: השעות אינן תואמות את הימים, ולכן ייתכן שחלק מהמפגשים חסרים.",
+  importWarnMeetingUnreadable: "{course}, קבוצה {group}: לא ניתן היה לקרוא יום או שעה של מפגש, ולכן הוא חסר.",
+  importWarnHoursCell: "{course}, קבוצה {group}: השעות ״{cell}״ אינן טווח זמן אחד, ולכן לא נוצר מהן מפגש.",
+  importWarnSemesterUnreadable: "{course}, קבוצה {group}: לא ניתן היה לקרוא את הסמסטר.",
+  importWarnMeetingsOverlap: "{course}, קבוצה {group} ({lesson}; {semesters}): שניים מהמפגשים שלה חופפים: {first}, וגם {second}.",
+  importWarnMeetingNoTime: "{course}, קבוצה {group} ({lesson}; {semesters}): מפגש אינו מסתיים אחרי שהוא מתחיל: {meeting}.",
+  importWarnGroupSuperseded: "{course}, קבוצה {group} ({lesson}; {semesters}) אינה מופיעה עוד בזחילה הזו, ולכן הוסרה.",
+  importWarnUnusualNumber: "{course} הוא מספר קורס חריג. הוא יובא כפי שהוא.",
+  importWarnNumberUnreadable: "לא ניתן היה לקרוא את ״{code}״ כמספר קורס.",
+  importWarnDetailKey: "לא ניתן היה להתאים לקורס את הפרטים שתחת ״{key}״.",
+  importWarnDetailWithoutOffering: "יש פרטים על {course} ({semesters}), שאינו בקטלוג, ולכן הם הושמטו.",
+  importWarnWeeklyHours: "{course}: לא ניתן היה לקרוא את השעות השבועיות.",
+  importWarnDetailGroupUnknown: "{course}: לא ניתן היה להתאים את השעות השבועיות לאחת מהקבוצות שלו, ולכן הן הושמטו.",
+  importWarnDetailGroupAmbiguous: "{course}: השעות השבועיות הן של קבוצה {group}, ויש יותר מאחת כזו, ולכן הן הושמטו.",
+  importWarnDetailWithoutGroup: "יש פרטים על קבוצה שאינה בזחילה הזו (מזהה שוהם {lid}), ולכן הם הושמטו.",
+  importWarnLidNotUnique: "לשתי שורות בזחילה יש אותו מזהה שוהם, {lid}.",
+  importWarnExamUnreadable: "{course}: לא ניתן היה לקרוא בחינה.",
+  importWarnYearMismatch: "הקובץ השמור לשנת {part} מציין שהוא הקטלוג לשנת {catalog}, ולכן הוא נשאר כפי שהוא.",
+  importWarnProvenanceMissing: "הזחילה אינה מציינת מתי והיכן נוצרה.",
+
+  requirementsWarnFileUnreadable: "אין בו גרסה ותוכנית לימודים שאפשר לקרוא.",
+  requirementsWarnTooNew: "הוא נכתב לגרסה חדשה יותר של האפליקציה (פורמט {found}).",
+  requirementsWarnUnsupported: "הפורמט שלו, {found}, אינו פורמט שהאפליקציה הזו קוראת.",
+  requirementsWarnUnsafeKey: "יש בו שם שהאפליקציה מסרבת לקרוא: {key}, ב-{at}.",
+  requirementsWarnEntryDropped: "לא ניתן היה לקרוא את {at}, והוא הושמט.",
+  requirementsWarnEntryDroppedField: "{at} הושמט, כי לא ניתן היה לקרוא את {field} שלו.",
+  requirementsWarnListUnreadable: "{at} צריך להיות רשימה ואינו כזה, ולכן נקרא כרשימה ריקה.",
+  requirementsWarnSection: "לא ניתן היה לקרוא את {at}, ולכן נעשה שימוש בברירות המחדל שלו.",
+  requirementsWarnSectionField: "לא ניתן היה לקרוא את {field} ב-{at}, ולכן נעשה שימוש בברירת המחדל שלו.",
+  requirementsWarnTooDeep: "{at} מקונן עמוק מדי והושמט, עם כל מה שבתוכו.",
+  requirementsWarnDuplicateId: "{at} הושמט, כי המזהה שלו, {id}, כבר נמצא בשימוש ב-{first}.",
+  requirementsWarnUnknownPool: "{at} מפנה למאגר {pool}, שהקובץ אינו מגדיר.",
+  requirementsWarnUnknownSet: "{at} מפנה לקבוצת הקורסים {set}, שהקובץ אינו מגדיר.",
+  requirementsWarnUnknownRequirement: "{at} מפנה לדרישה {id}, שהקובץ אינו מגדיר.",
+  requirementsWarnSurplusNotCredits:
+    "{at} מקבלת רק קורסים שמעבר למכסה של דרישה אחרת, וזה אפשרי רק בין שתי דרישות של נקודות זכות. {id} אינה כזו, ולכן ההגדרה לא נלקחה בחשבון.",
+  requirementsWarnSurplusLoop:
+    "{at} מקבלת רק קורסים שמעבר למכסה של {id}, וזו מובילה חזרה לנקודת ההתחלה, ולכן ההגדרה לא נלקחה בחשבון.",
+  requirementsWarnEquivalenceLoop: "השקילויות ב-{at} חוזרות לנקודת ההתחלה, ולכן כולן נקראות כ-{course}.",
+  requirementsWarnCreditsMissing: "{at}: נקודות הזכות של {course} חסרות, ולכן הוא נספר כ-0 נקודות.",
 
   workspaceBackups: "גיבויים",
   workspaceBackupsAbout:

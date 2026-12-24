@@ -1,0 +1,30 @@
+{
+  "rule": "The requests the page's client builds to set a Workspace up, each as it goes out: the server's guard refuses a write that is not JSON, so every one carries a JSON body.",
+  "readBy": [
+    "web/src/workspace/imports.test.ts, against what web's client builds",
+    "server/src/pageRequests.test.ts, which sends each through the real guard to its route"
+  ],
+  "why": "The server tests once posted a body the page did not send, so both sides passed while the button was refused (#456). Neither workspace may import the other, so this table is the one request both are held to.",
+  "requests": {
+    "createWorkspace": { "method": "POST", "path": "/api/workspace", "contentType": "application/json", "body": {} },
+    "importCatalog": {
+      "method": "POST",
+      "path": "/api/catalog/2027/import",
+      "contentType": "application/json",
+      "body": {
+        "rows": [
+          { "code": "99101", "name": "קורס לדוגמה", "group": "01", "teachers": "", "kind": "הרצאה", "semester": "סמסטר א'", "day": "ג'", "hours": "15:00 - 18:00" }
+        ]
+      }
+    },
+    "importRequirements": {
+      "method": "POST",
+      "path": "/api/requirements/import",
+      "contentType": "application/json",
+      "body": {
+        "name": "cs-2027.json",
+        "file": { "schemaVersion": 1, "program": { "id": "cs", "name": { "he": "מדעי המחשב" } }, "requirements": [] }
+      }
+    }
+  }
+}

@@ -1,0 +1,168 @@
+/**
+ * Importing a Catalog (#460) and a Requirements File (#461), and listing the ones the Workspace
+ * holds. An import is not a State File edit: it carries no revision, and undo knows nothing of it.
+ *
+ * Beside the screen, as `./workspace.ts` is, so every answer is testable against a fake fetch, and
+ * the shapes are read off the contract.
+ */
+import type { InferRequestType, InferResponseType } from "hono/client";
+import { askApi, type Transport } from "../body.ts";
+import type { ApiClient } from "../changes.ts";
+
+type CatalogsRoute = ApiClient["api"]["catalogs"]["$get"];
+type CatalogImportRoute = ApiClient["api"]["catalog"][":year"]["import"]["$post"];
+type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
+type RequirementsImportRoute = ApiClient["api"]["requirements"]["import"]["$post"];
+
+type ReasonOf<A> = Extract<A, { reason: unknown }>["reason"];
+type ErrorOf<A> = Extract<A, { error: unknown }>["error"];
+
+/**
+ * What stops an import that no route's type names: the body cap's 413 (`capped` in
+ * `server/src/api.shared.ts`, a middleware), and a file the browser could not read.
+ */
+type Unrouted = "body-too-large" | "file-not-readable";
+
+/** The stored Catalog says it is another year's, which `importRawCrawl` leaves as it is, on a 200. */
+type OtherYear = "stored-catalog-other-year";
+
+type CatalogAnswer = InferResponseType<CatalogImportRoute>;
+type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
+/** What an import found in the Raw Crawl. */
+export type CatalogImportWarning = ServedCatalog["warnings"][number];
+/** What is wrong with the stored Catalog an import would have merged into. */
+export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
+export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear;
+
+type RequirementsAnswer = InferResponseType<RequirementsImportRoute>;
+type ServedRequirements = Extract<RequirementsAnswer, { listed: unknown }>;
+export type RequirementsImportWarning = ServedRequirements["listed"]["warnings"][number];
+export type RequirementsImportRefusal =
+  | ReasonOf<RequirementsAnswer>
+  | ErrorOf<RequirementsAnswer>
+  | Unrouted
+  /** What `requirements/` holds could not be had first, so whether a file would be replaced is not known. */
+  | "not-listed";
+
+export type CatalogImport =
+  /** `offerings` and `groups` are what the year's Catalog holds now, every part merged. */
+  | { kind: "imported"; offerings: number; groups: number; warnings: CatalogImportWarning[] }
+  | {
+      kind: "refused";
+      reason: CatalogImportRefusal | undefined;
+      warnings: (StoredCatalogWarning | CatalogImportWarning)[];
+    }
+  | Transport;
+
+export type RequirementsImport =
+  | {
+      kind: "imported";
+      program: ServedRequirements["listed"]["program"];
+      replaced: boolean;
+      warnings: RequirementsImportWarning[];
+    }
+  | { kind: "refused"; reason: RequirementsImportRefusal | undefined; warnings: RequirementsImportWarning[] }
+  | Transport;
+
+/** One file in `requirements/`: a Requirements File with its Program, or one that could not be read. */
+export type ListedRequirements = Extract<InferResponseType<RequirementsRoute>, { files: unknown }>["files"][number];
+
+/** What the Workspace holds of one kind, or that its folder is there and could not be listed. */
+export type Held<T> = { kind: "served"; held: T[] } | { kind: "refused" } | Transport;
+
+/** The Academic Years the Workspace holds a Catalog for. */
+export function fetchCatalogs(client: ApiClient): Promise<Held<number>> {
+  return askApi<Held<number>, unknown, Extract<InferResponseType<CatalogsRoute>, { catalogs: unknown }>>(
+    () => client.api.catalogs.$get(),
+    {
+      refused: () => ({ kind: "refused" }),
+      served: ({ catalogs }) =>
+        Array.isArray(catalogs) ? { kind: "served", held: catalogs.map((catalog) => catalog.academicYear) } : undefined,
+    },
+  );
+}
+
+/** Every file in `requirements/`. */
+export function fetchRequirements(client: ApiClient): Promise<Held<ListedRequirements>> {
+  return askApi<Held<ListedRequirements>, unknown, { files: ListedRequirements[] }>(() => client.api.requirements.$get(), {
+    refused: () => ({ kind: "refused" }),
+    served: ({ files }) => (Array.isArray(files) ? { kind: "served", held: files } : undefined),
+  });
+}
+
+/** A refusal's body: a use case's `reason`, or a route's `error` for a body it would not take. */
+type Refused<Reason, W> = { reason?: Reason; error?: Reason; warnings?: W[] };
+
+/** Imports one Raw Crawl into an Academic Year's Catalog, merging it into what is there. */
+export function importCatalog(client: ApiClient, academicYear: number, crawl: unknown): Promise<CatalogImport> {
+  const request = { param: { year: String(academicYear) }, json: crawl } as InferRequestType<CatalogImportRoute>;
+  return askApi<CatalogImport, Refused<CatalogImportRefusal, StoredCatalogWarning>, ServedCatalog>(
+    () => client.api.catalog[":year"].import.$post(request),
+    {
+      refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
+      served: ({ summary, warnings }) => {
+        if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
+        return warnings.some((warning) => warning.kind === "academic-year-mismatch")
+          ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
+          : { kind: "imported", offerings: summary.offerings, groups: summary.groups, warnings };
+      },
+    },
+  );
+}
+
+/** Imports a Requirements File under `name`, replacing the one that has it: ask first (`takenBy`). */
+export function importRequirements(client: ApiClient, name: string, file: unknown): Promise<RequirementsImport> {
+  // the server takes one `.json` off, so a name that itself ends in `.json` is stored as it is
+  const request = { json: { name: `${name}.json`, file } } as InferRequestType<RequirementsImportRoute>;
+  return askApi<RequirementsImport, Refused<RequirementsImportRefusal, RequirementsImportWarning>, ServedRequirements>(
+    () => client.api.requirements.import.$post(request),
+    {
+      refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
+      served: ({ listed, replaced }) =>
+        listed?.program !== undefined && Array.isArray(listed.warnings)
+          ? { kind: "imported", program: listed.program, replaced, warnings: listed.warnings }
+          : undefined,
+    },
+  );
+}
+
+/** A file's content as JSON, or why there is none, in the words the import routes use. */
+export type JsonFile = { ok: true; value: unknown } | { ok: false; reason: "body-not-json" | "file-not-readable" };
+
+export async function readJsonFile(file: Pick<File, "text">): Promise<JsonFile> {
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    // moved, deleted or changed since it was chosen
+    return { ok: false, reason: "file-not-readable" };
+  }
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false, reason: "body-not-json" };
+  }
+}
+
+/** A literal pattern (ADR-0007): the crawler labels a crawl by its Academic Year first, `2027-cs`. */
+const LABEL_YEAR = /^((?:19|20|21)\d{2})(?!\d)/;
+
+/** The Academic Year a Raw Crawl states, when it states one. */
+export function statedYear(crawl: unknown): number | undefined {
+  const label = (crawl as { meta?: { label?: unknown } } | null)?.meta?.label;
+  const year = typeof label === "string" ? LABEL_YEAR.exec(label)?.[1] : undefined;
+  return year === undefined ? undefined : Number(year);
+}
+
+/** The name a file is imported under: its own, without the `.json`. */
+export const requirementsName = (fileName: string): string => fileName.replace(/\.json$/i, "");
+
+/**
+ * The name in the Workspace an import under `name` would replace. Compared without case or Unicode
+ * form, because macOS and Windows keep `CS.json` and `cs.json` as one file: asking once too often on
+ * Linux costs a press, and not asking costs a file.
+ */
+export function takenBy(name: string, files: readonly ListedRequirements[]): string | undefined {
+  const folded = (one: string): string => one.normalize("NFC").toLowerCase();
+  return files.find((file) => folded(file.name) === folded(name))?.name;
+}
