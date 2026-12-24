@@ -2,16 +2,15 @@ import {
   generateCandidates,
   generatedVariantName,
   generateVariant,
-  offeringFor,
   timetableAt,
   trayEntries,
   variantAt,
   variantPosition,
   type Generated,
+  type Group,
   type GroupChoice,
   type GroupPick,
   type Offering,
-  type State,
   type StateFileVersion,
   type StateFileWarning,
   type VariantRef,
@@ -54,22 +53,6 @@ export type CandidatesResult =
     })
   | { kind: "refused"; reason: EditRefusal; warnings: StateFileWarning[] };
 
-/**
- * The Offering a Course's Groups are chosen from: the one its Tray entry describes (#335), so the
- * read offers, and the edit checks against, the Groups the Tray's chips are about.
- */
-const offeringOf = (
-  state: State,
-  at: VariantRef,
-  offerings: readonly Offering[] | undefined,
-  courseNumber: string,
-): Offering | undefined =>
-  offeringFor(
-    offerings,
-    courseNumber,
-    (variantAt(state, at)?.picks ?? []).filter((pick) => pick.courseNumber === courseNumber),
-  );
-
 /** The ranked candidates for the Tray of the Variant `at` names. Writes nothing. */
 export async function readCandidates(workspace: Workspace, at: TimetableRef): Promise<CandidatesResult> {
   const loaded = await readStateFile(workspace, at.stateFile ?? DEFAULT_STATE_FILE);
@@ -80,6 +63,7 @@ export async function readCandidates(workspace: Workspace, at: TimetableRef): Pr
   const catalog = await listOfferings(workspace, { academicYear: at.academicYear, semester: at.semester });
   const offerings = catalog.kind === "read" ? catalog.offerings : undefined;
   const tray = trayEntries(state, shown, offerings);
+  const picks = variantAt(state, shown)?.picks ?? [];
   return {
     kind: "served",
     variantName: shown.variant,
@@ -89,7 +73,8 @@ export async function readCandidates(workspace: Workspace, at: TimetableRef): Pr
       semester: at.semester,
       courses: tray.map(({ courseNumber }) => ({
         courseNumber,
-        groups: offeringOf(state, shown, offerings, courseNumber)?.groups,
+        offerings: offerings?.filter((offering) => offering.courseNumber === courseNumber) ?? [],
+        picks: picks.filter((pick) => pick.courseNumber === courseNumber),
       })),
       blockedTimes: timetableAt(state, at)?.blockedTimes ?? [],
       limits: { ...GENERATOR_LIMITS, now: () => Date.now() },
@@ -112,6 +97,7 @@ export type GenerateVariantResult =
  *
  * Every choice is looked up in the Catalog as it is now, which is also where each Pick's snapshot of
  * its Group's Meetings comes from — the request names Groups and says nothing about when they meet.
+ * One Offering has to hold every choice of a Course, the one the choices name when they name one (#450).
  * Whether they still make a clash-free week is not a condition: a Clash is a Warning in the answer.
  */
 export async function generateVariantOf(
@@ -122,6 +108,10 @@ export async function generateVariantOf(
 ): Promise<GenerateVariantResult> {
   const catalog = await listOfferings(workspace, { academicYear: at.academicYear, semester: at.semester });
   const offerings = catalog.kind === "read" ? catalog.offerings : undefined;
+  const groupOf = ({ groups, semesters }: Offering, choice: GroupChoice): Group | undefined =>
+    choice.semesters === undefined || choice.semesters.join() === semesters.join()
+      ? groups.find((held) => held.lessonType === choice.lessonType && held.number === choice.groupNumber)
+      : undefined;
   let refusal: "group-not-in-catalog" | "variant-not-found" | undefined;
   let made: { variant: string; position: number | undefined } | undefined;
   const result = await editTimetable(
@@ -136,10 +126,13 @@ export async function generateVariantOf(
           refusal = "variant-not-found";
           return state;
         }
-        const picks = choices.flatMap(({ courseNumber, lessonType, groupNumber }): GroupPick[] => {
-          const group = offeringOf(state, source, offerings, courseNumber)?.groups.find(
-            (held) => held.lessonType === lessonType && held.number === groupNumber,
+        const picks = choices.flatMap((choice): GroupPick[] => {
+          const { courseNumber, lessonType, groupNumber } = choice;
+          const ofCourse = choices.filter((other) => other.courseNumber === courseNumber);
+          const offering = offerings?.find(
+            (held) => held.courseNumber === courseNumber && ofCourse.every((other) => groupOf(held, other) !== undefined),
           );
+          const group = offering && groupOf(offering, choice);
           return group === undefined ? [] : [{ courseNumber, lessonType, groupNumber, meetings: group.meetings }];
         });
         if (picks.length < choices.length) {
