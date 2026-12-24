@@ -118,6 +118,8 @@ it("refuses a stale revision, a Group the Catalog does not hold and a Variant th
   const refusals = [
     [{ basedOn: "0".repeat(64) }, 409, "state-file-changed"],
     [{ choices: [{ ...CHOICE, groupNumber: "09" }] }, 409, "group-not-in-catalog"],
+    // the Offering a choice names, as a candidate of a Course with several does
+    [{ choices: [{ ...CHOICE, semesters: ["fall", "spring"] }] }, 409, "group-not-in-catalog"],
     [{ variant: "Z" }, 404, "variant-not-found"],
   ] as const;
 
@@ -135,6 +137,7 @@ it("refuses a request that is not the shape of one", async () => {
     ['{"__proto__":{}}', "unsafe-keys"],
     [await candidate({ choices: [] }), "not-a-candidate"],
     [await candidate({ variant: undefined }), "not-a-candidate"],
+    [await candidate({ choices: [{ ...CHOICE, semesters: ["autumn"] }] }), "not-a-candidate"],
     // two Groups for one Lesson Type of one Course is not a set of Picks
     [await candidate({ choices: [CHOICE, { ...CHOICE, groupNumber: "02" }] }), "not-a-candidate"],
   ] as const;
