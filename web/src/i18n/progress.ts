@@ -58,6 +58,8 @@ export const progressEnglish = {
   progressWarnPinRequirementUnknown: "{course} is pinned to {requirement}, which no program of yours has.",
   progressWarnPinNotAccepted: "{course} is pinned to {requirement}, which cannot take it.",
   progressWarnPinConflict: "{course} is pinned to {requirement}, where another pin already counts it.",
+  progressWarnPinNotSurplus:
+    "{course} is pinned to {requirement}, which takes only courses beyond another requirement's quota. It counts there once that quota is met without it.",
   progressWarnFileMissing: "{file} is not in your Workspace.",
   progressWarnFileUnreadable: "{file} is not a Requirements File this version can read.",
   progressWarnUnlisted: "Your Workspace's requirements folder could not be read.",
@@ -145,6 +147,8 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressWarnPinRequirementUnknown: "{course} מוצמד ל-{requirement}, שאינה קיימת באף תוכנית שלך.",
   progressWarnPinNotAccepted: "{course} מוצמד ל-{requirement}, שאינה יכולה לקבל אותו.",
   progressWarnPinConflict: "{course} מוצמד ל-{requirement}, אך הצמדה אחרת כבר סופרת אותו.",
+  progressWarnPinNotSurplus:
+    "{course} מוצמד ל-{requirement}, שמקבלת רק קורסים שמעבר למכסה של דרישה אחרת. הוא ייספר שם כשהמכסה תתמלא בלעדיו.",
   progressWarnFileMissing: "{file} אינו נמצא בסביבת העבודה שלך.",
   progressWarnFileUnreadable: "{file} אינו קובץ דרישות שגרסה זו יודעת לקרוא.",
   progressWarnUnlisted: "לא ניתן היה לקרוא את תיקיית הדרישות של סביבת העבודה שלך.",

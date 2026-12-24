@@ -75,7 +75,9 @@ export type ProgressWarning =
   | { kind: "assignment-requirement-unknown"; courseNumber: string; requirementId: string }
   | { kind: "assignment-not-accepted"; courseNumber: string; requirementId: string }
   /** A second Requirement for one Course where the file allows no double counting. */
-  | { kind: "assignment-double-count"; courseNumber: string; requirementId: string };
+  | { kind: "assignment-double-count"; courseNumber: string; requirementId: string }
+  /** A Course on a Requirement that takes the surplus of another, which is not met without it. */
+  | { kind: "assignment-not-surplus"; courseNumber: string; requirementId: string };
 
 export interface Progress {
   /** The base rule set's top-level Requirements, then the chosen Track's. */
@@ -245,6 +247,12 @@ export function evaluateProgress(input: ProgressInput): Progress {
     const counted = countedIn(standing, lens);
     const placements = placementsOf(program, assignment[lens], new Set(counted), warn);
     outcomes[lens] = score(program, placements, ticked, counted);
+    outcomes[lens].forEach(({ refused }, index) => {
+      for (const courseNumber of refused) {
+        const requirementId = program.nodes[index]!.requirement!.id;
+        warn({ kind: "assignment-not-surplus", courseNumber, requirementId });
+      }
+    });
     totalCredits[lens] = counted.reduce((sum, course) => sum + (program.credits(course) ?? 0), 0);
   }
 
@@ -260,7 +268,7 @@ export function evaluateProgress(input: ProgressInput): Progress {
 
 /**
  * The trivial Assignment: every counted Course, in course-number order, on the first Requirement
- * in tree order that accepts it, and nowhere else. It ignores caps, exclusives and what a better
+ * in tree order that accepts it, and nowhere else. It ignores caps, exclusives, `surplusOf` and what a better
  * arrangement could satisfy, which is the solver's job; it exists so that Progress can be
  * evaluated, and tested, without one.
  */
