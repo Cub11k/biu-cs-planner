@@ -271,7 +271,8 @@ const P = (() => {
     for (const [k, y, x] of scrolls) root.querySelector(`[data-scroll="${k}"]`)?.scrollTo(x, y);
     const next = root.querySelector("[data-autofocus]") ?? (was && (root.querySelector(`[data-key="${CSS.escape(was)}"]`) ?? root.querySelector("[data-fallback]")));
     if (next) { next.focus({ preventScroll: true }); if (caret != null && next.setSelectionRange && next.type !== "number") next.setSelectionRange(next.value.length, next.value.length); }
-    if (ui.toast) { clearTimeout(timer); timer = setTimeout(() => { ui.toast = ""; draw(); }, 4000); }
+    clearTimeout(timer);
+    if (ui.toast) { timer = setTimeout(() => { ui.toast = ""; draw(); }, 4000); }
   };
   const start = (fn, more = {}) => {
     render = fn; Object.assign(actions, more);
@@ -311,5 +312,5 @@ const P = (() => {
     [t("Yesterday", "אתמול"), [["21:04", t("before you set a grade", "לפני קביעת ציון")]]],
     [date("2026-12-14"), [["10:31", t("last save of that day", "השמירה האחרונה באותו יום")]]],
   ];
-  return { ui, t, esc, name, who, label, clock, range, day, dayShort, when, type, year, semOnly, semName, date, status, courses, offered, tt, v, types, missing, group, overlap, picked, hits, clashes, credits, exams, moed, suggest, diffs, progress, planWarnings, start, draw, find, lanes, backups, actions, isDone, get doc() { return doc; }, get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; } };
+  return { REQS, TOTAL, edit, load: (d) => { doc = d; undo.length = redo.length = 0; }, ui, t, esc, name, who, label, clock, range, day, dayShort, when, type, year, semOnly, semName, date, status, courses, offered, tt, v, types, missing, group, overlap, picked, hits, clashes, credits, exams, moed, suggest, diffs, progress, planWarnings, start, draw, find, lanes, backups, actions, isDone, get doc() { return doc; }, get canUndo() { return undo.length > 0; }, get canRedo() { return redo.length > 0; } };
 })();
