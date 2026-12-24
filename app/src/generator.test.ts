@@ -88,6 +88,12 @@ async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027) 
 
 const lecture = (courseNumber: string, groupNumber = "01") => ({ courseNumber, lessonType: "lecture", groupNumber });
 
+/** The Year-long Offering of 89-300, whole. */
+const YEAR_LONG_300 = [
+  { ...lecture("89-300"), semesters: ["fall", "spring"] as Semester[] },
+  { courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07", semesters: ["fall", "spring"] as Semester[] },
+];
+
 it("ranks the combinations of the Variant's Tray against the Semester's Blocked Times", async () => {
   const workspace = ready([variant({ tray: ["89-110", "89-120", "89-230"] })], {
     blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
@@ -126,18 +132,75 @@ it("is about the Variant named, and takes the Tray's planned Courses with the ad
   const read = await served(workspace, { ...FALL_2027, variant: "B" });
 
   expect(read.variantName).toBe("B");
-  expect(read.candidates.map((candidate) => candidate.choices)).toEqual([[lecture("89-120"), lecture("89-300")]]);
+  expect(read.candidates.map((candidate) => candidate.choices)).toEqual([
+    [lecture("89-120"), { ...lecture("89-300"), semesters: ["fall"] }],
+    [lecture("89-120"), ...YEAR_LONG_300],
+  ]);
 });
 
-it("reads the Groups of the Offering the Variant's Picks belong to, as the Tray's chips are", async () => {
-  const tirgul = { courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07" };
-  const workspace = ready([variant({ picks: [{ ...tirgul, meetings: [] }] })]);
+it("searches every Offering of a Course, the one the Variant's Picks belong to first", async () => {
+  const workspace = ready([
+    variant({ picks: [{ courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07", meetings: [] }] }),
+  ]);
 
-  expect((await served(workspace)).candidates.map((c) => c.choices)).toEqual([[lecture("89-300"), tirgul]]);
-  // and the edit takes what the read offered
-  expect(
-    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-300"), tirgul], await now(workspace)),
-  ).toMatchObject({ kind: "served" });
+  expect((await served(workspace)).candidates.map((c) => c.choices)).toEqual([
+    YEAR_LONG_300,
+    [{ ...lecture("89-300"), semesters: ["fall"] }],
+  ]);
+});
+
+/** Two Offerings of 89-400 in Fall, their lectures numbered alike, and 89-110 on the first one's hour. */
+function twoAlike(): MemoryWorkspace {
+  const workspace = ready([variant({ tray: ["89-110", "89-400"] })]);
+  workspace.seed(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      ...CATALOG,
+      offerings: [
+        offering("89-110", ["fall"], group("lecture", "01", meeting("sunday", "10:00", "12:00"))),
+        offering("89-400", ["fall", "spring"], group("lecture", "01", meeting("sunday", "10:00", "12:00"))),
+        offering(
+          "89-400",
+          ["fall"],
+          group("lecture", "01", meeting("monday", "10:00", "12:00")),
+          group("tirgul", "01", meeting("tuesday", "10:00", "12:00")),
+        ),
+      ],
+    },
+  );
+  return workspace;
+}
+
+it("makes the Variant of the Offering the candidate is of, though another numbers its Groups alike", async () => {
+  const workspace = twoAlike();
+  const [candidate, ...others] = (await served(workspace)).candidates;
+  expect(others).toEqual([]);
+
+  const made = await generateVariantOf(workspace, FALL_2027, candidate!.choices, await now(workspace));
+
+  expect(made).toMatchObject({
+    kind: "served",
+    view: {
+      clashes: [],
+      tray: [
+        { courseNumber: "89-110" },
+        {
+          courseNumber: "89-400",
+          chips: [
+            { lessonType: "lecture", groupNumber: "01" },
+            { lessonType: "tirgul", groupNumber: "01" },
+          ],
+          complete: true,
+        },
+      ],
+    },
+  });
+  // which Offering it was is not part of a Pick
+  expect((await stored(workspace)).timetables[0]?.variants[1]?.picks).toEqual([
+    { ...lecture("89-110"), meetings: [meeting("sunday", "10:00", "12:00")] },
+    { ...lecture("89-400"), meetings: [meeting("monday", "10:00", "12:00")] },
+    { courseNumber: "89-400", lessonType: "tirgul", groupNumber: "01", meetings: [meeting("tuesday", "10:00", "12:00")] },
+  ]);
 });
 
 it("says that a limit stopped the search of a Tray too large to finish", async () => {
@@ -226,6 +289,10 @@ it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step
 it.each([
   ["a Group the Offering does not list", [lecture("89-110"), lecture("89-120", "09")]],
   ["a Course the Semester does not offer", [lecture("89-230")]],
+  // the Fall-only Offering has a lecture 01 and no tirgul, and the Year-long one has both
+  ["Groups of two Offerings of one Course", [{ ...lecture("89-300"), semesters: ["fall"] as Semester[] }, YEAR_LONG_300[1]!]],
+  ["a Group gone from the Offering it was of", YEAR_LONG_300.map((choice) => ({ ...choice, semesters: ["fall"] as Semester[] }))],
+  ["an Offering that is gone", [{ ...lecture("89-300"), semesters: ["fall", "summer"] as Semester[] }]],
 ])("records nothing for %s", async (_what, choices) => {
   const workspace = ready([variant({ tray: ["89-110"] })]);
   const before = await workspace.readStateFile(REF);
