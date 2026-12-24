@@ -130,9 +130,10 @@ export function WeekGrid({
       {untimed.length > 0 && (
         <div className="untimed flex flex-wrap items-center gap-2 border-t border-rule bg-paper px-3 py-2">
           <span className="text-xs text-pencil">{t(language, "noFixedTime")}</span>
-          {untimed.map((group) => (
+          {untimed.map((group, index) => (
             <button
-              key={groupKey(group)}
+              // two Offerings of one Course may number a Group alike (#459)
+              key={`${groupKey(group)}|${index}`}
               type="button"
               className={tileClass(group, clashing?.has(groupKey(group)) ?? false, false)}
               data-lesson-slot={lessonSlot(group.lessonType)}

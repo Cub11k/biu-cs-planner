@@ -44,7 +44,9 @@ export function CoursePicker({
 }: CoursePickerProps): React.JSX.Element {
   const [search, setSearch] = useState("");
   const searchId = useId();
-  const matches = offerings.filter((offering) => matchesSearch(offering, search));
+  // by its place in the Catalog and not its course number: a Course can have two Offerings in one
+  // Semester, and rows sharing a key are left in the list by React with a handler of an old render (#459)
+  const matches = [...offerings.entries()].filter(([, offering]) => matchesSearch(offering, search));
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -72,10 +74,10 @@ export function CoursePicker({
         <p className="text-sm text-pencil">{t(language, "catalogEmpty")}</p>
       ) : (
         <ul className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto">
-          {matches.map((offering) => {
+          {matches.map(([place, offering]) => {
             const chosen = picks === undefined ? undefined : picked(picks, offering.courseNumber, language);
             return (
-            <li key={offering.courseNumber} className="flex items-start gap-1">
+            <li key={place} className="flex items-start gap-1">
               <button
                 type="button"
                 aria-pressed={offering.courseNumber === selected}
