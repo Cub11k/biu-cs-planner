@@ -44,6 +44,7 @@
     "test": "vitest run",
     "test:node": "vitest run --project node",
     "test:browser": "vitest run --project browser",
+    "test:e2e": "vitest run --project e2e",
     "test:watch": "vitest",
     "install:browsers": "playwright install chromium",
     "dev:server": "node --experimental-strip-types server/src/serve.ts",

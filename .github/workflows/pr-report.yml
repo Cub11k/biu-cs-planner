@@ -4,7 +4,7 @@
 # per-function hit counts from a real test run. Running it also runs the tests, so a
 # red job means the change does not pass, not that the report failed to build.
 #
-# That run is the whole suite since #163, both projects, so this job needs a Chromium and a
+# That run is the whole suite since #163, every project, so this job needs a Chromium and a
 # Hebrew font the way the browser job in ci.yml does. The alternative was a coverage number
 # measured on the node project alone, which called browser-tested code untested.
 name: PR report
