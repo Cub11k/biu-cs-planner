@@ -18,43 +18,46 @@ import type { RequirementsFile } from "./schema.ts";
  * The Assignment solver: which Requirement each of a student's Courses counts toward, chosen to
  * satisfy as many Requirements as it can (`docs/design.md`, "Assignment").
  *
- * **Objective.** The number of satisfied Requirement nodes, the Program itself included, summed
- * over the Programs of a double major. Among Assignments the search finds satisfying the most,
- * it prefers more credits counted toward `credits` Requirements, each counted only up to its
- * minimum, so a spare Course goes where it is progress rather than surplus. That preference is
- * pursued by single moves (see "Search"), not proved optimal. That refines the ticket's "more credits in partially satisfied
- * `credits` nodes", which is what it amounts to between two Assignments meeting the same
- * Requirements, into a sum that only rewards progress. A tie on both goes to whichever
- * Assignment the search reaches first, and the search runs in a fixed order: Courses by fewest
- * choices, then Program, then course number, and each Course's choices in tree order, with
- * "nowhere" last. That refines the ticket's "stable order by Requirement id and course number":
- * tree order is the order the maintainer wrote and the order the trivial first-fit Assignment
- * uses, so where first-fit is already as good as anything the solver changes nothing. Nothing
- * depends on the order Attempts or Pins are listed in.
+ * **Objective.** First the most honoured Pins among those that wait on a quota (see "Surplus"; a
+ * file without `surplusOf` has none), then the number of satisfied Requirement nodes, the Program
+ * itself included, summed over the Programs of a double major. Among Assignments the search finds
+ * satisfying the most, it prefers more credits counted toward `credits` Requirements, each counted
+ * only up to its minimum, so a spare Course goes where it is progress rather than surplus. That
+ * preference is pursued by single moves (see "Search"), not proved optimal. That refines the
+ * ticket's "more credits in partially satisfied `credits` nodes", which is what it amounts to
+ * between two Assignments meeting the same Requirements, into a sum that only rewards progress. A
+ * tie on both goes to whichever Assignment the search reaches first, and the search runs in a fixed
+ * order: Courses by fewest choices, then Program, then course number, and each Course's choices in
+ * tree order (a quota before what takes its surplus), with "nowhere" last. That refines the
+ * ticket's "stable order by Requirement id and course number": tree order is the order the
+ * maintainer wrote and the order the trivial first-fit Assignment uses, so where first-fit is
+ * already as good as anything the solver changes nothing. Nothing depends on the order Attempts or
+ * Pins are listed in.
  *
  * **Constraints.** A Course counts once among sibling Requirements, so toward one Requirement of
  * a Program, unless the file's permissions let it count toward more; where they do, a Course
  * placed on one Requirement is placed on every other it may share with, and also on any fewer of
  * them where a cap or an exclusive could make sharing cost. Across a double major's
  * Programs it counts in one of them unless both files allow it in both. Pins are hard
- * constraints, and a Pin that cannot be honoured is dropped with a Warning.
+ * constraints, save those that wait on a quota, and a Pin that cannot be honoured is dropped with a
+ * Warning.
  *
  * **Surplus** (#457). `score` decides whether a Course is surplus, here as in the evaluation, so the
  * search only weighs what the evaluation will say. Whether a Pin to a Requirement with `surplusOf`
  * can be honoured depends on where the other Courses go, so such a Pin is a choice rather than a
- * constraint, and honouring the most of them comes before satisfying Requirements. One that no
- * Assignment reached honours is dropped for that lens with a Warning, its Course placed freely. A
- * Course's choices start with the Requirement whose surplus the others take, so first-fit fills a
- * quota before it spills over, and a Course `score` refuses is left out of the Assignment returned.
+ * constraint, and honouring the most of them comes before satisfying Requirements. One the
+ * Assignment chosen does not honour is dropped for that lens, its Course placed freely, with a
+ * Warning when the quota is why. A Course `score` refuses is left out of the Assignment returned.
  *
- * **Search.** Two phases. First, depth-first branch and bound for the most satisfied
- * Requirements, over the Courses that have a choice. The first complete Assignment it reaches is
- * the greedy one, every Course on its first legal choice, so there is always an answer. A branch
- * is cut unless placing every remaining Course on every Requirement that accepts it, with
- * exclusives lifted and each cap counted in full at every leaf below it, would satisfy more than
- * the best so far, with a `surplusOf` held to those larger counts: those relaxations make more placements never satisfy fewer nodes, which is
- * what makes that an upper bound. When this phase finishes, no Assignment satisfies more.
- * "Nowhere" is a choice only for a Course a cap or an exclusive could stop counting, or one
+ * **Search.** Two phases. First, depth-first branch and bound for the most waiting Pins and then
+ * the most satisfied Requirements, over the Courses that have a choice. The first complete
+ * Assignment it reaches is the greedy one, every Course on its first legal choice, so there is
+ * always an answer. A branch is cut unless placing every remaining Course on every Requirement that
+ * accepts it, with exclusives lifted and each cap counted in full at every leaf below it, would
+ * beat the best so far. A `surplusOf` is held to those larger counts, so it refuses only what every
+ * Assignment would. Those relaxations make more placements never satisfy fewer nodes, nor honour
+ * fewer Pins, which is what makes that an upper bound. When this phase finishes, no Assignment does
+ * better. "Nowhere" is a choice only for a Course a cap or an exclusive could stop counting, or one
  * another Program may also want; for any other Course, placing it is never worse.
  *
  * Second, the tie-break, by moving one Course at a time while a move improves the score. It is
@@ -90,7 +93,7 @@ export type SolverWarning =
   | { kind: "pin-conflict"; courseNumber: string; requirementId: string }
   /**
    * A Pin to a Requirement that takes the surplus of another, while that one is not satisfied
-   * without the Course. The Pin counts from when it is, unless an `exclusive` keeps it out.
+   * without the Course. The Pin counts from when it is.
    */
   | { kind: "pin-not-surplus"; courseNumber: string; requirementId: string };
 
@@ -129,7 +132,7 @@ interface Choice {
   origins: readonly string[];
   /** Each choice is a set of leaves; `[]` is "nowhere". */
   options: number[][];
-  /** Pinned leaves, when the Course is pinned; then there is no choice to make. */
+  /** Leaves fixed by Pins no quota can refuse (`[]` when they gave way); then there is no choice to make. */
   pinned: number[] | undefined;
   /** Pinned leaves that count only once a quota is met without the Course: wanted, not certain. */
   wanted: number[];
@@ -399,8 +402,12 @@ class Search {
     return demands.length - kept;
   }
 
-  /** The best Assignment found: per choice, the leaves its Course counts at. */
-  run(): number[][] {
+  /**
+   * The best Assignment found: per choice, the leaves its Course counts at, and the `wanted` ones a
+   * quota refuses it at. A `wanted` leaf in neither lost its Course to an `exclusive` or a Pin in
+   * the other Program.
+   */
+  run(): { counting: number[]; refused: number[] }[] {
     // Every Course pinned, or none to place: the one Assignment there is cannot stop early.
     if (this.order.length > 0) {
       this.polish();
@@ -409,7 +416,15 @@ class Search {
     }
     this.picked.splice(0, this.picked.length, ...this.best.picked);
     const outcomes = this.outcomes(false);
-    return this.choices.map((_, index) => this.countingAt(index, outcomes, false));
+    return this.choices.map(({ program, course, wanted }, index) => {
+      const counting = this.countingAt(index, outcomes, false);
+      const missed = wanted.filter((leaf) => !counting.includes(leaf));
+      if (missed.length === 0) return { counting, refused: [] };
+      this.picked[index] = [...counting, ...missed];
+      const asked = this.outcomes(false)[program]!;
+      this.picked[index] = this.best.picked[index];
+      return { counting, refused: missed.filter((leaf) => asked[leaf]!.refused.includes(course)) };
+    });
   }
 
   /** Counts one unit of work, and says whether the limits have been reached. */
@@ -426,7 +441,7 @@ class Search {
    * out of the other one as part of the same move, since neither half alone could ever improve
    * the score. Run before the search, it turns the greedy start into an incumbent the search can
    * prune against; run after it, it pursues the tie-break. A move is kept only when the whole
-   * score improves, so it never costs a satisfied Requirement.
+   * score improves, so it only ever costs a satisfied Requirement to honour a Pin.
    */
   private polish(): void {
     this.picked.splice(0, this.picked.length, ...this.best.picked);
@@ -465,10 +480,7 @@ class Search {
       const other = this.picked[link];
       if (other === undefined || other.length === 0) return false;
       const linked = this.choices[link]!;
-      return !(
-        acrossAllowed(this.programs[choice.program]!, choice.course) &&
-        acrossAllowed(this.programs[linked.program]!, linked.course)
-      );
+      return !bothCount(this.programs, choice, linked);
     });
   }
 
@@ -555,36 +567,39 @@ function choicesFor(
   return choices;
 }
 
+/** Whether the files let these two choices of one Course, in different Programs, both count. */
+function bothCount(programs: readonly CompiledProgram[], a: Choice, b: Choice): boolean {
+  return acrossAllowed(programs[a.program]!, a.course) && acrossAllowed(programs[b.program]!, b.course);
+}
+
 /**
- * Two Pins in different Programs on one Course that the files do not let count in both: the
- * later Program's Pins give way, with a Warning, as the later of two Pins in one Program does.
+ * One Course that the files do not let count in both Programs, pinned in one or both. A Pin no
+ * quota can refuse holds its Course: the other Program gets none of it, and its own Pins give way
+ * with a Warning. Of two such Pins the later Program's gives way, as the later of two Pins in one
+ * Program does. Pins that wait on a quota are left for the search to choose between.
  */
 function settleCrossPins(
   programs: readonly CompiledProgram[],
   choices: Choice[],
   warn: (warning: SolverWarning) => void,
 ): void {
-  choices.forEach((choice, index) => {
-    if (choice.pinned === undefined) return;
-    const clash = choice.links.some((link) => {
-      const other = choices[link]!;
-      return (
-        link < index &&
-        other.pinned !== undefined &&
-        other.pinned.length > 0 &&
-        !(
-          acrossAllowed(programs[choice.program]!, choice.course) &&
-          acrossAllowed(programs[other.program]!, other.course)
-        )
-      );
-    });
+  const certain = ({ program, course, pinned }: Choice) =>
+    (pinned ?? []).some((leaf) => quotasBefore(programs[program]!, leaf, course).length === 0);
+  const giveWay = (choice: Choice, holds: (link: number) => boolean) => {
+    const clash = choice.links.some(
+      (link) => holds(link) && certain(choices[link]!) && !bothCount(programs, choice, choices[link]!),
+    );
     if (!clash) return;
-    for (const leaf of choice.pinned) {
+    for (const leaf of choice.pinned ?? []) {
       const requirementId = programs[choice.program]!.nodes[leaf]!.requirement!.id;
       warn({ kind: "pin-conflict", courseNumber: choice.course, requirementId });
     }
     choice.pinned = [];
+  };
+  choices.forEach((choice, index) => {
+    if (certain(choice)) giveWay(choice, (link) => link < index);
   });
+  for (const choice of choices) if (!certain(choice)) giveWay(choice, () => true);
 }
 
 /**
@@ -661,13 +676,21 @@ export function solveAssignment(input: SolveInput): Solution {
     loosenSurplusPins(programs, choices);
     const counted = programs.map((program) => countedIn(standings(program, input.attempts), lens));
     const search = new Search(programs, choices, counted, maxIterations, outOfTime);
-    const picked = search.run();
+    const found = search.run();
+    const picked = found.map(({ counting }) => counting);
     stoppedEarly ||= search.stopped;
-    choices.forEach(({ program, course, wanted }, index) => {
-      for (const leaf of wanted) {
+    choices.forEach((choice, index) => {
+      const taken = choice.links.some(
+        (link) =>
+          choices[link]!.wanted.some((leaf) => picked[link]!.includes(leaf)) &&
+          !bothCount(programs, choice, choices[link]!),
+      );
+      for (const leaf of choice.wanted) {
         if (picked[index]!.includes(leaf)) continue;
-        const requirementId = programs[program]!.nodes[leaf]!.requirement!.id;
-        warn({ kind: "pin-not-surplus", courseNumber: course, requirementId });
+        const requirementId = programs[choice.program]!.nodes[leaf]!.requirement!.id;
+        const pin = { courseNumber: choice.course, requirementId };
+        if (taken) warn({ kind: "pin-conflict", ...pin });
+        else if (found[index]!.refused.includes(leaf)) warn({ kind: "pin-not-surplus", ...pin });
       }
     });
     byLens[lens] = programs.map((program, p) => placementsOf(program, choices, picked, p));

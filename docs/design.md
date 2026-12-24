@@ -80,7 +80,7 @@ Anything the vocabulary cannot express becomes a Manual Requirement with its tex
 ### Assignment
 
 - A solver finds the Assignment that satisfies the most Requirements. The student can Pin a Course to a Requirement.
-- A Pin to a Requirement with `surplusOf` counts only once the other quota is met without the Course. Until then the Pin is kept, raises a Warning, and its Course counts wherever the solver places it. Honouring such Pins comes before satisfying more Requirements, as with every Pin.
+- A Pin to a Requirement with `surplusOf` counts only once the other quota is met without the Course. Until then the Pin is kept, raises a Warning, and its Course counts wherever the solver places it. Honouring such Pins comes before satisfying more Requirements, as with every Pin. In a double major it gives way to a Pin on the same Course in the other Program that waits on no quota.
 - By default a Course counts once among sibling Requirements, while totals count everything. A Requirements File can allow double counting explicitly, including whether a Course counts in both Programs of a double major.
 
 ### Plan

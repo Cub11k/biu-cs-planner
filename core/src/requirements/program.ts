@@ -422,8 +422,9 @@ function sumWithout(credits: ReadonlyMap<string, number>, left?: string): number
  *    courses' credits in course-number order. A course in the Pool of a `cap` whose parent holds the
  *    leaf counts only as much as every such cap has left, so a Course can count in part. A course
  *    that a leaf named by `surplusOf` also accepts is refused unless that leaf reaches its minimum
- *    without what the course itself adds there (#457). If any was refused, everything is scored
- *    again without those placements, so a refused one never uses up an `exclusive`.
+ *    without what the course itself adds there (#457). If the Course an
+ *    `exclusive` kept was refused, everything is scored again without that placement, so that one
+ *    which does not count never keeps out one which would.
  * 3. Each `total` counts the credits of every course in `counted`, or of those in its Pool, each
  *    once and in full: it takes no placement, so neither the Assignment nor a cap nor an
  *    exclusive changes it (#328).
@@ -543,15 +544,14 @@ export function score(
     countedWithout.set(leaf, (course) => sumWithout(added, course));
   }
 
-  if (!relaxed && outcomes.some((outcome) => outcome.refused.length > 0)) {
-    const kept = new Map(
-      [...placements].map(([leaf, courses]) => [
-        leaf,
-        courses.filter((course) => !outcomes[leaf]!.refused.includes(course)),
-      ]),
-    );
-    const settled = score(program, kept, ticked, counted);
-    settled.forEach((outcome, index) => outcome.refused.push(...outcomes[index]!.refused));
+  const held = new Set(program.exclusives.flatMap((exclusive) => outcomes[exclusive]!.courses));
+  for (const leaf of program.leaves) {
+    const idle = outcomes[leaf]!.refused.find((course) => held.has(course));
+    if (idle === undefined) continue;
+    // One at a time: the Course this lets in may meet the quota another was refused for.
+    const others = placements.get(leaf)!.filter((course) => course !== idle);
+    const settled = score(program, new Map([...placements, [leaf, others]]), ticked, counted, relaxed);
+    settled[leaf]!.refused.push(idle);
     return settled;
   }
 

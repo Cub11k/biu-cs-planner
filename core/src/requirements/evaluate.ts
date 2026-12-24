@@ -268,7 +268,7 @@ export function evaluateProgress(input: ProgressInput): Progress {
 
 /**
  * The trivial Assignment: every counted Course, in course-number order, on the first Requirement
- * in tree order that accepts it, and nowhere else. It ignores caps, exclusives and what a better
+ * in tree order that accepts it, and nowhere else. It ignores caps, exclusives, `surplusOf` and what a better
  * arrangement could satisfy, which is the solver's job; it exists so that Progress can be
  * evaluated, and tested, without one.
  */

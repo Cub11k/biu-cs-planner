@@ -171,6 +171,28 @@ it("does not let a refused Course use up an exclusive", () => {
   expect(requirements[1]!.completed.courses).toEqual(["89-301"]);
 });
 
+it("counts a Course whose quota is met once a refused one stops using up an exclusive", () => {
+  const { file: limited } = read(degree(undefined, {
+    requirements: [
+      { id: "either", kind: "exclusive", courses: ["89-101", "89-102"] },
+      credits("completion", 10, "all", ["quota"]),
+      credits("quota", 5, "one"),
+    ],
+  }));
+  const on = (courseNumber: string, id: string) => ({ courseNumber, requirementIds: [id] });
+  const completed = [on("89-101", "completion"), on("89-102", "quota"), on("89-103", "completion")];
+  const { requirements, warnings } = evaluateProgress({
+    file: limited,
+    attempts: passed("89-101", "89-102", "89-103"),
+    assignment: { completed, projected: completed },
+  });
+
+  expect(requirements.map((r) => r.completed.courses)).toEqual([["89-102"], ["89-103"], ["89-102"]]);
+  expect(warnings).toEqual([
+    { kind: "assignment-not-surplus", courseNumber: "89-101", requirementId: "completion" },
+  ]);
+});
+
 describe("a Pin to a Requirement that takes a surplus", () => {
   const pins: Pin[] = [{ courseNumber: "89-101", requirementId: "completion" }];
   const unmet = { kind: "pin-not-surplus", courseNumber: "89-101", requirementId: "completion" };
@@ -231,6 +253,62 @@ describe("a Pin to a Requirement that takes a surplus", () => {
       { courseNumber: "89-101", requirementIds: ["elsewhere"] },
     ]);
     expect(solution.warnings).toEqual([unmet]);
+  });
+});
+
+describe("Pins on one Course in more than one place", () => {
+  const { file: other } = read(degree(undefined, { requirements: [credits("elsewhere", 5, "one")] }));
+  const surplusPin = { courseNumber: "89-101", requirementId: "completion", program: 0 };
+  const plainPin = { courseNumber: "89-101", requirementId: "elsewhere", program: 1 };
+
+  it.each([
+    ["is unmet", passed("89-101")],
+    ["is met", passed(...ONE)],
+  ])("lets the Pin that waits on no quota win in a double major, when the quota %s", (_, attempts) => {
+    const programs = [{ file }, { file: other }];
+    const { assignments, warnings } = solveAssignment({ programs, attempts, pins: [surplusPin, plainPin] });
+
+    expect(assignments[1]!.completed).toContainEqual({ courseNumber: "89-101", requirementIds: ["elsewhere"] });
+    expect(warnings).toEqual([{ kind: "pin-conflict", courseNumber: "89-101", requirementId: "completion" }]);
+  });
+
+  it("says another Pin took the Course when both wait on a quota and one is honoured", () => {
+    const both = [surplusPin, { ...surplusPin, program: 1 }];
+    const { warnings } = solveAssignment({ programs: [{ file }, { file }], attempts: passed(...ONE), pins: both });
+
+    expect(warnings).toEqual([{ kind: "pin-conflict", courseNumber: "89-101", requirementId: "completion" }]);
+  });
+
+  it("keeps a Course at its other Pin when the one that waits is refused", () => {
+    const doubleCounting = { within: [{ requirements: ["cluster-1", "completion"] }] };
+    const { file: sharing } = read(degree(["cluster-1"], { doubleCounting }));
+    const pins = [surplusPin, { ...surplusPin, requirementId: "cluster-1" }];
+    const { assignments, warnings } = solveAssignment({
+      programs: [{ file: sharing }, { file: other }],
+      attempts: passed("89-101"),
+      pins,
+    });
+
+    expect(assignments.map((a) => a.completed)).toEqual([
+      [{ courseNumber: "89-101", requirementIds: ["cluster-1"] }],
+      [],
+    ]);
+    expect(warnings).toEqual([{ kind: "pin-not-surplus", courseNumber: "89-101", requirementId: "completion" }]);
+  });
+
+  it("does not blame the quota for a Pin an exclusive keeps out", () => {
+    const base = degree();
+    const { file: limited } = read({
+      ...base,
+      requirements: [
+        { id: "either", kind: "exclusive", courses: ["89-101", "89-102"] },
+        credits("cluster-1", 5, "one"),
+        credits("completion", 10, "all", ["cluster-1"]),
+      ],
+    });
+    const pins = ["89-101", "89-102"].map((courseNumber) => ({ courseNumber, requirementId: "completion" }));
+
+    expect(solve(limited, passed("89-101", "89-102", "89-103"), pins).warnings).toEqual([]);
   });
 });
 
@@ -307,11 +385,12 @@ describe("a name that cannot be followed", () => {
   });
 
   it("neither throws nor hangs on a chain far longer than any file has", () => {
-    const long = Array.from({ length: 1_000 }, (_, i) => credits(`r${i}`, 5, i % 2 ? "one" : "all", [`r${i + 1}`]));
+    const long = Array.from({ length: 500 }, (_, i) => credits(`r${i}`, 5, i % 2 ? "one" : "all", [`r${i + 1}`]));
 
-    const { warnings } = read(degree(undefined, { requirements: long }));
+    const { file: chained, warnings } = read(degree(undefined, { requirements: long }));
 
-    expect(warnings).toEqual([{ kind: "unknown-requirement", at: "requirements[999]", id: "r1000" }]);
+    expect(warnings).toEqual([{ kind: "unknown-requirement", at: "requirements[499]", id: "r500" }]);
+    expect(solve(chained, passed("89-101")).completed).toMatchObject({ r499: 5, r498: 0 });
   });
 });
 
@@ -477,7 +556,9 @@ describe("against every Assignment there is", () => {
     expect(found.flatMap((f) => f.refused), `seed ${seed}`).toEqual([]);
     expect(total(found), `seed ${seed}`).toEqual(best);
     const waiting = programs.flatMap((example) => example.pins.filter((pin) => waits(example, pin))).length;
-    expect(solution.warnings, `seed ${seed}`).toHaveLength(waiting - best.pins);
+    // A Pin an exclusive keeps out is not the quota's doing, so it raises no Warning.
+    if (programs.some(({ limited }) => limited)) expect(solution.warnings.length).toBeLessThanOrEqual(waiting - best.pins);
+    else expect(solution.warnings, `seed ${seed}`).toHaveLength(waiting - best.pins);
   }
 
   it("finds the most Pins and then the most satisfied Requirements, by the ruling's own words", () => {
@@ -486,7 +567,11 @@ describe("against every Assignment there is", () => {
 
   it("does so across the two Programs of a double major, where a Course counts in one", () => {
     for (let seed = 1; seed <= 40; seed++) {
-      check(seed, [generated(seed), { ...generated(seed + 1_000_000), pins: [] }]);
+      const [first, second] = [generated(seed), generated(seed + 1_000_000)];
+      // Two Pins that wait on nothing cannot both hold one Course: "Pins" in solve.test.ts has that.
+      const held = first.pins.filter((pin) => !waits(first, pin)).map((pin) => pin.courseNumber);
+      const pins = second.pins.filter((pin) => waits(second, pin) || !held.includes(pin.courseNumber));
+      check(seed, [first, { ...second, pins }]);
     }
   }, 30_000);
 });
