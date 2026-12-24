@@ -109,7 +109,7 @@ describe("what the report is derived from", () => {
     expect(markdown).toContain("tools/ci/workflows.test.ts");
     expect(markdown).toContain("**titles only**, not graphed or measured");
     expect(markdown).toContain(
-      "`tools/` is in neither graph, in no exported-type list and in no coverage row",
+      "`tools/`, `e2e/` are in neither graph, in no exported-type list and in no coverage row",
     );
     // Whole tree, same budget, same reason.
   }, 30_000);
