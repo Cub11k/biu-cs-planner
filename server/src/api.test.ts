@@ -3022,6 +3022,7 @@ it("serves Progress with no Program chosen as no Programs, and writes nothing", 
     solverWarnings: [],
     programWarnings: [],
     pinWarnings: [],
+    programNames: [],
     warnings: [],
   });
   expect(await readdir(root)).toEqual([]);

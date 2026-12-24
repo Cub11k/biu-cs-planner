@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { unauthorizedSaid } from "../AppShell.tsx";
+import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import { CoursePicker } from "./CoursePicker.tsx";
 import type { CatalogWarning, OfferingsResult } from "./offerings.ts";
 
@@ -91,7 +92,8 @@ export function CatalogNotice({
       <p>
         {!workspaceRefused && isAbsence(warnings)
           ? t(language, "catalogMissing", { year: academicYear })
-          : t(language, "catalogUnreadable", { year: academicYear })}
+          : t(language, "catalogUnreadable", { year: academicYear })}{" "}
+        {!workspaceRefused && isAbsence(warnings) && <WorkspaceLink language={language} />}
       </p>
       <ul className="mt-2 list-disc space-y-1 ps-5">
         {workspaceRefused ? <li>{t(language, "catalogRefusedByWorkspace")}</li> : null}

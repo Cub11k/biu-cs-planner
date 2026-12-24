@@ -28,6 +28,7 @@ const SERVED = {
   pinWarnings: [
     { kind: "pin-file-not-chosen", courseNumber: "89-110", requirementId: "intro", requirementsFile: "math" },
   ],
+  programNames: [{ requirementsFile: "math", program: { id: "math", name: { he: "מתמטיקה" } }, requirements: [] }],
   version: "a".repeat(64),
   warnings: [{ kind: "cohort-unreadable" }],
 };
@@ -58,6 +59,7 @@ it("asks for Progress with the launch token, and reads what is served", async ()
     programWarnings: [],
     pinWarnings: SERVED.pinWarnings,
     stateWarnings: [{ kind: "cohort-unreadable" }],
+    programNames: SERVED.programNames,
     version: "a".repeat(64),
   });
 });

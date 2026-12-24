@@ -22,6 +22,7 @@ import {
   type StudentCohort,
 } from "@biu-cs-planner/core";
 import { editAndAnswer, readStateFile, type EditHistory, type EditRefused, type Landed, type NoView } from "./edit.ts";
+import { namesIn, type ProgramNames } from "./names.ts";
 import { DEFAULT_STATE_FILE } from "./picks.ts";
 import { programsWarnings, type ProgramsWarning } from "./programs.ts";
 import { strictReads, type ViewReads } from "./reads.ts";
@@ -98,6 +99,8 @@ export type ProgressView = {
   /** A Programs entry naming a file the Workspace does not hold, or a Track it does not define. */
   programWarnings: ProgramsWarning[];
   pinWarnings: ProgressWarningAbout[];
+  /** What the ids above are called (#462): in each chosen Program, and each file a Warning names. */
+  programNames: ProgramNames[];
 };
 
 export type ProgressResult =
@@ -233,6 +236,10 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
     solverWarnings: solution.warnings,
     programWarnings,
     pinWarnings,
+    programNames: namesIn(
+      [...state.programs, ...pinWarnings].map(({ requirementsFile }) => requirementsFile),
+      byName,
+    ),
   };
 }
 

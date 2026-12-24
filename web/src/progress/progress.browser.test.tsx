@@ -49,6 +49,8 @@ let down: boolean;
 /** While set, the next tick lands and is answered with no view (#414). */
 let noViewNext: boolean;
 let stateWarnings: unknown[];
+/** While set, the `intro` Requirement has no name of its own, as a file may leave it (#462). */
+let introUnnamed: boolean;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -143,6 +145,18 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
     pinWarnings: of.some((program) => program.requirementsFile === "cs-2027")
       ? []
       : pins.map((pin) => ({ kind: "pin-file-not-chosen", ...pin, requirementsFile: "cs-2027" })),
+    programNames: [...new Set([...of, ...pins.map(() => ({ requirementsFile: "cs-2027" }))].map((p) => p.requirementsFile))]
+      .filter((name) => KNOWN_FILES.includes(name))
+      .map((requirementsFile) => ({
+        requirementsFile,
+        program:
+          requirementsFile === "math-2027"
+            ? { id: "math", name: { he: "מתמטיקה", en: "Mathematics" } }
+            : { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
+        requirements: [
+          ...tree("ai").map(({ id, name }) => (id === "intro" && introUnnamed ? { id, course: "89-110" } : { id, name })),
+        ],
+      })),
     version: `v${version}`,
     warnings: stateWarnings,
   };
@@ -167,6 +181,7 @@ beforeEach(() => {
   down = false;
   noViewNext = false;
   stateWarnings = [];
+  introUnnamed = false;
   ROOT.lang = "en";
   ROOT.dir = "ltr";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -198,6 +213,9 @@ beforeEach(() => {
         return json({ reason, warnings: [] }, 409);
       }
       return json(progressBody());
+    }
+    if (pathname === "/api/courses") {
+      return json({ courses: [{ courseNumber: "89-110", name: { he: "מבוא לחישוב", en: "Intro to Computing" } }] });
     }
     if (pathname === "/api/requirements" && onlyUnreadableFiles) {
       return json({ files: [{ name: "notes", status: "not-requirements", warnings: [{ kind: "file-unreadable" }] }] });
@@ -308,6 +326,9 @@ const treeItem = (mounted: HTMLElement, id: string): HTMLElement => {
 async function served(mounted: HTMLElement): Promise<void> {
   await vi.waitFor(() => treeItem(mounted, "intro"));
 }
+
+/** A name as a sentence holds it: isolated from the direction around it. */
+const isolated = (name: string): string => `\u2068${name}\u2069`;
 
 const lastSent = (pathname: string) => [...sent].reverse().find((request) => request.pathname === pathname);
 
@@ -658,6 +679,15 @@ it("says there is nothing to choose a Program from when no file in the folder is
     }
   });
   expect(mounted.querySelector('select[data-choose="file"]')).toBeNull();
+  // and leads to where one is imported (#464), until there is one
+  expect(mounted.querySelector("a[data-workspace-link]")?.textContent).toBe(t("en", "openWorkspaceScreen"));
+
+  onlyUnreadableFiles = false;
+  await mount("en", 1);
+  await vi.waitFor(() => {
+    if (mounted.querySelector('select[data-choose="file"]') === null) throw new Error("no file was offered");
+  });
+  expect(mounted.querySelector("a[data-workspace-link]")).toBeNull();
 });
 
 it("offers undo on the Progress screen, based on the revision it shows, and reads again after it", async () => {
@@ -904,7 +934,7 @@ it("draws an unknown Track's Warning on its row, which offers the Tracks the fil
 
   const row = await found<HTMLElement>(mounted, '[data-program-row="0"]');
   expect(row.querySelector('[data-program-warnings="0"]')?.textContent).toContain(
-    t("en", "progressWarnTrackUnknown", { file: "cs-2027", track: "robotics" }),
+    t("en", "progressWarnTrackUnknown", { file: isolated("Computer Science"), track: "robotics" }),
   );
   const track = row.querySelector<HTMLSelectElement>('select[data-program-track="0"]')!;
   expect(track.value).toBe("robotics");
@@ -1071,10 +1101,13 @@ it("previews another Program, comparing nothing across files, and shows the Pins
   const view = await previewShown(mounted);
   expect(previews).toEqual([[{ requirementsFile: "math-2027" }]]);
   expect(view.querySelector('[data-what-if-changes="math-2027"]')?.textContent).toBe(
-    t("en", "progressWhatIfOtherProgram", { file: "math-2027" }),
+    t("en", "progressWhatIfOtherProgram", { file: isolated("Mathematics") }),
   );
   expect(view.textContent).toContain(
-    t("en", "progressWarnPinFileNotChosen", { course: "89-110", file: "cs-2027" }),
+    t("en", "progressWarnPinFileNotChosen", {
+      course: isolated("89-110 Intro to Computing"),
+      file: isolated("Computer Science"),
+    }),
   );
   expect(writes()).toEqual([]);
 });
@@ -1151,10 +1184,10 @@ it("says a what-if of a Program held but not evaluated has nothing to compare wi
 
   await previewShown(mounted);
   expect(mounted.querySelector('[data-what-if-changes="math-2027"]')?.textContent).toBe(
-    t("en", "progressWhatIfNotEvaluated", { file: "math-2027" }),
+    t("en", "progressWhatIfNotEvaluated", { file: isolated("Mathematics") }),
   );
   expect(mounted.querySelector('[data-what-if-changes="cs-2027"]')?.textContent).toBe(
-    t("en", "progressWhatIfOtherProgram", { file: "cs-2027" }),
+    t("en", "progressWhatIfOtherProgram", { file: isolated("Computer Science") }),
   );
 });
 
@@ -1233,4 +1266,53 @@ it("says a refused folder as read or written, never as a file that could not be 
     if (!said(mounted).includes(t("en", "progressFileRefused"))) throw new Error("the refusal was not said");
   });
   expect(said(mounted)).not.toContain(t("en", "progressFileUnreadable"));
+});
+
+/**
+ * #462: a `course` Requirement with no name of its own reads as its Course, by number and name, and
+ * every Course has its name beside its number; one nobody has named is still its number.
+ */
+it.each([
+  { language: "en", course: "89-110 Intro to Computing", electives: "Electives" },
+  { language: "he", course: "89-110 מבוא לחישוב", electives: "בחירה" },
+] as const)("names Courses, and an unnamed Requirement by its Course, in $language", async ({ language, course, electives }) => {
+  introUnnamed = true;
+  const mounted = await mount(language);
+  await served(mounted);
+  const titled = () => treeItem(mounted, "intro").querySelector("[data-requirement-title]")!.textContent;
+  await vi.waitFor(() => expect(titled()).toBe(isolated(course)));
+  // said once: the title is the Course
+  expect(treeItem(mounted, "intro").querySelector("[data-course]")).toBeNull();
+
+  const row = mounted.querySelector<HTMLElement>('[data-candidates="89-110"]')!;
+  expect(row.firstElementChild!.textContent).toBe(isolated(course));
+  expect([...row.querySelector("select")!.options].map((option) => option.textContent)).toEqual([
+    t(language, "progressSolverDecides"),
+    isolated(course),
+    isolated(electives),
+  ]);
+  expect(mounted.querySelector('[data-candidates="10-001"]')!.firstElementChild!.textContent).toBe("10-001");
+
+  choose(row.querySelector("select")!, "electives");
+  await vi.waitFor(() =>
+    expect(treeItem(mounted, "electives").querySelector('[data-course="89-110"]')?.textContent).toBe(
+      `${isolated(course)} · ${t(language, "progressPinned")}`,
+    ),
+  );
+  choose(row.querySelector("select")!, "intro");
+  await vi.waitFor(() =>
+    expect(treeItem(mounted, "intro").querySelector('[data-course="89-110"]')?.getAttribute("data-pinned")).toBe("true"),
+  );
+});
+
+it("names the Requirements a what-if would change", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  const whatIf = await startWhatIf(mounted);
+  choose(whatIf.querySelector<HTMLSelectElement>('select[data-program-track="0"]')!, "ai");
+
+  const view = await previewShown(mounted);
+  expect(view.querySelector('[data-what-if-change="missing"]')!.textContent).toBe(
+    `${t("en", "progressWhatIfMissing")} ${isolated("AI core")}`,
+  );
 });
