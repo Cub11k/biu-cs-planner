@@ -34,6 +34,8 @@ export const progressEnglish = {
   progressNoProgram: "You have not chosen your program yet. Choose it to see your progress.",
   progressNoRequirementsFiles:
     "There are no Requirements Files in your Workspace's requirements folder yet.",
+  /** The link beside a sentence saying data is missing, here and on the Timetable (#464). */
+  openWorkspaceScreen: "Open the Workspace screen",
   progressChooseProgram: "Program",
   progressChooseTrack: "Track",
   progressNoTrack: "No track",
@@ -95,6 +97,8 @@ export const progressEnglish = {
   progressWhatIfOtherProgram: "{file} is not one of your programs now, so there is nothing to compare it with.",
   progressWhatIfNotEvaluated: "{file} cannot be read as your program now, so there is nothing to compare it with.",
   progressListSeparator: ", ",
+  /** Between Requirements, whose names hold commas of their own (#462). */
+  progressRequirementSeparator: "; ",
 } as const;
 
 export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
@@ -120,6 +124,7 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressProgramUnreadable: "{file} אינו קובץ דרישות שגרסה זו יודעת לקרוא.",
   progressNoProgram: "עדיין לא בחרת תוכנית לימודים. בחר/י אותה כדי לראות את ההתקדמות שלך.",
   progressNoRequirementsFiles: "עדיין אין קובצי דרישות בתיקיית הדרישות של סביבת העבודה שלך.",
+  openWorkspaceScreen: "מעבר למסך סביבת העבודה",
   progressChooseProgram: "תוכנית",
   progressChooseTrack: "מסלול",
   progressNoTrack: "ללא מסלול",
@@ -181,4 +186,5 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressWhatIfOtherProgram: "{file} אינו אחת התוכניות שלך כעת, ולכן אין למה להשוות אותו.",
   progressWhatIfNotEvaluated: "לא ניתן לקרוא כעת את {file} כתוכנית שלך, ולכן אין למה להשוות אותו.",
   progressListSeparator: ", ",
+  progressRequirementSeparator: "; ",
 };

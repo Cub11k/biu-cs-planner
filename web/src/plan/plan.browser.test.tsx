@@ -14,6 +14,7 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { t, type Language } from "../i18n/strings.ts";
@@ -42,6 +43,8 @@ let planWarnings: unknown[];
 let semesterCredits: unknown[];
 /** The Plan answer's marker for a `requirements/` that could not be listed (#357). */
 let programWarnings: unknown[];
+/** What the Plan answer calls each Program and its Requirements (#462). */
+let programNames: unknown[];
 /** The student's Programs, as the Programs route answers them. */
 let programs: Array<{ requirementsFile: string; track?: string }>;
 /** What the requirements route lists: each file in `requirements/`, as the Program chooser reads it. */
@@ -76,6 +79,7 @@ const planBody = (extra: object = {}) => ({
   planWarnings,
   semesterCredits,
   programWarnings,
+  programNames,
   version: `v${version}`,
   warnings: [],
   ...extra,
@@ -92,6 +96,7 @@ beforeEach(() => {
   planWarnings = [];
   semesterCredits = [];
   programWarnings = [];
+  programNames = [];
   programs = [];
   requirementsFiles = [];
   version = 1;
@@ -233,6 +238,20 @@ async function served(mounted: HTMLElement): Promise<void> {
   });
 }
 
+/** A name as a sentence holds it: isolated from the direction around it. */
+const isolated = (name: string): string => `\u2068${name}\u2069`;
+
+const toggle = (mounted: HTMLElement, id: string): HTMLButtonElement =>
+  mounted.querySelector<HTMLButtonElement>(`button[data-attempt-edit="${id}"]`)!;
+
+/** Opens the controls of each of these cards, by its button (#463). */
+async function openCards(mounted: HTMLElement, ...ids: string[]): Promise<void> {
+  for (const id of ids) toggle(mounted, id).click();
+  await vi.waitFor(() => {
+    for (const id of ids) if (toggle(mounted, id).getAttribute("aria-expanded") !== "true") throw new Error(`${id} is shut`);
+  });
+}
+
 const status = (mounted: HTMLElement): string => mounted.querySelector('[role="status"]')?.textContent ?? "";
 
 const lastSent = (method: string, pathname: string) =>
@@ -355,6 +374,7 @@ it("moves a card dragged to another column, and draws the Plan the server answer
 it("moves a card from the keyboard, by its own Move to, through the same route", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
   const select = card(mounted, "a2")!.querySelector<HTMLSelectElement>("select[data-attempt-move]")!;
   expect(select.value).toBe("2027-spring");
 
@@ -418,6 +438,7 @@ it("adds a Course no file knows by the number typed, into this Semester by defau
 it("changes a card's status and its grade, and clears the grade", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
 
   choose(card(mounted, "a2")!.querySelector<HTMLSelectElement>("select[data-attempt-status]")!, "passed");
   await vi.waitFor(() => {
@@ -443,6 +464,7 @@ it("changes a card's status and its grade, and clears the grade", async () => {
 it("takes a pass typed as a word, and says what is not a grade without sending it", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1");
   const grade = () => card(mounted, "a1")!.querySelector<HTMLInputElement>("input[data-attempt-grade]")!;
   const set = () => card(mounted, "a1")!.querySelector<HTMLButtonElement>("button[data-attempt-grade-set]")!;
 
@@ -474,6 +496,7 @@ it("offers a retake of a failed Course, in the next Fall or Spring, keeping both
   await vi.waitFor(() => {
     if (card(mounted, "f1") === null) throw new Error("not drawn");
   });
+  await openCards(mounted, "f1");
   // a planned Attempt is not one to retake
   attempts.push({ id: "p1", courseNumber: "89-111", academicYear: 2027, semester: "spring", status: "planned" });
 
@@ -490,12 +513,14 @@ it("offers a retake of a failed Course, in the next Fall or Spring, keeping both
     basedOn: "v1",
   });
   expect(card(mounted, "f1")).not.toBeNull();
+  await openCards(mounted, "p1");
   expect(card(mounted, "p1")!.querySelector("[data-attempt-retake]")).toBeNull();
 });
 
 it("removes a card", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
 
   card(mounted, "a2")!.querySelector<HTMLButtonElement>("button[data-attempt-remove]")!.click();
 
@@ -521,10 +546,11 @@ it("draws each Warning on the card or the column it points at, and a Program's a
   attemptWarnings = [{ kind: "grade-out-of-range", target: { kind: "attempt", id: "a1" }, value: 191 }];
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
 
   const onA2 = card(mounted, "a2")!.querySelector("[data-card-warnings]")!.textContent;
   expect(onA2).toContain(t("en", "planWarnPrerequisite", { courses: "89-109" }));
-  expect(onA2).toContain(t("en", "planWarnAssuming", { courses: "89-110" }));
+  expect(onA2).toContain(t("en", "planWarnAssuming", { courses: isolated("89-110 Introduction to CS") }));
   expect(card(mounted, "a1")!.querySelector("[data-card-warnings]")!.textContent).toBe(
     t("en", "planWarnGradeRange", { value: 191 }),
   );
@@ -533,7 +559,7 @@ it("draws each Warning on the card or the column it points at, and a Program's a
   );
   expect(column(mounted, "2027-fall")!.querySelector("[data-column-warnings]")).toBeNull();
   expect(mounted.querySelector("[data-plan-warnings]")!.textContent).toContain(
-    t("en", "planWarnRequirementsMissing", { file: "cs-2027", requirements: "electives" }),
+    t("en", "planWarnRequirementsMissing", { program: "cs-2027", requirements: "electives" }),
   );
 
   // a Warning never disables the card it is on
@@ -572,6 +598,7 @@ it("shows each column's credit total as the Plan answer serves it, not the sum o
 it("says the requirements folder could not be read when an edit's answer marks it", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
   expect(mounted.querySelector("[data-plan-unlisted]")).toBeNull();
 
   programWarnings = [{ kind: "requirements-unlisted" }];
@@ -621,8 +648,8 @@ it("fills the Plan from the Suggested Layout, drawing the new cards and the summ
   expect(lastSent("POST", "/api/plan/suggested-layout")?.body).toEqual({ basedOn: "v1" });
   const summary = mounted.querySelector('[role="status"] [data-plan-summary]')!.textContent;
   expect(summary).toContain(t("en", "planLayoutCreated", { count: 1 }));
-  expect(summary).toContain(t("en", "planLayoutSkippedAttempted", { course: "89-110" }));
-  expect(summary).toContain(t("en", "planLayoutSkippedTwice", { course: "89-111" }));
+  expect(summary).toContain(t("en", "planLayoutSkippedAttempted", { course: isolated("89-110 Introduction to CS") }));
+  expect(summary).toContain(t("en", "planLayoutSkippedTwice", { course: isolated("89-111 Data Structures") }));
 });
 
 /** #352: a double major picks whose Suggested Layout the action follows; the first by default. */
@@ -718,7 +745,7 @@ it("says the Suggested Layout added nothing when every Course is already there",
   await vi.waitFor(() => {
     if (!status(mounted).includes(t("he", "planLayoutNothing"))) throw new Error("not said");
   });
-  expect(status(mounted)).toContain(t("he", "planLayoutSkippedAttempted", { course: "89-110" }));
+  expect(status(mounted)).toContain(t("he", "planLayoutSkippedAttempted", { course: isolated("89-110 מבוא למדעי המחשב") }));
 });
 
 it("says what the Suggested Layout needs, by reason, and guesses nothing", async () => {
@@ -785,6 +812,7 @@ it.each([
 ] as const)("sends nothing on a spent revision after $reason, until the re-read is drawn", async ({ reason, said }) => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1", "a2");
   refuseNextEdit = reason;
   const release = holdReads();
   const reads = sent.filter((request) => request.method === "GET" && request.pathname === "/api/plan").length;
@@ -819,6 +847,7 @@ it.each([
 it("releases the controls when the re-read after a spent revision is not served", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1", "a2");
   refuseNextEdit = "state-file-changed";
   refuseNextRead = "state-file-unreadable";
   const release = holdReads();
@@ -897,6 +926,7 @@ it("says when no Cohort is chosen, and starts at the first Attempt", async () =>
 it("shows another Academic Year when asked, so a card can go further than a standard degree", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a2");
   expect(mounted.querySelector('section[data-year="2030"]')).toBeNull();
 
   mounted.querySelector<HTMLButtonElement>("button[data-plan-add-year]")!.click();
@@ -936,16 +966,17 @@ it("keeps a Summer with a deadline open, names what the deadline assumes, and dr
   const summer = column(mounted, "2027-summer")!;
   expect(summer.querySelector("[data-summer-toggle]")).toBeNull();
   const said = summer.querySelector("[data-column-warnings]")!.textContent;
-  expect(said).toContain(t("en", "planWarnDeadline", { name: "First-year progression", courses: "89-111" }));
-  expect(said).toContain(t("en", "planWarnAssuming", { courses: "89-111" }));
+  expect(said).toContain(t("en", "planWarnDeadline", { name: "First-year progression", courses: isolated("89-111 Data Structures") }));
+  expect(said).toContain(t("en", "planWarnAssuming", { courses: isolated("89-111 Data Structures") }));
   expect(mounted.querySelector("[data-plan-warnings]")!.textContent).toContain(
-    t("en", "planWarnDeadline", { name: t("en", "planWarnDeadlineUnnamed"), courses: "89-220" }),
+    t("en", "planWarnDeadline", { name: t("en", "planWarnDeadlineUnnamed"), courses: isolated("89-220 אלגוריתמים") }),
   );
 });
 
 it("keeps a grade half typed on a card when a re-read brings the same grade back", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1");
   type(card(mounted, "a1")!.querySelector<HTMLInputElement>("input[data-attempt-grade]")!, "8");
   attempts = [...attempts, { id: "x1", courseNumber: "89-220", academicYear: 2029, semester: "fall", status: "planned" }];
 
@@ -965,6 +996,7 @@ it("keeps a grade half typed on a card when a re-read brings the same grade back
 it("keeps the board as last read when the server is down, says so once, and recovers", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1", "a2");
   down = true;
 
   removeButton(mounted, "a1").click();
@@ -1000,6 +1032,7 @@ it("keeps the board as last read when the server is down, says so once, and reco
 it("says an edit answered with no view was saved, and draws it from the re-read", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openCards(mounted, "a1", "a2");
   noViewNext = true;
 
   removeButton(mounted, "a1").click();
@@ -1034,10 +1067,191 @@ it("says a refused folder as read or written, never as a file that could not be 
 
   await mount("en", 1);
   await served(mounted);
+  await openCards(mounted, "a1");
   refuseNextEdit = "workspace-refused";
   removeButton(mounted, "a1").click();
   await vi.waitFor(() => {
     if (!status(mounted).includes(t("en", "planFileRefused"))) throw new Error("the refusal was not said");
   });
   expect(status(mounted)).not.toContain(t("en", "planFileUnreadable"));
+});
+
+/**
+ * #462: the Program and its Requirements by name, a `course` Requirement by its Course, and one
+ * nobody has named by its id.
+ */
+it.each([
+  {
+    language: "en",
+    program: "Computer Science",
+    requirements: ["Electives, 6 credits", "89-111 Data Structures"],
+  },
+  { language: "he", program: "מדעי המחשב", requirements: ["בחירה", "89-111 מבני נתונים"] },
+] as const)("names the Program and its unmet Requirements in $language", async ({ language, program, requirements }) => {
+  programNames = [
+    {
+      requirementsFile: "cs-2027",
+      program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
+      requirements: [
+        { id: "electives", name: { he: "בחירה", en: "Electives, 6 credits" } },
+        { id: "course-89-111", course: "89-111" },
+        { id: "course-10-001", course: "10-001" },
+        { id: "unnamed" },
+        { id: "blank", name: { he: "" } },
+      ],
+    },
+  ];
+  planWarnings = [
+    {
+      kind: "requirements-missing",
+      target: { kind: "program", requirementsFile: "cs-2027" },
+      requirementIds: ["electives", "course-89-111", "course-10-001", "unnamed", "blank"],
+    },
+  ];
+  const mounted = await mount(language);
+  await served(mounted);
+
+  expect(mounted.querySelector("[data-plan-warnings]")!.textContent).toBe(
+    t(language, "planWarnRequirementsMissing", {
+      program: isolated(program),
+      requirements: [...requirements.map(isolated), "10-001", "unnamed", "blank"].join("; "),
+    }),
+  );
+});
+
+/** #463: a card is what the Course is, and its controls are one press away. */
+it("keeps a card's controls behind a button that says whether they are open, and its Warnings in front", async () => {
+  attemptWarnings = [{ kind: "grade-out-of-range", target: { kind: "attempt", id: "a1" }, value: 191 }];
+  const mounted = await mount();
+  await served(mounted);
+  const controls = () => card(mounted, "a1")!.querySelectorAll("select, input");
+
+  expect(controls()).toHaveLength(0);
+  expect(card(mounted, "a1")!.querySelector("[data-card-warnings]")).not.toBeNull();
+  expect(toggle(mounted, "a1").getAttribute("aria-expanded")).toBe("false");
+  expect(toggle(mounted, "a1").getAttribute("aria-label")).toBe(
+    t("en", "planCardEditOf", { course: isolated("89-110 Introduction to CS") }),
+  );
+
+  toggle(mounted, "a1").focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(toggle(mounted, "a1").getAttribute("aria-expanded")).toBe("true"));
+  expect(controls()).toHaveLength(3);
+  expect(document.getElementById(toggle(mounted, "a1").getAttribute("aria-controls")!)!.contains(controls()[0]!)).toBe(true);
+  // one card's button opens that card alone, and an open card still drags
+  expect(toggle(mounted, "a2").getAttribute("aria-expanded")).toBe("false");
+  expect(card(mounted, "a1")!.draggable).toBe(true);
+  expect(card(mounted, "a1")!.querySelector("[data-card-warnings]")).not.toBeNull();
+
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(controls()).toHaveLength(0));
+
+  await mount("he");
+  await vi.waitFor(() =>
+    expect(toggle(mounted, "a1").getAttribute("aria-label")).toBe(
+      t("he", "planCardEditOf", { course: isolated("89-110 מבוא למדעי המחשב") }),
+    ),
+  );
+});
+
+it("fits a Semester of five Courses on a 1440 by 900 screen", async () => {
+  const was = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1440, 900);
+  try {
+    attempts = ["a1", "a2", "a3", "a4", "a5"].map((id) => ({
+      id,
+      courseNumber: "89-110",
+      academicYear: 2027,
+      semester: "fall",
+      status: "planned",
+    }));
+    const mounted = await mount();
+    await served(mounted);
+
+    expect(window.innerHeight).toBe(900);
+    expect(card(mounted, "a1")!.getBoundingClientRect().top).toBeGreaterThan(0);
+    expect(column(mounted, "2027-fall")!.getBoundingClientRect().bottom).toBeLessThanOrEqual(900);
+  } finally {
+    await page.viewport(was.width, was.height);
+  }
+});
+
+/**
+ * #463: an edit disables the control it was made with, a move redraws the card in another column,
+ * and a remove takes it away. The answer is held a moment, so the browser drops the focus as it does
+ * against a real server.
+ */
+it("keeps the card open and the focus where it was while its edit is saved", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "a2");
+  const answering = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await answering(input as RequestInfo, init);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return answer;
+  }) as typeof fetch;
+  const control = (name: string) => mounted.querySelector<HTMLElement>(`[data-attempt-${name}="a2"]`)!;
+
+  control("status").focus();
+  choose(control("status") as HTMLSelectElement, "passed");
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+  await vi.waitFor(() => expect(card(mounted, "a2")!.dataset.status).toBe("passed"));
+  expect(document.activeElement).toBe(control("status"));
+
+  control("move").focus();
+  choose(control("move") as HTMLSelectElement, "2028-fall");
+  await vi.waitFor(() => expect(card(column(mounted, "2028-fall")!, "a2")).not.toBeNull());
+  expect(toggle(mounted, "a2").getAttribute("aria-expanded")).toBe("true");
+  expect(document.activeElement).toBe(control("move"));
+
+  control("remove").focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(card(mounted, "a2")).toBeNull());
+  expect(document.activeElement).toBe(column(mounted, "2028-fall"));
+});
+
+it("leaves the focus where the student moved it while an edit was saved", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "a2");
+  const select = mounted.querySelector<HTMLSelectElement>('[data-attempt-status="a2"]')!;
+
+  select.focus();
+  choose(select, "passed");
+  toggle(mounted, "a1").focus();
+
+  await vi.waitFor(() => expect(card(mounted, "a2")!.dataset.status).toBe("passed"));
+  expect(document.activeElement).toBe(toggle(mounted, "a1"));
+});
+
+it("puts the focus back on the control after an edit is refused as stale, once the re-read is drawn", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "a1");
+  refuseNextEdit = "state-file-changed";
+  const release = holdReads();
+  const set = mounted.querySelector<HTMLButtonElement>('[data-attempt-grade-set="a1"]')!;
+
+  set.focus();
+  set.click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+  release();
+
+  await vi.waitFor(() => expect(set.disabled).toBe(false));
+  expect(document.activeElement).toBe(set);
+  expect(toggle(mounted, "a1").getAttribute("aria-expanded")).toBe("true");
+});
+
+it("puts the focus on the Summer's button when its only card is removed and it collapses", async () => {
+  attempts = [...attempts, { id: "s1", courseNumber: "89-220", academicYear: 2028, semester: "summer", status: "planned" }];
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "s1");
+
+  removeButton(mounted, "s1").focus();
+  removeButton(mounted, "s1").click();
+
+  await vi.waitFor(() => expect(card(mounted, "s1")).toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelector('button[data-summer-toggle="2028"]'));
 });
