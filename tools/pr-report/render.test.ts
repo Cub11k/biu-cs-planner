@@ -684,6 +684,7 @@ describe("a directory only test titles were read from", () => {
 
     expect(markdown).toContain("`tools/`, `scripts/` are in neither graph");
     expect(markdown).toContain("What they do have is");
+    expect(markdown).toContain("no exported type covers them.");
     expect(markdown).toContain("`tools/`, `scripts/` have none because they are outside");
     expect(markdown).not.toContain("are in neither graph, in no exported-type list and in no coverage row: a module graph of the tooling says nothing about the app, and `vitest.config.ts` leaves it out of coverage deliberately. What it does");
   });

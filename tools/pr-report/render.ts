@@ -291,7 +291,7 @@ const nTests = (n: number): string => `${n} ${n === 1 ? "test" : "tests"}`;
  * not run are named as unchecked and the files it did run are checked exactly — which is the
  * difference between saying which run and presenting one run's number as another's.
  *
- * Since #163 that run is both projects, so a file it did not run is no longer the expected
+ * Since #163 that run is every project, so a file it did not run is no longer the expected
  * shape of the page but a run that came up short, and #257 is the observation that one once
  * did. That is why the files are named as well as counted (`missing`), and why the summary row
  * leads with them.
@@ -982,7 +982,7 @@ export function render(report: Report): string {
   if (anyTestOnly) {
     out.push(
       `Nothing above says anything about ${dirList(testOnlyDirs)}, in either direction: no ` +
-        `coverage number, no graph and no exported type covers ${they}. What ${they} ` +
+        `coverage number, no graph and no exported type covers ${one ? "it" : "them"}. What ${they} ` +
         `${one ? "has" : "have"} is ${whatItHas}` +
         `${titlesOnly.length ? ", in the fold above, each marked *titles only*" : ""} — ` +
         `read ${titlesOnly.length ? "those, and " : ""}the diff, which for ` +

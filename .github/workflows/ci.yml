@@ -8,10 +8,11 @@
 # Node-only APIs where possible, so `bunx` and `deno run npm:` work too" (docs/design.md,
 # "CLI and distribution") is a property nothing else touches. The browser job runs the
 # geometry assertions in a real Chromium, which is the only place a right-to-left week
-# and a bidi-reordered time range can be looked at (issue #45).
+# and a bidi-reordered time range can be looked at (issue #45), and then the end-to-end
+# flows, which need the same Chromium (issue #465).
 #
 # `npm test` is the two test jobs together: the matrix runs `npm run test:node` and the
-# browser job runs `npm run test:browser`. Split because they want different machines --
+# browser job runs `npm run test:browser` and `npm run test:e2e`. Split because they want different machines --
 # and because the matrix passing on a runner with no Chromium on it is itself the claim
 # that the node project needs no browser. release.yml is the one place that still runs
 # `npm test` whole, because a tag on master runs that workflow and not this one.
@@ -130,6 +131,15 @@ jobs:
           npm run test:browser -- --reporter=default --reporter=json \
             --outputFile.json=browser-test-results.json 2>&1 | tee browser-test-output.txt
 
+      # The built page, driven on the real server (#465). It builds what it drives.
+      # Run even when the geometry failed, so one red run says what both have to say.
+      - name: End to end
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          npm run test:e2e -- --reporter=default --reporter=json \
+            --outputFile.json=e2e-test-results.json 2>&1 | tee e2e-test-output.txt
+
       # Only on failure, and kept a week: a flake is evidence only if what it printed and drew
       # outlives the run, and a re-run that passes overwrites nothing here. `.vitest/` is a
       # hidden folder, which upload-artifact skips unless told. An upload uses the runner's own
@@ -142,6 +152,8 @@ jobs:
           path: |
             browser-test-output.txt
             browser-test-results.json
+            e2e-test-output.txt
+            e2e-test-results.json
             .vitest/attachments/
           include-hidden-files: true
           if-no-files-found: ignore

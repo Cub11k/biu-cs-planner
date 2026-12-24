@@ -3,7 +3,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
 
 /**
- * Two projects, because two different questions are being asked.
+ * Three projects, because three different questions are being asked.
  *
  * `node` is everything that can answer without a browser: `core`, `app` and `server`, plus
  * the `web` modules that keep the browser at arm's length — they take what they need of it
@@ -14,21 +14,26 @@ import { configDefaults, defineConfig } from "vitest/config";
  * resolve, whether Chromium can draw Hebrew at all. `renderToStaticMarkup` returns a
  * string and jsdom has no layout engine, so neither can be asked there (issue #45).
  *
- * The browser project needs a Chromium on the machine, and `npm install` does not put one
+ * `e2e` is whether the pieces fit: the built page in Chromium, served by the real server on a
+ * temporary Workspace, with nothing faked (issue #465). `e2e/build.ts` builds `dist/` first.
+ *
+ * The browser and e2e projects need a Chromium on the machine, and `npm install` does not put one
  * there: `playwright@1.63` ships no install script at all, so nothing downloads a browser
  * unless something asks. `npm run install:browsers` asks. (Were a future version to bring
  * the postinstall back, `--ignore-scripts` would stop it, so this stays the way it is
  * rather than becoming implicit again.) Without a browser, `npm run test:node` runs the
  * whole node project and passes.
  *
- * **Coverage is collected from both projects**, which is why `npm run coverage` names no
+ * **Coverage is collected from the node and browser projects**, which is why `npm run coverage` names no
  * project and therefore does need a browser. Measured on this tree, the node project alone
  * reported `web/src/history.ts` at 68.51% of statements and 53.84% of functions, and
  * `web/src/settings.ts` at 42.66% and 43.47%, while 18 browser tests exercised the first and
  * the second is reached through a page. Both read 100% of functions once the browser project
  * is counted, and the repository's never-entered functions drop from 38 to 12. A number that
  * calls tested code untested is one a reader learns to discount, and then the measurement is
- * worth nothing (issue #163).
+ * worth nothing (issue #163). The e2e project runs there too, and adds nothing to the numbers: its
+ * code runs in a server and a page of its own. It runs so that the PR report's count of the tests
+ * is checked against a whole run.
  */
 export default defineConfig({
   test: {
@@ -84,6 +89,16 @@ export default defineConfig({
             viewport: { width: 1920, height: 900 },
             instances: [{ browser: "chromium" }],
           },
+        },
+      },
+      {
+        test: {
+          name: "e2e",
+          include: ["e2e/**/*.test.ts"],
+          globalSetup: ["e2e/build.ts"],
+          // after the other two projects, so its waits are not shared with a machine running them
+          sequence: { groupOrder: 1 },
+          testTimeout: 60_000,
         },
       },
     ],
