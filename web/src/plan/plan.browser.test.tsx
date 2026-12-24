@@ -54,6 +54,8 @@ let nextId: number;
 let refuseNextEdit: string | undefined;
 /** While set, a read of the Plan waits on it, so a test can look at the screen mid-re-read (#377). */
 let heldRead: Promise<void> | undefined;
+/** While set, an edit to an Attempt is made and its answer waits on it, so a test can look at the screen mid-save (#479). */
+let heldEdit: Promise<void> | undefined;
 /** The reason the next read of the Plan is refused with, rather than served. */
 let refuseNextRead: string | undefined;
 /** What New Plan from Suggested Layout answers: Attempts it creates, or a reason it cannot. */
@@ -103,6 +105,7 @@ beforeEach(() => {
   nextId = 1;
   refuseNextEdit = undefined;
   heldRead = undefined;
+  heldEdit = undefined;
   refuseNextRead = undefined;
   layout = { create: [], skipped: [] };
   canUndo = false;
@@ -181,6 +184,7 @@ beforeEach(() => {
         });
       }
       version += 1;
+      if (heldEdit !== undefined) await heldEdit;
       if (noViewNext) {
         noViewNext = false;
         return json({ noView: true, version: `v${version}`, warnings: [] });
@@ -1178,35 +1182,35 @@ it("fits a Semester of five Courses on a 1440 by 900 screen", async () => {
 
 /**
  * #463: an edit disables the control it was made with, a move redraws the card in another column,
- * and a remove takes it away. The answer is held a moment, so the browser drops the focus as it does
- * against a real server.
+ * and a remove takes it away. Each answer is held until the browser has dropped the focus, as it does
+ * against a real server, and never for a time a busy machine can outlast (#479).
  */
 it("keeps the card open and the focus where it was while its edit is saved", async () => {
   const mounted = await mount();
   await served(mounted);
   await openCards(mounted, "a2");
-  const answering = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const answer = await answering(input as RequestInfo, init);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    return answer;
-  }) as typeof fetch;
+  const saving = async (edit: () => unknown): Promise<void> => {
+    let release!: () => void;
+    heldEdit = new Promise((resolve) => (release = resolve));
+    await edit();
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+    release();
+  };
   const control = (name: string) => mounted.querySelector<HTMLElement>(`[data-attempt-${name}="a2"]`)!;
 
   control("status").focus();
-  choose(control("status") as HTMLSelectElement, "passed");
-  await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+  await saving(() => choose(control("status") as HTMLSelectElement, "passed"));
   await vi.waitFor(() => expect(card(mounted, "a2")!.dataset.status).toBe("passed"));
   expect(document.activeElement).toBe(control("status"));
 
   control("move").focus();
-  choose(control("move") as HTMLSelectElement, "2028-fall");
+  await saving(() => choose(control("move") as HTMLSelectElement, "2028-fall"));
   await vi.waitFor(() => expect(card(column(mounted, "2028-fall")!, "a2")).not.toBeNull());
   expect(toggle(mounted, "a2").getAttribute("aria-expanded")).toBe("true");
   expect(document.activeElement).toBe(control("move"));
 
   control("remove").focus();
-  await userEvent.keyboard("{Enter}");
+  await saving(() => userEvent.keyboard("{Enter}"));
   await vi.waitFor(() => expect(card(mounted, "a2")).toBeNull());
   expect(document.activeElement).toBe(column(mounted, "2028-fall"));
 });
