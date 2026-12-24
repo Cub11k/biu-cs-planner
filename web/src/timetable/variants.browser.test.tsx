@@ -497,6 +497,30 @@ it("still takes the Launch Token out of the fragment, and opens the tab the URL 
   }
 });
 
+/** The tile of one Group of the Course chosen. */
+const tileOf = (mounted: HTMLElement, group: string): HTMLElement => {
+  const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].find((tile) => tile.textContent?.includes(`· ${group}`));
+  if (found === undefined) throw new Error(`no tile for ${group}`);
+  return found;
+};
+
+/** The screen with the Course chosen and one of its Groups clicked, while the first read is held by the test. */
+async function chooseBeforeTheRead(group: string): Promise<HTMLElement> {
+  const mounted = document.createElement("div");
+  host = mounted;
+  document.body.append(mounted);
+  root = createRoot(mounted);
+  render("en", 0);
+  const course = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll("aside button")].find((b) => b.textContent?.includes("89-110"));
+    if (found === undefined) throw new Error("no Course to choose");
+    return found as HTMLButtonElement;
+  });
+  course.click();
+  (await vi.waitFor(() => tileOf(mounted, group))).click();
+  return mounted;
+}
+
 /**
  * #454: a click made before the first read, for a Variant the URL names and the read then does not
  * list, is dropped and said so. Sent, it would make the Variant somebody deleted again.
@@ -516,23 +540,7 @@ it.each([
     if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
     return served(input, init);
   }) as typeof fetch;
-  const mounted = document.createElement("div");
-  host = mounted;
-  document.body.append(mounted);
-  root = createRoot(mounted);
-  render("en", 0);
-  const course = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("aside button")].find((b) => b.textContent?.includes("89-110"));
-    if (found === undefined) throw new Error("no Course to choose");
-    return found as HTMLButtonElement;
-  });
-  course.click();
-  const tile = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].find((t) => t.textContent?.includes("· 02"));
-    if (found === undefined) throw new Error("no tile");
-    return found;
-  });
-  tile.click();
+  const mounted = await chooseBeforeTheRead("02");
   await until(() => expect(mounted.textContent).toContain(t("en", "picksHeld")));
 
   release();
@@ -544,4 +552,78 @@ it.each([
   }
   expect(saves()).toHaveLength(sent);
   if (variants.length > 0) expect(fake.variants.map((held) => held.name)).toEqual(["A", "B"]);
+});
+
+/** Presses New variant or Duplicate, leaving the name to the server, which calls it C. */
+async function makeAnother(mounted: HTMLElement, which: "create" | "duplicate"): Promise<void> {
+  action(mounted, which).click();
+  if (which === "duplicate") return;
+  await nameField(mounted);
+  action(mounted, "save").click();
+}
+
+/** #451: a save that landed with no week to show still says which Variant it made. */
+it.each(["create", "duplicate"] as const)("shows the Variant made when its %s is answered with no view", async (which) => {
+  const mounted = await openWeek();
+  await until(() => expect(selectedTab(mounted)).toBe("B"));
+  fake.noViewNext = true;
+
+  await makeAnother(mounted, which);
+
+  await until(() => expect(selectedTab(mounted)).toBe("C"));
+  expect(fake.noViewNext).toBe(false);
+});
+
+it.each([
+  ["create", false],
+  ["create", true],
+  ["duplicate", false],
+  ["duplicate", true],
+] as const)("leaves the student on the tab chosen while a %s was saved (no view: %s)", async (which, noView) => {
+  const mounted = await openWeek();
+  await until(() => expect(selectedTab(mounted)).toBe("B"));
+  let release = (): void => {};
+  fake.saveGate = new Promise((resolve) => (release = resolve));
+  fake.noViewNext = noView;
+  await makeAnother(mounted, which);
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+  const shown: Array<string | undefined> = [];
+  const watcher = new MutationObserver(() => shown.push(selectedTab(mounted)));
+  watcher.observe(mounted, { subtree: true, attributes: true, childList: true });
+
+  release();
+
+  await until(() => expect(tabNames(mounted)).toContain("C"));
+  watcher.disconnect();
+  expect(selectedTab(mounted)).toBe("A");
+  // nor was the new one shown for a moment
+  expect(new Set(shown)).toEqual(new Set(["A"]));
+});
+
+it("sends the next click held since before the first read on the revision of a tab chosen meanwhile", async () => {
+  const served = globalThis.fetch;
+  let read = (): void => {};
+  const held = new Promise<void>((resolve) => (read = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    return served(input, init);
+  }) as typeof fetch;
+  const mounted = await chooseBeforeTheRead("01");
+  tileOf(mounted, "02").click();
+  let save = (): void => {};
+  fake.saveGate = new Promise((resolve) => (save = resolve));
+  read();
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+
+  save();
+
+  await until(() => expect(saves()).toHaveLength(2));
+  expect(saves().map((request) => (request.body as { basedOn: string }).basedOn)).toEqual(["v0", "v1"]);
+  await until(() => expect(fake.variants[1]!.picks.map((pick) => pick.groupNumber)).toEqual(["02"]));
+  expect(selectedTab(mounted)).toBe("A");
 });

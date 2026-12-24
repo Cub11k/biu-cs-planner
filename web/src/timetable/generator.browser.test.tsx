@@ -60,6 +60,8 @@ let editGate: Promise<void> | undefined;
 let answered = 0;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
+/** Set to answer a candidate made with no view (#451). */
+let noView: boolean;
 
 beforeEach(() => {
   startedAt = `${location.pathname}${location.search}${location.hash}`;
@@ -69,6 +71,7 @@ beforeEach(() => {
   editGate = undefined;
   answered = 0;
   answersAbout = undefined;
+  noView = false;
 });
 afterEach(() => {
   history.replaceState(null, "", startedAt);
@@ -110,6 +113,9 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       picks: body.choices.map((choice) => ({ ...choice, meetings: [] })),
       tray: ["89-110"],
     });
+    if (noView) {
+      return Response.json({ noView: true, variantName: "A (generated 1)", variantPosition: 2, version: `v${fake.version}`, warnings: [] });
+    }
     return rest(pathname.replace("/variants/generated", "?variant=A%20(generated%201)&position=2"));
   }) as typeof fetch;
 
@@ -170,8 +176,12 @@ it("lists the candidates best first, each with its four numbers in words", async
   expect(said()).toBeUndefined();
 });
 
-it("makes a Variant of the candidate pressed, and shows its tab", async () => {
+it.each([
+  ["a week", false],
+  ["no view", true],
+] as const)("makes a Variant of the candidate pressed, and shows its tab when answered with %s", async (_what, without) => {
   await openPane();
+  noView = without;
 
   make(1).click();
 

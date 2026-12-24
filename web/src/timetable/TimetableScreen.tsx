@@ -14,6 +14,7 @@ import {
   type StateFileVersion,
   type TimetableQuery,
   type TimetableResult,
+  type VariantShown,
 } from "./picks.ts";
 import {
   createVariant,
@@ -73,7 +74,7 @@ import { fetchExams } from "./exams.ts";
  * File holds every Semester, so its revision would happily accept a Pick saved into the
  * wrong one. A click is answered by the week it was made on or not at all.
  */
-type HeldClick = { group: WeekGroup; query: TimetableQuery };
+type HeldClick = { group: WeekGroup; query: TimetableQuery; tabsBefore: number };
 
 /** A served Timetable answer: what an edit can be sent on. */
 type Served = Extract<TimetableResult, { kind: "served" }>;
@@ -117,6 +118,9 @@ const sameBlockedTime =
 /** The Group picked for this one's Course and Lesson Type. */
 const pickedInSlot = (on: Served, group: WeekGroup): string | undefined =>
   on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType)?.groupNumber;
+
+/** What the screen does about the Variant an edit that landed is about. */
+type Follow = (about: VariantShown) => void;
 
 /** The tab a student chose: a Variant's name, and its position for when two share it (#322). */
 type VariantWanted = { name: string; position: number | undefined };
@@ -472,6 +476,8 @@ function SemesterTimetable({
    * carries the name.
    */
   const variantWanted = useRef<VariantWanted | undefined>(undefined);
+  /** How many times the student chose a tab, so an edit's answer can tell they did since it was made (#451). */
+  const tabsChosen = useRef(0);
   /**
    * Seeded once from the URL, so a reload opens the tab that was open (#325) — the server answers
    * with the primary when it no longer exists, and the page follows that answer below.
@@ -611,14 +617,24 @@ function SemesterTimetable({
    * What the screen does with the answer to any edit it sent — a Pick, and every Variant edit
    * after #281, which all answer with the Timetable and can all be refused the same ways.
    *
-   * `follow` runs on a served answer only, for an edit that moves which Variant the student is
-   * looking at: the one just made, renamed or made primary, and the primary after a delete.
+   * `follow` runs once the edit landed, on the answer's week or the Variant a `no-view` names (#451),
+   * for an edit that moves which Variant the student is looking at: the one just made, renamed or made
+   * primary, and the primary after a delete.
+   *
+   * `tabsBefore` is `tabsChosen` when the edit was made. A student who chose a tab since keeps it: the
+   * answer is not followed, and a week of the tab they left is read again rather than drawn.
    */
   const settle = useCallback(
-    (
-      answer: TimetableResult,
-      follow?: (served: Extract<TimetableResult, { kind: "served" }>) => void,
-    ): TimetableResult => {
+    (answer: TimetableResult, tabsBefore: number, follow?: Follow): TimetableResult => {
+    // The revision on screen may be spent, so the undo buttons wait for a re-read, as they do after a
+    // step, and so does an edit made before it lands (`waitingForAnswerReread`, #440).
+    const readAgain = (): void => {
+      keptWhenAwaitBegan.current = readsKeptNow.current;
+      setAwaitingFrom(onScreen.current);
+      dropRead();
+      setRereads((count) => count + 1);
+    };
+    const chosenSince = tabsChosen.current !== tabsBefore;
     // Not saved, and answered after the student left, so nothing below is drawn. The one reason left
     // out may have saved.
     if (
@@ -665,12 +681,10 @@ function SemesterTimetable({
             ? "editSavedRereading"
             : "saveUnconfirmed",
       );
-      // and the undo buttons wait for that re-read, as they do after a step: a press sent
-      // on a revision this click may have spent would come back `historyStale`
-      keptWhenAwaitBegan.current = readsKeptNow.current;
-      setAwaitingFrom(onScreen.current);
-      dropRead();
-      setRereads((count) => count + 1);
+      if (answer.kind === "no-view" && answer.variantName !== undefined && !chosenSince) {
+        follow?.({ variantName: answer.variantName, variantPosition: answer.variantPosition });
+      }
+      readAgain();
       onEdited(answer.kind === "no-view" ? answer.warnings : undefined);
       return answer;
     }
@@ -678,6 +692,15 @@ function SemesterTimetable({
     // was made on is still what was read, and the click was not saved.
     if (answer.kind === "refused" && answer.reason === undefined) {
       setHeldLost(true);
+      return answer;
+    }
+    if (
+      answer.kind === "served" &&
+      chosenSince &&
+      (answer.variantName !== variantWanted.current?.name || answer.variantPosition !== variantWanted.current.position)
+    ) {
+      readAgain();
+      onEdited(answer.warnings);
       return answer;
     }
     if (answer.kind === "served") follow?.(answer);
@@ -720,6 +743,7 @@ function SemesterTimetable({
       basedOn: StateFileVersion,
       query: TimetableQuery,
       sentOn: TimetableState,
+      tabsBefore: number,
     ): Promise<TimetableResult> => {
       const slot = { courseNumber: group.courseNumber, lessonType: group.lessonType };
       const done = remove
@@ -738,7 +762,7 @@ function SemesterTimetable({
           );
 
       return done.then((answer) => {
-        settle(answer);
+        settle(answer, tabsBefore);
         const mayHaveSaved = answer.kind !== "refused" || answer.reason === "save-revision-unreadable";
         if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), group.number);
         if (
@@ -815,14 +839,15 @@ function SemesterTimetable({
    */
   const sendEdit = (
     edit: TimetableEdit,
-    follow?: (served: Extract<TimetableResult, { kind: "served" }>) => void,
+    follow?: Follow,
     still?: HeldEdit["still"],
   ): Promise<TimetableResult | undefined> => {
     if (timetable.kind !== "served") return Promise.resolve(undefined);
     retireNotices();
+    const tabsBefore = tabsChosen.current;
     const sendOn = (on: Served): Promise<TimetableResult> => {
       const query = { academicYear, semester, variant: on.variantName, position: on.variantPosition };
-      return edit(query, on.version).then((answer) => settle(answer, follow));
+      return edit(query, on.version).then((answer) => settle(answer, tabsBefore, follow));
     };
     return holding() ? hold(timetable, sendOn, still) : sendOn(timetable);
   };
@@ -933,13 +958,14 @@ function SemesterTimetable({
   /** Showing another tab: a re-read of the same question, never a State File edit. */
   const showVariant = (name: string, position: number): void => {
     variantWanted.current = { name, position };
+    tabsChosen.current += 1;
     setReapplyOffer(undefined);
     setRereads((count) => count + 1);
   };
 
   /** After an edit that moves the student to a Variant, the page asks about that one from now on. */
-  const followAnswer = (served: Extract<TimetableResult, { kind: "served" }>): void => {
-    variantWanted.current = { name: served.variantName, position: served.variantPosition };
+  const followAnswer: Follow = (about) => {
+    variantWanted.current = { name: about.variantName, position: about.variantPosition };
   };
 
   const variantEdits =
@@ -1183,7 +1209,7 @@ function SemesterTimetable({
           };
 
     if (timetable.kind !== "served") {
-      setHeld((waiting) => [...waiting, { group, query }]);
+      setHeld((waiting) => [...waiting, { group, query, tabsBefore: tabsChosen.current }]);
       return;
     }
     // Only a served answer knows this, and `picked` is a `boolean` once it does. A click on
@@ -1194,6 +1220,7 @@ function SemesterTimetable({
 
   /** One Pick or its removal, on the week on screen, or held for the re-read it waits on (#334, #440). */
   const sendPick = (group: WeekGroup, remove: boolean, query: TimetableQuery, on: Served): void => {
+    const tabsBefore = tabsChosen.current;
     if (holding()) {
       void hold(
         on,
@@ -1201,7 +1228,7 @@ function SemesterTimetable({
           // already so, by the click before it or another writer: nothing to send, as for `held` below
           isPicked(next.picks, group) !== remove
             ? Promise.resolve(next)
-            : save(group, remove, next.version, { ...query, position: next.variantPosition }, next),
+            : save(group, remove, next.version, { ...query, position: next.variantPosition }, next, tabsBefore),
         // over a Group another writer picked there since it is dropped, for the student to look first:
         // a Pick would replace it, and a removal, sent by Lesson Type, would remove it
         (next) => {
@@ -1217,7 +1244,7 @@ function SemesterTimetable({
       );
       return;
     }
-    void save(group, remove, on.version, query, on);
+    void save(group, remove, on.version, query, on, tabsBefore);
   };
 
   /**
@@ -1271,6 +1298,14 @@ function SemesterTimetable({
     }
     // this revision has already been refused once; the re-read it triggered is what to wait for
     if (refusedOn.current === timetable) return;
+    // the click before this one was answered over a tab chosen since, so its week was not drawn and
+    // the revision on screen is spent: the read of that tab is what to wait for (#451)
+    if (awaitingFrom === timetable) {
+      if (readsKept <= keptWhenAwaitBegan.current) return;
+      setHeld([]);
+      setHeldLost(true);
+      return;
+    }
 
     // The screen is being asked about another week now, so the answer this click is waiting
     // for is never coming. It is dropped rather than sent on this week's revision, which one
@@ -1323,7 +1358,7 @@ function SemesterTimetable({
 
     sending.current = true;
     const sentOn = timetable;
-    void save(next.group, false, timetable.version, next.query, sentOn).then((answer) => {
+    void save(next.group, false, timetable.version, next.query, sentOn, next.tabsBefore).then((answer) => {
       sending.current = false;
       // This click is spent either way. A refused one is not re-sent — that is #104 — but the
       // rest of the queue must not be fired at the revision that refused it — nor at one an
@@ -1340,7 +1375,7 @@ function SemesterTimetable({
       }
       setHeld((waiting) => waiting.slice(1));
     });
-  }, [held, timetable, save, academicYear, semester, readsKept, onScreen]);
+  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom]);
 
   // one spelling of the year on the whole screen: the header and the sidebar disagreeing
   // about 2026-27 and 2027 reads as if a different year were the one missing
