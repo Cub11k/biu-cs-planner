@@ -15,12 +15,14 @@ const candidatesQuerySchema = z.object({
 
 /**
  * One candidate to make a Variant of: the Variant it was generated for, and a Group for each Lesson
- * Type. A Group is named and its Meetings are not sent: the snapshot is taken from the Catalog.
+ * Type. A Group is named and its Meetings are not sent: the snapshot is taken from the Catalog. Of a
+ * Course with several Offerings, `semesters` says which one the Group is of.
  */
 const choiceSchema = z.object({
   courseNumber: groupPickSchema.shape.courseNumber,
   lessonType: groupPickSchema.shape.lessonType,
   groupNumber: groupPickSchema.shape.groupNumber,
+  semesters: z.array(semesterSchema).max(3).optional(),
 });
 const candidateSchema = z.object({
   variant: nameSchema,

@@ -65,7 +65,8 @@ export type TrayOffering = {
  * Not the union of the Offerings' Lesson Types: a Lesson Type only one Offering has would be a chip
  * the student could never fill by picking within the Offering they are in.
  *
- * Exported for the Generator, which chooses among the Groups of the Offering the Tray describes (#444).
+ * Exported for the Generator, which tries this Offering first and offers no combination the Tray would
+ * read as an Offering with other Lesson Types (#450).
  */
 export function offeringFor<Offered extends TrayOffering>(
   offerings: readonly Offered[] | undefined,

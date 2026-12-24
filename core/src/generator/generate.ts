@@ -1,12 +1,15 @@
-import { daySchema, type Day, type Group, type Semester } from "../catalog/schema.ts";
+import { daySchema, type Day, type Offering, type Semester } from "../catalog/schema.ts";
 import { clockAsEnd, clockAsStart } from "../clock.ts";
+import type { GroupPick } from "../state/schema.ts";
+import { offeringFor } from "../state/tray.ts";
 import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timetable/clashes.ts";
 
 /**
  * The Generator (GLOSSARY.md): the clash-free Group combinations of one Tray, best first.
  *
  * A candidate is one Group for every Lesson Type of every Tray Course whose Offering is known. The
- * search is depth first over those Lesson Types and leaves a branch at its first Clash.
+ * search is depth first over those Lesson Types and leaves a branch at its first Clash. A Course with
+ * several Offerings in the Semester is tried through each, all its Groups from one of them (#450).
  *
  * **Ranked by a fixed default order**: fewer minutes inside a Blocked Time, then more free days,
  * then fewer gap minutes, then a later earliest start. A Blocked Time is ranked against and never a
@@ -20,10 +23,21 @@ import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timeta
  * shortcut: a stopped search has varied the last Lesson Types most and the first ones least, so its
  * best may not be the best there is. Six Courses of ten combinations each already reach the time limit;
  * skipping branches that cannot beat the list by Blocked Times or free days was measured and did not help.
+ *
+ * shortcut: a Pick does not say which Offering it is of, so a combination the Tray would read as an
+ * earlier Offering with more Lesson Types is not a candidate; lift that if Picks ever name their Offering.
  */
 
-/** A Tray Course and the Groups of its Offering, or `undefined` when no Offering of it is known. */
-export type GeneratorCourse = { courseNumber: string; groups: readonly Group[] | undefined };
+/** What the search needs of an Offering, which a Catalog Offering satisfies. */
+type GeneratorOffering = Pick<Offering, "courseNumber" | "semesters" | "groups">;
+
+export type GeneratorCourse = {
+  courseNumber: string;
+  /** Every Offering of the Course in the Semester, in listing order; none when none is known. */
+  offerings: readonly GeneratorOffering[];
+  /** The Variant's Picks of the Course: the Offering they belong to is tried first. */
+  picks: readonly GroupPick[];
+};
 
 export type GeneratorLimits = {
   /** Combinations visited, partial ones included, so a search that finds nothing is bounded too. */
@@ -45,7 +59,13 @@ export type GeneratorInput = {
 };
 
 /** One Group of a candidate, named as a Pick names it. */
-export type GroupChoice = { courseNumber: string; lessonType: string; groupNumber: string };
+export type GroupChoice = {
+  courseNumber: string;
+  lessonType: string;
+  groupNumber: string;
+  /** Which Offering, by its Semesters, when the Course has several here: each may number from 01. */
+  semesters?: Semester[] | undefined;
+};
 
 export type Candidate = {
   choices: GroupChoice[];
@@ -102,7 +122,7 @@ const byDay = (spans: readonly WeeklySpan[]): Range[][] =>
   DAYS.map((day) => merged(spans.flatMap((span) => (span.day === day ? (rangeOf(span) ?? []) : []))));
 
 /** A Group with what the ranking reads off its Meetings, worked out once and not per combination. */
-type Choice = PickedGroup & { busy: Range[][]; earliestStart: string | null };
+type Choice = PickedGroup & { named: GroupChoice; busy: Range[][]; earliestStart: string | null };
 
 /** The schemas admit only zero-padded clocks, which sort chronologically (ADR-0012). */
 const earliest = (starts: readonly (string | null)[]): string | null =>
@@ -123,7 +143,7 @@ function candidateOf(chosen: readonly Choice[], blocked: readonly Range[][]): Ca
     });
   });
   return {
-    choices: chosen.map(({ courseNumber, lessonType, number }) => ({ courseNumber, lessonType, groupNumber: number })),
+    choices: chosen.map((choice) => choice.named),
     blockedMinutes,
     freeDays,
     gapMinutes,
@@ -150,13 +170,8 @@ export function generateCandidates(input: GeneratorInput): Generated {
   const inSemester = (span: WeeklySpan): boolean => span.semester === input.semester;
 
   const leftOut: LeftOutCourse[] = [];
-  /** One slot per Lesson Type of each Course: the Groups it can be filled with. */
-  const slots: Choice[][] = [];
-  for (const { courseNumber, groups } of input.courses) {
-    if (groups === undefined || groups.length === 0) {
-      leftOut.push({ courseNumber, why: groups === undefined ? "no-offering" : "no-groups" });
-      continue;
-    }
+  /** One slot per Lesson Type of an Offering: the Groups it can be filled with. */
+  const slotsOf = ({ courseNumber, semesters, groups }: GeneratorOffering, several: boolean): Choice[][] => {
     const byType = new Map<string, Choice[]>();
     for (const { lessonType, number, meetings } of groups) {
       const slot = byType.get(lessonType) ?? [];
@@ -165,13 +180,39 @@ export function generateCandidates(input: GeneratorInput): Generated {
         courseNumber,
         lessonType,
         number,
+        named: { courseNumber, lessonType, groupNumber: number, ...(several ? { semesters } : {}) },
         meetings: held,
         busy: byDay(held),
         earliestStart: earliest(held.map((meeting) => (rangeOf(meeting) === undefined ? null : meeting.start))),
       });
       byType.set(lessonType, slot);
     }
-    slots.push(...byType.values());
+    return [...byType.values()];
+  };
+
+  /** One entry per Course: the slots of each of its Offerings, and whether the Tray would read a choice as that one. */
+  const courses: { slots: Choice[][]; readAsItself: (chosen: readonly Choice[]) => boolean }[][] = [];
+  for (const { courseNumber, offerings, picks } of input.courses) {
+    const several = offerings.length > 1;
+    const first = offeringFor(offerings, courseNumber, picks);
+    const ways = [...offerings]
+      .sort((a, b) => Number(b === first) - Number(a === first))
+      .filter((offering) => offering.groups.length > 0)
+      .map((offering) => {
+        const slots = slotsOf(offering, several);
+        return {
+          slots,
+          // the Offering read holds every Group chosen, so as many Lesson Types are the same ones
+          readAsItself: (chosen: readonly Choice[]): boolean => {
+            if (!several) return true;
+            const made = chosen.slice(-slots.length).map(({ named, meetings }) => ({ ...named, meetings: [...meetings] }));
+            const read = offeringFor(offerings, courseNumber, made);
+            return new Set(read?.groups.map((group) => group.lessonType)).size === slots.length;
+          },
+        };
+      });
+    if (ways.length === 0) leftOut.push({ courseNumber, why: first === undefined ? "no-offering" : "no-groups" });
+    else courses.push(ways);
   }
 
   const blocked = byDay(input.blockedTimes.filter(inSemester));
@@ -190,26 +231,37 @@ export function generateCandidates(input: GeneratorInput): Generated {
   let stopped: Generated["stopped"] = null;
   let iterations = 0;
 
-  const visit = (chosen: readonly Choice[]): void => {
-    const slot = slots[chosen.length];
-    if (slot === undefined) {
+  /** Tries each Offering of one Course, and for every way to fill its slots goes on to the next Course. */
+  const visitCourse = (chosen: readonly Choice[], index: number): void => {
+    const ways = courses[index];
+    if (ways === undefined) {
       const candidate = candidateOf(chosen, blocked);
       const at = candidates.findIndex((held) => ranksBefore(candidate, held));
       candidates.splice(at === -1 ? candidates.length : at, 0, candidate);
       candidates.length = Math.min(candidates.length, top);
       return;
     }
-    for (const group of slot) {
-      if (stopped !== null) return;
-      if (iterations >= maxIterations) stopped = "iterations";
-      else if (now() >= deadline) stopped = "time";
-      if (stopped !== null) return;
-      iterations += 1;
-      if (!chosen.some((other) => clash(other, group))) visit([...chosen, group]);
+    for (const { slots, readAsItself } of ways) {
+      const fill = (held: readonly Choice[], filled: number): void => {
+        const slot = slots[filled];
+        if (slot === undefined) {
+          if (readAsItself(held)) visitCourse(held, index + 1);
+          return;
+        }
+        for (const group of slot) {
+          if (stopped !== null) return;
+          if (iterations >= maxIterations) stopped = "iterations";
+          else if (now() >= deadline) stopped = "time";
+          if (stopped !== null) return;
+          iterations += 1;
+          if (!held.some((other) => clash(other, group))) fill([...held, group], filled + 1);
+        }
+      };
+      fill(chosen, 0);
     }
   };
   // with nothing to choose there is no candidate, rather than one that chooses nothing
-  if (slots.length > 0) visit([]);
+  if (courses.length > 0) visitCourse([], 0);
 
   return { candidates, leftOut, stopped };
 }

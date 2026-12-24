@@ -20,7 +20,16 @@ const tirgul = (number: string, ...meetings: Meeting[]): Group => ({
   ...group(number, ...meetings),
   lessonType: "tirgul",
 });
-const course = (courseNumber: string, ...groups: Group[]): GeneratorCourse => ({ courseNumber, groups });
+const offered = (courseNumber: string, semesters: Meeting["semester"][], ...groups: Group[]) => ({
+  courseNumber,
+  semesters,
+  groups,
+});
+const course = (courseNumber: string, ...groups: Group[]): GeneratorCourse => ({
+  courseNumber,
+  offerings: [offered(courseNumber, ["fall"], ...groups)],
+  picks: [],
+});
 
 const run = (courses: GeneratorCourse[], over: Partial<GeneratorInput> = {}) =>
   generateCandidates({
@@ -77,7 +86,7 @@ describe("a Clash", () => {
         number: choice.groupNumber,
         meetings: courses
           .find((held) => held.courseNumber === choice.courseNumber)!
-          .groups!.find((held) => held.number === choice.groupNumber)!.meetings,
+          .offerings[0]!.groups.find((held) => held.number === choice.groupNumber)!.meetings,
       }));
       expect(findMeetingClashes(picked)).toEqual([]);
     }
@@ -223,10 +232,94 @@ describe("the limits", () => {
   });
 });
 
+describe("a Course with several Offerings", () => {
+  const sunday = meeting("sunday", "10:00", "12:00");
+  const monday = meeting("monday", "10:00", "12:00");
+  const yearLong = (...groups: Group[]) => offered("89-100", ["fall", "spring"], ...groups);
+  const fallOnly = (...groups: Group[]) => offered("89-100", ["fall"], ...groups);
+  const either = (offerings: GeneratorCourse["offerings"], picks: GeneratorCourse["picks"] = []): GeneratorCourse => ({
+    courseNumber: "89-100",
+    offerings,
+    picks,
+  });
+
+  it("yields the clash-free candidate only a later Offering has", () => {
+    const generated = run([
+      course("89-110", group("01", sunday)),
+      either([yearLong(group("01", sunday)), fallOnly(group("02", monday), tirgul("02"))]),
+    ]);
+
+    expect(generated.candidates.map((candidate) => candidate.choices)).toEqual([
+      [
+        { courseNumber: "89-110", lessonType: "lecture", groupNumber: "01" },
+        { courseNumber: "89-100", lessonType: "lecture", groupNumber: "02", semesters: ["fall"] },
+        { courseNumber: "89-100", lessonType: "tirgul", groupNumber: "02", semesters: ["fall"] },
+      ],
+    ]);
+  });
+
+  it("never mixes the Groups of two", () => {
+    const generated = run(
+      [either([yearLong(group("01"), tirgul("01")), fallOnly(group("02"), tirgul("02"))]), course("89-110", group("05"))],
+      { top: 100 },
+    );
+
+    expect(numbers(generated)).toEqual(["01+01+05", "02+02+05"]);
+  });
+
+  it("says which Offering a Group is of when both number theirs alike", () => {
+    const generated = run([either([yearLong(group("01", sunday)), fallOnly(group("01", monday))])]);
+
+    expect(generated.candidates.map((candidate) => candidate.choices[0]?.semesters)).toEqual([["fall", "spring"], ["fall"]]);
+  });
+
+  it("offers no candidate the Tray would describe by an earlier Offering's other Lesson Types", () => {
+    // the Tray reads a lone lecture 01 as the first Offering's, and would ask for a tirgul
+    const both = yearLong(group("01"), tirgul("01"));
+
+    expect(numbers(run([either([both, fallOnly(group("01"), group("02"))])]))).toEqual(["01+01", "02"]);
+    // and listed the other way round it is the lone lecture's own
+    expect(numbers(run([either([fallOnly(group("01")), both])]))).toEqual(["01", "01+01"]);
+  });
+
+  it("tries the Offering its Picks belong to first, so a stopped search has tried it", () => {
+    const picks = [{ courseNumber: "89-100", lessonType: "lecture", groupNumber: "02", meetings: [] }];
+    const generated = run([either([yearLong(group("01")), fallOnly(group("02"))], picks)], {
+      limits: { maxIterations: 1, maxMillis: 1_000, now: () => 0 },
+    });
+
+    expect(numbers(generated)).toEqual(["02"]);
+    expect(generated.stopped).toBe("iterations");
+  });
+
+  it("counts every Offering's combinations against the limits", () => {
+    const courses = [either([yearLong(group("01")), fallOnly(group("02"))]), course("89-110", group("01"))];
+    const within = (maxIterations: number, maxMillis = 1_000) => {
+      let millis = 0;
+      return run(courses, { limits: { maxIterations, maxMillis, now: () => millis++ } });
+    };
+
+    expect(within(4)).toMatchObject({ stopped: null, candidates: [{}, {}] });
+    expect(within(3)).toMatchObject({ stopped: "iterations", candidates: [{}] });
+    expect(within(100, 3)).toMatchObject({ stopped: "time", candidates: [{}] });
+  });
+
+  it("skips one that lists no Group, and leaves the Course out only when none does", () => {
+    expect(run([either([yearLong(), fallOnly(group("02"))])])).toMatchObject({
+      candidates: [{ choices: [{ groupNumber: "02" }] }],
+      leftOut: [],
+    });
+    expect(run([either([yearLong(), fallOnly()])])).toMatchObject({
+      candidates: [],
+      leftOut: [{ courseNumber: "89-100", why: "no-groups" }],
+    });
+  });
+});
+
 describe("a Course with nothing to choose", () => {
   it("is reported as left out, and the others are still combined", () => {
     const generated = run([
-      { courseNumber: "89-999", groups: undefined },
+      { courseNumber: "89-999", offerings: [], picks: [] },
       course("89-998"),
       course("89-110", group("01")),
     ]);
@@ -239,7 +332,7 @@ describe("a Course with nothing to choose", () => {
   });
 
   it("makes no candidate on its own, rather than one that chooses nothing", () => {
-    expect(run([{ courseNumber: "89-999", groups: undefined }]).candidates).toEqual([]);
+    expect(run([{ courseNumber: "89-999", offerings: [], picks: [] }]).candidates).toEqual([]);
     expect(run([]).candidates).toEqual([]);
   });
 });
