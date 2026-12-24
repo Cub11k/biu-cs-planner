@@ -138,6 +138,10 @@ export const timetableEnglish = {
   picksReapply: "Do it again",
   /** Beside the Blocked Time form when its save did not land; the reason follows it (#324). */
   blockedNotSaved: "Not saved. What you typed is still here.",
+  /** …when the Blocked Time the form was opened on is no longer where it was in the list (#453). */
+  blockedChanged:
+    "The blocked time you were editing was changed, moved or removed since you opened this form. " +
+    "Cancel, and edit it again from the list.",
 
   /**
    * The Variant tabs above the week (#281). A Variant's own name is the student's text and is
@@ -370,6 +374,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeld: "הבחירות השמורות עדיין נטענות. הלחיצה שלכם ממתינה להן.",
   picksHeldLost: "הלחיצה שלכם לא נשמרה.",
   blockedNotSaved: "לא נשמר. מה שהקלדתם עדיין כאן.",
+  blockedChanged:
+    "הזמן החסום שערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
   picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",

@@ -9,6 +9,7 @@ import {
   fetchTimetable,
   recordPick,
   removePick,
+  type BlockedTime,
   type GroupPick,
   type StateFileVersion,
   type TimetableQuery,
@@ -107,11 +108,11 @@ const sameVariant = (on: Served, madeOn: Served): boolean => {
   );
 };
 
-/** The Blocked Time at `index` is still the one it was: a held edit names it by that index alone (#440). */
+/** The Blocked Time at `index` is still `was`: an edit names it by that index alone (#440, #453). */
 const sameBlockedTime =
-  (madeOn: Served, index: number) =>
+  (was: BlockedTime | undefined, index: number) =>
   (on: Served): boolean =>
-    JSON.stringify(on.blockedTimes[index]) === JSON.stringify(madeOn.blockedTimes[index]);
+    JSON.stringify(on.blockedTimes[index]) === JSON.stringify(was);
 
 /** The Group picked for this one's Course and Lesson Type. */
 const pickedInSlot = (on: Served, group: WeekGroup): string | undefined =>
@@ -915,13 +916,19 @@ function SemesterTimetable({
    * what the student typed, until the answer says the save went through, and says beside itself why
    * it did not. Anything but a served answer is not "landed" — an answer nobody could read may have
    * landed, and the form is then the student's to close.
+   *
+   * A form can be open while the file moves, so what it was opened on is checked before it is sent
+   * as well as after a wait (`still`, #453).
    */
-  const formEdit = (edit: TimetableEdit, still?: HeldEdit["still"]): Promise<FormAnswer> =>
-    sendEdit(edit, undefined, still).then((answer) =>
-      answer?.kind === "served" || answer?.kind === "no-view"
-        ? { landed: true }
-        : { landed: false, said: answer === undefined ? undefined : notSavedSaid(language, answer, tokenHeld) },
-    );
+  const formEdit = async (edit: TimetableEdit, still: HeldEdit["still"] = () => true): Promise<FormAnswer> => {
+    const gone = (): boolean => onScreen.current.kind === "served" && !still(onScreen.current);
+    // nothing is sent, and what the screen said about the save before this one is over
+    if (gone()) retireNotices();
+    const answer = gone() ? undefined : await sendEdit(edit, undefined, still);
+    if (answer?.kind === "served" || answer?.kind === "no-view") return { landed: true };
+    if (answer !== undefined) return { landed: false, said: notSavedSaid(language, answer, tokenHeld) };
+    return { landed: false, said: gone() ? t(language, "blockedChanged") : undefined };
+  };
 
   /** Showing another tab: a re-read of the same question, never a State File edit. */
   const showVariant = (name: string, position: number): void => {
@@ -1143,16 +1150,16 @@ function SemesterTimetable({
       ? {
           add: (range: Parameters<typeof addBlockedTime>[2]) =>
             formEdit((query, basedOn) => addBlockedTime(api, query, range, basedOn)),
-          replace: (index: number, range: Parameters<typeof addBlockedTime>[2]) =>
+          replace: (index: number, was: BlockedTime, range: Parameters<typeof addBlockedTime>[2]) =>
             formEdit(
               (query, basedOn) => replaceBlockedTime(api, query, index, range, basedOn),
-              sameBlockedTime(timetable, index),
+              sameBlockedTime(was, index),
             ),
           remove: (index: number) =>
             void sendEdit(
               (query, basedOn) => removeBlockedTime(api, query, index, basedOn),
               undefined,
-              sameBlockedTime(timetable, index),
+              sameBlockedTime(timetable.blockedTimes[index], index),
             ),
           copyTo: (target: Semester) =>
             void sendEdit((query, basedOn) =>
