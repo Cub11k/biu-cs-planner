@@ -622,8 +622,8 @@ export function render(report: Report): string {
     out.push(
       `Both graphs, the exported types and every coverage number here describe the workspaces ` +
         `counted above. ${dirList(testOnlyDirs)} ${isAre} in neither graph, in no exported-type ` +
-        `list and in no coverage row: a module graph of the tooling says nothing about the app, ` +
-        `and \`vitest.config.ts\` leaves it out of coverage deliberately. What ${they} ` +
+        `list and in no coverage row: a module graph of ${one ? "it" : "them"} says nothing about the app, ` +
+        `and \`vitest.config.ts\` leaves ${one ? "it" : "them"} out of coverage deliberately. What ${they} ` +
         `${one ? "does" : "do"} have is ${whatItHas}${titlesOnly.length ? ", listed below and marked where they appear" : ""}` +
         ` — so read nothing here as a claim about ${dirList(testOnlyDirs)} that this report did ` +
         `not measure. ${one ? "It is" : "They are"} not measured, which is a different thing ` +

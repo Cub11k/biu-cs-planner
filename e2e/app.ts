@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium, type Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { expect as playwrightExpect } from "playwright/test";
 import { expect } from "vitest";
 import { CATALOG, REQUIREMENTS, REQUIREMENTS_NAME } from "./data.ts";
@@ -21,6 +21,9 @@ const TODAY = new Date("2026-10-20T10:00:00");
  * because a slow machine is not a failure.
  */
 export const see = playwrightExpect.configure({ timeout: 15_000 });
+
+/** Inside the project's `testTimeout`, because Vitest's own timeout would skip the screenshot and the clean-up. */
+const DEADLINE_MS = 45_000;
 
 export type App = {
   page: Page;
@@ -47,10 +50,15 @@ export async function withApp(flow: (app: App) => Promise<void>): Promise<void> 
     // both of the variables `userConfigDirectory` reads: the student's own launch token is never touched
     env: { ...process.env, XDG_CONFIG_HOME: config, APPDATA: config },
   });
-  const stop = (): boolean => server.kill();
-  process.once("exit", stop);
-  const browser = await chromium.launch();
+  // an interrupted run ends its workers with SIGTERM, which no `finally` sees
+  const interrupted = (): never => {
+    server.kill();
+    process.exit(143);
+  };
+  process.once("SIGTERM", interrupted);
+  let browser: Browser | undefined;
   try {
+    browser = await chromium.launch();
     const context = await browser.newContext({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     await context.clock.setFixedTime(TODAY);
     const page = await context.newPage();
@@ -66,25 +74,36 @@ export async function withApp(flow: (app: App) => Promise<void>): Promise<void> 
       problems.push(`refused: ${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
     });
 
-    try {
+    const run = async (): Promise<void> => {
       await page.goto(await launchUrl(server));
       await flow({
         page,
         stateFile: async () => JSON.parse(await readFile(join(workspace, "me.state.json"), "utf8")),
       });
       expect(problems).toEqual([]);
+    };
+    let timer: NodeJS.Timeout | undefined;
+    const deadline = new Promise<never>((_, late) => {
+      timer = setTimeout(() => late(new Error(`the flow was not done in ${DEADLINE_MS} ms`)), DEADLINE_MS);
+    });
+
+    try {
+      await Promise.race([run(), deadline]);
     } catch (error) {
       const name = expect.getState().currentTestName ?? "flow";
       const screenshot = `${SCREENSHOTS}/${name.replace(/[^a-z0-9]+/gi, "-")}.png`;
-      await page.screenshot({ path: screenshot });
-      // the line `npm run test:repeat` finds a failure's screenshot by
+      // the second is the line `npm run test:repeat` finds a failure's screenshot by
       console.error([`Failure screenshot:`, `  - ${screenshot}`, ...problems].join("\n"));
+      // a crashed page cannot be drawn, and must not hide why the flow failed
+      await page.screenshot({ path: screenshot }).catch((undrawn: Error) => console.error(undrawn.message));
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   } finally {
-    await browser.close();
-    process.off("exit", stop);
-    if (server.exitCode === null && stop()) await new Promise((stopped) => server.once("exit", stopped));
+    await browser?.close();
+    process.off("SIGTERM", interrupted);
+    if (server.exitCode === null && server.kill()) await new Promise((stopped) => server.once("exit", stopped));
     await rm(folder, { recursive: true, force: true });
   }
 }

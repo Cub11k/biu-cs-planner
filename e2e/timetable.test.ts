@@ -33,7 +33,13 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     await screen.takeFirstSuggestion();
     await see(screen.variants).toHaveCount(3);
     await see(page.getByText("1 clash.", { exact: true })).toBeHidden();
-    expect((await stateFile()).timetables[0].variants).toHaveLength(3);
+    // which Groups are best is the Generator's own tests' to say; here, every Lesson Type got one
+    const suggested = (await stateFile()).timetables[0].variants[2].picks as { courseNumber: string; lessonType: string }[];
+    expect(suggested.map((pick) => `${pick.courseNumber} ${pick.lessonType}`).sort()).toEqual([
+      "89-110 הרצאה",
+      "89-110 תרגיל",
+      "89-120 הרצאה",
+    ]);
     await screen.undo();
     await see(page.getByText("Undid making a suggested variant.")).toBeVisible();
     await see(screen.variants).toHaveCount(2);

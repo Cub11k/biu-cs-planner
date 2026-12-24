@@ -154,8 +154,8 @@ describe("the entry document the build produces", () => {
   beforeAll(async () => {
     built = await mkdtemp(join(tmpdir(), "biu-ui-build-"));
     // Vite's own API rather than a spawned `npm run build`: the same `web/vite.config.ts` is
-    // read, and the output goes to a temporary folder instead of `web/dist`, so running the
-    // suite neither depends on nor disturbs whatever is already built in the tree.
+    // read, and the output goes to a temporary folder instead of `web/dist`, so this
+    // test neither depends on nor disturbs whatever is already built in the tree.
     //
     // `vite` is declared by `web` and not by `server`, and this resolves it through the npm
     // workspace's hoisted `node_modules` — which `vitest`, a root devDependency, also requires

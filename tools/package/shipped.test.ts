@@ -70,8 +70,8 @@ describe("the document the package ships", () => {
     build = await mkdtemp(join(tmpdir(), "biu-pack-build-"));
     stage = await mkdtemp(join(tmpdir(), "biu-pack-stage-"));
 
-    // Vite's own API, reading the same `web/vite.config.ts`, into a folder of its own: the
-    // suite neither depends on nor disturbs whatever is already built in the tree.
+    // Vite's own API, reading the same `web/vite.config.ts`, into a folder of its own: this
+    // test neither depends on nor disturbs whatever is already built in the tree.
     const vite = await import("vite");
     await vite.build({ root: WEB, logLevel: "warn", build: { outDir: build, emptyOutDir: true } });
     built = await readFile(join(build, ENTRY), "utf8");
