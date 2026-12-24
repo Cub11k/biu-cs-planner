@@ -3,7 +3,11 @@ import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { fetchCourses, type CourseFacts } from "../plan/plan.ts";
+import { useRead } from "../plan/useRead.ts";
 import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
+import { WorkspaceLink } from "../WorkspaceLink.tsx";
+import { localized, namesFor, type Names } from "./names.ts";
 import {
   chooseCohort,
   choosePrograms,
@@ -98,26 +102,21 @@ const WARNING_STRING = new Map<string, StringKey>([
 
 type AnyWarning = EngineWarning | SolverWarning | ProgramsWarning | PinWarning | StateWarning;
 
-/** One Warning in words, its values filled in from the fields the kind carries. */
-function warningSaid(language: Language, warning: AnyWarning): string {
+/**
+ * One Warning in words, its values filled in from the fields the kind carries and named as `names`
+ * has them. `about` is the Program it was raised in, for a kind that carries no Requirements File.
+ */
+function warningSaid(language: Language, warning: AnyWarning, names: Names, about?: string): string {
   const fields = warning as Record<string, unknown>;
   const text = (key: string): string => (typeof fields[key] === "string" ? (fields[key] as string) : "");
+  const file = text("requirementsFile") || about;
   return t(language, WARNING_STRING.get(warning.kind) ?? "progressWarningOther", {
-    course: text("courseNumber"),
-    requirement: text("requirementId"),
-    file: text("requirementsFile"),
+    course: names.course(text("courseNumber")),
+    requirement: names.requirement(text("requirementId"), file),
+    file: names.program(file ?? text("program")),
     track: text("track"),
     at: text("at"),
   });
-}
-
-/** Text a Requirements File carries: Hebrew always, English when the maintainer wrote it. */
-const localized = (language: Language, text: { he: string; en?: string | undefined } | undefined): string | undefined =>
-  text === undefined ? undefined : language === "en" ? (text.en ?? text.he) : text.he;
-
-/** A Requirement's name: its own, or for an unnamed one what it is about, or its id. */
-function nameOf(language: Language, requirement: EvaluatedRequirement): string {
-  return localized(language, requirement.name) ?? requirement.id;
 }
 
 /** Every node of a tree, in order, with its depth. */
@@ -129,6 +128,7 @@ function walk(
 }
 
 const readProgress = (): Promise<ProgressResult> => fetchProgress(api);
+const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);
 
 /** The Requirements Files to choose from, re-read when the Workspace changes. */
 function useRequirementsFiles(workspaceChanges: number): ListedRequirements[] | undefined | "loading" {
@@ -213,6 +213,7 @@ export function ProgressScreen({
   /** No edit may be sent: one is in flight, or the revision on screen is spent (#377). */
   const sending = editing.sending || editing.spent;
   const files = useRequirementsFiles(workspaceChanges);
+  const courses = useRead(workspaceChanges + stepRereads + editing.rereads, readCourses, []);
 
   useEffect(() => {
     if (steps > 0) setEditRefused(undefined);
@@ -234,6 +235,10 @@ export function ProgressScreen({
    */
   const [whatIf, setWhatIf] = useState<ProgramChoice[] | undefined>(undefined);
   const preview = usePreview(whatIf, progress);
+  const realNames = progress.kind === "served" ? progress.programNames : [];
+  // with the what-if's beside the real ones, so a file tried is told from a chosen one of the same name
+  const previewNames = preview?.kind === "served" ? preview.programNames : [];
+  const names = namesFor(language, courses, [...realNames, ...previewNames]);
   const unchanged =
     whatIf !== undefined && progress.kind === "served" && sameChoices(whatIf, choicesOf(progress.programs));
   // a what-if is of the student's Programs: once none is chosen (an undo, another tab) it is of nothing
@@ -302,6 +307,7 @@ export function ProgressScreen({
           <>
             <Warnings
               language={language}
+              names={names}
               warnings={[
                 ...progress.stateWarnings.filter((warning) => WARNING_STRING.has(warning.kind)),
                 // a Warning about one Program is drawn on its row, beside what fixes it
@@ -330,6 +336,7 @@ export function ProgressScreen({
                   programs={choicesOf(progress.programs)}
                   files={files}
                   warnings={progress.programWarnings}
+                  names={names}
                   disabled={sending}
                   onPrograms={(programs) => send((basedOn) => thenProgress(choosePrograms(api, programs, basedOn)))}
                 />
@@ -358,6 +365,7 @@ export function ProgressScreen({
                   programs={whatIf}
                   files={files}
                   warnings={preview?.kind === "served" ? preview.programWarnings : []}
+                  names={names}
                   disabled={sending}
                   keepOne
                   onPrograms={setWhatIf}
@@ -399,6 +407,7 @@ export function ProgressScreen({
                       key={`${program.requirementsFile}:${index}`}
                       language={language}
                       program={program}
+                      names={names}
                       lens={lens}
                       disabled={sending}
                       onPin={(courseNumber, requirementId) =>
@@ -430,6 +439,7 @@ export function ProgressScreen({
               <WhatIfView
                 language={language}
                 real={progress.programs}
+                names={names}
                 preview={preview ?? { kind: "loading" }}
                 lens={lens}
                 tokenHeld={tokenHeld}
@@ -486,12 +496,14 @@ const CHANGE_STRING = {
 function WhatIfView({
   language,
   real,
+  names,
   preview,
   lens,
   tokenHeld,
 }: {
   language: Language;
   real: readonly ProgramProgress[];
+  names: Names;
   preview: ProgressState;
   lens: Lens;
   tokenHeld: boolean;
@@ -507,6 +519,7 @@ function WhatIfView({
     <div data-what-if-view className="rounded-sm border border-dashed border-ink-soft p-3">
       <Warnings
         language={language}
+        names={names}
         warnings={[
           ...preview.programWarnings.filter((warning) => !("index" in warning)),
           ...preview.solverWarnings,
@@ -519,19 +532,13 @@ function WhatIfView({
         const held = real.find((chosen) => chosen.requirementsFile === program.requirementsFile);
         const now = held?.status === "evaluated" ? held : undefined;
         const changes = now === undefined ? undefined : whatIfChanges(now, program, lens);
-        const names = new Map(
-          [...walk(now?.progress.requirements ?? []), ...walk(program.progress.requirements)].map(({ node }) => [
-            node.id,
-            nameOf(language, node),
-          ]),
-        );
         return (
           <div key={key}>
             <div data-what-if-changes={program.requirementsFile} className="mb-3 text-sm">
               {changes === undefined ? (
                 <p className="text-pencil">
                   {t(language, held === undefined ? "progressWhatIfOtherProgram" : "progressWhatIfNotEvaluated", {
-                    file: program.requirementsFile,
+                    file: names.program(program.requirementsFile),
                   })}
                 </p>
               ) : changes.satisfied.length + changes.missing.length + changes.dropped.length === 0 ? (
@@ -543,8 +550,8 @@ function WhatIfView({
                       <span className="font-semibold">{t(language, CHANGE_STRING[which])}</span>{" "}
                       {changes[which].map((id, at) => (
                         <span key={id} data-requirement-changed={id}>
-                          {at === 0 ? "" : t(language, "progressListSeparator")}
-                          {names.get(id) ?? id}
+                          {at === 0 ? "" : t(language, "progressRequirementSeparator")}
+                          {names.requirement(id, program.requirementsFile)}
                         </span>
                       ))}
                     </p>
@@ -555,6 +562,7 @@ function WhatIfView({
             <ProgramTree
               language={language}
               program={program}
+              names={names}
               lens={lens}
               disabled
               readOnly
@@ -589,12 +597,23 @@ function statusSaid(language: Language, progress: ProgressState, tokenHeld: bool
 }
 
 /** Warnings, shown and never blocking anything. */
-function Warnings({ language, warnings }: { language: Language; warnings: readonly AnyWarning[] }) {
+function Warnings({
+  language,
+  warnings,
+  names,
+  about,
+}: {
+  language: Language;
+  warnings: readonly AnyWarning[];
+  names: Names;
+  /** The Requirements File of the Program they were all raised in, when they were. */
+  about?: string;
+}) {
   if (warnings.length === 0) return null;
   return (
     <ul data-progress-warnings className="mb-4 list-disc space-y-1 ps-5 text-sm text-ink-soft">
       {warnings.map((warning, index) => (
-        <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning)}</li>
+        <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, names, about)}</li>
       ))}
     </ul>
   );
@@ -639,7 +658,9 @@ function ProgramChooser({
     <section data-program-chooser className="max-w-xl space-y-3">
       <p>{t(language, "progressNoProgram")}</p>
       {files === "loading" ? null : readable.length === 0 ? (
-        <p className="text-sm text-pencil">{t(language, "progressNoRequirementsFiles")}</p>
+        <p className="text-sm text-pencil">
+          {t(language, "progressNoRequirementsFiles")} <WorkspaceLink language={language} />
+        </p>
       ) : (
         <form
           className="flex flex-wrap items-end gap-3"
@@ -836,6 +857,7 @@ function ProgramsPanel({
   programs,
   files,
   warnings,
+  names,
   disabled,
   keepOne = false,
   onPrograms,
@@ -844,6 +866,7 @@ function ProgramsPanel({
   programs: ProgramChoice[];
   files: ListedRequirements[] | undefined | "loading";
   warnings: readonly ProgramsWarning[];
+  names: Names;
   disabled: boolean;
   /** A what-if is of some Programs: its last one is changed, never removed. */
   keepOne?: boolean;
@@ -932,7 +955,7 @@ function ProgramsPanel({
               {mine.length === 0 ? null : (
                 <ul data-program-warnings={index} className="basis-full list-disc ps-5 text-ink-soft">
                   {mine.map((warning, at) => (
-                    <li key={`${warning.kind}:${at}`}>{warningSaid(language, warning)}</li>
+                    <li key={`${warning.kind}:${at}`}>{warningSaid(language, warning, names)}</li>
                   ))}
                 </ul>
               )}
@@ -1001,6 +1024,7 @@ function numbersSaid(language: Language, evaluation: EvaluatedRequirement["compl
 function ProgramTree({
   language,
   program,
+  names,
   lens,
   disabled,
   readOnly = false,
@@ -1011,6 +1035,7 @@ function ProgramTree({
 }: {
   language: Language;
   program: EvaluatedProgram;
+  names: Names;
   lens: Lens;
   disabled: boolean;
   /** A what-if's tree (#289): shown, and nothing on it edits, so the Courses' Pin controls go. */
@@ -1026,7 +1051,6 @@ function ProgramTree({
   const items = useRef<(HTMLLIElement | null)[]>([]);
   const pinned = (courseNumber: string, requirementId: string): boolean =>
     program.pins.some((pin) => pin.courseNumber === courseNumber && pin.requirementId === requirementId);
-  const names = new Map(rows.map(({ node }) => [node.id, nameOf(language, node)]));
   const title = localized(language, program.program.name) ?? program.program.id;
 
   const move = (to: number): void => {
@@ -1049,7 +1073,7 @@ function ProgramTree({
           {t(language, "progressTotalCredits", { credits: program.progress.totalCredits[lens] })}
         </span>
       </h2>
-      <Warnings language={language} warnings={program.progress.warnings} />
+      <Warnings language={language} warnings={program.progress.warnings} names={names} about={program.requirementsFile} />
       <ul
         role="tree"
         aria-label={title}
@@ -1067,6 +1091,12 @@ function ProgramTree({
         {rows.map(({ node, level }, index) => {
           const evaluation = node[lens];
           const numbers = numbersSaid(language, evaluation);
+          const title = names.requirement(node.id, program.requirementsFile);
+          // a Requirement titled by its Course does not say that Course again, unless to mark it pinned
+          const listed =
+            node.children.length > 0
+              ? []
+              : evaluation.courses.filter((course) => pinned(course, node.id) || names.course(course) !== title);
           return (
             <li
               key={node.id}
@@ -1096,7 +1126,7 @@ function ProgramTree({
                 >
                   {t(language, STATUS_STRING[evaluation.status])}
                 </span>
-                <span>{nameOf(language, node)}</span>
+                <span data-requirement-title>{title}</span>
                 {numbers === undefined ? null : <span className="text-sm text-pencil">{numbers}</span>}
               </span>
               {node.kind === "manual" && (
@@ -1114,16 +1144,16 @@ function ProgramTree({
                   </label>
                 </span>
               )}
-              {evaluation.courses.length > 0 && node.children.length === 0 && (
+              {listed.length > 0 && (
                 <span className="mt-1 flex flex-wrap gap-1 text-sm">
-                  {evaluation.courses.map((course) => (
+                  {listed.map((course) => (
                     <span
                       key={course}
                       data-course={course}
                       data-pinned={pinned(course, node.id) ? "true" : undefined}
                       className="rounded-xs border border-rule bg-paper px-2"
                     >
-                      {course}
+                      {names.course(course)}
                       {pinned(course, node.id) ? ` · ${t(language, "progressPinned")}` : ""}
                     </span>
                   ))}
@@ -1142,7 +1172,7 @@ function ProgramTree({
               const pin = program.pins.find((held) => held.courseNumber === courseNumber);
               return (
                 <li key={courseNumber} data-candidates={courseNumber} className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono">{courseNumber}</span>
+                  <span>{names.course(courseNumber)}</span>
                   {requirementIds.length === 0 ? (
                     <span className="text-pencil">{t(language, "progressNowhereToPin")}</span>
                   ) : (
@@ -1162,7 +1192,7 @@ function ProgramTree({
                         <option value="">{t(language, "progressSolverDecides")}</option>
                         {requirementIds.map((id) => (
                           <option key={id} value={id}>
-                            {names.get(id) ?? id}
+                            {names.requirement(id, program.requirementsFile)}
                           </option>
                         ))}
                       </select>
