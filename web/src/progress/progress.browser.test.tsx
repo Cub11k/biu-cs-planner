@@ -51,6 +51,8 @@ let noViewNext: boolean;
 let stateWarnings: unknown[];
 /** While set, the `intro` Requirement has no name of its own, as a file may leave it (#462). */
 let introUnnamed: boolean;
+/** While set, both files are of one Program, as two Cohorts' files are. */
+let sameNames: boolean;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -150,7 +152,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       .map((requirementsFile) => ({
         requirementsFile,
         program:
-          requirementsFile === "math-2027"
+          requirementsFile === "math-2027" && !sameNames
             ? { id: "math", name: { he: "מתמטיקה", en: "Mathematics" } }
             : { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
         requirements: [
@@ -182,6 +184,7 @@ beforeEach(() => {
   noViewNext = false;
   stateWarnings = [];
   introUnnamed = false;
+  sameNames = false;
   ROOT.lang = "en";
   ROOT.dir = "ltr";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1314,5 +1317,17 @@ it("names the Requirements a what-if would change", async () => {
   const view = await previewShown(mounted);
   expect(view.querySelector('[data-what-if-change="missing"]')!.textContent).toBe(
     `${t("en", "progressWhatIfMissing")} ${isolated("AI core")}`,
+  );
+});
+
+it("tells a file tried in a what-if from the chosen one when both are of one Program", async () => {
+  sameNames = true;
+  const mounted = await mount();
+  await served(mounted);
+  choose((await startWhatIf(mounted)).querySelector<HTMLSelectElement>('select[data-program-file="0"]')!, "math-2027");
+
+  const view = await previewShown(mounted);
+  expect(view.querySelector('[data-what-if-changes="math-2027"]')?.textContent).toBe(
+    t("en", "progressWhatIfOtherProgram", { file: `${isolated("Computer Science")} (math-2027)` }),
   );
 });

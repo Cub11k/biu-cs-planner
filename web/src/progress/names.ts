@@ -60,7 +60,7 @@ export function namesFor(
       const name = program && programName(program);
       if (program === undefined || name === undefined) return key;
       // two files of one Program, such as two Cohorts', are told apart by the file
-      return programs.some((other) => other !== program && programName(other) === name)
+      return programs.some((other) => other.requirementsFile !== program.requirementsFile && programName(other) === name)
         ? `${isolated(name)} (${program.requirementsFile})`
         : isolated(name);
     },

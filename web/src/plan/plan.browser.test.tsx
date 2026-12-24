@@ -1224,3 +1224,34 @@ it("leaves the focus where the student moved it while an edit was saved", async 
   await vi.waitFor(() => expect(card(mounted, "a2")!.dataset.status).toBe("passed"));
   expect(document.activeElement).toBe(toggle(mounted, "a1"));
 });
+
+it("puts the focus back on the control after an edit is refused as stale, once the re-read is drawn", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "a1");
+  refuseNextEdit = "state-file-changed";
+  const release = holdReads();
+  const set = mounted.querySelector<HTMLButtonElement>('[data-attempt-grade-set="a1"]')!;
+
+  set.focus();
+  set.click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(document.body));
+  release();
+
+  await vi.waitFor(() => expect(set.disabled).toBe(false));
+  expect(document.activeElement).toBe(set);
+  expect(toggle(mounted, "a1").getAttribute("aria-expanded")).toBe("true");
+});
+
+it("puts the focus on the Summer's button when its only card is removed and it collapses", async () => {
+  attempts = [...attempts, { id: "s1", courseNumber: "89-220", academicYear: 2028, semester: "summer", status: "planned" }];
+  const mounted = await mount();
+  await served(mounted);
+  await openCards(mounted, "s1");
+
+  removeButton(mounted, "s1").focus();
+  removeButton(mounted, "s1").click();
+
+  await vi.waitFor(() => expect(card(mounted, "s1")).toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelector('button[data-summer-toggle="2028"]'));
+});

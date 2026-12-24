@@ -39,6 +39,7 @@ export type StateWarning = ServedProgress["warnings"][number];
 
 /** What one Program and its Requirements are called (#462). */
 export type ProgramNames = ServedProgress["programNames"][number];
+
 /** Why the API would not serve or edit Progress: the State File's refusals. */
 export type ProgressRefusal = Extract<Answer, { reason: unknown }>["reason"];
 

@@ -214,7 +214,6 @@ export function ProgressScreen({
   const sending = editing.sending || editing.spent;
   const files = useRequirementsFiles(workspaceChanges);
   const courses = useRead(workspaceChanges + stepRereads + editing.rereads, readCourses, []);
-  const names = namesFor(language, courses, progress.kind === "served" ? progress.programNames : []);
 
   useEffect(() => {
     if (steps > 0) setEditRefused(undefined);
@@ -236,6 +235,10 @@ export function ProgressScreen({
    */
   const [whatIf, setWhatIf] = useState<ProgramChoice[] | undefined>(undefined);
   const preview = usePreview(whatIf, progress);
+  const realNames = progress.kind === "served" ? progress.programNames : [];
+  // with the what-if's beside the real ones, so a file tried is told from a chosen one of the same name
+  const previewNames = preview?.kind === "served" ? preview.programNames : [];
+  const names = namesFor(language, courses, [...realNames, ...previewNames]);
   const unchanged =
     whatIf !== undefined && progress.kind === "served" && sameChoices(whatIf, choicesOf(progress.programs));
   // a what-if is of the student's Programs: once none is chosen (an undo, another tab) it is of nothing
@@ -362,7 +365,7 @@ export function ProgressScreen({
                   programs={whatIf}
                   files={files}
                   warnings={preview?.kind === "served" ? preview.programWarnings : []}
-                  names={preview?.kind === "served" ? namesFor(language, courses, preview.programNames) : names}
+                  names={names}
                   disabled={sending}
                   keepOne
                   onPrograms={setWhatIf}
@@ -436,7 +439,7 @@ export function ProgressScreen({
               <WhatIfView
                 language={language}
                 real={progress.programs}
-                courses={courses}
+                names={names}
                 preview={preview ?? { kind: "loading" }}
                 lens={lens}
                 tokenHeld={tokenHeld}
@@ -493,14 +496,14 @@ const CHANGE_STRING = {
 function WhatIfView({
   language,
   real,
-  courses,
+  names,
   preview,
   lens,
   tokenHeld,
 }: {
   language: Language;
   real: readonly ProgramProgress[];
-  courses: readonly CourseFacts[];
+  names: Names;
   preview: ProgressState;
   lens: Lens;
   tokenHeld: boolean;
@@ -512,7 +515,6 @@ function WhatIfView({
       </p>
     );
   }
-  const names = namesFor(language, courses, preview.programNames);
   return (
     <div data-what-if-view className="rounded-sm border border-dashed border-ink-soft p-3">
       <Warnings

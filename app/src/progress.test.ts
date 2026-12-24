@@ -229,7 +229,7 @@ it("keeps a Pin the engine cannot honour, and says why", async () => {
   );
 
   expect(view.solverWarnings).toEqual([
-    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro" },
+    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro", requirementsFile: "cs-2027" },
   ]);
   expect(evaluated(view.programs[0]).pins).toEqual([{ courseNumber: "89-320", requirementId: "intro" }]);
 });
@@ -446,6 +446,28 @@ it("serves what the ids are called, in the chosen Programs and in a file only a 
       requirementsFile: "math-2027",
       program: MATH.program,
       requirements: [{ id: "intro", course: "89-110" }, { id: "hebrew" }],
+    },
+  ]);
+});
+
+/** #462: an id is an id in one file, so a Pin's Warning says which, and is never named by the other's. */
+it("says which file a double major's refused Pin is in, though the other file has the id", async () => {
+  const workspace = await ready([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027" }]);
+
+  const view = served(
+    await pinCourseTo(
+      workspace,
+      { courseNumber: "89-110", requirementsFile: "math-2027", requirementId: "electives" },
+      { ...ALICE, basedOn: await versionOf(workspace) },
+    ),
+  );
+
+  expect(view.solverWarnings).toEqual([
+    {
+      kind: "pin-requirement-unknown",
+      courseNumber: "89-110",
+      requirementId: "electives",
+      requirementsFile: "math-2027",
     },
   ]);
 });

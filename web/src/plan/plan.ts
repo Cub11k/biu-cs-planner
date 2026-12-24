@@ -47,7 +47,7 @@ export type StateWarning = ServedPlan["warnings"][number];
 /** That `requirements/` could not be listed, so the Plan was checked against no Program (#357). */
 export type PlanProgramWarning = ServedPlan["programWarnings"][number];
 /** What one Program and its Requirements are called (#462). */
-export type ProgramNames = ServedPlan["programNames"][number];
+type ProgramNames = ServedPlan["programNames"][number];
 /** What one Semester adds up to in credits, as the credit-load check counts it (#352). */
 export type SemesterCredits = ServedPlan["semesterCredits"][number];
 /** What New Plan from Suggested Layout created and skipped. */
