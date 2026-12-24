@@ -39,6 +39,7 @@ let restoreServed: Record<string, unknown> | undefined;
 let refuseCreates: string[];
 let catalogYears: number[];
 let requirementsFiles: Array<{ name: string; status: string; [more: string]: unknown }>;
+let requirementsUnreachable: boolean;
 /** What the next import answers instead of being made. */
 let importAnswer: Response | undefined;
 
@@ -59,6 +60,7 @@ beforeEach(() => {
   restoreServed = undefined;
   catalogYears = [];
   requirementsFiles = [];
+  requirementsUnreachable = false;
   importAnswer = undefined;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -87,6 +89,7 @@ beforeEach(() => {
       return json(status);
     }
     if (pathname === "/api/catalogs") return json({ catalogs: catalogYears.map((academicYear) => ({ academicYear })) });
+    if (pathname === "/api/requirements" && requirementsUnreachable) throw new TypeError("fetch failed");
     if (pathname === "/api/requirements") return json({ files: requirementsFiles });
     if (pathname.endsWith("/import") && importAnswer !== undefined) {
       const answer = importAnswer;
@@ -405,6 +408,10 @@ it("imports a crawl for the current Academic Year or the one it states, says wha
   // a crawl that states its year is offered under it
   await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
   expect(year()).toBe("2026");
+  // and one that does not is not offered under the year of the file before it
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  expect(year()).toBe("2027");
+  await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
   submit(mounted, "catalogs").click();
 
   await vi.waitFor(() => {
@@ -420,6 +427,36 @@ it("imports a crawl for the current Academic Year or the one it states, says wha
   );
   // the file went in, so there is none to send twice
   expect(submit(mounted, "catalogs").disabled).toBe(true);
+});
+
+it("offers no import of the file chosen before while the next one is being read", async () => {
+  const mounted = mount();
+  await choose(mounted, "catalogs", jsonFile("first.json", { rows: [] }));
+  let read = (_text: string): void => {};
+  const slow = jsonFile("slow.json", {});
+  slow.text = () => new Promise((settle) => (read = settle));
+  const input = section(mounted, "catalogs").querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(input, "files", { value: [slow], configurable: true });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+
+  await vi.waitFor(() => {
+    if (!submit(mounted, "catalogs").disabled) throw new Error("the first file could still be imported");
+  });
+  read('{"rows":[]}');
+  await vi.waitFor(() => {
+    if (submit(mounted, "catalogs").disabled) throw new Error("the second file was not offered");
+  });
+  expect(section(mounted, "catalogs").querySelector("[data-chosen-file]")!.textContent).toBe("slow.json");
+});
+
+it("sends no Requirements File, and says so, when what is there could not be listed", async () => {
+  const mounted = mount();
+  await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
+  requirementsUnreachable = true;
+  submit(mounted, "requirements").click();
+  await saysSo(mounted, "workspaceRequirementsNotListed");
+  expect(said(mounted)).not.toContain(t("en", "workspaceImportUnconfirmed"));
+  expect(imports()).toEqual([]);
 });
 
 it("says a file that is not JSON is not, and sends nothing", async () => {
@@ -483,7 +520,7 @@ it("asks before replacing a Requirements File, one dropped in since included, an
   const mounted = mount();
   await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
   // dropped into the folder after the screen listed it
-  requirementsFiles = [{ name: "cs-2027", status: "read", program: RULES.program, warnings: [] }];
+  requirementsFiles = [{ name: "CS-2027", status: "read", program: RULES.program, warnings: [] }];
   const asked = async (): Promise<HTMLElement> => {
     submit(mounted, "requirements").click();
     return vi.waitFor(() => {
@@ -509,8 +546,13 @@ it("asks before replacing a Requirements File, one dropped in since included, an
 
   question = await asked();
   question.querySelector<HTMLButtonElement>('[data-replace="yes"]')!.click();
-  await saysSo(mounted, "workspaceRequirementsReplaced");
-  expect(imports()).toHaveLength(1);
+  await vi.waitFor(() => {
+    if (!said(mounted).includes("replacing the file")) throw new Error(`the replacing was not said: ${said(mounted)}`);
+  });
+  // the file that is there is the one replaced, under the name it has
+  expect(imports().map((request) => request.body!.name)).toEqual(["CS-2027.json"]);
+  // the button that was pressed is gone, and the focus was not lost with it
+  expect(document.activeElement).toBe(section(mounted, "requirements").querySelector("h2"));
 });
 
 it.each(["en", "he"] as const)("keeps both imports off while the folder is no Workspace, says why, and turns them on once created, in %s", async (language) => {

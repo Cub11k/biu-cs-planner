@@ -57,8 +57,8 @@ export function catalogRoutes(workspace: Workspace) {
         if (hasDangerousKey(body)) return c.json({ error: "unsafe-keys" }, 400);
 
         const crawl = rawCrawlSchema.safeParse(body);
-        // every part of a Raw Crawl is optional, so any JSON object parses as one: with none of them
-        // it is another kind of file, and importing it would store a Catalog of nothing (#460)
+        // every part of a Raw Crawl is optional, so an object with none of them parses too: it is
+        // another kind of file, and importing it would store a Catalog of nothing (#460)
         if (!crawl.success || !(crawl.data.rows ?? crawl.data.details ?? crawl.data.sections)) {
           return c.json({ error: "not-a-raw-crawl" }, 400);
         }

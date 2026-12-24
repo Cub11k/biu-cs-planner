@@ -23,13 +23,16 @@ type ErrorOf<A> = Extract<A, { error: unknown }>["error"];
  */
 type Unrouted = "body-too-large" | "file-not-readable";
 
+/** The stored Catalog says it is another year's, which `importRawCrawl` leaves as it is, on a 200. */
+type OtherYear = "stored-catalog-other-year";
+
 type CatalogAnswer = InferResponseType<CatalogImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
-export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted;
+export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear;
 
 type RequirementsAnswer = InferResponseType<RequirementsImportRoute>;
 type ServedRequirements = Extract<RequirementsAnswer, { listed: unknown }>;
@@ -38,13 +41,17 @@ export type RequirementsImportRefusal =
   | ReasonOf<RequirementsAnswer>
   | ErrorOf<RequirementsAnswer>
   | Unrouted
-  /** `requirements/` could not be listed first, so whether a file would be replaced is not known. */
-  | "folder-unlisted";
+  /** What `requirements/` holds could not be had first, so whether a file would be replaced is not known. */
+  | "not-listed";
 
 export type CatalogImport =
   /** `offerings` and `groups` are what the year's Catalog holds now, every part merged. */
   | { kind: "imported"; offerings: number; groups: number; warnings: CatalogImportWarning[] }
-  | { kind: "refused"; reason: CatalogImportRefusal | undefined; warnings: StoredCatalogWarning[] }
+  | {
+      kind: "refused";
+      reason: CatalogImportRefusal | undefined;
+      warnings: (StoredCatalogWarning | CatalogImportWarning)[];
+    }
   | Transport;
 
 export type RequirementsImport =
@@ -93,10 +100,12 @@ export function importCatalog(client: ApiClient, academicYear: number, crawl: un
     () => client.api.catalog[":year"].import.$post(request),
     {
       refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
-      served: ({ summary, warnings }) =>
-        typeof summary?.offerings === "number" && Array.isArray(warnings)
-          ? { kind: "imported", offerings: summary.offerings, groups: summary.groups, warnings }
-          : undefined,
+      served: ({ summary, warnings }) => {
+        if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
+        return warnings.some((warning) => warning.kind === "academic-year-mismatch")
+          ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
+          : { kind: "imported", offerings: summary.offerings, groups: summary.groups, warnings };
+      },
     },
   );
 }

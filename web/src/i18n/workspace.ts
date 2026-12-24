@@ -52,7 +52,7 @@ export const workspaceEnglish = {
   workspaceCatalogsAbout:
     "A catalog holds the courses of one academic year. Import a crawl of Shoham to fill it; importing another crawl for the same year updates it.",
   workspaceCatalogsNone: "No catalogs yet.",
-  workspaceCatalogsUnlisted: "The catalogs folder could not be read, so the catalogs in it cannot be listed.",
+  workspaceCatalogsUnlisted: "The catalogs in your workspace could not be listed.",
   workspaceCatalogChoose: "Choose a crawl file…",
   workspaceCatalogYear: "Academic year",
   workspaceCatalogImport: "Import the catalog",
@@ -67,9 +67,9 @@ export const workspaceEnglish = {
     "The workspace would not let the app read or write the catalog for {year}, so the file was not imported.",
 
   workspaceRequirements: "Requirements Files",
-  workspaceRequirementsAbout: "A Requirements File holds the rules of one degree program. Import yours, then choose it on the Progress screen.",
+  workspaceRequirementsAbout: "A Requirements File holds the rules of one program. Import yours, then choose it on the Progress screen.",
   workspaceRequirementsNone: "No Requirements Files yet.",
-  workspaceRequirementsUnlisted: "The requirements folder could not be read, so the files in it cannot be listed.",
+  workspaceRequirementsUnlisted: "The Requirements Files in your workspace could not be listed.",
   /** A file in the folder that is no Requirements File, or that the Workspace would not read. */
   workspaceRequirementsUnread: "could not be read as a Requirements File.",
   workspaceRequirementsChoose: "Choose a Requirements File…",
@@ -81,8 +81,8 @@ export const workspaceEnglish = {
   /** `workspace-refused` is a name the Workspace will not take as well as a file it cannot touch. */
   workspaceRequirementsRefused:
     "The workspace would not take a file named {name}, so it was not imported. The name may be too long or hold a character a file name cannot, or the app may not be able to read or write that file.",
-  workspaceRequirementsUnlistedImport:
-    "The requirements folder could not be read, so the app cannot tell whether a file would be replaced. Nothing was imported.",
+  workspaceRequirementsNotListed:
+    "The Requirements Files in your workspace could not be listed, so the app cannot tell whether one would be replaced. Nothing was imported.",
   workspaceReplaceAsk: "Your workspace already has a Requirements File named {name}. Replace it?",
   workspaceReplaceCost: "The one there now is not kept.",
   workspaceReplace: "Replace it",
@@ -101,7 +101,7 @@ export const workspaceEnglish = {
   importWarnDetailKey: "Course details under “{key}” could not be matched to a course.",
   importWarnDetailWithoutOffering: "There are details for {course} ({semesters}), which the catalog does not hold, so they were left out.",
   importWarnWeeklyHours: "{course}: its weekly hours could not be read.",
-  importWarnDetailGroupUnknown: "{course}: its weekly hours do not say which group they are for, so they were left out.",
+  importWarnDetailGroupUnknown: "{course}: its weekly hours could not be matched to one of its groups, so they were left out.",
   importWarnDetailGroupAmbiguous: "{course}: its weekly hours are for group {group}, and there is more than one, so they were left out.",
   importWarnDetailWithoutGroup: "There are details for a group this crawl does not hold (Shoham id {lid}), so they were left out.",
   importWarnLidNotUnique: "Two rows of the crawl share the Shoham id {lid}.",
@@ -217,7 +217,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogsAbout:
     "קטלוג מכיל את הקורסים של שנה אקדמית אחת. ייבאו זחילה משוהם כדי למלא אותו; ייבוא של זחילה נוספת לאותה שנה מעדכן אותו.",
   workspaceCatalogsNone: "אין עדיין קטלוגים.",
-  workspaceCatalogsUnlisted: "לא ניתן היה לקרוא את תיקיית הקטלוגים, ולכן אי אפשר להציג את הקטלוגים שבה.",
+  workspaceCatalogsUnlisted: "לא ניתן היה להציג את הקטלוגים שבסביבת העבודה שלכם.",
   workspaceCatalogChoose: "בחירת קובץ זחילה…",
   workspaceCatalogYear: "שנה אקדמית",
   workspaceCatalogImport: "ייבוא הקטלוג",
@@ -231,7 +231,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceRequirements: "קובצי דרישות",
   workspaceRequirementsAbout: "קובץ דרישות מכיל את הכללים של תוכנית לימודים אחת. ייבאו את שלכם, ואז בחרו אותה במסך ההתקדמות.",
   workspaceRequirementsNone: "אין עדיין קובצי דרישות.",
-  workspaceRequirementsUnlisted: "לא ניתן היה לקרוא את תיקיית הדרישות, ולכן אי אפשר להציג את הקבצים שבה.",
+  workspaceRequirementsUnlisted: "לא ניתן היה להציג את קובצי הדרישות שבסביבת העבודה שלכם.",
   workspaceRequirementsUnread: "לא ניתן היה לקרוא אותו כקובץ דרישות.",
   workspaceRequirementsChoose: "בחירת קובץ דרישות…",
   workspaceRequirementsImport: "ייבוא קובץ הדרישות",
@@ -241,8 +241,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceRequirementsBadName: "האפליקציה אינה יכולה להשתמש בשם של הקובץ הזה. תנו לו שם קצר יותר ובחרו אותו שוב.",
   workspaceRequirementsRefused:
     "סביבת העבודה לא קיבלה קובץ בשם {name}, ולכן הוא לא יובא. ייתכן שהשם ארוך מדי או שיש בו תו שאסור בשם של קובץ, או שהאפליקציה אינה יכולה לקרוא או לכתוב את הקובץ הזה.",
-  workspaceRequirementsUnlistedImport:
-    "לא ניתן היה לקרוא את תיקיית הדרישות, ולכן לא ידוע אם קובץ קיים יוחלף. דבר לא יובא.",
+  workspaceRequirementsNotListed:
+    "לא ניתן היה להציג את קובצי הדרישות שבסביבת העבודה שלכם, ולכן לא ידוע אם אחד מהם יוחלף. דבר לא יובא.",
   workspaceReplaceAsk: "בסביבת העבודה כבר יש קובץ דרישות בשם {name}. להחליף אותו?",
   workspaceReplaceCost: "הקובץ שנמצא שם עכשיו לא יישמר.",
   workspaceReplace: "החלפה",
@@ -261,7 +261,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importWarnDetailKey: "לא ניתן היה להתאים לקורס את הפרטים שתחת ״{key}״.",
   importWarnDetailWithoutOffering: "יש פרטים על {course} ({semesters}), שאינו בקטלוג, ולכן הם הושמטו.",
   importWarnWeeklyHours: "{course}: לא ניתן היה לקרוא את השעות השבועיות.",
-  importWarnDetailGroupUnknown: "{course}: לא ידוע לאיזו קבוצה שייכות השעות השבועיות, ולכן הן הושמטו.",
+  importWarnDetailGroupUnknown: "{course}: לא ניתן היה להתאים את השעות השבועיות לאחת מהקבוצות שלו, ולכן הן הושמטו.",
   importWarnDetailGroupAmbiguous: "{course}: השעות השבועיות הן של קבוצה {group}, ויש יותר מאחת כזו, ולכן הן הושמטו.",
   importWarnDetailWithoutGroup: "יש פרטים על קבוצה שאינה בזחילה הזו (מזהה שוהם {lid}), ולכן הם הושמטו.",
   importWarnLidNotUnique: "לשתי שורות בזחילה יש אותו מזהה שוהם, {lid}.",

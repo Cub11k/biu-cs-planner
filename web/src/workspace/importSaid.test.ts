@@ -76,13 +76,16 @@ it("names what a Warning is about", () => {
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
 });
 
-/** `importRawCrawl` answers a stored Catalog of another year by leaving it as it is, on a 200. */
-it("does not say an import was made when the stored Catalog was another year's", () => {
+it("says an import refused for a stored Catalog of another year was not made, and why", () => {
   const imported: Imported = {
     of: "catalog",
     academicYear: 2027,
-    answer: { kind: "imported", offerings: 4, groups: 9, warnings: [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }] },
+    answer: {
+      kind: "refused",
+      reason: "stored-catalog-other-year",
+      warnings: [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }],
+    },
   };
   expect(importSaid("en", imported, true)).toBe("The file was not imported.");
-  expect(importWarningsSaid("en", imported)).toHaveLength(1);
+  expect(importWarningsSaid("en", imported)[0]).toContain("2025-26");
 });

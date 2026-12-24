@@ -33,6 +33,7 @@ const CATALOG_REFUSAL_STRING = {
   "not-a-raw-crawl": "workspaceCatalogNotACrawl",
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
+  "stored-catalog-other-year": "workspaceImportNotDone",
 } as const satisfies Record<CatalogImportRefusal, StringKey>;
 
 const REQUIREMENTS_REFUSAL_STRING = {
@@ -44,7 +45,7 @@ const REQUIREMENTS_REFUSAL_STRING = {
   "not-a-requirements-import": "workspaceRequirementsBadName",
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
-  "folder-unlisted": "workspaceRequirementsUnlistedImport",
+  "not-listed": "workspaceRequirementsNotListed",
 } as const satisfies Record<RequirementsImportRefusal, StringKey>;
 
 const CATALOG_WARNING_STRING = {
@@ -99,6 +100,9 @@ const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefi
 /** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
 const ltr = (text: string): string => `\u2066${text}\u2069`;
 
+/** A file's name, which may be Hebrew: isolated, and read in its own direction. */
+export const nameSaid = (name: string): string => `\u2068${name}\u2069`;
+
 export const yearSaid = (language: Language, academicYear: number): string =>
   t(language, "academicYear", academicYearSpan(academicYear));
 
@@ -131,20 +135,16 @@ function catalogSaid(language: Language, { academicYear, answer }: Extract<Impor
     return t(language, keyOf(CATALOG_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { year });
   }
   if (answer.kind !== "imported") return "";
-  // a stored file that says it is another year's is left as it was, on a 200 (`importRawCrawl`)
-  if (answer.warnings.some((warning) => warning.kind === "academic-year-mismatch")) {
-    return t(language, "workspaceImportNotDone");
-  }
   return t(language, "workspaceCatalogImported", { year, offerings: answer.offerings, groups: answer.groups });
 }
 
 function requirementsSaid(language: Language, { name, answer }: Extract<Imported, { of: "requirements" }>): string {
   if (answer.kind === "refused") {
-    return t(language, keyOf(REQUIREMENTS_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { name: ltr(name) });
+    return t(language, keyOf(REQUIREMENTS_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { name: nameSaid(name) });
   }
   if (answer.kind !== "imported") return "";
   return t(language, answer.replaced ? "workspaceRequirementsReplaced" : "workspaceRequirementsImported", {
-    name: ltr(name),
+    name: nameSaid(name),
     program: programSaid(language, answer.program),
   });
 }

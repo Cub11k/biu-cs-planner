@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createApiClient } from "../api.ts";
+import { createWorkspace } from "./workspace.ts";
 import {
   fetchCatalogs,
   fetchRequirements,
@@ -54,6 +56,35 @@ it("reads a refusal by the use case's reason or the route's error, with its Warn
   const body = client(() => Response.json({ error: "body-too-large" }, { status: 413 }));
   expect(await importCatalog(body.api, 2027, {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
   expect(await importRequirements(body.api, "cs", {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
+});
+
+/** `importRawCrawl` answers a stored Catalog of another year by leaving it as it is, on a 200. */
+it("reads an import that left another year's stored Catalog as it was as refused", async () => {
+  const warnings = [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }];
+  const { api } = client(() => Response.json({ summary: { offerings: 4, groups: 9, meetings: 0, exams: 0 }, warnings }));
+  expect(await importCatalog(api, 2027, {})).toEqual({ kind: "refused", reason: "stored-catalog-other-year", warnings });
+});
+
+/** The table `server/src/pageRequests.test.ts` sends through the real guard (#456). */
+it("builds the requests the shared table says the page sends", async () => {
+  const { requests } = JSON.parse(
+    readFileSync(new URL("../../../fixtures/page-requests.json", import.meta.url), "utf8"),
+  ) as { requests: Record<string, { method: string; path: string; contentType: string; body: { file?: unknown } }> };
+  const { sent, api } = client(() => Response.json({}));
+
+  await createWorkspace(api);
+  await importCatalog(api, 2027, requests.importCatalog!.body);
+  await importRequirements(api, "cs-2027", requests.importRequirements!.body.file);
+
+  const built = await Promise.all(
+    sent.map(async (request) => ({
+      method: request.method,
+      path: new URL(request.url).pathname,
+      contentType: request.headers.get("Content-Type"),
+      body: await request.text().then((text) => (text === "" ? undefined : JSON.parse(text))),
+    })),
+  );
+  expect(built).toEqual([requests.createWorkspace, requests.importCatalog, requests.importRequirements]);
 });
 
 it("calls a served answer without the parts it draws unreadable, and a list it was refused refused", async () => {

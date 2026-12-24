@@ -14,7 +14,7 @@ import {
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
-import { importWarningsSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
+import { importWarningsSaid, nameSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen's Catalogs and Requirements Files: what the Workspace holds, and a file from
@@ -47,7 +47,10 @@ export function CatalogImport({
   today,
 }: ImportProps & { held: Held<number> | undefined; today: Date }): React.JSX.Element {
   const now = academicYearOf(today);
-  const [year, setYear] = useState(now);
+  /** The year the chosen file states, and the one the student picked over it. */
+  const [stated, setStated] = useState<number | undefined>(undefined);
+  const [picked, setPicked] = useState<number | undefined>(undefined);
+  const year = picked ?? stated ?? now;
   const [file, setFile] = useState<File | undefined>(undefined);
   const years = new Set(Array.from({ length: YEARS_BACK + 2 }, (_, back) => now + 1 - back));
   years.add(year);
@@ -59,7 +62,11 @@ export function CatalogImport({
       const answer = read.ok
         ? await importCatalog(api, year, read.value)
         : { kind: "refused" as const, reason: read.reason, warnings: [] };
-      if (answer.kind === "imported") setFile(undefined);
+      if (answer.kind === "imported") {
+        setFile(undefined);
+        setStated(undefined);
+        setPicked(undefined);
+      }
       return { of: "catalog", academicYear: year, answer };
     });
 
@@ -90,8 +97,10 @@ export function CatalogImport({
         file={file}
         onChoose={(chosen, read) => {
           setFile(chosen);
-          const stated = read.ok ? statedYear(read.value) : undefined;
-          if (stated !== undefined) setYear(stated);
+          const its = read?.ok === true ? statedYear(read.value) : undefined;
+          setStated(its);
+          // a file that says its year outranks a year picked before it was chosen
+          if (its !== undefined) setPicked(undefined);
         }}
         onSubmit={send}
       >
@@ -101,7 +110,7 @@ export function CatalogImport({
           data-import-year
           value={year}
           disabled={disabled}
-          onChange={(event) => setYear(Number(event.target.value))}
+          onChange={(event) => setPicked(Number(event.target.value))}
           className="rounded-sm border border-rule bg-paper px-2 py-1 disabled:opacity-50"
         >
           {[...years]
@@ -127,8 +136,9 @@ export function RequirementsImport({
 }: ImportProps & { held: Held<ListedRequirements> | undefined }): React.JSX.Element {
   const [file, setFile] = useState<File | undefined>(undefined);
   /** The import that waits for the student's word, because it would replace the file named `taken`. */
-  const [asking, setAsking] = useState<{ name: string; content: unknown; taken: string } | undefined>(undefined);
+  const [asking, setAsking] = useState<{ content: unknown; taken: string } | undefined>(undefined);
   const submit = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   const imports = async (name: string, content: unknown): Promise<Imported> => {
     const answer = await importRequirements(api, name, content);
@@ -140,7 +150,7 @@ export function RequirementsImport({
     setAsking(undefined);
     onImport(async () => {
       const name = requirementsName(chosen.name);
-      const refused = (reason: "folder-unlisted" | "body-not-json" | "file-not-readable"): Imported => ({
+      const refused = (reason: "not-listed" | "body-not-json" | "file-not-readable"): Imported => ({
         of: "requirements",
         name,
         answer: { kind: "refused", reason, warnings: [] },
@@ -149,11 +159,11 @@ export function RequirementsImport({
       if (!read.ok) return refused(read.reason);
       // listed at the press and not off the screen: a file dropped in since is one to ask about too
       const listed = await fetchRequirements(api);
-      if (listed.kind === "refused" || listed.kind === "unreadable-answer") return refused("folder-unlisted");
-      if (listed.kind !== "served") return { of: "requirements", name, answer: listed };
+      if (listed.kind === "unauthorized") return { of: "requirements", name, answer: listed };
+      if (listed.kind !== "served") return refused("not-listed");
       const taken = takenBy(name, listed.held);
       if (taken === undefined) return imports(name, read.value);
-      setAsking({ name, content: read.value, taken });
+      setAsking({ content: read.value, taken });
       return undefined;
     });
   };
@@ -169,6 +179,7 @@ export function RequirementsImport({
       language={language}
       heading="workspaceRequirements"
       about="workspaceRequirementsAbout"
+      headingRef={heading}
       imported={imported}
     >
       <HeldList
@@ -212,7 +223,10 @@ export function RequirementsImport({
           disabled={disabled}
           onReplace={() => {
             setAsking(undefined);
-            onImport(() => imports(asking.name, asking.content));
+            // the button pressed is gone and Import is off, so the focus goes where the news will be
+            heading.current?.focus();
+            // under the name it has there, so one file is replaced and not a second one made beside it
+            onImport(() => imports(asking.taken, asking.content));
           }}
           onKeep={keep}
         />
@@ -227,6 +241,7 @@ function ImportSection({
   language,
   heading,
   about,
+  headingRef,
   imported,
   children,
 }: {
@@ -234,6 +249,8 @@ function ImportSection({
   language: Language;
   heading: StringKey;
   about: StringKey;
+  /** For a caller that moves the focus to the heading. */
+  headingRef?: React.Ref<HTMLHeadingElement>;
   imported: Imported | undefined;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -242,7 +259,7 @@ function ImportSection({
   const warnings = imported === undefined ? [] : importWarningsSaid(language, imported);
   return (
     <section data-import={name} aria-labelledby={headingId} className="mb-6 max-w-prose text-sm">
-      <h2 id={headingId} className="mb-1 text-base font-semibold text-ink">
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-1 text-base font-semibold text-ink">
         {t(language, heading)}
       </h2>
       <p className="mb-3 text-pencil">{t(language, about)}</p>
@@ -324,7 +341,8 @@ function ImportForm({
   submit: StringKey;
   submitRef?: React.Ref<HTMLButtonElement>;
   file: File | undefined;
-  onChoose: (file: File, read: JsonFile) => void;
+  /** Heard twice for one choice: with nothing as it is made, and with the file once that is read. */
+  onChoose: (file: File | undefined, read?: JsonFile) => void;
   onSubmit: (file: File) => void;
   children?: React.ReactNode;
 }): React.JSX.Element {
@@ -353,6 +371,8 @@ function ImportForm({
             event.target.value = "";
             if (chosen === undefined) return;
             latest.current = chosen;
+            // the file chosen before is not the one Import would mean now
+            onChoose(undefined);
             void readJsonFile(chosen).then((read) => {
               if (latest.current === chosen) onChoose(chosen, read);
             });
@@ -415,7 +435,7 @@ function ReplaceQuestion({
       }}
     >
       <p id={askId} className="font-semibold">
-        {t(language, "workspaceReplaceAsk", { name: `\u2068${taken}\u2069` })}
+        {t(language, "workspaceReplaceAsk", { name: nameSaid(taken) })}
       </p>
       <p id={costId}>{t(language, "workspaceReplaceCost")}</p>
       <div className="mt-2 flex flex-wrap gap-3">
