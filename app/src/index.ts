@@ -26,6 +26,7 @@ export {
   type ProgressView,
   type ProgressWarningAbout,
 } from "./progress.ts";
+export type { ProgramNames } from "./names.ts";
 // The Plan: the student's Attempts, adding, changing, moving and removing them (#290), with the
 // Plan checks (#291), and New Plan from Suggested Layout (#293).
 export {

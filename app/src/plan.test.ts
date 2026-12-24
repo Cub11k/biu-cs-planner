@@ -40,7 +40,7 @@ describe("readPlan", () => {
 
     expect(await readPlan(workspace, ALICE)).toEqual({
       kind: "served",
-      view: { attempts: [], attemptWarnings: [], planWarnings: [], semesterCredits: [], programWarnings: [] },
+      view: { attempts: [], attemptWarnings: [], planWarnings: [], semesterCredits: [], programWarnings: [], programNames: [] },
       version: undefined,
       warnings: [],
     });
@@ -328,6 +328,10 @@ describe("the Plan checks in the answer", () => {
 
     expect(read.kind === "served" && read.view.planWarnings).toEqual([
       { kind: "requirements-missing", target: { kind: "program", requirementsFile: "cs-2027" }, requirementIds: ["intro"] },
+    ]);
+    // and what they are called, for the page to say (#462)
+    expect(read.kind === "served" && read.view.programNames).toMatchObject([
+      { requirementsFile: "cs-2027", requirements: expect.arrayContaining([{ id: "intro", course: "89-110" }]) },
     ]);
   });
 });

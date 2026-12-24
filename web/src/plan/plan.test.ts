@@ -26,6 +26,7 @@ const SERVED = {
   planWarnings: [{ kind: "credit-load", target: { kind: "semester", academicYear: 2027, semester: "fall" }, credits: 30, limit: 24 }],
   semesterCredits: [{ academicYear: 2027, semester: "fall", credits: 30, unknown: 0 }],
   programWarnings: [{ kind: "requirements-unlisted" }],
+  programNames: [{ requirementsFile: "cs-2027", program: { id: "cs", name: { he: "מדעי המחשב" } }, requirements: [] }],
   version: "a".repeat(64),
   warnings: [{ kind: "cohort-unreadable" }],
 };
@@ -55,6 +56,7 @@ it("asks for the Plan with the launch token, and reads what is served", async ()
     semesterCredits: SERVED.semesterCredits,
     programWarnings: [{ kind: "requirements-unlisted" }],
     stateWarnings: [{ kind: "cohort-unreadable" }],
+    programNames: SERVED.programNames,
     version: "a".repeat(64),
   });
 });

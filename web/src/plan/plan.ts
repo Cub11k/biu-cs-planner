@@ -46,6 +46,8 @@ export type PlanWarning = ServedPlan["planWarnings"][number];
 export type StateWarning = ServedPlan["warnings"][number];
 /** That `requirements/` could not be listed, so the Plan was checked against no Program (#357). */
 export type PlanProgramWarning = ServedPlan["programWarnings"][number];
+/** What one Program and its Requirements are called (#462). */
+type ProgramNames = ServedPlan["programNames"][number];
 /** What one Semester adds up to in credits, as the credit-load check counts it (#352). */
 export type SemesterCredits = ServedPlan["semesterCredits"][number];
 /** What New Plan from Suggested Layout created and skipped. */
@@ -77,6 +79,7 @@ export type PlanResult =
       /** `requirements-unlisted` when the folder could not be listed and a Program was chosen. */
       programWarnings: PlanProgramWarning[];
       stateWarnings: StateWarning[];
+      programNames: ProgramNames[];
       version: PlanVersion;
       /** New Plan from Suggested Layout's account of what it did, on its own answer only. */
       summary?: LayoutSummary;
@@ -114,6 +117,7 @@ const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summa
           semesterCredits: Array.isArray(body.semesterCredits) ? body.semesterCredits : [],
           programWarnings: Array.isArray(body.programWarnings) ? body.programWarnings : [],
           stateWarnings: body.warnings ?? [],
+          programNames: Array.isArray(body.programNames) ? body.programNames : [],
           version: body.version,
           ...(body.summary === undefined ? {} : { summary: body.summary }),
         }
