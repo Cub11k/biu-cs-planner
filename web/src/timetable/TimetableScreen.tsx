@@ -1294,6 +1294,19 @@ function SemesterTimetable({
       return;
     }
 
+    // The Variant it was made for was deleted or renamed before the first read: a Pick naming it would
+    // bring it back (#454). With no Variant at all the first Pick makes one, which is what it is for.
+    const { variant } = next.query;
+    if (
+      variant !== undefined &&
+      timetable.variants.length > 0 &&
+      !timetable.variants.some((held) => held.name === variant)
+    ) {
+      setHeld((waiting) => waiting.slice(1));
+      setHeldLost(true);
+      return;
+    }
+
     // This click was made on a tile that showed neither ink nor pencil, because the page had
     // not read the file — so it asked for the Group to *be* a Pick, which is what a
     // `mixed` toggle offers and what clicking one means. If the file already holds exactly

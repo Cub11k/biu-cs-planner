@@ -496,3 +496,52 @@ it("still takes the Launch Token out of the fragment, and opens the tab the URL 
     localStorage.removeItem(TOKEN_STORAGE_KEY);
   }
 });
+
+/**
+ * #454: a click made before the first read, for a Variant the URL names and the read then does not
+ * list, is dropped and said so. Sent, it would make the Variant somebody deleted again.
+ */
+it.each([
+  ["another writer deleted", twoVariants(), "D", 0],
+  ["is still there", twoVariants(), "A", 1],
+  ["a Semester with no Variants has yet to make", [], "D", 1],
+] as const)("sends a click held for a Variant %s only if it may", async (_what, variants, variant, sent) => {
+  fake.variants = [...variants];
+  history.replaceState(null, "", `${location.pathname}?year=2027&semester=fall&variant=${variant}&position=0`);
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    return served(input, init);
+  }) as typeof fetch;
+  const mounted = document.createElement("div");
+  host = mounted;
+  document.body.append(mounted);
+  root = createRoot(mounted);
+  render("en", 0);
+  const course = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll("aside button")].find((b) => b.textContent?.includes("89-110"));
+    if (found === undefined) throw new Error("no Course to choose");
+    return found as HTMLButtonElement;
+  });
+  course.click();
+  const tile = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].find((t) => t.textContent?.includes("· 02"));
+    if (found === undefined) throw new Error("no tile");
+    return found;
+  });
+  tile.click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeld")));
+
+  release();
+
+  if (sent === 0) await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+  else {
+    await until(() => expect(inked(mounted)).toEqual(["02"]));
+    expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+  }
+  expect(saves()).toHaveLength(sent);
+  if (variants.length > 0) expect(fake.variants.map((held) => held.name)).toEqual(["A", "B"]);
+});
