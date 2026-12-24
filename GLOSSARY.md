@@ -84,7 +84,7 @@ The rules of one Program for one or more Cohorts, converted by hand from the dep
 _Avoid_: yedion, curriculum
 
 **Requirement**:
-One node in a Program's rule tree: all-of, N-of, credits from a Pool, cap, Manual Requirement, and so on. A total is the one kind that takes no Course of its own: it counts the credits of every counted Course, or every one in its Pool, so it never competes with its siblings for a Course and cannot be Pinned to (ruled on #328).
+One node in a Program's rule tree: all-of, N-of, credits from a Pool, cap, Manual Requirement, and so on. A total is the one kind that takes no Course of its own: it counts the credits of every counted Course, or every one in its Pool, so it never competes with its siblings for a Course and cannot be Pinned to (ruled on #328). A credits Requirement may name others and take only their surplus: a Course that one of those also accepts counts toward it only when that other Requirement is satisfied without the Course (ruled on #457).
 _Avoid_: condition, constraint
 
 **Pool**:
@@ -116,7 +116,7 @@ The Requirement a passed or planned Course counts toward, computed by the solver
 _Avoid_: allocation
 
 **Pin**:
-A student's override that fixes an Assignment: this Course counts toward this Requirement. A Pin names the Requirement by its id **and the Requirements File by its name**, because an id is unique only within one file and a double major has two, so a Pin on `core` in one Program is not a Pin on whatever the other Program calls `core`. A Pin written before Pins named their file is read as naming the student's first Program's file. Choosing Programs so that another file comes first stamps such a Pin with the file that was first, so it keeps meaning what it meant. A ticked Manual Requirement is referenced the same way, by id and file. Pinning a Course replaces any Pin the Course already had in that Program. The ruling is on issue #287.
+A student's override that fixes an Assignment: this Course counts toward this Requirement. A Pin names the Requirement by its id **and the Requirements File by its name**, because an id is unique only within one file and a double major has two, so a Pin on `core` in one Program is not a Pin on whatever the other Program calls `core`. A Pin written before Pins named their file is read as naming the student's first Program's file. Choosing Programs so that another file comes first stamps such a Pin with the file that was first, so it keeps meaning what it meant. A ticked Manual Requirement is referenced the same way, by id and file. Pinning a Course replaces any Pin the Course already had in that Program. The ruling is on issue #287. A Pin to a Requirement that takes the surplus of another does not count there until that other one is satisfied without the Course; it is kept, and a Warning says so (ruled on #457).
 _Avoid_: lock
 
 ### Student
@@ -177,7 +177,7 @@ The Courses waiting to be scheduled in a Variant: that Semester's planned Attemp
 _Avoid_: basket, cart
 
 **Generator**:
-What lists the clash-free combinations of Groups for a Variant's Tray, best first, and makes a new Variant of the one the student chooses. One combination is a **candidate**: one Group for every Lesson Type of every Tray Course whose Offering is known, with no Clash among its Meetings. Candidates are ranked by fewer minutes inside a Blocked Time, then more free days, then fewer gap minutes, then a later earliest start; a Blocked Time a candidate meets in costs it rank and never excludes it. A candidate is computed on every read and never stored, and it is no Variant until the student makes it one.
+What lists the clash-free combinations of Groups for a Variant's Tray, best first, and makes a new Variant of the one the student chooses. One combination is a **candidate**: one Group for every Lesson Type of every Tray Course whose Offering is known, a Course's Groups all from one Offering when it has several in the Semester, with no Clash among its Meetings. Candidates are ranked by fewer minutes inside a Blocked Time, then more free days, then fewer gap minutes, then a later earliest start; a Blocked Time a candidate meets in costs it rank and never excludes it. A candidate is computed on every read and never stored, and it is no Variant until the student makes it one.
 _Avoid_: solver (which is the Assignment's), scheduler, auto-pick; for a candidate: solution, option, suggestion
 _In code_: a candidate's Groups are `GroupChoice`s and become Picks only when a Variant is made of them. On screen the pane says "suggested timetables", "suggestions" and "Option 1", the plain English for candidates there.
 

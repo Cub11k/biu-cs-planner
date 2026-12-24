@@ -4,12 +4,13 @@ import {
   accepts,
   compileProgram,
   constrained,
-  leavesAccepting,
   mayShare,
+  quotasBefore,
   score,
   standings,
   type CompiledProgram,
   type Lens,
+  type NodeOutcome,
 } from "./program.ts";
 import type { RequirementsFile } from "./schema.ts";
 
@@ -38,12 +39,20 @@ import type { RequirementsFile } from "./schema.ts";
  * Programs it counts in one of them unless both files allow it in both. Pins are hard
  * constraints, and a Pin that cannot be honoured is dropped with a Warning.
  *
+ * **Surplus** (#457). `score` decides whether a Course is surplus, here as in the evaluation, so the
+ * search only weighs what the evaluation will say. Whether a Pin to a Requirement with `surplusOf`
+ * can be honoured depends on where the other Courses go, so such a Pin is a choice rather than a
+ * constraint, and honouring the most of them comes before satisfying Requirements. One that no
+ * Assignment reached honours is dropped for that lens with a Warning, its Course placed freely. A
+ * Course's choices start with the Requirement whose surplus the others take, so first-fit fills a
+ * quota before it spills over, and a Course `score` refuses is left out of the Assignment returned.
+ *
  * **Search.** Two phases. First, depth-first branch and bound for the most satisfied
  * Requirements, over the Courses that have a choice. The first complete Assignment it reaches is
  * the greedy one, every Course on its first legal choice, so there is always an answer. A branch
  * is cut unless placing every remaining Course on every Requirement that accepts it, with
  * exclusives lifted and each cap counted in full at every leaf below it, would satisfy more than
- * the best so far: those relaxations make more placements never satisfy fewer nodes, which is
+ * the best so far, with a `surplusOf` held to those larger counts: those relaxations make more placements never satisfy fewer nodes, which is
  * what makes that an upper bound. When this phase finishes, no Assignment satisfies more.
  * "Nowhere" is a choice only for a Course a cap or an exclusive could stop counting, or one
  * another Program may also want; for any other Course, placing it is never worse.
@@ -78,7 +87,12 @@ export type SolverWarning =
   | { kind: "pin-requirement-unknown"; courseNumber: string; requirementId: string }
   | { kind: "pin-not-accepted"; courseNumber: string; requirementId: string }
   /** A Pin that would count a Course where an earlier Pin already counts it and may not share. */
-  | { kind: "pin-conflict"; courseNumber: string; requirementId: string };
+  | { kind: "pin-conflict"; courseNumber: string; requirementId: string }
+  /**
+   * A Pin to a Requirement that takes the surplus of another, while that one is not satisfied
+   * without the Course. The Pin counts from when it is, unless an `exclusive` keeps it out.
+   */
+  | { kind: "pin-not-surplus"; courseNumber: string; requirementId: string };
 
 /**
  * A Pin as the solver takes it: a Course, a Requirement id, and which of `programs` the Pin is for
@@ -117,6 +131,8 @@ interface Choice {
   options: number[][];
   /** Pinned leaves, when the Course is pinned; then there is no choice to make. */
   pinned: number[] | undefined;
+  /** Pinned leaves that count only once a quota is met without the Course: wanted, not certain. */
+  wanted: number[];
   /** Choices in the other Program for the same Course, by an Attempt they share. */
   links: number[];
 }
@@ -126,14 +142,15 @@ function byCodeUnit(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Compared in order: satisfied nodes, then credits toward `credits` minimums. */
+/** Compared in order: `wanted` Pins that count, satisfied nodes, credits toward `credits` minimums. */
 interface Score {
+  pins: number;
   satisfied: number;
   credits: number;
 }
 
 function better(a: Score, b: Score): boolean {
-  return a.satisfied > b.satisfied || (a.satisfied === b.satisfied && a.credits > b.credits);
+  return (a.pins - b.pins || a.satisfied - b.satisfied || a.credits - b.credits) > 0;
 }
 
 /** Whether a file lets a Course counted in it count in the other Program too. */
@@ -256,29 +273,57 @@ class Search {
     return option.length === 0 || this.conflicts(index).length === 0;
   }
 
-  /**
-   * The score of what is picked. `relaxed` also places every undecided Course on every leaf that
-   * accepts it, with caps and exclusives lifted: an upper bound on any way of finishing the
-   * Assignment, on both parts of the score.
-   */
-  private score(relaxed: boolean): Score {
+  /** The leaves a Course is on, or when `relaxed` and undecided, every one it could be on. */
+  private leavesOf(index: number, relaxed: boolean): number[] {
+    return this.picked[index] ?? (relaxed ? [...new Set(this.choices[index]!.options.flat())] : []);
+  }
+
+  /** What is picked adds up to, node by node, in each Program. */
+  private outcomes(relaxed: boolean): NodeOutcome[][] {
     const placements = this.programs.map(() => new Map<number, string[]>());
     this.choices.forEach((choice, index) => {
-      const leaves =
-        this.picked[index] ?? (relaxed ? [...new Set(choice.options.flat())] : []);
-      for (const leaf of leaves) {
+      for (const leaf of this.leavesOf(index, relaxed)) {
         const atLeaf = placements[choice.program]!.get(leaf) ?? [];
         placements[choice.program]!.set(leaf, [...atLeaf, choice.course]);
       }
+    });
+    return this.programs.map((program, p) =>
+      score(program, placements[p]!, new Set(), this.counted[p]!, relaxed),
+    );
+  }
+
+  /**
+   * The leaves of `leavesOf` no quota refuses the Course at. A `wanted` one must really count it: an
+   * `exclusive` can also drop a Course, and a Pin it dropped is not honoured.
+   */
+  private countingAt(index: number, outcomes: NodeOutcome[][], relaxed: boolean): number[] {
+    const { program, course, wanted } = this.choices[index]!;
+    return this.leavesOf(index, relaxed).filter((leaf) => {
+      const { courses, refused } = outcomes[program]![leaf]!;
+      return wanted.includes(leaf) ? courses.includes(course) : !refused.includes(course);
+    });
+  }
+
+  /**
+   * The score of what is picked. `relaxed` also places every undecided Course on every leaf that
+   * accepts it, with caps and exclusives lifted: an upper bound on any way of finishing the
+   * Assignment, on every part of the score.
+   */
+  private score(relaxed: boolean): Score {
+    const outcomes = this.outcomes(relaxed);
+    let pins = 0;
+    this.choices.forEach(({ wanted }, index) => {
+      if (wanted.length === 0) return;
+      const counting = this.countingAt(index, outcomes, relaxed);
+      pins += wanted.filter((leaf) => counting.includes(leaf)).length;
     });
     let satisfied = 0;
     let credits = 0;
     const allDemands: number[] = [];
     let separately = 0;
     this.programs.forEach((program, p) => {
-      const outcomes = score(program, placements[p]!, new Set(), this.counted[p]!, relaxed);
       const demands: number[] = [];
-      outcomes.forEach((outcome, index) => {
+      outcomes[p]!.forEach((outcome, index) => {
         if (outcome.status === "satisfied") satisfied++;
         const requirement = program.nodes[index]!.requirement;
         if (outcome.status === "satisfied" && requirement?.kind === "course") {
@@ -298,7 +343,7 @@ class Search {
           : 0;
       satisfied -= Math.max(separately, together);
     }
-    return { satisfied, credits };
+    return { pins, satisfied, credits };
   }
 
   /**
@@ -354,13 +399,17 @@ class Search {
     return demands.length - kept;
   }
 
-  run(): (number[] | undefined)[] {
+  /** The best Assignment found: per choice, the leaves its Course counts at. */
+  run(): number[][] {
     // Every Course pinned, or none to place: the one Assignment there is cannot stop early.
-    if (this.order.length === 0) return this.best.picked;
-    this.polish();
-    if (!this.stopped) this.visit(0);
-    if (!this.stopped) this.polish();
-    return this.best.picked;
+    if (this.order.length > 0) {
+      this.polish();
+      if (!this.stopped) this.visit(0);
+      if (!this.stopped) this.polish();
+    }
+    this.picked.splice(0, this.picked.length, ...this.best.picked);
+    const outcomes = this.outcomes(false);
+    return this.choices.map((_, index) => this.countingAt(index, outcomes, false));
   }
 
   /** Counts one unit of work, and says whether the limits have been reached. */
@@ -430,8 +479,8 @@ class Search {
       if (better(reached, this.best.score)) this.best = { score: reached, picked: [...this.picked] };
       return;
     }
-    // Only more satisfied Requirements justify going deeper; the tie-break is `polish`'s.
-    if (this.score(true).satisfied <= this.best.score.satisfied) return;
+    // Only more Pins or satisfied Requirements justify going deeper; the tie-break is `polish`'s.
+    if (!better({ ...this.score(true), credits: 0 }, { ...this.best.score, credits: 0 })) return;
 
     // The best Assignment's choice first, so the first Assignment reached is the incumbent and
     // the search spends its steps on what could beat it.
@@ -459,7 +508,7 @@ function choicesFor(
   programs.forEach((program, p) => {
     const standing = standings(program, attempts);
     for (const course of countedIn(standing, lens)) {
-      const leaves = leavesAccepting(program, course);
+      const leaves = program.leaves.filter((leaf) => accepts(program, leaf, course));
       const pins = pinned[p]!.get(course);
       if (leaves.length === 0 && pins === undefined) continue;
       const options = new Map<string, number[]>();
@@ -480,6 +529,7 @@ function choicesFor(
         origins: standing.get(course)!.origins,
         options: [...options.values()],
         pinned: pins,
+        wanted: [],
         links: [],
       });
     }
@@ -500,7 +550,7 @@ function choicesFor(
     const limited = choice.options.some((option) =>
       option.some((leaf) => constrained(program, leaf, choice.course)),
     );
-    if (choice.pinned === undefined && (contested || limited)) choice.options.push([]);
+    if (contested || limited) choice.options.push([]);
   });
   return choices;
 }
@@ -537,11 +587,33 @@ function settleCrossPins(
   });
 }
 
-function placementsOf(program: CompiledProgram, choices: Choice[], picked: (number[] | undefined)[], p: number) {
+/**
+ * Turns the Pins that a quota may refuse into choices: every pinned leaf first, then with some of
+ * the uncertain ones left out, then with all of them, which leaves the certain ones or, where there
+ * are none, wherever the Course could go unpinned. Run once `settleCrossPins` has settled which Pins stand.
+ */
+function loosenSurplusPins(programs: readonly CompiledProgram[], choices: Choice[]): void {
+  for (const choice of choices) {
+    const pins = choice.pinned ?? [];
+    const program = programs[choice.program]!;
+    const wanted = pins.filter((leaf) => quotasBefore(program, leaf, choice.course).length > 0);
+    if (wanted.length === 0) continue;
+    const certain = pins.filter((leaf) => !wanted.includes(leaf));
+    choice.wanted = wanted;
+    choice.pinned = undefined;
+    choice.options = [
+      pins,
+      ...subsetsOf(wanted).map((some) => [...certain, ...some]),
+      ...(certain.length > 0 ? [certain] : choice.options),
+    ];
+  }
+}
+
+function placementsOf(program: CompiledProgram, choices: Choice[], picked: number[][], p: number) {
   const placements: Placement[] = [];
   choices.forEach((choice, index) => {
-    const leaves = picked[index];
-    if (choice.program !== p || !leaves || leaves.length === 0) return;
+    const leaves = picked[index]!;
+    if (choice.program !== p || leaves.length === 0) return;
     placements.push({
       courseNumber: choice.course,
       requirementIds: [...leaves].sort((a, b) => a - b).map((leaf) => program.nodes[leaf]!.requirement!.id),
@@ -586,10 +658,18 @@ export function solveAssignment(input: SolveInput): Solution {
   for (const lens of ["completed", "projected"] as const) {
     const choices = choicesFor(programs, input.attempts, pinned, lens);
     settleCrossPins(programs, choices, warn);
+    loosenSurplusPins(programs, choices);
     const counted = programs.map((program) => countedIn(standings(program, input.attempts), lens));
     const search = new Search(programs, choices, counted, maxIterations, outOfTime);
     const picked = search.run();
     stoppedEarly ||= search.stopped;
+    choices.forEach(({ program, course, wanted }, index) => {
+      for (const leaf of wanted) {
+        if (picked[index]!.includes(leaf)) continue;
+        const requirementId = programs[program]!.nodes[leaf]!.requirement!.id;
+        warn({ kind: "pin-not-surplus", courseNumber: course, requirementId });
+      }
+    });
     byLens[lens] = programs.map((program, p) => placementsOf(program, choices, picked, p));
   }
 

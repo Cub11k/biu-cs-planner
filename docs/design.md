@@ -62,6 +62,7 @@ Three kinds of file, each with its own lifecycle, each carrying a `schemaVersion
 Requirements form a tree of these building blocks:
 
 - `course(X)`, `allOf[…]`, `nOf(k, […])`, `credits(min, Pool)`
+- `credits(min, Pool, surplusOf?)`: takes only the surplus of the `credits` Requirements it names (#457). A Course that one of those also accepts counts here only when that Requirement is satisfied without it, in `completed` and `projected` separately; any other Course of the Pool counts as usual. The rule asks about each Course on its own, so where double counting is allowed between the two, every Course the quota could spare counts in both. A name that matches no Requirement, is not a `credits` one, or leads back to where it stands is a Warning and is ignored.
 - `total(min, Pool?)`: at least this many credits from every Course the student counts, or from a Pool's (#328). It takes no Course of its own, so it never competes with its siblings, needs no double-counting permission, is never reduced by a `cap` or an `exclusive`, counts each Course once, and cannot be Pinned to — the "totals count everything" of [Assignment](#assignment). A grand total written as a `credits` Requirement competes for Courses instead. See `core/src/requirements/schema.ts`.
 - `cap(max, Pool)`: at most this many credits from a Pool count
 - `exclusive[A, B]`: only one of them counts
@@ -79,6 +80,7 @@ Anything the vocabulary cannot express becomes a Manual Requirement with its tex
 ### Assignment
 
 - A solver finds the Assignment that satisfies the most Requirements. The student can Pin a Course to a Requirement.
+- A Pin to a Requirement with `surplusOf` counts only once the other quota is met without the Course. Until then the Pin is kept, raises a Warning, and its Course counts wherever the solver places it. Honouring such Pins comes before satisfying more Requirements, as with every Pin.
 - By default a Course counts once among sibling Requirements, while totals count everything. A Requirements File can allow double counting explicitly, including whether a Course counts in both Programs of a double major.
 
 ### Plan
@@ -153,7 +155,7 @@ The states need to differ in more than one property at once. Border style alone 
 
 ### Generator (after the manual grid)
 
-- It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. Of a Course with several Offerings in the Semester only one is combined, the one its Tray entry describes (#335), so a clash-free week through another Offering is not found. The Variant's own Picks are not kept fixed.
+- It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. A Course with several Offerings in the Semester is tried through each, all its Groups from one of them and never two mixed, starting with the one its Tray entry describes (#335, #450). A combination the Tray would read as an earlier-listed Offering with more Lesson Types, because both number those Groups alike, is not a candidate: a Pick does not record its Offering. The Variant's own Picks are not kept fixed.
 - **The default ranking, in this order:** fewer minutes inside a Blocked Time, more free days (of Sunday to Friday), fewer gap minutes between Meetings on one day, a later earliest start. A Blocked Time is ranked against and never drops a candidate. Exam spacing is not a key: Exams belong to a Course and not to a Group, so every candidate over one Tray has the same spacing. Tuning the preferences is deferred.
 - It runs under hard time and iteration limits (`GENERATOR_LIMITS` in `app/src/generator.ts`). A search a limit stopped says so and still lists the best found up to then, which may not be the best there is.
 - The candidates are computed on every read and never stored. "Make a Variant of this" records one as a new Variant, `<source name> (generated N)`, beside the one it was generated for and with its Tray: one undo step, never primary and never registered, refused when the Catalog no longer holds one of its Groups, or as stale when the State File changed since the candidate was worked out. The student then adjusts it by hand (#444, #445).

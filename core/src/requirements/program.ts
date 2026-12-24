@@ -48,6 +48,10 @@ export interface CompiledProgram {
   caps: number[];
   exclusives: number[];
   permissions: Permission[];
+  /** Node indices of the leaves that take Courses, each after those whose surplus it takes, else in preorder. */
+  leaves: number[];
+  /** By `credits` leaf, the leaves its `surplusOf` names, without the names that are ignored. */
+  surplusOf: ReadonlyMap<number, readonly number[]>;
   canonical: (courseNumber: string) => string;
   /** Credits of a canonical course number, or `undefined` when the file does not give them. */
   credits: (course: string) => number | undefined;
@@ -124,6 +128,62 @@ function poolMatcher(pool: Pool, canonical: (c: string) => string): (course: str
   }
 }
 
+/** One name in a `surplusOf`, and why it is ignored when it is. */
+export interface SurplusLink {
+  from: Requirement;
+  to: string;
+  ignored?: "unknown" | "not-credits" | "loop";
+}
+
+/**
+ * Every name in every `surplusOf` of the file, its Tracks included (#457). A name is ignored when no
+ * Requirement has it, when that Requirement is not a `credits` one and so has no quota to be beyond,
+ * and when it leads back to where it stands, itself included: neither end of a loop could be
+ * settled first. The reader warns about exactly the names the engine ignores, since both ask here.
+ */
+export function surplusLinks(file: RequirementsFile): SurplusLink[] {
+  const everything = [...file.requirements, ...file.tracks.flatMap((t) => t.requirements)];
+  const requirements = flatten(everything).flatMap((node) => node.requirement ?? []);
+  const byId = new Map(requirements.map((r) => [r.id, r]));
+  const namesOf = (id: string): readonly string[] => {
+    const requirement = byId.get(id);
+    return requirement?.kind === "credits" ? (requirement.surplusOf ?? []) : [];
+  };
+  const reaches = (from: string, target: string): boolean => {
+    const visited = new Set([from]);
+    for (const id of visited) {
+      if (id === target) return true;
+      for (const name of namesOf(id)) visited.add(name);
+    }
+    return false;
+  };
+  return requirements.flatMap((from) =>
+    [...new Set(from.kind === "credits" ? from.surplusOf : [])].map((to): SurplusLink => {
+      const named = byId.get(to);
+      if (named === undefined) return { from, to, ignored: "unknown" };
+      if (named.kind !== "credits") return { from, to, ignored: "not-credits" };
+      return reaches(to, from.id) ? { from, to, ignored: "loop" } : { from, to };
+    }),
+  );
+}
+
+/** The leaves that take Courses, each after those whose surplus it takes. The links hold no loop. */
+function inSurplusOrder(nodes: readonly CompiledNode[], surplusOf: ReadonlyMap<number, readonly number[]>): number[] {
+  const ordered = new Set<number>();
+  for (const node of nodes) {
+    if (node.requirement?.kind !== "credits" && node.requirement?.kind !== "course") continue;
+    // A stack of our own: a file may chain more Requirements than the call stack holds.
+    const pending = [node.index];
+    while (pending.length > 0) {
+      const leaf = pending.at(-1)!;
+      const first = surplusOf.get(leaf)?.find((named) => !ordered.has(named));
+      if (first !== undefined) pending.push(first);
+      else ordered.add(pending.pop()!);
+    }
+  }
+  return [...ordered];
+}
+
 /**
  * Compiles one Program with its Track. The Track's Requirements sit beside the base rule set's,
  * as siblings under the Program. A Track the file does not have is reported by the caller and
@@ -153,6 +213,15 @@ export function compileProgram(file: RequirementsFile, track?: string): Compiled
     pool: permission.pool,
   }));
 
+  // A name in a Track the student has not chosen is no Requirement of theirs, so it asks nothing.
+  const surplusOf = new Map<number, number[]>();
+  for (const { from, to, ignored } of surplusLinks(file)) {
+    const leaf = byId.get(from.id);
+    const named = byId.get(to);
+    if (ignored !== undefined || leaf === undefined || named === undefined) continue;
+    surplusOf.set(leaf, [...(surplusOf.get(leaf) ?? []), named]);
+  }
+
   return {
     file,
     nodes,
@@ -161,6 +230,8 @@ export function compileProgram(file: RequirementsFile, track?: string): Compiled
     caps,
     exclusives,
     permissions,
+    leaves: inSurplusOrder(nodes, surplusOf),
+    surplusOf,
     canonical,
     credits: (course) => table.get(course)?.credits,
     inTable: (course) => table.has(course),
@@ -179,6 +250,11 @@ export function accepts(program: CompiledProgram, node: number, course: string):
   if (requirement?.kind === "course") return program.canonical(requirement.course) === course;
   if (requirement?.kind === "credits") return program.poolHas(requirement.pool, course);
   return false;
+}
+
+/** The leaves that must be satisfied without this course before it counts at `leaf` (`surplusOf`). */
+export function quotasBefore(program: CompiledProgram, leaf: number, course: string): number[] {
+  return (program.surplusOf.get(leaf) ?? []).filter((named) => accepts(program, named, course));
 }
 
 /** Every leaf that takes this canonical course, in preorder. */
@@ -314,6 +390,8 @@ export interface NodeOutcome {
   counted: number;
   /** `cap` only: the credits of its Pool its limit kept from counting. */
   cut: number;
+  /** `credits`: courses placed here that do not count, a quota `surplusOf` names being unmet without them. */
+  refused: string[];
   /** `allOf` and `nOf`: children met, and how many are needed. */
   met: number;
   needed: number;
@@ -322,6 +400,13 @@ export interface NodeOutcome {
 /** A cap or exclusive limits; it never demands. These are left out of their parent's count. */
 function isLimit(requirement: Requirement | undefined): boolean {
   return requirement?.kind === "cap" || requirement?.kind === "exclusive";
+}
+
+/** The sum of some courses' credits, one of them left out. */
+function sumWithout(credits: ReadonlyMap<string, number>, left?: string): number {
+  let sum = 0;
+  for (const [course, amount] of credits) if (course !== left) sum += amount;
+  return sum;
 }
 
 /**
@@ -333,16 +418,20 @@ function isLimit(requirement: Requirement | undefined): boolean {
  * 1. Each `exclusive` keeps one of its Courses below its parent, the first it meets walking the
  *    leaves in preorder and each leaf's courses in course-number order, and takes the others off
  *    every leaf there.
- * 2. Each `credits` leaf, in preorder, counts its courses' credits in course-number order. A
- *    course in the Pool of a `cap` whose parent holds the leaf counts only as much as every such
- *    cap has left, so a Course can count in part.
+ * 2. Each `credits` leaf, in preorder but after the ones it takes the surplus of, counts its
+ *    courses' credits in course-number order. A course in the Pool of a `cap` whose parent holds the
+ *    leaf counts only as much as every such cap has left, so a Course can count in part. A course
+ *    that a leaf named by `surplusOf` also accepts is refused unless that leaf reaches its minimum
+ *    without what the course itself adds there (#457). If any was refused, everything is scored
+ *    again without those placements, so a refused one never uses up an `exclusive`.
  * 3. Each `total` counts the credits of every course in `counted`, or of those in its Pool, each
  *    once and in full: it takes no placement, so neither the Assignment nor a cap nor an
  *    exclusive changes it (#328).
  * 4. Statuses are settled from the leaves up.
  *
  * `relaxed` skips step 1, and in step 2 lets each leaf count capped credits up to the sum of the
- * maxima over it, as if no other leaf had used any. More placements then never mean fewer
+ * maxima over it, as if no other leaf had used any. A `surplusOf` is then held to those larger
+ * counts, so it refuses only what every Assignment would. More placements then never mean fewer
  * satisfied nodes, and no Assignment counts more at any leaf than this does, which is what makes
  * the result an upper bound the solver can prune against.
  */
@@ -362,6 +451,7 @@ export function score(
     courses: [],
     counted: 0,
     cut: 0,
+    refused: [],
     met: 0,
     needed: 0,
   }));
@@ -395,10 +485,21 @@ export function score(
     if (requirement?.kind === "cap") remaining.set(cap, requirement.max);
   }
 
-  for (const node of nodes) {
-    const requirement = node.requirement;
-    if (requirement?.kind !== "credits") continue;
-    const outcome = outcomes[node.index]!;
+  /** By `credits` leaf already counted, what it counts leaving one course out. */
+  const countedWithout = new Map<number, (course: string) => number>();
+  const mayCount = (leaf: number, course: string): boolean =>
+    quotasBefore(program, leaf, course).every((quota) => {
+      const named = nodes[quota]!.requirement;
+      return named?.kind === "credits" && countedWithout.get(quota)!(course) >= named.min;
+    });
+
+  for (const leaf of program.leaves) {
+    const node = nodes[leaf]!;
+    if (node.requirement?.kind !== "credits") continue;
+    const outcome = outcomes[leaf]!;
+    const here: string[] = [];
+    for (const course of placed.get(leaf) ?? []) (mayCount(leaf, course) ? here : outcome.refused).push(course);
+    placed.set(leaf, here);
     const capsHere = program.caps.filter((cap) => within(program, nodes[cap]!.parent, node.index));
     const limitsOf = (course: string) =>
       capsHere.filter((cap) => {
@@ -410,22 +511,24 @@ export function score(
       // However the caps' budgets are shared out, the credits of capped courses that count at
       // this one leaf never exceed the sum of the maxima of the caps over it. Free courses count
       // in full. Both only grow with more placements, so the bound stays a bound.
-      let free = 0;
-      let capped = 0;
-      for (const course of placed.get(node.index) ?? []) {
-        const full = program.credits(course) ?? 0;
-        if (limitsOf(course).length === 0) free += full;
-        else capped += full;
+      const free = new Map<string, number>();
+      const capped = new Map<string, number>();
+      for (const course of here) {
+        (limitsOf(course).length === 0 ? free : capped).set(course, program.credits(course) ?? 0);
       }
       const ceiling = capsHere.reduce((sum, cap) => {
         const capRequirement = nodes[cap]!.requirement;
         return sum + (capRequirement?.kind === "cap" ? capRequirement.max : 0);
       }, 0);
-      outcome.counted = free + Math.min(capped, ceiling);
+      const without = (course?: string) =>
+        sumWithout(free, course) + Math.min(sumWithout(capped, course), ceiling);
+      outcome.counted = without();
+      countedWithout.set(leaf, without);
       continue;
     }
 
-    for (const course of placed.get(node.index) ?? []) {
+    const added = new Map<string, number>();
+    for (const course of here) {
       const full = program.credits(course) ?? 0;
       const limits = limitsOf(course);
       const allowed = Math.min(full, ...limits.map((cap) => remaining.get(cap)!));
@@ -435,7 +538,21 @@ export function score(
         outcomes[cap]!.cut += full - allowed;
       }
       outcome.counted += allowed;
+      added.set(course, allowed);
     }
+    countedWithout.set(leaf, (course) => sumWithout(added, course));
+  }
+
+  if (!relaxed && outcomes.some((outcome) => outcome.refused.length > 0)) {
+    const kept = new Map(
+      [...placements].map(([leaf, courses]) => [
+        leaf,
+        courses.filter((course) => !outcomes[leaf]!.refused.includes(course)),
+      ]),
+    );
+    const settled = score(program, kept, ticked, counted);
+    settled.forEach((outcome, index) => outcome.refused.push(...outcomes[index]!.refused));
+    return settled;
   }
 
   for (const node of nodes) {
