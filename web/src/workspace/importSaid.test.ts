@@ -46,6 +46,8 @@ const REQUIREMENTS_WARNINGS: { [K in RequirementsImportWarning["kind"]]: object 
   "unknown-pool": { ...AT, pool: "electives" },
   "unknown-course-set": { ...AT, set: "maths" },
   "unknown-requirement": { ...AT, id: "core" },
+  "surplus-not-credits": { ...AT, id: "core" },
+  "surplus-loop": { ...AT, id: "core" },
   "equivalence-loop": { ...AT, course: "89-110" },
   "course-credits-missing": { ...AT, course: "89-110" },
 };

@@ -5,6 +5,7 @@
  */
 import { unauthorizedSaid } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
 import type {
@@ -87,6 +88,8 @@ const REQUIREMENTS_WARNING_STRING = {
   "unknown-pool": "requirementsWarnUnknownPool",
   "unknown-course-set": "requirementsWarnUnknownSet",
   "unknown-requirement": "requirementsWarnUnknownRequirement",
+  "surplus-not-credits": "requirementsWarnSurplusNotCredits",
+  "surplus-loop": "requirementsWarnSurplusLoop",
   "equivalence-loop": "requirementsWarnEquivalenceLoop",
   "course-credits-missing": "requirementsWarnCreditsMissing",
 } as const satisfies Record<RequirementsImportWarning["kind"], StringKey>;
@@ -106,11 +109,10 @@ export const nameSaid = (name: string): string => `\u2068${name}\u2069`;
 export const yearSaid = (language: Language, academicYear: number): string =>
   t(language, "academicYear", academicYearSpan(academicYear));
 
-/** A Program by its name in the student's language, or in Hebrew, which every Program has. */
 export const programSaid = (
   language: Language,
   program: Extract<ListedRequirements, { status: "read" }>["program"],
-): string => (language === "en" ? program.name.en : undefined) ?? program.name.he;
+): string => localized(language, program.name) ?? program.id;
 
 /** How an import came out, in one sentence. */
 export function importSaid(language: Language, imported: Imported, tokenHeld: boolean): string {

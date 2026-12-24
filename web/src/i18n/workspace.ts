@@ -123,6 +123,11 @@ export const workspaceEnglish = {
   requirementsWarnUnknownPool: "{at} names the pool {pool}, which the file does not define.",
   requirementsWarnUnknownSet: "{at} names the course set {set}, which the file does not define.",
   requirementsWarnUnknownRequirement: "{at} names the requirement {id}, which the file does not define.",
+  /** `{id}` is the one of the two that is no credits Requirement: the one named, or the one at `{at}` itself. */
+  requirementsWarnSurplusNotCredits:
+    "{at} takes only courses beyond another requirement's quota, which only two credits requirements can do. {id} is not one, so that was ignored.",
+  requirementsWarnSurplusLoop:
+    "{at} takes only courses beyond the quota of {id}, which leads back to where it started, so that was ignored.",
   requirementsWarnEquivalenceLoop: "The equivalences at {at} lead back to where they start, so all of them are read as {course}.",
   requirementsWarnCreditsMissing: "{at}: the credits of {course} are missing, so it counts as 0 credits.",
 
@@ -283,6 +288,10 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   requirementsWarnUnknownPool: "{at} מפנה למאגר {pool}, שהקובץ אינו מגדיר.",
   requirementsWarnUnknownSet: "{at} מפנה לקבוצת הקורסים {set}, שהקובץ אינו מגדיר.",
   requirementsWarnUnknownRequirement: "{at} מפנה לדרישה {id}, שהקובץ אינו מגדיר.",
+  requirementsWarnSurplusNotCredits:
+    "{at} מקבלת רק קורסים שמעבר למכסה של דרישה אחרת, וזה אפשרי רק בין שתי דרישות של נקודות זכות. {id} אינה כזו, ולכן ההגדרה לא נלקחה בחשבון.",
+  requirementsWarnSurplusLoop:
+    "{at} מקבלת רק קורסים שמעבר למכסה של {id}, וזו מובילה חזרה לנקודת ההתחלה, ולכן ההגדרה לא נלקחה בחשבון.",
   requirementsWarnEquivalenceLoop: "השקילויות ב-{at} חוזרות לנקודת ההתחלה, ולכן כולן נקראות כ-{course}.",
   requirementsWarnCreditsMissing: "{at}: נקודות הזכות של {course} חסרות, ולכן הוא נספר כ-0 נקודות.",
 
