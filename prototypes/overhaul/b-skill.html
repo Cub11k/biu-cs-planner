@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIU CS Planner: prototype B</title>
+<style>
+@font-face { font-family: Rubik; src: url(fonts/rubik-latin-wght-normal.woff2) format("woff2"); font-weight: 300 900; }
+@font-face { font-family: Rubik; src: url(fonts/rubik-hebrew-wght-normal.woff2) format("woff2"); font-weight: 300 900; unicode-range: U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+:root {
+  --board: #0e4b3c; --board-2: #1a6350; --chalk: #fff; --chalk-soft: #c3dcd2; --desk: #e3e9e4; --paper: #fff; --ink: #14241e; --soft: #51645b; --rule: #cbd5cd; --rule-2: #e6ece7;
+  --red: #c4162a; --hatch: #d3dcd5; --past: #d5ded7; --on-color: #14241e;
+  --c0: #f5bd3d; --c1: #86c8ee; --c2: #f4a5c6; --c3: #bcd650; --c4: #c0aceb; --c5: #f7a262; --c6: #7fd3b8; --c7: #d8c4a0; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --board: #0c3d31; --board-2: #185343; --desk: #1b2320; --paper: #242e2a; --ink: #e7efea; --soft: #a5b7ae; --rule: #41504a; --rule-2: #303c37; --red: #ff8d91; --hatch: #35423d; --past: #3a4842;
+  --c0: #dda72f; --c1: #6fb0d6; --c2: #db8dae; --c3: #a3bc42; --c4: #a995d6; --c5: #de8b4e; --c6: #69bba0; --c7: #bda985; color-scheme: dark; } }
+:root[data-theme=dark] { --board: #0c3d31; --board-2: #185343; --desk: #1b2320; --paper: #242e2a; --ink: #e7efea; --soft: #a5b7ae; --rule: #41504a; --rule-2: #303c37; --red: #ff8d91; --hatch: #35423d; --past: #3a4842;
+  --c0: #dda72f; --c1: #6fb0d6; --c2: #db8dae; --c3: #a3bc42; --c4: #a995d6; --c5: #de8b4e; --c6: #69bba0; --c7: #bda985; color-scheme: dark; }
+*, ::before, ::after { box-sizing: border-box; margin: 0; }
+body { font: 400 15px/1.4 Rubik, sans-serif; background: var(--desk); color: var(--ink); font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; } button { background: none; border: 0; cursor: pointer; text-align: start; padding: 0; } button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; } .board :focus-visible { outline-color: var(--chalk); } [data-fallback]:focus { outline: none; }
+#app { min-height: 100dvh; display: flex; flex-direction: column; }
+.sp { flex: 1; } .in { padding-inline: 28px; }
+
+.board { background: var(--board); color: var(--chalk); padding-block: 0 22px; }
+.nav { display: flex; align-items: center; gap: 22px; height: 54px; flex-wrap: wrap; }
+.nav button { color: var(--chalk-soft); padding: 6px 0; } .nav button:hover:not(:disabled) { color: var(--chalk); } .nav [aria-current] { color: var(--chalk); font-weight: 600; box-shadow: 0 3px 0 var(--c0); }
+.ask { min-height: 146px; } .ask-top { display: flex; align-items: baseline; gap: 20px; margin-block: 8px 14px; flex-wrap: wrap; }
+h1 { font-size: 30px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; text-wrap: balance; } .ask p { color: var(--chalk-soft); max-width: 72ch; margin-block-end: 12px; }
+.quiet { color: var(--chalk-soft); text-decoration: underline; text-underline-offset: 4px; padding: 4px 0; } .quiet:hover { color: var(--chalk); }
+.opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; } .opts + .opts { margin-block-start: 10px; } .opts > b { align-self: center; min-width: 72px; font-weight: 500; color: var(--chalk-soft); }
+.o { background: var(--k, var(--chalk)); color: #14241e; border-radius: 4px; padding: 9px 14px; min-width: 128px; max-width: 250px; line-height: 1.3; border: 2px solid transparent; }
+.o b { display: block; font-weight: 600; } .o:hover, .o:focus-visible { border-color: var(--chalk); } .o[aria-pressed=true] { box-shadow: inset 0 0 0 3px #14241e; }
+.o.plain { background: var(--board-2); color: var(--chalk); min-width: 0; display: flex; align-items: center; } .o.no { background: transparent; color: var(--chalk); border: 2px dashed var(--k); }
+.board input:not([type=radio]), .board select { background: var(--chalk); color: #14241e; border: 0; border-radius: 4px; padding: 10px 12px; max-width: 100%; color-scheme: light; } .fields { display: flex; gap: 14px; flex-wrap: wrap; align-items: end; } .fields label { display: grid; gap: 4px; color: var(--chalk-soft); }
+.mini { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; width: 168px; height: 66px; margin-block-end: 7px; } .mini div { position: relative; background: #e3e9e4; } .mini i { position: absolute; inset-inline: 0; background: var(--k); }
+
+.tools { display: flex; align-items: center; gap: 8px 18px; padding-block: 12px; flex-wrap: wrap; } .tools > *, .has { position: relative; }
+.when { font-weight: 600; font-size: 17px; } .txt { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule); padding: 4px 0; } .txt:hover { text-decoration-color: currentColor; }
+.vs { display: flex; gap: 4px; } .vs button { padding: 6px 12px; border-radius: 4px; } .vs button[aria-pressed=true] { background: var(--ink); color: var(--paper); font-weight: 500; }
+.pop { position: absolute; z-index: 9; inset-block-start: calc(100% + 6px); inset-inline-start: 0; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); border-radius: 4px; min-width: 240px; padding: 6px; font-weight: 400; font-size: 15px; } .pop.end { inset-inline: auto 0; } .pop button { display: block; width: 100%; padding: 8px 10px; color: var(--ink); } .pop button:hover:not(:disabled) { background: var(--desk); color: var(--ink); } .pop label { display: block; padding: 6px 10px; } .pop input { width: 100%; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 4px; background: var(--paper); } .pop [aria-pressed=true] { font-weight: 600; } .pop hr { border: 0; border-block-start: 1px solid var(--rule); margin: 5px 0; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-end; }
+.tab { background: var(--k); color: var(--on-color); padding: 7px 14px; border-radius: 4px 4px 0 0; font-weight: 500; } .tab:hover, .tab[aria-pressed=true] { padding-block-end: 11px; } .tab small { font-size: 13px; font-weight: 400; display: block; } .tab.add { background: none; color: var(--ink); }
+
+.sheet { background: var(--paper); border-block-start: 3px solid var(--ink); flex: 1; display: flex; flex-direction: column; }
+.week { flex: 1; min-height: 440px; display: grid; grid-template: 34px 1fr / 64px repeat(var(--days), minmax(0, 1fr)); padding-inline-end: 28px; }
+.dh { padding: 7px 8px; font-weight: 500; } .hours { position: relative; } .hours span { position: absolute; inset-inline-end: 10px; transform: translateY(-50%); font-size: 13px; color: var(--soft); }
+.col { position: relative; border-inline-start: 1px solid var(--rule); background: repeating-linear-gradient(var(--rule-2) 0 1px, transparent 1px calc(100% / var(--n))); }
+.tile { position: absolute; background: var(--k); color: var(--on-color); border-radius: 3px; padding: 5px 8px; font-size: 13px; line-height: 1.25; overflow: hidden; display: flex; flex-direction: column; border: 2px solid var(--k); } .tile b { font-weight: 600; font-size: 14px; } .tile:hover { border-color: var(--on-color); }
+.tile.dim { opacity: .55; } .tile.short { flex-direction: row; gap: 7px; white-space: nowrap; padding-block: 3px; } .tile.clash { border: 3px solid var(--red); } .tile.maybe { background: var(--paper); color: var(--ink); border-style: dashed; z-index: 1; } .tile.maybe.hot { background: var(--k); color: var(--on-color); }
+.tile.block { background: repeating-linear-gradient(135deg, var(--hatch) 0 5px, transparent 5px 11px); border: 0; color: var(--ink); }
+.tile.land { animation: land .28s cubic-bezier(.2, 1.5, .5, 1); } @keyframes land { from { transform: scale(1.12); } } @media (prefers-reduced-motion: reduce) { .tile.land { animation: none; } }
+.exams { padding-block: 12px 18px; border-block-start: 1px solid var(--rule); display: grid; grid-template-columns: 118px 1fr; gap: 14px; align-items: start; }
+.track { position: relative; height: 62px; margin-inline-end: 110px; } .track::before { content: ""; position: absolute; inset-inline: 0 -100px; inset-block-start: 8px; border-block-start: 2px solid var(--rule); }
+.ex { position: absolute; font-size: 13px; line-height: 1.25; padding-block-start: 22px; } .ex span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 6px; } .ex span + span { color: var(--soft); } .ex::before { content: ""; position: absolute; inset-block-start: 0; width: 18px; height: 18px; border-radius: 3px; background: var(--k); } .ex.late::before { background: var(--paper); border: 4px solid var(--k); }
+.tight { position: absolute; inset-block-start: 6px; height: 6px; background: var(--red); }
+
+.shelves { padding-block: 22px 40px; } .shelf { display: grid; grid-template-columns: 178px 1fr; gap: 16px; align-items: stretch; margin-block-end: 8px; } .shelf.first:not(:first-child) { margin-block-start: 22px; }
+.shelf h2, .slot h2 { font-size: 15px; font-weight: 500; } .shelf small, .slot small { color: var(--soft); font-size: 13px; }
+.rail { position: relative; display: flex; gap: 3px; min-height: 66px; background: var(--paper); border-block-end: 3px solid var(--ink); padding-block-start: 5px; } .rail.over { outline: 3px solid var(--board); }
+.rail::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(24 / 27 * 100%); border-inline-start: 2px dashed var(--red); pointer-events: none; }
+.bk { background: var(--k, var(--past)); color: var(--on, var(--ink)); border-radius: 3px 3px 0 0; padding: 6px 9px; font-size: 13px; line-height: 1.25; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; border: 2px solid transparent; min-width: 0; } .bk:hover, .bk[aria-pressed=true] { border-color: var(--ink); } .bk b { font-weight: 500; } .live { --on: var(--on-color); } .bk.fail { background: none; border: 2px solid var(--red); }
+.rail .add { flex: none; padding: 0 14px; align-self: center; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; color: var(--soft); }
+.slot { display: grid; grid-template-columns: 250px 1fr; gap: 16px; padding-block: 11px; border-block-start: 1px solid var(--rule); align-items: center; } .slot > div:last-child { display: flex; gap: 4px; flex-wrap: wrap; } .slot .bk { border-radius: 3px; min-height: 46px; flex: 0 1 auto; max-width: 210px; justify-content: center; }
+.gap { border: 2px dashed var(--ink); border-radius: 3px; padding: 6px 14px; min-height: 46px; font-weight: 500; } .gap:hover { background: var(--ink); color: var(--paper); }
+.sec { font-size: 19px; font-weight: 600; margin-block: 26px 10px; }
+.toast { position: fixed; z-index: 20; inset-block-end: 18px; inset-inline-start: 28px; background: var(--ink); color: var(--paper); padding: 11px 16px; border-radius: 4px; display: flex; gap: 16px; } .toast button { text-decoration: underline; font-weight: 500; }
+@media (max-width: 800px) {
+  .in { padding-inline: 14px; } h1 { font-size: 24px; } .nav, .nav nav { gap: 11px !important; font-size: 14px; } .dh { overflow: hidden; } .tile { overflow-wrap: anywhere; } .o { flex: 1 1 44%; min-width: 0; } .o.plain { flex: 0 1 auto; } .opts > b { flex-basis: 100%; }
+  .week { grid-template-columns: 44px repeat(var(--days), minmax(0, 1fr)); padding-inline-end: 0; min-height: 560px; } .dh { font-size: 12px; padding: 7px 3px; } .tile { padding: 2px 3px; font-size: 11px; } .tile b { font-size: 11px; } .hours span { inset-inline-end: 5px; font-size: 11px; }
+  .exams { grid-template-columns: 1fr; overflow-x: auto; } .track { min-width: 640px; } .shelf, .slot { grid-template-columns: minmax(0, 1fr); gap: 6px; } .rail { flex-wrap: wrap; } .rail::after { display: none; } .rail .bk { flex: 1 1 45% !important; min-height: 52px; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="planner.js"></script>
+<script>
+const { ui, t, esc, name, courses } = P;
+const FROM = 8 * 60, TO = 20 * 60;
+ui.skip = []; ui.land = "";
+
+// A live Course keeps one colour on every screen; a finished one is neutral.
+// The Courses already in use are numbered first, so they are the last to share one.
+const hues = [...new Set([...P.doc.attempts.filter((a) => !P.isDone(a)).map((a) => a.n), ...Object.values(P.doc.tt).flatMap((s) => s.variants.flatMap((x) => x.courses)), ...Object.keys(courses)])];
+const color = (n) => `--k:var(--c${hues.indexOf(n) % 8})`;
+const btn = (cls, act, arg, html, extra = "") => `<button class="${cls}" data-do="${act}" data-arg="${arg}" ${extra}>${html}</button>`;
+const plain = (act, arg, html) => btn("o plain", act, arg, html);
+const lower = (s) => (ui.lang === "en" ? s.toLowerCase() : s);
+const cr = (x) => t(`${x} credits`, `${x} נ״ז`);
+
+const groupOpt = (g, n, i, named) => {
+  const h = P.hits(n, g.type, g.at), on = P.v().picks[n]?.[g.type] === g.no;
+  return btn(`o ${h.length ? "no" : ""}`, "take", `${n}|${g.type}|${g.no}`, `<b>${P.when(g.at)}</b>${named ? `${name(n)}, ${lower(P.type(g.type))}` : `${P.who(g.who)}, ${g.no}`}${h.length ? `<br>${t("Clashes with", "מתנגש עם")} ${h.map((x) => esc(x.said)).join("; ")}` : ""}`, `style="${color(n)}" aria-pressed="${on}" data-key="o${i}-${n}${g.type}${g.no}" data-g="${n}${g.type}${g.no}"`);
+};
+
+/** What still needs an answer this Semester, most pressing first. The board shows one at a time. */
+const questions = () => {
+  const v = P.v(), tight = P.exams().filter((e) => e.tight);
+  return [
+    ...v.courses.flatMap((n) => P.missing(n).map((k) => ({ id: `m${n}${k}`, n, k, h: t(`Which ${lower(P.type(k))} for ${name(n)}?`, `איזו קבוצת ${P.type(k)} ב${name(n)}?`), body: `<div class="opts">${courses[n].groups.filter((g) => g.type === k).map((g, i) => groupOpt(g, n, i)).join("")}</div>` }))),
+    ...P.clashes().map((c) => {
+      const other = c.other && P.picked().find((p) => p.n === c.other && P.hits(c.n, c.type, P.group(c.n, c.type, v.picks[c.n][c.type]).at).some((h) => h.n === p.n && h.type === p.type));
+      const moves = [[c.n, c.type], ...(other ? [[other.n, other.type]] : [])].flatMap(([n, k]) => courses[n].groups.filter((g) => g.type === k && v.picks[n][k] !== g.no && !P.hits(n, k, g.at).length).map((g) => [g, n]));
+      return { id: `c${c.n}${c.type}${c.with}`, h: t(`${name(c.n)} ${lower(P.type(c.type))} clashes with ${c.with}. Move one?`, `${P.type(c.type)} ב${name(c.n)} מתנגש עם ${c.with}. להזיז אחד מהם?`), body: moves.length ? `<div class="opts">${moves.map(([g, n], i) => groupOpt(g, n, i, true)).join("")}</div>` : `<p>${t("No other group fits. Try a suggested week, or remove one of the two.", "אין קבוצה אחרת שמתאימה. נסו שבוע מוצע, או הסירו אחד מהשניים.")}</p>${plain("menu", "suggest", t("Suggest a week", "הצעת שבוע"))}` };
+    }),
+    ...(tight.length ? [{ id: "e" + tight.map((e) => e.n + e.date), h: t(`Some exams are close together. Is that all right?`, `יש בחינות קרובות זו לזו. זה בסדר?`), body: `<p>${tight.map((e) => { const all = P.exams(), b = all[all.findIndex((x) => x.n === e.n && x.date === e.date) - 1]; return t(`${name(b.n)} and ${name(e.n)}, ${P.moed(e.moed)}: ${e.gap} days apart.`, `${name(b.n)} ו${name(e.n)}, ${P.moed(e.moed)}: ${e.gap} ימים ביניהן.`); }).join("<br>")}</p><div class="opts">${plain("skip", "e" + tight.map((e) => e.n + e.date), t("That's fine", "זה בסדר"))}</div>` }] : []),
+    ...P.diffs().map((d) => ({ id: d.kind + d.n, h: d.kind === "add" ? t(`${name(d.n)} is not in your Plan. Add it?`, `${name(d.n)} לא בתוכנית שלך. להוסיף?`) : t(`You planned ${name(d.n)}, but it is not in this week.`, `תכננת ${name(d.n)}, אבל הוא לא בשבוע הזה.`), body: `<div class="opts">${d.kind === "add" ? "" : plain("add", d.n, t("Add it to the week", "הוספה לשבוע"))}${plain("diff", `${d.kind}|${d.n}`, d.kind === "add" ? t("Add to Plan", "הוספה לתוכנית") : t("Drop from Plan", "הסרה מהתוכנית"))}</div>` })),
+  ].filter((q) => !ui.skip.includes(ui.sem + P.tt().cur + q.id));
+};
+const say = (h, body, side = "") => `<div class="ask-top"><h1 tabindex="-1" data-fallback aria-live="polite">${h}</h1>${side}</div>${body}`;
+const done = (label = t("Close", "סגירה")) => btn("quiet", "leave", "", label);
+const searchBox = () => `<input data-q data-autofocus data-key="q" type="search" placeholder="${t("Name or number", "שם או מספר")}" aria-label="${t("Search courses", "חיפוש קורסים")}" value="${esc(ui.q)}" style="width:300px;margin-block-end:12px">`;
+const mini = (groups) => `<div class="mini" aria-hidden="true">${[0, 1, 2, 3, 4, 5].map((d) => `<div>${groups.filter((g) => g.at?.day === d).map((g) => `<i style="${color(g.n)};inset-block:${((g.at.from - FROM) / 720) * 100}% ${((TO - g.at.to) / 720) * 100}%"></i>`).join("")}</div>`).join("")}</div>`;
+
+const courseOpts = (list, act, tail = "") => { const found = P.find(list); return `<div class="opts">${found.slice(0, 8).map((n) => btn("o", act, n + tail, `<b>${name(n)}</b><bdi>${n}</bdi>, ${cr(courses[n].cr)}`)).join("") || `<p>${t("No course matches.", "אין קורס מתאים.")}</p>`}</div>${found.length > 8 ? `<p style="margin-block-start:10px">${t(`${found.length - 8} more. Type to narrow the list.`, `עוד ${found.length - 8}. הקלידו כדי לצמצם.`)}</p>` : ""}`; };
+/** Every task that would have been a dialog, asked on the board instead. */
+const asks = {
+  add: () => (P.offered[ui.sem].length ? say(t("Which course do you want to add?", "איזה קורס להוסיף?"), searchBox() + courseOpts(P.offered[ui.sem].filter((n) => !P.v().courses.includes(n)), "add"), done()) : say(t("The catalog has no courses for this semester yet", "בקטלוג אין עדיין קורסים לסמסטר הזה"), `<p>${t("Import a newer catalog once Shoham lists them.", "ייבאו קטלוג חדש כשיופיעו בשוהם.")}</p>`, done())),
+  planadd: () => say(t(`Which course in ${P.semName(ui.planSem)}?`, `איזה קורס ב${P.semName(ui.planSem)}?`), searchBox() + courseOpts(Object.keys(courses).filter((n) => !P.doc.attempts.some((a) => a.n === n)), "planAdd", "|" + ui.planSem), done()),
+  suggest: () => { const s = P.suggest(); return s.length ? say(t("These weeks have no clash. Use one?", "בשבועות האלה אין התנגשות. להשתמש באחד?"), `<div class="opts">${s.map((x, i) => btn("o", "use", i, `${mini(x.groups)}<b>${t(`${x.free} free days`, `${x.free} ימים פנויים`)}</b>${x.gaps ? t(`${x.gaps / 60} h of gaps`, `${x.gaps / 60} שעות חלון`) : t("No gaps", "ללא חלונות")}, ${t("from", "החל מ־")} ${P.clock(x.start)}${x.blocked ? `<br>${t(`${x.blocked / 60} h in blocked time`, `${x.blocked / 60} שעות בזמן חסום`)}` : ""}`)).join("")}</div><p style="margin:12px 0 0">${t("It opens as a new variant. The one you have stays.", "ייפתח כחלופה חדשה. הקיימת נשארת.")}</p>`, done()) : say(t("Every combination clashes", "כל צירוף מתנגש"), `<p>${t("Remove a course, then ask again.", "הסירו קורס ובקשו שוב.")}</p>`, done()); },
+  block: () => say(t("When do you want to keep free?", "איזה זמן להשאיר פנוי?"), `<form class="fields" data-form="block"><label>${t("What for", "בשביל מה")}<input name="label" data-autofocus></label><label>${t("Day", "יום")}<select name="day">${[0, 1, 2, 3, 4, 5].map((d) => `<option value="${d}">${P.day(d)}</option>`).join("")}</select></label><label>${t("From", "משעה")}<input type="time" name="from" value="16:00" required></label><label>${t("Until", "עד שעה")}<input type="time" name="to" value="19:00" required></label><button class="o" style="min-width:0"><b>${t("Keep free", "השארה פנוי")}</b></button></form>`, done()),
+  register: () => { const d = P.diffs(); return say(t(`Did you register with ${esc(P.v().name)}?`, `נרשמת עם ${esc(P.v().name)}?`), `<p>${d.map((x) => (x.kind === "add" ? t(`${name(x.n)} will be added to your Plan. `, `${name(x.n)} יתווסף לתוכנית. `) : t(`${name(x.n)} will be dropped from your Plan. `, `${name(x.n)} יוסר מהתוכנית. `))).join("")}${t("Its courses will be marked registered there.", "הקורסים יסומנו שם כרשומים.")}</p><div class="opts">${btn("o", "register", "", `<b>${t("Yes, update my Plan", "כן, לעדכן את התוכנית")}</b>`)}${plain("leave", "", t("Not yet", "עדיין לא"))}</div>`); },
+  program: () => say(t("What are you studying?", "מה לומדים?"), `<div class="fields"><label>${t("Program", "תוכנית")}<select><option>${t("Computer Science, single major", "מדעי המחשב, חד־חוגי")}</option></select></label><label>${t("Track", "מסלול")}<select><option>${t("No track", "ללא מסלול")}</option><option>${t("Artificial intelligence", "בינה מלאכותית")}</option></select></label><label>${t("Started", "התחלה")}<select><option>${P.semName("2025a")}</option></select></label>${plain("later", "", t("Add a second program", "הוספת תוכנית שנייה"))}${plain("later", "", t("See what switching would change", "מה ישתנה במעבר"))}</div>`, done()),
+  backups: () => say(t("Which moment do you want back?", "לאיזה רגע לחזור?"), `${P.backups().map(([d, l]) => `<div class="opts"><b>${d}</b>${l.map(([h, s]) => plain("later", "", `<span><b>${h}</b>${s}</span>`)).join("")}</div>`).join("")}`, done()),
+  need: () => { const r = P.progress().rows.find((x) => x.id === ui.need); return say(t(`Which course for ${r.name}?`, `איזה קורס עבור ${r.name}?`), courseOpts(r.could, "planAdd", "|2027b"), done()); },
+  counts: () => { const r = P.progress().rows.find((x) => x.courses.some((c) => c.n === ui.counts)), c = r.courses.find((x) => x.n === ui.counts); return say(t(`${name(c.n)} counts toward ${r.name}`, `${name(c.n)} נספר עבור ${r.name}`), c.elsewhere.length ? `<div class="opts">${c.elsewhere.map((e) => plain("pin", `${c.n}|${e.id}`, t(`Count it toward ${e.name}`, `לספור עבור ${e.name}`))).join("")}${P.doc.pins[c.n] ? plain("pin", `${c.n}|`, t("Let the app decide", "שהיישום יחליט")) : ""}</div>` : `<p>${t("No other requirement can take it.", "אין דרישה אחרת שיכולה לקבל אותו.")}</p>`, done()); },
+};
+const askTimetable = () => {
+  const v = P.v();
+  if (ui.course) { const n = ui.course; return say(name(n), P.types(n).map((k) => `<div class="opts"><b>${P.type(k)}</b>${courses[n].groups.filter((g) => g.type === k).map((g, i) => groupOpt(g, n, i)).join("")}</div>`).join(""), `${done(t("Done", "סיום"))}${btn("quiet", "drop", n, t("Remove from this week", "הסרה מהשבוע"))}`); }
+  if (!v.courses.length) return say(t("What do you want to take this semester?", "מה תרצו ללמוד בסמסטר הזה?"), `<p>${t("Add your courses. Then answer one question at a time until the week works.", "הוסיפו קורסים, ואז ענו על שאלה אחת בכל פעם עד שהשבוע מסתדר.")}</p><div class="opts">${btn("o", "menu", "add", `<b>${t("Add a course", "הוספת קורס")}</b>`)}</div>`);
+  const q = questions();
+  if (!q.length) return say(v.registered ? t("You are registered with this week", "נרשמת עם השבוע הזה") : t("This week works", "השבוע הזה עובד"), `<p>${cr(P.credits(v.courses))}. ${P.clashes().length || v.courses.some((n) => P.missing(n).length) ? t("You put some questions off.", "דחית כמה שאלות.") : t("Every group is picked and nothing clashes.", "כל הקבוצות נבחרו ואין התנגשויות.")}</p><div class="opts">${v.registered ? "" : btn("o", "menu", "register", `<b>${t("I registered with this one", "נרשמתי עם זה")}</b>`)}${ui.skip.length ? plain("unskip", "", t("Ask me again", "לשאול שוב")) : ""}</div>`);
+  return say(q[0].h, q[0].body, `${btn("quiet", "skip", esc(q[0].id), t("Later", "אחר כך"), 'data-key="skip"')}${q.length > 1 ? `<span style="color:var(--chalk-soft)">${t(`${q.length - 1} more after this`, `עוד ${q.length - 1} אחרי זה`)}</span>` : ""}`);
+};
+const askPlan = () => {
+  const a = P.doc.attempts.find((x) => x.id === ui.attempt), w = P.planWarnings();
+  if (a) return say(name(a.n), `${w.filter((x) => x.id === a.id).map((x) => `<p>${x.said}</p>`).join("")}<div class="opts">${["planned", "registered", "passed", "failed", "exempt", "credited"].map((s) => `<button class="o ${a.status === s ? "" : "plain"}" style="min-width:0" data-do="status" data-arg="${a.id}|${s}" data-key="s-${s}" aria-pressed="${a.status === s}">${P.status(s)}</button>`).join("")}</div><div class="fields" style="margin-block-start:12px"><label>${t("Grade", "ציון")}<input data-grade="${a.id}" data-key="grade" inputmode="numeric" value="${a.grade ?? ""}" style="width:84px"></label><label>${t("Semester", "סמסטר")}<select data-move="${a.id}" data-key="move">${[2025, 2026, 2027].flatMap((y) => ["a", "b", "c"].map((s) => y + s)).map((s) => `<option value="${s}" ${s === a.sem ? "selected" : ""}>${P.semName(s)}</option>`).join("")}</select></label>${plain("retake", a.id, t("Add a retake", "הוספת חזרה"))}${plain("unplan", a.id, t("Remove", "הסרה"))}</div>`, done(t("Done", "סיום")));
+  return w.length ? say(t(`${name("89-3850")} needs a supervisor. Do you have one?`, `${name("89-3850")} דורש מנחה. יש לך?`), `<p>${w[0].said}</p><div class="opts">${plain("attempt", w[0].id, t("Open the course", "פתיחת הקורס"))}${plain("later", "", t("Fill the Plan from the suggested layout", "מילוי מהמערך המומלץ"))}</div>`)
+    : say(t("Your Plan holds together", "התוכנית מסתדרת"), `<p>${t("Drag a block to another semester, or click it to change it.", "גררו בלוק לסמסטר אחר, או לחצו עליו כדי לשנות.")}</p>`);
+};
+const askProgress = () => {
+  const p = P.progress(), open = p.rows.filter((r) => r.state === "missing" && r.unit !== "tick"), left = Math.max(0, p.total - p.done - p.planned);
+  return say(open.length ? t(`${left} credits left to choose. Where do you want to start?`, `נותרו ${left} נ״ז לבחירה. מאיפה להתחיל?`) : t("Pass what you planned and the degree is done", "עברו את מה שתכננתם והתואר הושלם"), `<p>${t(`You have passed ${p.done} of ${p.total}, and ${p.planned} more are planned or registered.`, `עברת ${p.done} מתוך ${p.total}, ועוד ${p.planned} מתוכננות או רשומות.`)}</p><div class="opts">${open.map((r) => btn("o", "need", r.id, `<b>${r.name}</b>${leftSaid(r)}`)).join("")}</div>`);
+};
+const leftSaid = (r) => (r.unit === "credits" ? t(`${r.left} credits to choose`, `${r.left} נ״ז לבחירה`) : t(`${r.left} to choose`, `${r.left} לבחירה`));
+
+const board = () => `<header class="board in"><div class="nav"><nav style="display:flex;gap:22px" aria-label="${t("Screens", "מסכים")}">${[["timetable", t("Timetable", "מערכת שעות")], ["plan", t("Plan", "תוכנית")], ["progress", t("Progress", "התקדמות")]].map(([s, l]) => btn("", "screen", s, l, `data-key="nav-${s}" ${ui.screen === s ? 'aria-current="page"' : ""}`)).join("")}</nav><span class="sp"></span>${btn("", "undo", "", t("Undo", "ביטול"), `data-key="undo" ${P.canUndo ? "" : "disabled"}`)}${btn("", "redo", "", t("Redo", "ביצוע מחדש"), `data-key="redo" ${P.canRedo ? "" : "disabled"}`)}
+  <div class="has" data-menu>${btn("", "menu", "settings", t("Settings", "הגדרות"), `data-key="settings" aria-expanded="${ui.menu === "settings"}"`)}${ui.menu === "settings" ? `<div class="pop end">${[["en", "English"], ["he", "עברית"]].map(([l, s]) => btn("", "lang", l, s, `aria-pressed="${ui.lang === l}"`)).join("")}<hr>${[["", t("Match the system", "לפי המערכת")], ["light", t("Light", "בהיר")], ["dark", t("Dark", "כהה")]].map(([l, s]) => btn("", "theme", l, s, `aria-pressed="${ui.theme === l}"`)).join("")}<hr>${btn("", "menu", "program", t("What I study", "מה אני לומד/ת"))}${btn("", "menu", "backups", t("Backups", "גיבויים"))}</div>` : ""}</div></div>
+  <section class="ask" data-menu>${asks[ui.menu]?.() ?? { timetable: askTimetable, plan: askPlan, progress: askProgress }[ui.screen]()}</section></header>`;
+
+const timetable = () => {
+  const v = P.v(), all = P.tt().variants, q = !ui.course && !asks[ui.menu] ? questions()[0] : null, focus = ui.course || q?.n, kind = ui.course ? null : q?.k;
+  const blocks = [
+    ...P.picked().filter((p) => p.at).map((p) => ({ ...p, cls: `${focus && focus !== p.n ? "dim" : ""} ${P.hits(p.n, p.type, p.at).length ? "clash" : ""} ${ui.land === p.n + p.type ? "land" : ""} ${p.at.to - p.at.from <= 60 ? "short" : ""}` })),
+    ...(focus ? courses[focus].groups.filter((g) => g.at && (!kind || g.type === kind) && v.picks[focus]?.[g.type] !== g.no).map((g) => ({ ...g, n: focus, cls: `maybe ${g.at.to - g.at.from <= 60 ? "short" : ""}`, maybe: true })) : []),
+  ];
+  const days = [0, 1, 2, 3, 4, ...(blocks.some((b) => b.at.day === 5) || P.tt().blocked.some((b) => b.day === 5) ? [5] : [])];
+  const pos = (a) => `inset-block:${((a.from - FROM) / 720) * 100}% ${((TO - a.to) / 720) * 100}%`;
+  const ex = P.exams(), t0 = ex.length && new Date(ex[0].date), span = ex.length > 1 ? new Date(ex.at(-1).date) - t0 : 1, at = (e) => ((new Date(e.date) - t0) / span) * 100;
+  const off = P.picked().filter((p) => !p.at);
+  return `<div class="tools in"><div class="has" data-menu>${btn("when", "menu", "sem", `${P.semName(ui.sem)} ▾`, `data-key="sem" aria-expanded="${ui.menu === "sem"}"`)}${ui.menu === "sem" ? `<div class="pop">${["2027a", "2027b", "2027c"].map((s) => btn("", "sem", s, P.semName(s), `aria-pressed="${s === ui.sem}"`)).join("")}<hr>${btn("", "later", "", t("Another year", "שנה אחרת"))}</div>` : ""}</div>
+  <div class="vs" role="group" aria-label="${t("Variants", "חלופות")}">${all.map((x, i) => btn("", "variant", i, `${esc(x.name)}${x.registered ? t(", registered", ", רשומה") : x.primary && all.length > 1 ? t(", primary", ", ראשית") : ""}`, `data-key="v-${i}" aria-pressed="${x === v}"`)).join("")}</div>
+  <div class="has" data-menu>${btn("txt", "menu", "variant", t("Variant options", "אפשרויות חלופה"), `data-key="variant" aria-expanded="${ui.menu === "variant"}"`)}${ui.menu === "variant" ? `<div class="pop">${btn("", "newVariant", "", t("New variant, same courses", "חלופה חדשה, אותם קורסים"))}${btn("", "copyVariant", "", t("Duplicate this variant", "שכפול החלופה"))}<hr><label>${t("Name", "שם")}<input data-rename data-key="rename" value="${esc(v.name)}"></label>${btn("", "primary", "", t("Make primary", "קביעה כראשית"), v.primary ? "disabled" : "")}${v.registered ? btn("", "unregister", "", t("Unmark registered", "ביטול סימון רשומה")) : btn("", "menu", "register", t("I registered with this one", "נרשמתי עם זה"))}<hr>${btn("", "deleteVariant", "", t("Delete variant", "מחיקת החלופה"), all.length < 2 ? "disabled" : "")}</div>` : ""}</div>
+  <span class="sp"></span>${btn("txt", "menu", "block", t("Keep time free", "השארת זמן פנוי"), 'data-key="block"')}${btn("txt", "menu", "suggest", t("Suggest a week", "הצעת שבוע"), `data-key="suggest" ${v.courses.length ? "" : "disabled"}`)}</div>
+  <div class="tabs in">${v.courses.map((n) => btn("tab", "course", n, name(n), `style="${color(n)}" data-key="c-${n}" aria-pressed="${ui.course === n}"`)).join("")}${btn("tab add", "menu", "add", t("Add a course", "הוספת קורס"), 'data-key="add"')}</div>
+  <main class="sheet"><div class="week" style="--days:${days.length};--n:12"><div></div>${days.map((d) => `<div class="dh">${P.day(d)}</div>`).join("")}<div class="hours">${Array.from({ length: 12 }, (_, i) => `<span style="inset-block-start:${(i / 12) * 100}%"><bdi>${P.clock(FROM + i * 60)}</bdi></span>`).join("")}</div>
+  ${days.map((d) => `<div class="col">${P.tt().blocked.map((b, i) => (b.day === d ? `<div class="tile block" style="${pos(b)};inset-inline:0"><span>${esc(P.label(b))}<br>${btn("txt", "unblock", i, t("Remove", "הסרה"))}</span></div>` : "")).join("")}${P.lanes(blocks.filter((b) => b.at.day === d)).map((b) => btn(`tile ${b.cls}`, b.maybe ? "take" : "course", b.maybe ? `${b.n}|${b.type}|${b.no}` : b.n, `<b>${name(b.n)}</b>${P.type(b.type)} ${b.no}`, `style="${color(b.n)};${pos(b.at)};inset-inline-start:calc(${(b.lane / b.lanes) * 100}% + 2px);width:calc(${100 / b.lanes}% - 4px)" data-key="w-${b.n}${b.type}${b.no}" data-g="${b.n}${b.type}${b.no}"`)).join("")}</div>`).join("")}</div>
+  ${off.length ? `<p class="in" style="padding-block:10px">${t("No fixed time:", "ללא שעה קבועה:")} ${off.map((p) => name(p.n)).join(", ")}</p>` : ""}
+  ${ex.length ? `<section class="exams in" aria-label="${t("Exams", "בחינות")}"><div><b style="font-weight:500">${t("Exams", "בחינות")}</b></div><div class="track">${ex.map((e, i) => (e.tight ? `<i class="tight" style="inset-inline-start:${at(ex[i - 1])}%;width:${at(e) - at(ex[i - 1])}%"></i>` : "")).join("")}${ex.map((e, i) => `<div class="ex ${e.moed ? "late" : ""}" style="${color(e.n)};inset-inline-start:${at(e)}%;width:${ex[i + 1] ? `${Math.min(18, at(ex[i + 1]) - at(e))}%` : "110px"}" title="${name(e.n)}, ${P.moed(e.moed)}, ${P.date(e.date)}"><span>${new Date(e.date + "T12:00").toLocaleDateString(t("en-GB", "he-IL"), { day: "numeric", month: "short" })}</span><span>${name(e.n)}</span></div>`).join("")}</div></section>` : ""}</main>`;
+};
+const block = (a, act, arg, style = "") => { const live = !P.isDone(a) && a.status !== "failed"; return `<button class="bk ${live ? "live" : ""} ${a.status === "failed" ? "fail" : ""}" style="${live ? color(a.n) : ""};${style}" ${act === "attempt" ? `draggable="true" data-drag="${a.id}"` : ""} data-do="${act}" data-arg="${arg}" data-key="a-${a.id}" aria-pressed="${ui.attempt === a.id && act === "attempt"}"><b>${name(a.n)}</b><span>${a.grade ?? P.status(a.status)}</span></button>`; };
+const plan = () => `<main class="shelves in">${[2025, 2026, 2027].flatMap((y) => ["a", "b", "c"].map((s) => y + s)).filter((s) => s[4] !== "c" || P.doc.attempts.some((a) => a.sem === s)).map((s) => { const l = P.doc.attempts.filter((a) => a.sem === s), c = P.credits(l.map((a) => a.n)); return `<div class="shelf ${s[4] === "a" ? "first" : ""}"><div><h2>${P.semName(s)}</h2><small ${c > 24 ? 'style="color:var(--red)"' : ""}>${cr(c)}${c > 24 ? t(", over your limit of 24", ", מעל המגבלה של 24") : ""}</small></div><div class="rail" data-drop="${s}">${l.map((a) => block(a, "attempt", a.id, `flex:0 1 ${(courses[a.n].cr / 27) * 100}%`)).join("")}${btn("add", "planmenu", s, t("Add", "הוספה"), `data-key="pa-${s}" aria-label="${t("Add a course to", "הוספת קורס ל")} ${P.semName(s)}"`)}</div></div>`; }).join("")}<p style="color:var(--soft)">${t("A block is as wide as its credits. The dashed line is your limit of 24.", "רוחב הבלוק הוא נקודות הזכות שלו. הקו המקווקו הוא המגבלה של 24.")}</p></main>`;
+const progress = () => {
+  const rows = P.progress().rows, by = (...s) => rows.filter((r) => s.includes(r.state));
+  const row = (r) => `<div class="slot"><div><h2>${r.name}</h2><small>${r.unit === "tick" ? t("Check this yourself", "יש לבדוק בעצמך") : r.unit === "credits" ? t(`${r.need} credits`, `${r.need} נ״ז`) : t(`${r.need} ${r.need === 1 ? "course" : "courses"}`, r.need === 1 ? "קורס אחד" : `${r.need} קורסים`)}</small></div><div>${r.courses.map((c) => block(c, "counts", c.n)).join("")}${r.unit === "tick" ? btn("gap", "tick", r.id, r.done ? t("Done. Undo?", "סומן. לבטל?") : t("I have this", "יש לי"), `data-key="t-${r.id}"`) : r.left ? btn("gap", "need", r.id, leftSaid(r), `data-key="n-${r.id}"`) : ""}</div></div>`;
+  const sec = (h, l) => (l.length ? `<h2 class="sec">${h}</h2>${l.map(row).join("")}` : "");
+  return `<main class="in" style="padding-block-end:40px">${sec(t("Still open", "עדיין פתוח"), by("missing"))}${sec(t("Covered if you pass", "מכוסה, אם תעברו"), by("planned"))}${sec(t("Finished", "הושלם"), by("done"))}</main>`;
+};
+
+P.start(() => { const html = `${board()}${{ timetable, plan, progress }[ui.screen]()}${ui.toast ? `<div class="toast" role="status">${esc(ui.toast)}${P.canUndo ? btn("", "undo", "", t("Undo", "ביטול")) : ""}</div>` : ""}`; ui.land = ""; return html; }, {
+  take: (n, k, no) => { ui.land = n + k; P.actions.pick(n, k, no); },
+  skip: (id) => { ui.skip.push(ui.sem + P.tt().cur + id); P.draw(); }, unskip: () => { ui.skip = []; P.draw(); },
+  leave: () => { ui.menu = ui.course = ui.attempt = ""; P.draw(); },
+  planmenu: (s) => { ui.planSem = s; ui.menu = "planadd"; ui.q = ""; P.draw(); },
+  need: (id) => { ui.need = id; ui.menu = "need"; ui.q = ""; P.draw(); }, counts: (n) => { ui.counts = n; ui.menu = "counts"; P.draw(); },
+});
+for (const [ev, on] of [["mouseover", true], ["mouseout", false], ["focusin", true], ["focusout", false]]) document.addEventListener(ev, (e) => { const g = e.target.closest?.(".o[data-g]")?.dataset.g; if (g) document.querySelector(`.week [data-g="${g}"]`)?.classList.toggle("hot", on); });
+</script>
+</body>
+</html>
