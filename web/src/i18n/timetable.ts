@@ -117,7 +117,8 @@ export const timetableEnglish = {
    */
   picksHeldLost: "Your click was not saved.",
   /**
-   * An edit made while the page re-reads a file that changed or may have (#334, #440), or while edits held
+   * An edit made while the page re-reads a file that changed or may have (#334, #440), while an undo or
+   * redo is on its way (#455), or while edits held
    * for that are still being saved (#345): it is held, and sent once the page has caught up.
    */
   picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
@@ -132,7 +133,7 @@ export const timetableEnglish = {
    * (#345): undo and redo stay off until a read lands, and this says why.
    */
   undoWaitsForRead: "Undo and redo are off until the file can be read again, since your last change may have moved it.",
-  /** The same wait after an undo or redo refused because the file changed elsewhere (#440): no blame on the student's change. */
+  /** The same wait after a click, an undo or a redo refused because the file changed elsewhere (#440, #455): no blame on the student's change. */
   undoWaitsForReadElsewhere: "Undo and redo are off until the file can be read again, since it changed somewhere else.",
   /** The button beside `picksStaleStillPossible` for a refused Pick (#409): sends that click again. */
   picksReapply: "Do it again",

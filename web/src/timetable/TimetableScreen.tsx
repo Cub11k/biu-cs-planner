@@ -81,7 +81,7 @@ type Served = Extract<TimetableResult, { kind: "served" }>;
 
 /**
  * An edit made while the re-read a refused (#334), unreadable or `no-view` answer (#440) asked for is
- * in flight, or while held edits are still being sent (#345): sent on the answer that re-read, or the
+ * in flight, while an undo or redo or its re-read is (#455), or while held edits are still being sent (#345): sent on the answer that re-read, or the
  * last of them, brings, or dropped and said so when it brings none. `madeOn` is the week on screen
  * when it was made, because an edit is about the Variant it was made on or about none.
  */
@@ -383,8 +383,8 @@ function SemesterTimetable({
   >(undefined);
   const [rereads, setRereads] = useState(0);
   /**
-   * The answer on screen when a click's answer could not show a week, while the re-read that asks
-   * for is still in flight (#231) — on screen, not the one the click was sent on, which a re-read
+   * The answer on screen when a click's answer could not show a week, was about a tab left since
+   * (#451), or a step was answered (#455), while the re-read that asks for is still in flight (#231) — on screen, not the one the click was sent on, which a re-read
    * served before the save may have replaced with another answer at the same spent revision (#440).
    * The click may have spent the revision on screen, so this screen tells the shell it has no
    * revision to step from until a newer answer lands — a press sent on a revision the click may
@@ -576,6 +576,9 @@ function SemesterTimetable({
    * it is on what is on screen now: an older read may have been drawn since the press.
    */
   const stepInFlight = steppedOn !== undefined && steppedOn.why === undefined;
+  /** What became of the last step, as of now, for a click held behind it. */
+  const stepAnswered = useRef(steppedOn?.why);
+  stepAnswered.current = steppedOn?.why;
   const [stepsReread, setStepsReread] = useState(stepRereads);
   if (stepsReread !== stepRereads) {
     setStepsReread(stepRereads);
@@ -1001,7 +1004,20 @@ function SemesterTimetable({
             sendEdit((query, basedOn) => duplicateVariant(api, query, basedOn), followAnswer),
           rename: (name: string) =>
             sendEdit(
-              (query, basedOn) => renameVariant(api, query, query.variant ?? "", name, basedOn),
+              async (query, basedOn) => {
+                const answer = await renameVariant(api, query, query.variant ?? "", name, basedOn);
+                // a student who pressed this tab meanwhile wants it still, under its new name (#451)
+                const wanted = variantWanted.current;
+                if (
+                  (answer.kind === "served" || answer.kind === "no-view") &&
+                  answer.variantName !== undefined &&
+                  wanted?.name === query.variant &&
+                  wanted?.position === query.position
+                ) {
+                  variantWanted.current = { name: answer.variantName, position: answer.variantPosition };
+                }
+                return answer;
+              },
               followAnswer,
             ),
           makePrimary: () =>
@@ -1248,6 +1264,7 @@ function SemesterTimetable({
   /** One Pick or its removal, on the week on screen, or held for the re-read it waits on (#334, #440). */
   const sendPick = (group: WeekGroup, remove: boolean, query: TimetableQuery, on: Served): void => {
     const tabsBefore = tabsChosen.current;
+    const behindStep = stepInFlight || steppedOn?.on === timetable;
     if (holding()) {
       void hold(
         on,
@@ -1264,7 +1281,9 @@ function SemesterTimetable({
           const { courseNumber, lessonType } = group;
           return (
             !remove &&
-            (now === pickedInSlot(on, group) ||
+            // the Group an undo or redo the student pressed put back (#455)
+            ((behindStep && stepAnswered.current === "moved") ||
+              now === pickedInSlot(on, group) ||
               now === lastPicked.current.get(JSON.stringify({ courseNumber, lessonType })))
           );
         },
@@ -1378,7 +1397,8 @@ function SemesterTimetable({
     // This is where reconciling stops: nothing here re-applies an edit the server
     // answered, and #104 only reports what clicking again would do. A held click was never sent, and it goes out on the revision the
     // first answer carries, so the guard has nothing to refuse it for.
-    if (isPicked(timetable.picks, next.group)) {
+    // Asked of the Variant the click is for alone: a tab chosen since shows another's Picks (#451).
+    if (next.tabsBefore === tabsChosen.current && isPicked(timetable.picks, next.group)) {
       setHeld((waiting) => waiting.slice(1));
       return;
     }

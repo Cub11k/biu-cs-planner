@@ -56,7 +56,8 @@ export type ScreenRevision = {
 };
 
 /**
- * The step the shell holds undo and redo off for, by the answer it was sent on, and — once that
+ * The step the shell holds undo and redo off for, by the answer it was sent on — or, once it is
+ * answered, the one on screen by then (#455) — and — once that
  * step's answer has asked the screen to re-read — why: it moved the file or may have (`moved`), or
  * it was refused because someone else did (`stale`). Handed to the screen (#440), so the screen says
  * why undo is off from the same moment the shell holds it, never from a moment of its own.
@@ -87,7 +88,10 @@ export type ScreenProps = {
   onEdited: (warnings?: readonly { kind: string }[]) => void;
   /** The student did something on the screen, which retires the shell's account of the last step. */
   onActed: () => void;
-  /** The screen was left holding a click it had not sent, which is dropped: the shell says so (#440). */
+  /**
+   * A click was not saved and nothing on screen will say so: it was dropped unsent when the screen was
+   * left (#440), or what it named was gone and the place that says that was closed (#455).
+   */
   onUnsent: () => void;
   /** The revision the screen is showing, or `undefined` while there is none a step may be based on. */
   onRevision: (revision: ScreenRevision | undefined) => void;
@@ -314,7 +318,7 @@ export function AppShell({
   const [steps, setSteps] = useState(0);
   /** That the screen's last edit was answered with the State File's Warnings: said once (#172). */
   const [editWarned, setEditWarned] = useState(false);
-  /** That a click was dropped unsent by leaving where it was made: said until the next act (#440). */
+  /** That a click was not saved, by `onUnsent`: said until the next act (#440, #455). */
   const [leftUnsent, setLeftUnsent] = useState(false);
   const unsent = useCallback((): void => setLeftUnsent(true), []);
 

@@ -392,3 +392,20 @@ it("draws the Groups of every Offering of the Course chosen, and picks one of th
   expect(errors.mock.calls).toEqual([]);
   errors.mockRestore();
 });
+
+it("keeps the focus on an untimed Group that picking moves up the strip", async () => {
+  fake.restore();
+  fake = installFakeApi({ offerings: [{ ...PROJECT, groups: [PROJECT.groups[0]!, { ...PROJECT.groups[0]!, number: "05" }] }] });
+  const mounted = await openWeek();
+  [...mounted.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Tutoring Project"))!.click();
+  const fifth = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll<HTMLElement>(".untimed .tile")].find((tile) => tile.textContent?.includes("· 05"));
+    if (found === undefined) throw new Error("no untimed Group 05");
+    return found;
+  });
+  fifth.focus();
+  fifth.click();
+
+  await until(() => expect(mounted.querySelector(".untimed .is-picked")).not.toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelector(".untimed .is-picked"));
+});

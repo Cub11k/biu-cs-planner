@@ -43,6 +43,12 @@ const OFFERING: Offering = {
       lecturers: [],
       meetings: [{ semester: "fall", day: "sunday", start: "10:00", end: "12:00" }],
     },
+    {
+      number: "03",
+      lessonType: "הרצאה",
+      lecturers: [],
+      meetings: [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }],
+    },
   ],
   exams: { known: false, sittings: [] },
 };
@@ -602,7 +608,11 @@ it.each([
   expect(new Set(shown)).toEqual(new Set(["A"]));
 });
 
-it("sends the next click held since before the first read on the revision of a tab chosen meanwhile", async () => {
+it.each([
+  ["another Group", "01"],
+  ["the Group clicked", "02"],
+] as const)("sends the next click held since before the first read, over a tab chosen meanwhile holding %s", async (_what, group) => {
+  fake.variants[0]!.picks = [pickOf(group)];
   const served = globalThis.fetch;
   let read = (): void => {};
   const held = new Promise<void>((resolve) => (read = resolve));
@@ -752,4 +762,44 @@ it("sends a click held behind an undo that did nothing, on the revision still sh
 
   await until(() => expect(inked(mounted)).toEqual(["02"]));
   expect(saves().at(-1)!.body).toMatchObject({ basedOn: "v2" });
+});
+
+it("replaces the Group an undo put back with the one clicked before it was read", async () => {
+  const mounted = await openWeek();
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  [...mounted.querySelectorAll<HTMLElement>("aside button")].find((b) => b.textContent?.includes("89-110 · 3"))!.click();
+  (await vi.waitFor(() => tileOf(mounted, "01"))).click();
+  await until(() => expect(inked(mounted)).toEqual(["01"]));
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  stepButton(mounted, "undo").click();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "03").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  answerStep();
+
+  await until(() => expect(inked(mounted)).toEqual(["03"]));
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+});
+
+/** The tab pressed while its Variant is being renamed is still that Variant's, and never the primary's. */
+it.each([false, true])("stays on a Variant renamed while its own tab was pressed (no view: %s)", async (noView) => {
+  const mounted = await openWeek();
+  tab(mounted, "A").click();
+  await until(() => expect(selectedTab(mounted)).toBe("A"));
+  let release = (): void => {};
+  fake.saveGate = new Promise((resolve) => (release = resolve));
+  fake.noViewNext = noView;
+  action(mounted, "rename").click();
+  await userEvent.fill(await nameField(mounted), "X");
+  action(mounted, "save").click();
+  await until(() => expect(saves()).toHaveLength(1));
+  tab(mounted, "A").click();
+
+  release();
+
+  await until(() => expect(tabNames(mounted)).toEqual(["X", "B"]));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(selectedTab(mounted)).toBe("X");
 });
