@@ -27,7 +27,7 @@ function catalogNotServed(c: Context, result: CatalogRefused | { kind: "read"; w
 
 /**
  * The Catalog routes: the years the Workspace holds a Catalog for, importing a year's Raw Crawl,
- * the Offerings of a Semester and of one Course, and the Courses the Plan screen names on its cards.
+ * the Offerings of a Semester and of one Course, and the Courses the Plan and Progress screens name.
  */
 export function catalogRoutes(workspace: Workspace) {
   return new Hono()
@@ -82,7 +82,7 @@ export function catalogRoutes(workspace: Workspace) {
     )
 
     /**
-     * The Courses the Plan screen draws on its cards (#292): each one's name and credits, from the
+     * The Courses the Plan and Progress screens name (#292, #462): each one's name and credits, from the
      * Requirements Files first and a name they lack from the most recent Catalog (`readCourses`).
      * A read and never a refusal — what cannot be read is only a Course less known. No path is named.
      */
