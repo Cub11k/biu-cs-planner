@@ -34,6 +34,8 @@ export const progressEnglish = {
   progressNoProgram: "You have not chosen your program yet. Choose it to see your progress.",
   progressNoRequirementsFiles:
     "There are no Requirements Files in your Workspace's requirements folder yet.",
+  /** The link beside a sentence saying data is missing, here and on the Timetable (#464). */
+  openWorkspaceScreen: "Open the Workspace screen",
   progressChooseProgram: "Program",
   progressChooseTrack: "Track",
   progressNoTrack: "No track",
@@ -56,6 +58,8 @@ export const progressEnglish = {
   progressWarnPinRequirementUnknown: "{course} is pinned to {requirement}, which no program of yours has.",
   progressWarnPinNotAccepted: "{course} is pinned to {requirement}, which cannot take it.",
   progressWarnPinConflict: "{course} is pinned to {requirement}, where another pin already counts it.",
+  progressWarnPinNotSurplus:
+    "{course} is pinned to {requirement}, which takes only courses beyond another requirement's quota. It counts there once that quota is met without it.",
   progressWarnFileMissing: "{file} is not in your Workspace.",
   progressWarnFileUnreadable: "{file} is not a Requirements File this version can read.",
   progressWarnUnlisted: "Your Workspace's requirements folder could not be read.",
@@ -93,6 +97,8 @@ export const progressEnglish = {
   progressWhatIfOtherProgram: "{file} is not one of your programs now, so there is nothing to compare it with.",
   progressWhatIfNotEvaluated: "{file} cannot be read as your program now, so there is nothing to compare it with.",
   progressListSeparator: ", ",
+  /** Between Requirements, whose names hold commas of their own (#462). */
+  progressRequirementSeparator: "; ",
 } as const;
 
 export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
@@ -118,6 +124,7 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressProgramUnreadable: "{file} אינו קובץ דרישות שגרסה זו יודעת לקרוא.",
   progressNoProgram: "עדיין לא בחרת תוכנית לימודים. בחר/י אותה כדי לראות את ההתקדמות שלך.",
   progressNoRequirementsFiles: "עדיין אין קובצי דרישות בתיקיית הדרישות של סביבת העבודה שלך.",
+  openWorkspaceScreen: "מעבר למסך סביבת העבודה",
   progressChooseProgram: "תוכנית",
   progressChooseTrack: "מסלול",
   progressNoTrack: "ללא מסלול",
@@ -140,6 +147,8 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressWarnPinRequirementUnknown: "{course} מוצמד ל-{requirement}, שאינה קיימת באף תוכנית שלך.",
   progressWarnPinNotAccepted: "{course} מוצמד ל-{requirement}, שאינה יכולה לקבל אותו.",
   progressWarnPinConflict: "{course} מוצמד ל-{requirement}, אך הצמדה אחרת כבר סופרת אותו.",
+  progressWarnPinNotSurplus:
+    "{course} מוצמד ל-{requirement}, שמקבלת רק קורסים שמעבר למכסה של דרישה אחרת. הוא ייספר שם כשהמכסה תתמלא בלעדיו.",
   progressWarnFileMissing: "{file} אינו נמצא בסביבת העבודה שלך.",
   progressWarnFileUnreadable: "{file} אינו קובץ דרישות שגרסה זו יודעת לקרוא.",
   progressWarnUnlisted: "לא ניתן היה לקרוא את תיקיית הדרישות של סביבת העבודה שלך.",
@@ -177,4 +186,5 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressWhatIfOtherProgram: "{file} אינו אחת התוכניות שלך כעת, ולכן אין למה להשוות אותו.",
   progressWhatIfNotEvaluated: "לא ניתן לקרוא כעת את {file} כתוכנית שלך, ולכן אין למה להשוות אותו.",
   progressListSeparator: ", ",
+  progressRequirementSeparator: "; ",
 };

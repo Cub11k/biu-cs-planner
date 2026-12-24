@@ -134,6 +134,35 @@ it("counts a shareable Course at one Requirement alone where a cap makes sharing
   });
 });
 
+it("bounds a Requirement under two caps by both of them together", () => {
+  // Moving either Course alone gains nothing, so only the search finds that "capped" can be met.
+  const file = program({
+    courses: [
+      { number: "89-110", credits: 2 },
+      { number: "89-310", credits: 2 },
+    ],
+    pools: [
+      { id: "all", kind: "prefix", prefix: "89-" },
+      { id: "intro", kind: "prefix", prefix: "89-1" },
+      { id: "adv", kind: "prefix", prefix: "89-3" },
+    ],
+    requirements: [
+      { id: "large", kind: "credits", min: 5, pool: "all" },
+      {
+        id: "group",
+        kind: "allOf",
+        of: [
+          { id: "cap-intro", kind: "cap", max: 2, pool: "intro" },
+          { id: "cap-adv", kind: "cap", max: 2, pool: "adv" },
+          { id: "capped", kind: "credits", min: 4, pool: "all" },
+        ],
+      },
+    ],
+  });
+
+  expect(statusOf(solveAndEvaluate(file, bothCourses).progress, "capped")).toBe("satisfied");
+});
+
 describe("a total (#328, ruled B)", () => {
   // The same grand total written two ways: as a credits Requirement, which competes for Courses,
   // and as a total, which counts everything.

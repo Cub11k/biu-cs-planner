@@ -25,6 +25,7 @@ import {
   type StateFileWarning,
 } from "@biu-cs-planner/core";
 import { editAndAnswer, readStateFile, type EditHistory, type EditRefused, type Landed, type NoView } from "./edit.ts";
+import { programNames, type ProgramNames } from "./names.ts";
 import { DEFAULT_STATE_FILE } from "./picks.ts";
 import type { ProgramsWarning } from "./programs.ts";
 import { strictReads, type ViewReads } from "./reads.ts";
@@ -72,6 +73,8 @@ export type PlanView = {
    * route's to say (#357).
    */
   programWarnings: Extract<ProgramsWarning, { kind: "requirements-unlisted" }>[];
+  /** What the Programs and Requirement ids in the Warnings are called (#462), per Program checked. */
+  programNames: ProgramNames[];
 };
 
 export type PlanResult =
@@ -157,6 +160,7 @@ async function planOf(reads: ViewReads, state: State, now: () => number): Promis
     }),
     semesterCredits: semesterCredits({ attempts: state.attempts, programs }),
     programWarnings: unlisted ? [{ kind: "requirements-unlisted" }] : [],
+    programNames: programs.map(({ requirementsFile, file }) => programNames(requirementsFile, file)),
   };
 }
 
