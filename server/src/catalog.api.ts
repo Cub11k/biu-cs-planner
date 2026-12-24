@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import {
   getOffering,
   importCrawl,
+  listCatalogs,
   listOfferings,
   readCourses,
   type CatalogRefused,
@@ -25,11 +26,21 @@ function catalogNotServed(c: Context, result: CatalogRefused | { kind: "read"; w
 }
 
 /**
- * The Catalog routes: importing a year's Raw Crawl, the Offerings of a Semester and of one
- * Course, and the Courses the Plan screen names on its cards.
+ * The Catalog routes: the years the Workspace holds a Catalog for, importing a year's Raw Crawl,
+ * the Offerings of a Semester and of one Course, and the Courses the Plan screen names on its cards.
  */
 export function catalogRoutes(workspace: Workspace) {
   return new Hono()
+    /**
+     * The Catalogs the Workspace holds, by Academic Year and never by a path (#460). A `catalogs/`
+     * that is there and cannot be listed is the named 409, and never an empty list.
+     */
+    .get("/api/catalogs", async (c) => {
+      const result = await listCatalogs(workspace);
+      if (result.kind === "refused") return c.json({ reason: result.reason }, 409);
+      return c.json({ catalogs: result.catalogs });
+    })
+
     .post(
       "/api/catalog/:year/import",
       capped,
@@ -46,7 +57,11 @@ export function catalogRoutes(workspace: Workspace) {
         if (hasDangerousKey(body)) return c.json({ error: "unsafe-keys" }, 400);
 
         const crawl = rawCrawlSchema.safeParse(body);
-        if (!crawl.success) return c.json({ error: "not-a-raw-crawl" }, 400);
+        // every part of a Raw Crawl is optional, so any JSON object parses as one: with none of them
+        // it is another kind of file, and importing it would store a Catalog of nothing (#460)
+        if (!crawl.success || !(crawl.data.rows ?? crawl.data.details ?? crawl.data.sections)) {
+          return c.json({ error: "not-a-raw-crawl" }, 400);
+        }
 
         const result = await importCrawl(workspace, crawl.data, {
           academicYear: year.data,

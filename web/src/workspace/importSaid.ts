@@ -1,0 +1,199 @@
+/**
+ * What the Workspace screen says of an import (#460, #461): one sentence for how it came out, and
+ * one for each Warning it raised. Exhaustive against the contract, so a refusal or a Warning added
+ * to a route is a compile error here rather than one nobody is told of.
+ */
+import { unauthorizedSaid } from "../AppShell.tsx";
+import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { academicYearSpan } from "../timetable/calendar.ts";
+import { lessonTypeName } from "../timetable/lessonType.ts";
+import type {
+  CatalogImport,
+  CatalogImportRefusal,
+  CatalogImportWarning,
+  ListedRequirements,
+  RequirementsImport,
+  RequirementsImportRefusal,
+  RequirementsImportWarning,
+  StoredCatalogWarning,
+} from "./imports.ts";
+
+/** An import that was answered, and what it was an import of. */
+export type Imported =
+  | { of: "catalog"; academicYear: number; answer: CatalogImport }
+  | { of: "requirements"; name: string; answer: RequirementsImport };
+
+const CATALOG_REFUSAL_STRING = {
+  "workspace-not-ready": "workspaceImportNotReady",
+  "stored-catalog-unreadable": "workspaceCatalogStoredUnreadable",
+  "workspace-refused": "workspaceCatalogRefused",
+  "bad-year": "workspaceCatalogBadYear",
+  "body-not-json": "workspaceImportNotJson",
+  "unsafe-keys": "workspaceImportUnsafe",
+  "not-a-raw-crawl": "workspaceCatalogNotACrawl",
+  "body-too-large": "workspaceImportTooLarge",
+  "file-not-readable": "workspaceImportFileUnreadable",
+} as const satisfies Record<CatalogImportRefusal, StringKey>;
+
+const REQUIREMENTS_REFUSAL_STRING = {
+  "workspace-not-ready": "workspaceImportNotReady",
+  "not-requirements": "workspaceRequirementsNotOne",
+  "workspace-refused": "workspaceRequirementsRefused",
+  "body-not-json": "workspaceImportNotJson",
+  "unsafe-keys": "workspaceImportUnsafe",
+  "not-a-requirements-import": "workspaceRequirementsBadName",
+  "body-too-large": "workspaceImportTooLarge",
+  "file-not-readable": "workspaceImportFileUnreadable",
+  "folder-unlisted": "workspaceRequirementsUnlistedImport",
+} as const satisfies Record<RequirementsImportRefusal, StringKey>;
+
+const CATALOG_WARNING_STRING = {
+  "hours-do-not-divide": "importWarnHoursDoNotDivide",
+  "meeting-unreadable": "importWarnMeetingUnreadable",
+  "hours-cell-not-one-range": "importWarnHoursCell",
+  "semester-unreadable": "importWarnSemesterUnreadable",
+  "group-meetings-overlap": "importWarnMeetingsOverlap",
+  "meeting-occupies-no-time": "importWarnMeetingNoTime",
+  "group-superseded": "importWarnGroupSuperseded",
+  "unusual-course-number": "importWarnUnusualNumber",
+  "course-number-unreadable": "importWarnNumberUnreadable",
+  "detail-key-unreadable": "importWarnDetailKey",
+  "detail-without-offering": "importWarnDetailWithoutOffering",
+  "weekly-hours-unreadable": "importWarnWeeklyHours",
+  "detail-group-unknown": "importWarnDetailGroupUnknown",
+  "detail-group-ambiguous": "importWarnDetailGroupAmbiguous",
+  "detail-without-group": "importWarnDetailWithoutGroup",
+  "lid-not-unique": "importWarnLidNotUnique",
+  "exam-unreadable": "importWarnExamUnreadable",
+  "academic-year-mismatch": "importWarnYearMismatch",
+  "provenance-missing": "importWarnProvenanceMissing",
+  // the stored Catalog's own, which the Timetable says in the same words
+  "file-unreadable": "warningFileUnreadable",
+  "schema-version-too-new": "warningSchemaTooNew",
+  "schema-version-unsupported": "warningSchemaUnsupported",
+} as const satisfies Record<(CatalogImportWarning | StoredCatalogWarning)["kind"], StringKey>;
+
+const REQUIREMENTS_WARNING_STRING = {
+  "file-unreadable": "requirementsWarnFileUnreadable",
+  "schema-version-too-new": "requirementsWarnTooNew",
+  "schema-version-unsupported": "requirementsWarnUnsupported",
+  "unsafe-key": "requirementsWarnUnsafeKey",
+  "entry-dropped": "requirementsWarnEntryDropped",
+  "list-unreadable": "requirementsWarnListUnreadable",
+  "section-unreadable": "requirementsWarnSection",
+  "nested-too-deep": "requirementsWarnTooDeep",
+  "duplicate-id": "requirementsWarnDuplicateId",
+  "unknown-pool": "requirementsWarnUnknownPool",
+  "unknown-course-set": "requirementsWarnUnknownSet",
+  "unknown-requirement": "requirementsWarnUnknownRequirement",
+  "equivalence-loop": "requirementsWarnEquivalenceLoop",
+  "course-credits-missing": "requirementsWarnCreditsMissing",
+} as const satisfies Record<RequirementsImportWarning["kind"], StringKey>;
+
+const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
+
+/** Own keys only, because the word came off the wire: `constructor` must not find an inherited member. */
+const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefined, otherwise: StringKey): StringKey =>
+  word !== undefined && Object.hasOwn(table, word) ? table[word]! : otherwise;
+
+/** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
+const ltr = (text: string): string => `\u2066${text}\u2069`;
+
+export const yearSaid = (language: Language, academicYear: number): string =>
+  t(language, "academicYear", academicYearSpan(academicYear));
+
+/** A Program by its name in the student's language, or in Hebrew, which every Program has. */
+export const programSaid = (
+  language: Language,
+  program: Extract<ListedRequirements, { status: "read" }>["program"],
+): string => (language === "en" ? program.name.en : undefined) ?? program.name.he;
+
+/** How an import came out, in one sentence. */
+export function importSaid(language: Language, imported: Imported, tokenHeld: boolean): string {
+  const { answer } = imported;
+  switch (answer.kind) {
+    case "imported":
+    case "refused":
+      return imported.of === "catalog" ? catalogSaid(language, imported) : requirementsSaid(language, imported);
+    case "unauthorized":
+      return unauthorizedSaid(language, tokenHeld);
+    case "unreadable-answer":
+      return t(language, "workspaceImportAnswerUnreadable");
+    // the connection may have failed after the file was written
+    case "unreachable":
+      return `${t(language, "apiUnreachable")}. ${t(language, "workspaceImportUnconfirmed")}`;
+  }
+}
+
+function catalogSaid(language: Language, { academicYear, answer }: Extract<Imported, { of: "catalog" }>): string {
+  const year = yearSaid(language, academicYear);
+  if (answer.kind === "refused") {
+    return t(language, keyOf(CATALOG_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { year });
+  }
+  if (answer.kind !== "imported") return "";
+  // a stored file that says it is another year's is left as it was, on a 200 (`importRawCrawl`)
+  if (answer.warnings.some((warning) => warning.kind === "academic-year-mismatch")) {
+    return t(language, "workspaceImportNotDone");
+  }
+  return t(language, "workspaceCatalogImported", { year, offerings: answer.offerings, groups: answer.groups });
+}
+
+function requirementsSaid(language: Language, { name, answer }: Extract<Imported, { of: "requirements" }>): string {
+  if (answer.kind === "refused") {
+    return t(language, keyOf(REQUIREMENTS_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { name: ltr(name) });
+  }
+  if (answer.kind !== "imported") return "";
+  return t(language, answer.replaced ? "workspaceRequirementsReplaced" : "workspaceRequirementsImported", {
+    name: ltr(name),
+    program: programSaid(language, answer.program),
+  });
+}
+
+/** Each Warning an import raised, or the refusal of one, as its own sentence. */
+export function importWarningsSaid(language: Language, imported: Imported): string[] {
+  const { answer } = imported;
+  if (answer.kind !== "imported" && answer.kind !== "refused") return [];
+  return imported.of === "catalog"
+    ? answer.warnings.map((warning) => catalogWarningSaid(language, warning as CatalogImportWarning))
+    : answer.warnings.map((warning) => requirementsWarningSaid(language, warning as RequirementsImportWarning));
+}
+
+type AnyMeeting = Extract<CatalogImportWarning, { meeting: unknown }>["meeting"];
+
+const meetingSaid = (language: Language, { semester, day, start, end }: AnyMeeting): string =>
+  `${t(language, SEMESTER_STRING[semester])}, ${t(language, day)} ${ltr(`${start}–${end}`)}`;
+
+export function catalogWarningSaid(language: Language, warning: CatalogImportWarning | StoredCatalogWarning): string {
+  const values: Record<string, string> = {};
+  if ("courseNumber" in warning) values.course = ltr(warning.courseNumber);
+  if ("group" in warning) values.group = warning.group;
+  if ("lessonType" in warning) values.lesson = lessonTypeName(warning.lessonType, language);
+  if ("semesters" in warning) {
+    values.semesters = new Intl.ListFormat(language, { type: "conjunction" }).format(
+      warning.semesters.map((semester) => t(language, SEMESTER_STRING[semester])),
+    );
+  }
+  if ("cell" in warning) values.cell = ltr(warning.cell);
+  if ("code" in warning) values.code = ltr(warning.code);
+  if ("key" in warning) values.key = ltr(warning.key);
+  if ("lid" in warning) values.lid = ltr(warning.lid);
+  if ("meeting" in warning) values.meeting = meetingSaid(language, warning.meeting);
+  if ("first" in warning) {
+    values.first = meetingSaid(language, warning.first);
+    values.second = meetingSaid(language, warning.second);
+  }
+  if ("catalog" in warning) {
+    values.catalog = yearSaid(language, warning.catalog);
+    values.part = yearSaid(language, warning.part);
+  }
+  return t(language, keyOf(CATALOG_WARNING_STRING, warning.kind, "importWarnUnknown"), values);
+}
+
+export function requirementsWarningSaid(language: Language, warning: RequirementsImportWarning): string {
+  const values: Record<string, string> = {};
+  for (const [name, value] of Object.entries(warning)) values[name] = ltr(String(value));
+  const field = "field" in warning ? warning.field : undefined;
+  if (warning.kind === "entry-dropped" && field !== undefined) return t(language, "requirementsWarnEntryDroppedField", values);
+  if (warning.kind === "section-unreadable" && field !== undefined) return t(language, "requirementsWarnSectionField", values);
+  return t(language, keyOf(REQUIREMENTS_WARNING_STRING, warning.kind, "importWarnUnknown"), values);
+}

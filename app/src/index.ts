@@ -56,8 +56,10 @@ export {
 } from "./programs.ts";
 export {
   getOffering,
+  listCatalogs,
   listOfferings,
   type CatalogRefused,
+  type CatalogsListing,
   type ListResult,
   type OfferingResult,
   type QueryWarning,

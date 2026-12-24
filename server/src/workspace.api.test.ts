@@ -38,7 +38,10 @@ beforeAll(async () => {
   });
   closeVite = () => vite.close();
   ({ createApiClient } = (await vite.ssrLoadModule("/src/api.ts")) as { createApiClient: typeof createApiClient });
-  page = (await vite.ssrLoadModule("/src/workspace/workspace.ts")) as Page;
+  page = {
+    ...(await vite.ssrLoadModule("/src/workspace/workspace.ts")),
+    ...(await vite.ssrLoadModule("/src/workspace/imports.ts")),
+  } as Page;
 }, 60_000);
 afterAll(() => closeVite());
 
@@ -71,4 +74,24 @@ it("creates the Workspace Layout for the page's own request, in a folder that is
   expect(await page.createWorkspace!(client)).toEqual(created);
   expect((await readdir(root)).sort()).toEqual([".backups", "catalogs", "requirements"]);
   expect(await page.fetchWorkspaceStatus!(client)).toEqual({ kind: "served", status: created.status });
+});
+
+it("imports a crawl by the page's own request, and lists its year", async () => {
+  await page.createWorkspace!(client);
+  const row = { code: "89110", name: "מבוא", group: "01", teachers: "", kind: "הרצאה", semester: "סמסטר א'", day: "ג'", hours: "15:00 - 18:00" };
+
+  expect(await page.importCatalog!(client, 2027, { rows: [row] })).toMatchObject({ kind: "imported", offerings: 1, groups: 1 });
+  expect(await page.fetchCatalogs!(client)).toEqual({ kind: "served", held: [2027] });
+  expect(await page.importCatalog!(client, 2027, ["not a crawl"])).toMatchObject({ kind: "refused", reason: "not-a-raw-crawl" });
+});
+
+it("imports a Requirements File by the page's own request, under the file's own name", async () => {
+  await page.createWorkspace!(client);
+  const file = { schemaVersion: 1, program: { id: "cs", name: { he: "מדעי המחשב" } }, requirements: [] };
+
+  expect(await page.importRequirements!(client, "cs-2027", file)).toMatchObject({ kind: "imported", replaced: false });
+  expect(await readdir(join(root, "requirements"))).toEqual(["cs-2027.json"]);
+  expect(await page.importRequirements!(client, "cs-2027", file)).toMatchObject({ kind: "imported", replaced: true });
+  expect(await page.fetchRequirements!(client)).toMatchObject({ kind: "served", held: [{ name: "cs-2027", status: "read" }] });
+  expect(await page.importRequirements!(client, "x".repeat(65), file)).toMatchObject({ kind: "refused", reason: "workspace-refused" });
 });

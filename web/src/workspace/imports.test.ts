@@ -1,0 +1,94 @@
+import { expect, it } from "vitest";
+import { createApiClient } from "../api.ts";
+import {
+  fetchCatalogs,
+  fetchRequirements,
+  importCatalog,
+  importRequirements,
+  readJsonFile,
+  requirementsName,
+  statedYear,
+  takenBy,
+  type ListedRequirements,
+} from "./imports.ts";
+
+/** What the typed client sends for an import and makes of every answer (#460, #461). */
+function client(answer: () => Response) {
+  const sent: Request[] = [];
+  const fetchImpl = (async (input, init) => {
+    sent.push(new Request(new URL(String(input), "http://localhost:8900"), init));
+    return answer();
+  }) as typeof fetch;
+  return { sent, api: createApiClient(() => "token", fetchImpl) };
+}
+
+it("imports a crawl into the year asked for, and reads the summary and the Warnings", async () => {
+  const warnings = [{ kind: "provenance-missing" }];
+  const { sent, api } = client(() =>
+    Response.json({ summary: { offerings: 2, groups: 5, meetings: 9, exams: 0 }, warnings }),
+  );
+
+  expect(await importCatalog(api, 2027, { rows: [] })).toEqual({ kind: "imported", offerings: 2, groups: 5, warnings });
+  expect(`${sent[0]!.method} ${new URL(sent[0]!.url).pathname}`).toBe("POST /api/catalog/2027/import");
+  expect(await sent[0]!.json()).toEqual({ rows: [] });
+});
+
+it("imports a Requirements File under its name, and reads its Program", async () => {
+  const program = { id: "cs", name: { he: "מדעי המחשב" } };
+  const { sent, api } = client(() => Response.json({ listed: { name: "cs", program, warnings: [] }, replaced: true }));
+
+  expect(await importRequirements(api, "cs", { schemaVersion: 1 })).toEqual({
+    kind: "imported",
+    program,
+    replaced: true,
+    warnings: [],
+  });
+  expect(await sent[0]!.json()).toEqual({ name: "cs.json", file: { schemaVersion: 1 } });
+});
+
+it("reads a refusal by the use case's reason or the route's error, with its Warnings", async () => {
+  const warnings = [{ kind: "file-unreadable" }];
+  const stored = client(() => Response.json({ reason: "stored-catalog-unreadable", warnings }, { status: 409 }));
+  expect(await importCatalog(stored.api, 2027, {})).toEqual({ kind: "refused", reason: "stored-catalog-unreadable", warnings });
+
+  const body = client(() => Response.json({ error: "body-too-large" }, { status: 413 }));
+  expect(await importCatalog(body.api, 2027, {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
+  expect(await importRequirements(body.api, "cs", {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
+});
+
+it("calls a served answer without the parts it draws unreadable, and a list it was refused refused", async () => {
+  const empty = client(() => Response.json({}));
+  expect(await importCatalog(empty.api, 2027, {})).toEqual({ kind: "unreadable-answer" });
+  expect(await importRequirements(empty.api, "cs", {})).toEqual({ kind: "unreadable-answer" });
+  expect(await fetchCatalogs(empty.api)).toEqual({ kind: "unreadable-answer" });
+  expect(await fetchRequirements(empty.api)).toEqual({ kind: "unreadable-answer" });
+
+  const refused = client(() => Response.json({ reason: "workspace-refused" }, { status: 409 }));
+  expect(await fetchCatalogs(refused.api)).toEqual({ kind: "refused" });
+  expect(await fetchRequirements(refused.api)).toEqual({ kind: "refused" });
+});
+
+it("tells a file that is not JSON from one that could not be read", async () => {
+  expect(await readJsonFile(new File(['{"rows":[]}'], "crawl.json"))).toEqual({ ok: true, value: { rows: [] } });
+  expect(await readJsonFile(new File(["rows"], "crawl.json"))).toEqual({ ok: false, reason: "body-not-json" });
+  expect(await readJsonFile({ text: () => Promise.reject(new DOMException("gone", "NotReadableError")) })).toEqual({
+    ok: false,
+    reason: "file-not-readable",
+  });
+});
+
+it("reads the Academic Year off a crawl's label, and none where there is none", () => {
+  expect(statedYear({ meta: { label: "2027-cs" } })).toBe(2027);
+  expect(statedYear({ meta: { label: "2027" } })).toBe(2027);
+  for (const other of [{ meta: { label: "cs-2027" } }, { meta: { label: "20271-cs" } }, { meta: { label: 2027 } }, {}, null, []]) {
+    expect(statedYear(other)).toBeUndefined();
+  }
+});
+
+it("finds the file an import would replace, whatever the case or Unicode form of its name", () => {
+  const files = ["CS-2027", "caf\u00e9"].map((name): ListedRequirements => ({ name, status: "not-requirements", warnings: [] }));
+  expect(requirementsName("cs-2027.JSON")).toBe("cs-2027");
+  expect(takenBy("cs-2027", files)).toBe("CS-2027");
+  expect(takenBy("cafe\u0301", files)).toBe("caf\u00e9");
+  expect(takenBy("cs-2028", files)).toBeUndefined();
+});

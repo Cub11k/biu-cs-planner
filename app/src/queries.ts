@@ -101,3 +101,27 @@ export async function getOffering(
   const offering = offerings.find((o) => o.courseNumber === query.courseNumber);
   return offering ? { kind: "read", offering, warnings } : { kind: "read", warnings };
 }
+
+/** The Catalogs a Workspace holds, or that `catalogs/` is there and could not be listed (#129). */
+export type CatalogsListing =
+  | { kind: "served"; catalogs: { academicYear: number }[] }
+  | { kind: "refused"; reason: "workspace-refused" };
+
+/**
+ * Which Academic Years the Workspace holds a Catalog for, oldest first (#460). Named by its year and
+ * not read: whether one can be is what a query of that year answers.
+ */
+export async function listCatalogs(workspace: Workspace): Promise<CatalogsListing> {
+  try {
+    const refs = await workspace.list("catalog");
+    return {
+      kind: "served",
+      catalogs: refs
+        .flatMap((ref) => (ref.kind === "catalog" ? [{ academicYear: ref.academicYear }] : []))
+        .sort((a, b) => a.academicYear - b.academicYear),
+    };
+  } catch (error) {
+    if (error instanceof WorkspaceRefusedError) return { kind: "refused", reason: "workspace-refused" };
+    throw error;
+  }
+}
