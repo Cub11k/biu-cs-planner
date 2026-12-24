@@ -62,6 +62,7 @@ export const plan = (page: Page) => {
     semester: (name: string) => page.getByRole("region", { name }),
     card,
     setStatus: async (course: string, status: string) => {
+      await card(course).getByRole("button", { name: "Edit" }).click();
       await card(course).getByLabel("Status").selectOption(status);
     },
   };
