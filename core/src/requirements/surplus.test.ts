@@ -620,6 +620,8 @@ describe("against every Assignment there is", () => {
 
   it("finds the most Pins and then the most satisfied Requirements, by the ruling's own words", () => {
     for (let seed = 1; seed <= 200; seed++) check(seed, [generated(seed)]);
+    // The first case where a waiting Pin that an exclusive drops would break the bound if it counted.
+    check(329, [generated(329)]);
   }, 30_000);
 
   it("does so across the two Programs of a double major, where a Course counts in one", () => {
