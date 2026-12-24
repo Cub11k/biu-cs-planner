@@ -57,10 +57,13 @@ export const SOURCE_DIRS = ["core/src", "app/src", "server/src", "web/src"];
  * measured, "which is a different thing from being empty". A module with no entry is one more
  * thing the report did not measure.
  *
+ * `e2e/` is here for its titles alone too: it drives the built app from outside, and holds no
+ * module of it (#465).
+ *
  * Every entry is a repo-relative directory, matched whole. `render` compares by path segment,
  * so `tools` never matches a `toolsmith/` that is not in the list.
  */
-export const TEST_ONLY_DIRS = ["tools"];
+export const TEST_ONLY_DIRS = ["tools", "e2e"];
 
 const SKIP = new Set(["node_modules", "dist", "__fixtures__", "coverage"]);
 

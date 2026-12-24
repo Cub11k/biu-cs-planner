@@ -15,11 +15,15 @@ import {
   type StatusResult,
 } from "./workspace.ts";
 import { fileWarningsSaid } from "./fileWarnings.ts";
+import { CatalogImport, RequirementsImport } from "./Imports.tsx";
+import { fetchCatalogs, fetchRequirements, type Held, type ListedRequirements } from "./imports.ts";
+import { importSaid, type Imported } from "./importSaid.ts";
 
 /**
- * The Workspace screen (#238, `docs/design.md` "Screens", item 5), in its first cut: whether the
- * folder is a Workspace, creating its Workspace Layout when it is not, and the State File's backups
- * with a Restore on each. Import, the State File picker and settings come later.
+ * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
+ * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
+ * holds with an import of each (`./Imports.tsx`), and the State File's backups with a Restore on
+ * each. The State File picker and settings come later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
  * #238). It is still an ordinary edit: one request, one guarded save based on the revision on
@@ -84,6 +88,7 @@ function createdSaid(answer: CreateResult, tokenHeld: boolean, language: Languag
 export function WorkspaceScreen({
   language,
   tokenHeld,
+  today,
   workspaceChanges,
   stepRereads,
   steps,
@@ -93,7 +98,7 @@ export function WorkspaceScreen({
   notices,
   fileWarnings,
 }: ScreenProps): React.JSX.Element {
-  /** Re-reads this screen asks for itself: after a restore, a stale listing, or a create. */
+  /** Re-reads this screen asks for itself: after a restore, a stale listing, a create or an import. */
   const [asked, setAsked] = useState(0);
   const editing = useEditing(readBackups, workspaceChanges + stepRereads + asked, onEdited);
   const backups: BackupsState = editing.answer;
@@ -101,10 +106,18 @@ export function WorkspaceScreen({
   const changes = workspaceChanges + stepRereads + asked + editing.rereads;
 
   const [status, setStatus] = useState<StatusResult | undefined>(undefined);
+  const [catalogs, setCatalogs] = useState<Held<number> | undefined>(undefined);
+  const [requirements, setRequirements] = useState<Held<ListedRequirements> | undefined>(undefined);
   useEffect(() => {
     let current = true;
     void fetchWorkspaceStatus(api).then((fresh) => {
       if (current) setStatus(fresh);
+    });
+    void fetchCatalogs(api).then((fresh) => {
+      if (current) setCatalogs(fresh);
+    });
+    void fetchRequirements(api).then((fresh) => {
+      if (current) setRequirements(fresh);
     });
     return () => {
       current = false;
@@ -115,12 +128,19 @@ export function WorkspaceScreen({
   const [restored, setRestored] = useState<Said[]>([]);
   const [created, setCreated] = useState<CreateResult | undefined>(undefined);
   const [creating, setCreating] = useState(false);
+  const [imported, setImported] = useState<Imported | undefined>(undefined);
+  const [importing, setImporting] = useState(false);
+  /** One act at a time, so the account on screen is of the last one. */
+  const busy = sending || creating || importing;
+
+  const retireAccounts = (): void => {
+    setRestored([]);
+    setCreated(undefined);
+    setImported(undefined);
+  };
 
   useEffect(() => {
-    if (steps > 0) {
-      setRestored([]);
-      setCreated(undefined);
-    }
+    if (steps > 0) retireAccounts();
   }, [steps]);
 
   // the revision a press of undo is based on, heard before the browser paints (`TimetablePane`)
@@ -172,14 +192,12 @@ export function WorkspaceScreen({
     );
     if (!sent) return;
     onActed();
-    setRestored([]);
-    setCreated(undefined);
+    retireAccounts();
   };
 
   const create = (): void => {
     onActed();
-    setRestored([]);
-    setCreated(undefined);
+    retireAccounts();
     setCreating(true);
     void createWorkspace(api).then((answer) => {
       setCreating(false);
@@ -191,11 +209,29 @@ export function WorkspaceScreen({
     });
   };
 
+  /** An import is no edit of the State File, so nothing is told of one: another screen reads as it opens. */
+  const runImport = (work: () => Promise<Imported | undefined>): void => {
+    onActed();
+    retireAccounts();
+    setImporting(true);
+    void work().then((answer) => {
+      setImporting(false);
+      setImported(answer);
+      setAsked((count) => count + 1);
+    });
+  };
+
   const said = backupsSaid(language, backups, tokenHeld);
   const served = backups.kind === "served" ? backups : undefined;
   const folder = status?.kind === "served" ? status.status : undefined;
   const notAFolder = folder?.notAFolder ?? [];
   const warningsSaid = fileWarningsSaid(fileWarnings ?? []);
+  const importProps = {
+    language,
+    notReady: folder?.ready === false,
+    disabled: busy || folder?.ready !== true,
+    onImport: runImport,
+  };
 
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
@@ -203,6 +239,7 @@ export function WorkspaceScreen({
       <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft empty:hidden">
         {said === undefined ? null : <span>{said}</span>}
         {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
+        {imported === undefined ? null : <span data-workspace-imported>{importSaid(language, imported, tokenHeld)}</span>}
         {restored.map((line) => (
           <span key={line.key} data-workspace-restored>
             {say(language, line)}
@@ -232,7 +269,7 @@ export function WorkspaceScreen({
             type="button"
             data-workspace-create
             // a file standing in a folder's place makes every create refuse, until it is moved
-            disabled={creating || sending || notAFolder.length > 0}
+            disabled={busy || notAFolder.length > 0}
             onClick={create}
             className="mt-2 rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
           >
@@ -240,6 +277,18 @@ export function WorkspaceScreen({
           </button>
         </section>
       )}
+
+      <CatalogImport
+        {...importProps}
+        held={catalogs}
+        today={today}
+        imported={imported?.of === "catalog" ? imported : undefined}
+      />
+      <RequirementsImport
+        {...importProps}
+        held={requirements}
+        imported={imported?.of === "requirements" ? imported : undefined}
+      />
 
       <section aria-labelledby="workspace-backups" className="max-w-prose">
         <h2 id="workspace-backups" className="mb-1 text-base font-semibold text-ink">
@@ -258,7 +307,7 @@ export function WorkspaceScreen({
                 <button
                   type="button"
                   data-restore
-                  disabled={sending || creating}
+                  disabled={busy}
                   aria-label={t(language, "workspaceRestoreLabel", { when: whenSaid(language, takenAt) })}
                   onClick={() => restore(takenAt, served)}
                   className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"

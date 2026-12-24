@@ -491,6 +491,8 @@ export function fileSystemWorkspace(
 ): Workspace {
   const root = resolve(rootPath);
   const now = options.now ?? Date.now;
+  /** One per live `watch`: looks for folders to watch, for `create` to call. */
+  const lookAgain = new Set<() => Promise<void>>();
 
   /** Where a kind of file lives: a folder of the Workspace Layout, or the Workspace root itself. */
   const folderPath = (ref: { kind: WorkspaceRef["kind"] | "backup" }): string => {
@@ -951,6 +953,8 @@ export function fileSystemWorkspace(
           );
         }
       }
+      // a root that was not there when the server started has no watcher whose event would find it
+      for (const look of lookAgain) await look();
     },
 
     /**
@@ -1190,7 +1194,8 @@ export function fileSystemWorkspace(
      *
      * Every event reconciles the set, so a `catalogs/` that appears after the server
      * started — the Workspace Layout being created, or a clone landing — gets a watcher of its own,
-     * and one that is deleted loses the stale watcher it left behind. A folder that could
+     * and one that is deleted loses the stale watcher it left behind. `create` reconciles too,
+     * for a root it has just made: nothing was watching for that one. A folder that could
      * not be watched is retried by the next event from any other folder, which means a
      * Workspace whose *every* watcher has failed stays unwatched until the server restarts.
      * Saying so out loud rather than hiding it: reporting that needs a channel the port does
@@ -1265,9 +1270,18 @@ export function fileSystemWorkspace(
 
       await reconcile();
 
+      /** After a `create`: a folder that is watched only now is news no event told of. */
+      const look = async (): Promise<void> => {
+        const before = open.size;
+        await reconcile();
+        if (open.size > before && !stopped) onChange();
+      };
+      lookAgain.add(look);
+
       return {
         stop: () => {
           stopped = true;
+          lookAgain.delete(look);
           for (const watcher of open.values()) watcher.close();
           open.clear();
         },

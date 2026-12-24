@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { memoryWorkspace } from "./workspace.memory.ts";
 import { importCrawl } from "./catalog.ts";
-import { getOffering, listOfferings } from "./queries.ts";
+import { getOffering, listCatalogs, listOfferings } from "./queries.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 const row = (overrides: Record<string, string> = {}) => ({
@@ -140,5 +140,17 @@ it("answers a refusal it cannot read anything off as a refusal", async () => {
   expect(await listOfferings(hostile, { academicYear: 2027, semester: "fall" })).toEqual({
     kind: "refused",
     sentence: "refusing the Catalog for the Academic Year 2027: the Workspace would not touch it",
+  });
+});
+
+it("lists the Academic Years it holds a Catalog for, oldest first, and none before there are any", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  expect(await listCatalogs(workspace)).toEqual({ kind: "served", catalogs: [] });
+
+  await importCrawl(workspace, { rows: [row()] }, { academicYear: 2027 });
+  await importCrawl(workspace, { rows: [row()] }, { academicYear: 2026 });
+  expect(await listCatalogs(workspace)).toEqual({
+    kind: "served",
+    catalogs: [{ academicYear: 2026 }, { academicYear: 2027 }],
   });
 });

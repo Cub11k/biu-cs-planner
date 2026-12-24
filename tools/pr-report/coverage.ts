@@ -151,7 +151,7 @@ export function readCoverage(summaryPath: string, root: string): Coverage {
  * coverage summary is.
  *
  * **It answers for one run.** `npm run report` builds the report after `npm run coverage`, and
- * that script names no project, so the run it describes is the whole suite — both projects, the
+ * that script names no project, so the run it describes is the whole suite — every project, the
  * same run that wrote the coverage summary beside it. It was not always: until #163 the script
  * ran `--project node` and this count was smaller than what `npm test` runs by exactly the
  * browser project, which is the direction of error the cross-check was added to catch (#140).
