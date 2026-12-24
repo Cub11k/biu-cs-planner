@@ -93,7 +93,7 @@ export type SolverWarning =
   | { kind: "pin-conflict"; courseNumber: string; requirementId: string }
   /**
    * A Pin to a Requirement that takes the surplus of another, while that one is not satisfied
-   * without the Course. The Pin counts from when it is.
+   * without the Course, or without it and the other Courses Pinned like it. It counts from then on.
    */
   | { kind: "pin-not-surplus"; courseNumber: string; requirementId: string };
 
@@ -403,11 +403,11 @@ class Search {
   }
 
   /**
-   * The best Assignment found: per choice, the leaves its Course counts at, and the `wanted` ones a
-   * quota refuses it at. A `wanted` leaf in neither lost its Course to an `exclusive` or a Pin in
-   * the other Program.
+   * The best Assignment found: per choice, the leaves its Course counts at, and the `wanted` ones it
+   * waits at: a quota refuses it, or could spare it only at the cost of another Pin. A `wanted` leaf
+   * in neither lost its Course to an `exclusive`.
    */
-  run(): { counting: number[]; refused: number[] }[] {
+  run(): { counting: number[]; waiting: number[] }[] {
     // Every Course pinned, or none to place: the one Assignment there is cannot stop early.
     if (this.order.length > 0) {
       this.polish();
@@ -419,11 +419,12 @@ class Search {
     return this.choices.map(({ program, course, wanted }, index) => {
       const counting = this.countingAt(index, outcomes, false);
       const missed = wanted.filter((leaf) => !counting.includes(leaf));
-      if (missed.length === 0) return { counting, refused: [] };
+      if (missed.length === 0) return { counting, waiting: [] };
       this.picked[index] = [...counting, ...missed];
       const asked = this.outcomes(false)[program]!;
       this.picked[index] = this.best.picked[index];
-      return { counting, refused: missed.filter((leaf) => asked[leaf]!.refused.includes(course)) };
+      const waits = (leaf: number) => [...asked[leaf]!.refused, ...asked[leaf]!.courses].includes(course);
+      return { counting, waiting: missed.filter(waits) };
     });
   }
 
@@ -583,8 +584,9 @@ function settleCrossPins(
   choices: Choice[],
   warn: (warning: SolverWarning) => void,
 ): void {
-  const certain = ({ program, course, pinned }: Choice) =>
-    (pinned ?? []).some((leaf) => quotasBefore(programs[program]!, leaf, course).length === 0);
+  const waits = ({ program, course }: Choice, leaf: number) =>
+    quotasBefore(programs[program]!, leaf, course).length > 0;
+  const certain = (choice: Choice) => (choice.pinned ?? []).some((leaf) => !waits(choice, leaf));
   const giveWay = (choice: Choice, holds: (link: number) => boolean) => {
     const clash = choice.links.some(
       (link) => holds(link) && certain(choices[link]!) && !bothCount(programs, choice, choices[link]!),
@@ -599,7 +601,15 @@ function settleCrossPins(
   choices.forEach((choice, index) => {
     if (certain(choice)) giveWay(choice, (link) => link < index);
   });
-  for (const choice of choices) if (!certain(choice)) giveWay(choice, () => true);
+  // An unpinned Course is fixed only where the Pin that holds it is about to become a choice beside
+  // one that waits. Against any other, the search already leaves it nowhere.
+  for (const choice of choices) {
+    if (certain(choice)) continue;
+    giveWay(choice, (link) => {
+      const holder = choices[link]!;
+      return choice.pinned !== undefined || (holder.pinned ?? []).some((leaf) => waits(holder, leaf));
+    });
+  }
 }
 
 /**
@@ -690,7 +700,7 @@ export function solveAssignment(input: SolveInput): Solution {
         const requirementId = programs[choice.program]!.nodes[leaf]!.requirement!.id;
         const pin = { courseNumber: choice.course, requirementId };
         if (taken) warn({ kind: "pin-conflict", ...pin });
-        else if (found[index]!.refused.includes(leaf)) warn({ kind: "pin-not-surplus", ...pin });
+        else if (found[index]!.waiting.includes(leaf)) warn({ kind: "pin-not-surplus", ...pin });
       }
     });
     byLens[lens] = programs.map((program, p) => placementsOf(program, choices, picked, p));

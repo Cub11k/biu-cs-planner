@@ -394,6 +394,54 @@ describe("a name that cannot be followed", () => {
   });
 });
 
+it("reads a file of many names in about the time its length takes", () => {
+  // Each names every earlier one: 45,000 names, no loop. Following each name on its own took minutes.
+  const dense = Array.from({ length: 300 }, (_, i) =>
+    credits(`r${i}`, 5, "one", Array.from({ length: i }, (_, j) => `r${j}`)),
+  );
+
+  const { file: many, warnings } = read(degree(undefined, { requirements: dense }));
+
+  expect(warnings).toEqual([]);
+  expect(solve(many, passed("89-101")).completed).toMatchObject({ r0: 5, r1: 0, r299: 0 });
+});
+
+it("asks what a capped quota would count without the Course, whichever Course that is", () => {
+  const { file: capped } = read(degree(undefined, {
+    requirements: [
+      { id: "both", kind: "allOf", of: [{ id: "cap", kind: "cap", max: 5, pool: "one" }, credits("quota", 5, "one")] },
+      credits("completion", 10, "all", ["quota"]),
+    ],
+    doubleCounting: { within: [{ requirements: ["quota", "completion"] }] },
+  }));
+
+  expect(solve(capped, passed("89-101", "89-102")).completed).toMatchObject({ quota: 5, completion: 10 });
+});
+
+it("counts in a double major without the field as it did before (#457)", () => {
+  const list = (id: string, ...courses: string[]) => ({ id, kind: "list", courses });
+  const { file: first } = read({
+    courses: ["89-1", "89-2", "89-3"].map((number) => ({ number, credits: 1 })),
+    pools: [list("d", "89-1", "89-2"), list("a", "89-3")],
+    requirements: [credits("d", 2, "d"), credits("a", 7, "a")],
+  });
+  const { file: second } = read({
+    courses: [{ number: "89-1", credits: 4 }, { number: "89-2", credits: 2 }, { number: "89-3", credits: 1 }],
+    pools: [list("a", "89-2"), list("d", "89-1")],
+    requirements: [credits("a", 1, "a"), credits("d", 8, "d"), { id: "m", kind: "course", course: "89-3" }],
+  });
+  const { assignments } = solveAssignment({
+    programs: [{ file: first }, { file: second }],
+    attempts: [...planned("89-1", "89-3"), ...passed("89-2")],
+    pins: [{ courseNumber: "89-3", requirementId: "a", program: 0 }],
+  });
+
+  expect(assignments[1]!.projected).toEqual([
+    { courseNumber: "89-1", requirementIds: ["d"] },
+    { courseNumber: "89-2", requirementIds: ["a"] },
+  ]);
+});
+
 describe("against every Assignment there is", () => {
   /** Mulberry32: a small generator whose seed makes every run the same. */
   function random(seed: number) {
@@ -436,9 +484,16 @@ describe("against every Assignment there is", () => {
       credits(id, min, `pool-${id}`, [...quotas, ...(chance(0.1) ? [id, "nobody", "must"] : [])]),
     );
     if (chance(0.3)) nodes.push({ id: "must", kind: "course", course: courses[0] });
-    const grouped = chance(0.3) ? [{ id: "some", kind: "nOf", n: 1 + below(2), of: nodes.splice(0, 2) }, ...nodes] : nodes;
-    if (chance(0.3)) grouped.unshift({ id: "cap", kind: "cap", max: 1 + below(6), pool: "pool-a" });
-    if (chance(0.3)) grouped.unshift({ id: "only", kind: "exclusive", courses: courses.slice(0, 2) });
+    const limits = [
+      { id: "cap", kind: "cap", max: 1 + below(6), pool: "pool-a" },
+      { id: "cap-2", kind: "cap", max: 1 + below(6), pool: "pool-b" },
+      { id: "only", kind: "exclusive", courses: courses.slice(0, 2) },
+    ].filter(() => chance(0.3));
+    // Limits over a group hold for it alone, so a quota can be capped and what takes its surplus not.
+    const inside = chance(0.5) ? limits.splice(0) : [];
+    const grouped = inside.length > 0 || chance(0.3)
+      ? [...limits, { id: "some", kind: "nOf", n: 1 + below(2), of: [...inside, ...nodes.splice(0, 2)] }, ...nodes]
+      : [...limits, ...nodes];
     const { file: built } = read({
       courses: courses.map((number) => ({ number, credits: worth.get(number) })),
       pools: leaves.map((leaf) => ({ id: `pool-${leaf.id}`, kind: "list", courses: leaf.courses })),
@@ -449,7 +504,7 @@ describe("against every Assignment there is", () => {
     const pins: Pin[] = chance(0.5) && target.courses.length > 0
       ? some(target.courses, 0.6).map((courseNumber) => ({ courseNumber, requirementId: target.id }))
       : [];
-    return { file: built, courses, worth, leaves, pins, limited: grouped.some((n) => ["cap", "exclusive"].includes((n as { kind: string }).kind)) };
+    return { file: built, courses, worth, leaves, pins, limited: limits.length + inside.length > 0 };
   }
   type Case = ReturnType<typeof generated>;
 
@@ -502,6 +557,7 @@ describe("against every Assignment there is", () => {
     return {
       refused: progress.warnings.filter((w) => w.kind === "assignment-not-surplus"),
       pins: counting.length,
+      missed: waiting.filter((pin) => !counting.includes(pin)).map((pin) => `${pin.courseNumber} ${pin.requirementId}`),
       satisfied: satisfied.filter((node) => node.completed.status === "satisfied").length,
     };
   }
@@ -555,10 +611,11 @@ describe("against every Assignment there is", () => {
     expect(solution.stoppedEarly, `seed ${seed}`).toBe(false);
     expect(found.flatMap((f) => f.refused), `seed ${seed}`).toEqual([]);
     expect(total(found), `seed ${seed}`).toEqual(best);
-    const waiting = programs.flatMap((example) => example.pins.filter((pin) => waits(example, pin))).length;
+    // Both Programs use the same ids here, and two Warnings that read the same are given once.
+    const missed = new Set(found.flatMap((f) => f.missed)).size;
     // A Pin an exclusive keeps out is not the quota's doing, so it raises no Warning.
-    if (programs.some(({ limited }) => limited)) expect(solution.warnings.length).toBeLessThanOrEqual(waiting - best.pins);
-    else expect(solution.warnings, `seed ${seed}`).toHaveLength(waiting - best.pins);
+    if (programs.some(({ limited }) => limited)) expect(solution.warnings.length).toBeLessThanOrEqual(missed);
+    else expect(solution.warnings, `seed ${seed}`).toHaveLength(missed);
   }
 
   it("finds the most Pins and then the most satisfied Requirements, by the ruling's own words", () => {

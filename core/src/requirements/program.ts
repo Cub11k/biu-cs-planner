@@ -128,6 +128,31 @@ function poolMatcher(pool: Pool, canonical: (c: string) => string): (course: str
   }
 }
 
+/**
+ * Everything reachable from `starts`, each after what it leads to, visiting each once. It keeps a
+ * stack of its own: a file may chain more Requirements than the call stack holds.
+ */
+function postorder<T>(starts: Iterable<T>, next: (at: T) => readonly T[], visited = new Set<T>()): T[] {
+  const ordered: T[] = [];
+  for (const start of starts) {
+    if (visited.has(start)) continue;
+    visited.add(start);
+    const pending = [{ at: start, rest: next(start).values() }];
+    while (pending.length > 0) {
+      const { at, rest } = pending.at(-1)!;
+      const step = rest.next();
+      if (step.done) {
+        ordered.push(at);
+        pending.pop();
+      } else if (!visited.has(step.value)) {
+        visited.add(step.value);
+        pending.push({ at: step.value, rest: next(step.value).values() });
+      }
+    }
+  }
+  return ordered;
+}
+
 /** One name in a `surplusOf`, and why it is ignored when it is. */
 export interface SurplusLink {
   from: Requirement;
@@ -149,39 +174,29 @@ export function surplusLinks(file: RequirementsFile): SurplusLink[] {
     const requirement = byId.get(id);
     return requirement?.kind === "credits" ? (requirement.surplusOf ?? []) : [];
   };
-  const reaches = (from: string, target: string): boolean => {
-    const visited = new Set([from]);
-    for (const id of visited) {
-      if (id === target) return true;
-      for (const name of namesOf(id)) visited.add(name);
+  // Names lead back to each other exactly within one strongly connected component (Kosaraju), found
+  // in one pass each way, so a file of many names costs no more than its length.
+  const namedBy = new Map<string, string[]>();
+  for (const id of byId.keys()) {
+    for (const name of namesOf(id)) {
+      const names = namedBy.get(name);
+      if (names === undefined) namedBy.set(name, [id]);
+      else names.push(id);
     }
-    return false;
-  };
+  }
+  const component = new Map<string, string>();
+  const visited = new Set<string>();
+  for (const root of postorder(byId.keys(), namesOf).reverse()) {
+    for (const id of postorder([root], (at) => namedBy.get(at) ?? [], visited)) component.set(id, root);
+  }
   return requirements.flatMap((from) =>
     [...new Set(from.kind === "credits" ? from.surplusOf : [])].map((to): SurplusLink => {
       const named = byId.get(to);
       if (named === undefined) return { from, to, ignored: "unknown" };
       if (named.kind !== "credits") return { from, to, ignored: "not-credits" };
-      return reaches(to, from.id) ? { from, to, ignored: "loop" } : { from, to };
+      return component.get(to) === component.get(from.id) ? { from, to, ignored: "loop" } : { from, to };
     }),
   );
-}
-
-/** The leaves that take Courses, each after those whose surplus it takes. The links hold no loop. */
-function inSurplusOrder(nodes: readonly CompiledNode[], surplusOf: ReadonlyMap<number, readonly number[]>): number[] {
-  const ordered = new Set<number>();
-  for (const node of nodes) {
-    if (node.requirement?.kind !== "credits" && node.requirement?.kind !== "course") continue;
-    // A stack of our own: a file may chain more Requirements than the call stack holds.
-    const pending = [node.index];
-    while (pending.length > 0) {
-      const leaf = pending.at(-1)!;
-      const first = surplusOf.get(leaf)?.find((named) => !ordered.has(named));
-      if (first !== undefined) pending.push(first);
-      else ordered.add(pending.pop()!);
-    }
-  }
-  return [...ordered];
 }
 
 /**
@@ -219,7 +234,9 @@ export function compileProgram(file: RequirementsFile, track?: string): Compiled
     const leaf = byId.get(from.id);
     const named = byId.get(to);
     if (ignored !== undefined || leaf === undefined || named === undefined) continue;
-    surplusOf.set(leaf, [...(surplusOf.get(leaf) ?? []), named]);
+    const names = surplusOf.get(leaf);
+    if (names === undefined) surplusOf.set(leaf, [named]);
+    else names.push(named);
   }
 
   return {
@@ -230,7 +247,10 @@ export function compileProgram(file: RequirementsFile, track?: string): Compiled
     caps,
     exclusives,
     permissions,
-    leaves: inSurplusOrder(nodes, surplusOf),
+    leaves: postorder(
+      nodes.filter(({ requirement: r }) => r?.kind === "credits" || r?.kind === "course").map((n) => n.index),
+      (leaf) => surplusOf.get(leaf) ?? [],
+    ),
     surplusOf,
     canonical,
     credits: (course) => table.get(course)?.credits,
@@ -422,7 +442,7 @@ function sumWithout(credits: ReadonlyMap<string, number>, left?: string): number
  *    courses' credits in course-number order. A course in the Pool of a `cap` whose parent holds the
  *    leaf counts only as much as every such cap has left, so a Course can count in part. A course
  *    that a leaf named by `surplusOf` also accepts is refused unless that leaf reaches its minimum
- *    without what the course itself adds there (#457). If the Course an
+ *    without the course (#457). If the Course an
  *    `exclusive` kept was refused, everything is scored again without that placement, so that one
  *    which does not count never keeps out one which would.
  * 3. Each `total` counts the credits of every course in `counted`, or of those in its Pool, each
@@ -528,20 +548,26 @@ export function score(
       continue;
     }
 
-    const added = new Map<string, number>();
-    for (const course of here) {
-      const full = program.credits(course) ?? 0;
+    const allow = (course: string, budgets: Map<number, number>): number => {
       const limits = limitsOf(course);
-      const allowed = Math.min(full, ...limits.map((cap) => remaining.get(cap)!));
-      for (const cap of limits) {
-        remaining.set(cap, remaining.get(cap)! - allowed);
+      const allowed = Math.min(program.credits(course) ?? 0, ...limits.map((cap) => budgets.get(cap)!));
+      for (const cap of limits) budgets.set(cap, budgets.get(cap)! - allowed);
+      return allowed;
+    };
+    const before = new Map(remaining);
+    for (const course of here) {
+      const allowed = allow(course, remaining);
+      for (const cap of limitsOf(course)) {
         outcomes[cap]!.counted += allowed;
-        outcomes[cap]!.cut += full - allowed;
+        outcomes[cap]!.cut += (program.credits(course) ?? 0) - allowed;
       }
       outcome.counted += allowed;
-      added.set(course, allowed);
     }
-    countedWithout.set(leaf, (course) => sumWithout(added, course));
+    countedWithout.set(leaf, (left) => {
+      if (!here.includes(left)) return outcome.counted;
+      const budgets = new Map(before);
+      return here.reduce((sum, course) => (course === left ? sum : sum + allow(course, budgets)), 0);
+    });
   }
 
   const held = new Set(program.exclusives.flatMap((exclusive) => outcomes[exclusive]!.courses));
