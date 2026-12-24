@@ -265,3 +265,23 @@ it("joins the Courses it would register with the separator of the language shown
     t("he", "registrationRegisters", { courses: ["Intro", "Data Structures"].join(t("he", "registrationSeparator")) }),
   );
 });
+
+/** #455: the same refusal, answered after the student left, is said where they went. */
+it("says apply all was not saved to a student who left for another Semester", async () => {
+  const mounted = await openWeek({ A: [MOVE, ADD] });
+  action(mounted, "mark-registered").click();
+  await until(() => expect(confirmation(mounted)).not.toBeNull());
+  fake!.planDiffs.A = [ADD];
+  let release = (): void => {};
+  fake!.saveGate = new Promise((resolve) => (release = resolve));
+  answer(mounted, "apply").click();
+  await until(() => expect(marksSent()).toHaveLength(1));
+
+  const spring = mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!;
+  spring.click();
+  await until(() => expect(spring.getAttribute("aria-selected")).toBe("true"));
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+  release();
+
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+});

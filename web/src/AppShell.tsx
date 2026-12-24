@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { HistoryControls } from "./HistoryControls.tsx";
 import {
   useHistory,
@@ -286,6 +286,9 @@ export function AppShell({
     { from: ScreenDefinition; revision: ScreenRevision | undefined } | undefined
   >(undefined);
   const revision = reported !== undefined && reported.from === open ? reported.revision : undefined;
+  /** The answer the open screen shows as of now, for a step answered after another was drawn (#455). */
+  const answerShown = useRef<object | undefined>(undefined);
+  answerShown.current = revision?.answer;
   const reportRevision = useCallback(
     (from: ScreenDefinition | undefined, next: ScreenRevision | undefined): void => {
       if (from !== undefined) setReported({ from, revision: next });
@@ -359,7 +362,8 @@ export function AppShell({
         answer.kind === "unreadable-answer" ||
         (answer.kind === "refused" && answer.reason === "save-revision-unreadable");
       if (answer.kind === "moved" || stale || unknown) {
-        setSteppedOn({ on: from.answer, why: stale ? "stale" : "moved" });
+        // on what is shown by now: a read asked before the step may have been drawn since the press
+        setSteppedOn({ on: answerShown.current ?? from.answer, why: stale ? "stale" : "moved" });
         setStepRereads((count) => count + 1);
         // a move is a save, so it moved the revision the language switch is holding too
         if (answer.kind === "moved" || unknown) onEdited?.();

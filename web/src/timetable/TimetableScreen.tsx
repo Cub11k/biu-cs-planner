@@ -433,6 +433,11 @@ function SemesterTimetable({
    * `refusedOn` is.
    */
   const [rereadingFrom, setRereadingFrom] = useState<TimetableState | undefined>(undefined);
+  /**
+   * The answer on screen whose revision someone else's save spent: a click or a step was refused on it.
+   * Unlike `rereadingFrom` it outlives a re-read that was kept, so undo stays off until a week is drawn (#455).
+   */
+  const [spentElsewhere, setSpentElsewhere] = useState<TimetableState | undefined>(undefined);
   const heldEdits = useRef<HeldEdit[]>([]);
   /** How many edits are held, so the screen can say so while they wait. */
   const [heldEditCount, setHeldEditCount] = useState(0);
@@ -564,8 +569,26 @@ function SemesterTimetable({
     awaitingFrom !== undefined &&
     awaitingFrom === timetable &&
     readsKept <= keptWhenAwaitBegan.current;
-  /** Whether an edit made now is held: for either re-read, or behind clicks and edits waiting or being sent (#345). */
+  /**
+   * An undo or redo is on its way (#455): it may spend the revision on screen, so an edit made now waits
+   * for its answer, and then — when it moved the file, or may have — for the re-read it asked for. That
+   * second wait is noted while rendering, before an effect could send anything on the spent revision, and
+   * it is on what is on screen now: an older read may have been drawn since the press.
+   */
+  const stepInFlight = steppedOn !== undefined && steppedOn.why === undefined;
+  const [stepsReread, setStepsReread] = useState(stepRereads);
+  if (stepsReread !== stepRereads) {
+    setStepsReread(stepRereads);
+    keptWhenAwaitBegan.current = readsKept;
+    setAwaitingFrom(timetable);
+    if (steppedOn?.why === "stale") setSpentElsewhere(timetable);
+  }
+  /**
+   * Whether an edit made now is held: for a step or either re-read, or behind clicks and edits waiting
+   * or being sent (#345).
+   */
   const holding = (): boolean =>
+    stepInFlight ||
     waitingForReread ||
     waitingForAnswerReread ||
     held.length > 0 ||
@@ -655,6 +678,7 @@ function SemesterTimetable({
       // and until the re-read lands, an edit made on this answer waits for it (#334)
       keptWhenRereadBegan.current = readsKeptNow.current;
       setRereadingFrom(onScreen.current);
+      setSpentElsewhere(onScreen.current);
       dropRead();
       setRereads((count) => count + 1);
       return answer;
@@ -816,11 +840,11 @@ function SemesterTimetable({
       timetable.kind === "served" &&
         timetable.version !== undefined &&
         awaitingFrom !== timetable &&
-        !waitingForReread
+        spentElsewhere !== timetable
         ? { version: timetable.version, answer: timetable, semester: { academicYear, semester } }
         : undefined,
     );
-  }, [timetable, awaitingFrom, waitingForReread, onRevision, academicYear, semester]);
+  }, [timetable, awaitingFrom, spentElsewhere, onRevision, academicYear, semester]);
 
   /** Whatever became of the last click or press, the one being made now is the account owed. */
   const retireNotices = (): void => {
@@ -886,7 +910,7 @@ function SemesterTimetable({
    * Edits held while a drain is in flight are the next drain, on the answer the last one drew (#345).
    */
   useEffect(() => {
-    if (timetable.kind === "loading" || drainsBegun.current > drainsDone) return;
+    if (timetable.kind === "loading" || stepInFlight || drainsBegun.current > drainsDone) return;
     if (rereadingFrom !== undefined) {
       // The re-read came back unreadable and the week on screen was kept (#218): no revision came
       // with it, so the held edits are not sent on the one they were waiting to leave — they are
@@ -934,7 +958,7 @@ function SemesterTimetable({
     ).finally(() => setDrainsDone((count) => count + 1));
     // `heldEditCount`: an edit held by a callback of an earlier render may come after the re-read it
     // waits for was drawn, and nothing else would send it
-  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom, held, heldEditCount, onUnsent]);
+  }, [timetable, rereadingFrom, readsKept, drainsDone, awaitingFrom, held, heldEditCount, stepInFlight, onUnsent]);
 
   /**
    * A form's edit, answered with whether it landed (#324): the Blocked Time form stays open, with
@@ -1047,6 +1071,7 @@ function SemesterTimetable({
       const made = await generateVariant(api, query, choices, basedOn);
       if (made.kind !== "candidate-gone") return made;
       gone = true;
+      if (left.current) onUnsent();
       // about the tab wanted by now, which the student may have changed while this was on its way
       return askTimetable();
     }, followAnswer);
@@ -1085,6 +1110,7 @@ function SemesterTimetable({
             const answer = await applyPlanDiff(api, query, diff, basedOn);
             if (answer.kind !== "plan-diff-stale") return answer;
             setPlanDiffStale(true);
+            if (left.current) onUnsent();
             return fetchTimetable(api, query);
           });
         }
@@ -1159,6 +1185,7 @@ function SemesterTimetable({
    * does not hold as a stale view. Either way the Timetable is read again in its place.
    */
   const markAnswered = (answer: MarkAnswer, query: TimetableQuery): TimetableResult | Promise<TimetableResult> => {
+    if (left.current && (answer.kind === "plan-diff-stale" || answer.kind === "variant-not-found")) onUnsent();
     if (answer.kind === "plan-diff-stale") {
       setPlanDiffStale(true);
       return fetchTimetable(api, query);
@@ -1286,7 +1313,7 @@ function SemesterTimetable({
    */
   useEffect(() => {
     const next = held[0];
-    if (next === undefined || sending.current) return;
+    if (next === undefined || sending.current || stepInFlight) return;
     // The re-read that refusal asked for came back unreadable and the week was kept (#218): no
     // revision is coming for these clicks, so they are reported as not sent, never sent later on
     // whatever the next read happens to bring.
@@ -1298,8 +1325,8 @@ function SemesterTimetable({
     }
     // this revision has already been refused once; the re-read it triggered is what to wait for
     if (refusedOn.current === timetable) return;
-    // the click before this one was answered over a tab chosen since, so its week was not drawn and
-    // the revision on screen is spent: the read of that tab is what to wait for (#451)
+    // the revision on screen is spent, by a step (#455) or by the click before this one when a tab was
+    // chosen while it was out, so that its week was not drawn (#451): the re-read is what to wait for
     if (awaitingFrom === timetable) {
       if (readsKept <= keptWhenAwaitBegan.current) return;
       setHeld([]);
@@ -1375,7 +1402,7 @@ function SemesterTimetable({
       }
       setHeld((waiting) => waiting.slice(1));
     });
-  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom]);
+  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight]);
 
   // one spelling of the year on the whole screen: the header and the sidebar disagreeing
   // about 2026-27 and 2027 reads as if a different year were the one missing
@@ -1456,6 +1483,7 @@ function SemesterTimetable({
             timetable={timetable}
             nameOf={nameOf}
             onMake={onMakeGenerated}
+            onGoneUnseen={onUnsent}
           />
           {confirming !== undefined && (
             <RegistrationConfirm
@@ -1484,13 +1512,11 @@ function SemesterTimetable({
             undoWaitsForRead={
               readsKept === 0
                 ? undefined
-                : awaitingFrom === timetable
-                  ? "undoWaitsForRead"
-                  : steppedOn?.why !== undefined && steppedOn.on === timetable
-                    ? // a refused step moved nothing: someone else moved the file (#440)
-                      steppedOn.why === "stale"
-                      ? "undoWaitsForReadElsewhere"
-                      : "undoWaitsForRead"
+                : // a refusal moved nothing: someone else moved the file (#440)
+                  spentElsewhere === timetable
+                  ? "undoWaitsForReadElsewhere"
+                  : awaitingFrom === timetable
+                    ? "undoWaitsForRead"
                     : undefined
             }
             notices={notices}

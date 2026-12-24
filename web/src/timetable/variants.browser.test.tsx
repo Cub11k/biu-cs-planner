@@ -627,3 +627,129 @@ it("sends the next click held since before the first read on the revision of a t
   await until(() => expect(fake.variants[1]!.picks.map((pick) => pick.groupNumber)).toEqual(["02"]));
   expect(selectedTab(mounted)).toBe("A");
 });
+
+/** Holds every request `matches` picks out until its release, by what `holdWhen` is asked with. */
+function holdWhen(matches: (method: string, pathname: string) => boolean): () => void {
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const answer = served(input, init);
+    if (matches(init?.method ?? "GET", pathname)) await held;
+    return answer;
+  }) as typeof fetch;
+  return release;
+}
+
+const isWeekRead = (method: string, pathname: string): boolean => method === "GET" && pathname.endsWith("/fall");
+const stepButton = (mounted: HTMLElement, which: "undo" | "redo"): HTMLButtonElement =>
+  mounted.querySelector<HTMLButtonElement>(`button[data-history="${which}"]`)!;
+
+/** The screen on Variant B after two saves of its own, so one undo leaves another to offer. */
+async function openWithTwoEdits(): Promise<HTMLElement> {
+  const mounted = await openWeek();
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
+  await until(() => expect(inked(mounted)).toEqual([]));
+  [...mounted.querySelectorAll<HTMLElement>("aside button, div button")].find((b) => b.textContent?.includes("89-110 ·"))!.click();
+  (await vi.waitFor(() => tileOf(mounted, "01"))).click();
+  await until(() => expect(inked(mounted)).toEqual(["01"]));
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+  return mounted;
+}
+
+/** #455, item 1: a refusal means the revision shown is spent, and a re-read nobody could read leaves it shown. */
+it("keeps undo off after a refused click until a week is read, and says why", async () => {
+  const mounted = await openWithTwoEdits();
+  const served = globalThis.fetch;
+  let unreadable = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    return unreadable && isWeekRead(init?.method ?? "GET", pathname) ? new Response("<html>") : served(input, init);
+  }) as typeof fetch;
+  fake.changeUnderneath = true;
+
+  tileOf(mounted, "02").click();
+
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksReadStale")));
+  expect(stepButton(mounted, "undo").disabled).toBe(true);
+  expect(mounted.textContent).toContain(t("en", "undoWaitsForReadElsewhere"));
+
+  unreadable = false;
+  render("en", 1);
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+});
+
+/** …and so does an older read drawn while the step was out: the step spent the revision it carries too. */
+it("keeps undo off until its re-read lands though an older read was drawn while it was out", async () => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  const reads = () => fake.sent.filter((request) => isWeekRead(request.method, request.pathname)).length;
+  // the read is served what the file held before the step
+  const before = await (await fetch("/api/timetable/2027/fall")).text();
+  const served = globalThis.fetch;
+  let older = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const answer = await served(input, init);
+    return older && isWeekRead(init?.method ?? "GET", pathname) ? new Response(before) : answer;
+  }) as typeof fetch;
+  stepButton(mounted, "undo").click();
+  const asked = reads();
+  render("en", 1);
+  await until(() => expect(reads()).toBeGreaterThan(asked));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  older = false;
+  const answerRead = holdWhen(isWeekRead);
+
+  answerStep();
+
+  await until(() => expect(mounted.textContent).toContain("Undid"));
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  expect(stepButton(mounted, "undo").disabled).toBe(true);
+  answerRead();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
+});
+
+/** #455, item 2: a click between a press of undo and its re-read goes out once, on what the undo left. */
+it.each(["while the undo is out", "before its re-read lands"] as const)("holds a click made %s", async (when) => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  const answerRead = holdWhen(isWeekRead);
+  stepButton(mounted, "undo").click();
+  if (when === "before its re-read lands") {
+    answerStep();
+    await until(() => expect(mounted.textContent).toContain("Undid"));
+  }
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "02").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+  if (when === "while the undo is out") {
+    answerStep();
+    await until(() => expect(mounted.textContent).toContain("Undid"));
+  }
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  // two saves, the undo, and nothing yet for the click
+  expect(saves()).toHaveLength(3);
+
+  answerRead();
+
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  expect(saves().slice(3).map((request) => (request.body as { basedOn: string }).basedOn)).toEqual(["v3"]);
+});
+
+it("sends a click held behind an undo that did nothing, on the revision still shown", async () => {
+  const mounted = await openWithTwoEdits();
+  const answerStep = holdWhen((method, pathname) => method === "POST" && pathname.endsWith("/undo"));
+  fake.undo = [];
+  stepButton(mounted, "undo").click();
+  await until(() => expect(stepButton(mounted, "undo").disabled).toBe(true));
+  tileOf(mounted, "02").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  answerStep();
+
+  await until(() => expect(inked(mounted)).toEqual(["02"]));
+  expect(saves().at(-1)!.body).toMatchObject({ basedOn: "v2" });
+});

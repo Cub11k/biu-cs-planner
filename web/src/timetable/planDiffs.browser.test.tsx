@@ -263,3 +263,22 @@ it("says a Course another Semester is scheduling is being scheduled there, with 
   const buttons = [...panel(mounted)!.querySelectorAll<HTMLButtonElement>("button[data-plan-diff-apply]")];
   expect(buttons.map((button) => button.dataset.planDiffApply)).toEqual(["add"]);
 });
+
+/** #455: an apply refused as stale after the student left the week is said where they went. */
+it("says a stale apply was not saved to a student who left for another Semester", async () => {
+  const mounted = await openWeek({ A: [ADD, DROP] });
+  await until(() => expect(panelEntries(mounted)).toEqual(["add:89-210", "drop:89-110"]));
+  fake!.planDiffs.A = [ADD];
+  let release = (): void => {};
+  fake!.saveGate = new Promise((resolve) => (release = resolve));
+  panel(mounted)!.querySelector<HTMLButtonElement>('button[data-plan-diff-apply="drop"]')!.click();
+  await until(() => expect(applies()).toHaveLength(1));
+
+  const spring = mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!;
+  spring.click();
+  await until(() => expect(spring.getAttribute("aria-selected")).toBe("true"));
+  expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
+  release();
+
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+});
