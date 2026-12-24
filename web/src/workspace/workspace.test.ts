@@ -82,6 +82,9 @@ it("reads the folder's status, and a create's refusal as the create's own", asyn
   const created = client(() => Response.json({ ready: true, missing: [] }));
   expect(await createWorkspace(created.api)).toEqual({ kind: "created", status: { ready: true, missing: [] } });
   expect(path(created.sent[0]!)).toBe("POST /api/workspace");
+  // the guard answers 415 to a write that is not JSON (#456)
+  expect(created.sent[0]!.headers.get("Content-Type")).toBe("application/json");
+  expect(await created.sent[0]!.json()).toEqual({});
 
   const refused = client(() => Response.json({ reason: "workspace-refused" }, { status: 409 }));
   expect(await createWorkspace(refused.api)).toEqual({ kind: "refused", reason: "workspace-refused" });

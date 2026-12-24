@@ -2,8 +2,8 @@
 /**
  * The Workspace screen as a student meets it (#238): the backups listed, one restored and undone,
  * every refusal a restore can answer with said as a restore's, a backups folder that cannot be read,
- * and a folder that is not a Workspace yet, created or refused. A browser, because what is under
- * test is a click, a request and a re-render.
+ * a folder that is not a Workspace yet, created or refused, and a Catalog and a Requirements File
+ * imported (#460, #461). A browser, because what is under test is a click, a request and a re-render.
  *
  * The API is a fake `fetch` that keeps the snapshots and the revision, the way `server/src/api.ts`
  * does: a restore is a save, so it moves the revision and takes a snapshot of what it replaced.
@@ -37,6 +37,11 @@ let fileUnreadable: boolean;
 let restoreServed: Record<string, unknown> | undefined;
 /** The reasons the next creates are refused with, one per create. */
 let refuseCreates: string[];
+let catalogYears: number[];
+let requirementsFiles: Array<{ name: string; status: string; [more: string]: unknown }>;
+let requirementsUnreachable: boolean;
+/** What the next import answers instead of being made. */
+let importAnswer: Response | undefined;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -53,6 +58,10 @@ beforeEach(() => {
   fileUnreadable = false;
   refuseCreates = [];
   restoreServed = undefined;
+  catalogYears = [];
+  requirementsFiles = [];
+  requirementsUnreachable = false;
+  importAnswer = undefined;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const { pathname } = new URL(url, location.href);
@@ -78,6 +87,25 @@ beforeEach(() => {
       if (reason !== undefined) return json({ reason }, 409);
       status = { ready: true, missing: [] };
       return json(status);
+    }
+    if (pathname === "/api/catalogs") return json({ catalogs: catalogYears.map((academicYear) => ({ academicYear })) });
+    if (pathname === "/api/requirements" && requirementsUnreachable) throw new TypeError("fetch failed");
+    if (pathname === "/api/requirements") return json({ files: requirementsFiles });
+    if (pathname.endsWith("/import") && importAnswer !== undefined) {
+      const answer = importAnswer;
+      importAnswer = undefined;
+      return answer;
+    }
+    if (pathname === "/api/requirements/import") {
+      const name = String(body!.name).replace(/\.json$/, "");
+      const listed = { name, status: "read", program: (body!.file as { program: unknown }).program, cohorts: [], tracks: [], warnings: [] };
+      const replaced = requirementsFiles.some((file) => file.name === name);
+      requirementsFiles = [...requirementsFiles.filter((file) => file.name !== name), listed];
+      return json({ listed, replaced });
+    }
+    if (pathname.startsWith("/api/catalog/")) {
+      catalogYears = [...new Set([...catalogYears, Number(pathname.split("/")[3])])].sort();
+      return json({ summary: { offerings: 185, groups: 520, meetings: 0, exams: 0 }, warnings: [{ kind: "provenance-missing" }] });
     }
     if (pathname === "/api/backups") {
       if (refuseList !== undefined) return json({ reason: refuseList, of: refuseListOf }, 409);
@@ -335,4 +363,219 @@ it("says no line for Warnings that are the shell's or a refusal's, nor for a fil
     if (rows(refused).length === 0) throw new Error("the screen never read its backups");
   });
   expect(refused.querySelector("[data-file-warnings]")).toBeNull();
+});
+
+const section = (mounted: HTMLElement, name: "catalogs" | "requirements"): HTMLElement => {
+  const found = mounted.querySelector<HTMLElement>(`[data-import="${name}"]`);
+  if (found === null) throw new Error(`the ${name} were not drawn`);
+  return found;
+};
+
+/** Chooses a file as the browser's own dialog hands one over, once the control is on. */
+async function choose(mounted: HTMLElement, name: "catalogs" | "requirements", file: File): Promise<void> {
+  const input = await vi.waitFor(() => {
+    const found = section(mounted, name).querySelector<HTMLInputElement>("input[type=file]")!;
+    if (found.disabled) throw new Error("the import stayed off");
+    return found;
+  });
+  const chosen = new DataTransfer();
+  chosen.items.add(file);
+  input.files = chosen.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await vi.waitFor(() => {
+    if (section(mounted, name).querySelector("[data-chosen-file]")!.textContent !== file.name) throw new Error("the file was not taken");
+  });
+}
+
+const submit = (mounted: HTMLElement, name: "catalogs" | "requirements"): HTMLButtonElement =>
+  section(mounted, name).querySelector<HTMLButtonElement>("button[data-import-submit]")!;
+
+const held = (mounted: HTMLElement, name: "catalogs" | "requirements"): string[] =>
+  [...section(mounted, name).querySelectorAll<HTMLElement>("[data-held-one]")].map((one) => one.dataset.heldOne!);
+
+const imports = () => sent.filter((request) => request.pathname.endsWith("/import"));
+
+const jsonFile = (name: string, content: unknown): File => new File([JSON.stringify(content)], name);
+
+const RULES = { schemaVersion: 1, program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } } };
+
+it("imports a crawl for the current Academic Year or the one it states, says what came of it, and lists the year", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  const year = (): string => section(mounted, "catalogs").querySelector<HTMLSelectElement>("[data-import-year]")!.value;
+
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  expect(year()).toBe("2027");
+  // a crawl that states its year is offered under it
+  await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
+  expect(year()).toBe("2026");
+  // and one that does not is not offered under the year of the file before it
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  expect(year()).toBe("2027");
+  await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
+  submit(mounted, "catalogs").click();
+
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t("en", "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520 })))
+      throw new Error(`the import was not said: ${said(mounted)}`);
+    if (held(mounted, "catalogs").join() !== "2026") throw new Error("the Catalog was not listed");
+  });
+  expect(imports()).toEqual([
+    { method: "POST", pathname: "/api/catalog/2026/import", body: { meta: { label: "2026-cs" }, rows: [] } },
+  ]);
+  expect(section(mounted, "catalogs").querySelector("[data-import-warnings]")!.textContent).toBe(
+    t("en", "importWarnProvenanceMissing"),
+  );
+  // the file went in, so there is none to send twice
+  expect(submit(mounted, "catalogs").disabled).toBe(true);
+});
+
+it("offers no import of the file chosen before while the next one is being read", async () => {
+  const mounted = mount();
+  await choose(mounted, "catalogs", jsonFile("first.json", { rows: [] }));
+  let read = (_text: string): void => {};
+  const slow = jsonFile("slow.json", {});
+  slow.text = () => new Promise((settle) => (read = settle));
+  const input = section(mounted, "catalogs").querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(input, "files", { value: [slow], configurable: true });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+
+  await vi.waitFor(() => {
+    if (!submit(mounted, "catalogs").disabled) throw new Error("the first file could still be imported");
+  });
+  read('{"rows":[]}');
+  await vi.waitFor(() => {
+    if (submit(mounted, "catalogs").disabled) throw new Error("the second file was not offered");
+  });
+  expect(section(mounted, "catalogs").querySelector("[data-chosen-file]")!.textContent).toBe("slow.json");
+});
+
+it("sends no Requirements File, and says so, when what is there could not be listed", async () => {
+  const mounted = mount();
+  await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
+  requirementsUnreachable = true;
+  submit(mounted, "requirements").click();
+  await saysSo(mounted, "workspaceRequirementsNotListed");
+  expect(said(mounted)).not.toContain(t("en", "workspaceImportUnconfirmed"));
+  expect(imports()).toEqual([]);
+});
+
+it("says a file that is not JSON is not, and sends nothing", async () => {
+  const mounted = mount();
+  for (const name of ["catalogs", "requirements"] as const) {
+    await choose(mounted, name, new File(["not json"], `${name}.json`));
+    submit(mounted, name).click();
+    await saysSo(mounted, "workspaceImportNotJson");
+  }
+  expect(imports()).toEqual([]);
+});
+
+it.each([
+  ["catalogs", { reason: "workspace-not-ready" }, 409, "workspaceImportNotReady"],
+  ["catalogs", { reason: "stored-catalog-unreadable", warnings: [{ kind: "file-unreadable" }] }, 409, "workspaceCatalogStoredUnreadable"],
+  ["catalogs", { reason: "workspace-refused" }, 409, "workspaceCatalogRefused"],
+  ["catalogs", { error: "bad-year" }, 400, "workspaceCatalogBadYear"],
+  ["catalogs", { error: "body-not-json" }, 400, "workspaceImportNotJson"],
+  ["catalogs", { error: "unsafe-keys" }, 400, "workspaceImportUnsafe"],
+  ["catalogs", { error: "not-a-raw-crawl" }, 400, "workspaceCatalogNotACrawl"],
+  ["catalogs", { error: "body-too-large" }, 413, "workspaceImportTooLarge"],
+  ["catalogs", { error: "cross-site" }, 403, "workspaceImportNotDone"],
+  ["requirements", { reason: "workspace-not-ready" }, 409, "workspaceImportNotReady"],
+  ["requirements", { reason: "not-requirements", warnings: [{ kind: "schema-version-too-new", found: 9 }] }, 409, "workspaceRequirementsNotOne"],
+  ["requirements", { reason: "workspace-refused" }, 409, "workspaceRequirementsRefused"],
+  ["requirements", { error: "body-not-json" }, 400, "workspaceImportNotJson"],
+  ["requirements", { error: "unsafe-keys" }, 400, "workspaceImportUnsafe"],
+  ["requirements", { error: "not-a-requirements-import" }, 400, "workspaceRequirementsBadName"],
+  ["requirements", { error: "body-too-large" }, 413, "workspaceImportTooLarge"],
+] as const)("says an import into %s refused with %o as that refusal, and keeps the file chosen", async (name, body, code, key) => {
+  const mounted = mount();
+  await choose(mounted, name, jsonFile("chosen.json", RULES));
+  importAnswer = json(body, code);
+  submit(mounted, name).click();
+
+  await saysSo(mounted, key);
+  // the Warnings a refusal carries are why it was refused
+  expect(section(mounted, name).querySelectorAll("[data-import-warnings] li")).toHaveLength("warnings" in body ? body.warnings.length : 0);
+  await vi.waitFor(() => {
+    if (submit(mounted, name).disabled) throw new Error("the file could not be tried again");
+  });
+});
+
+it("imports a Requirements File under its own name, and lists the folder by Program name", async () => {
+  requirementsFiles = [{ name: "notes", status: "not-requirements", warnings: [{ kind: "file-unreadable" }] }];
+  const mounted = mount();
+  await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
+  submit(mounted, "requirements").click();
+
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t("en", "workspaceRequirementsImported", { program: "Computer Science" })))
+      throw new Error(`the import was not said: ${said(mounted)}`);
+    if (held(mounted, "requirements").join() !== "notes,cs-2027") throw new Error("the file was not listed");
+  });
+  expect(imports().map((request) => request.body)).toEqual([{ name: "cs-2027.json", file: RULES }]);
+  const listed = [...section(mounted, "requirements").querySelectorAll("[data-held-one]")].map((one) => one.textContent);
+  expect(listed).toEqual([`notes ${t("en", "workspaceRequirementsUnread")}`, "Computer Science cs-2027"]);
+});
+
+it("asks before replacing a Requirements File, one dropped in since included, and sends nothing when declined", async () => {
+  const mounted = mount();
+  await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
+  // dropped into the folder after the screen listed it
+  requirementsFiles = [{ name: "CS-2027", status: "read", program: RULES.program, warnings: [] }];
+  const asked = async (): Promise<HTMLElement> => {
+    submit(mounted, "requirements").click();
+    return vi.waitFor(() => {
+      const found = mounted.querySelector<HTMLElement>("[data-replace-ask]");
+      if (found === null || found.querySelector<HTMLButtonElement>('[data-replace="yes"]')!.disabled) throw new Error("it did not ask");
+      return found;
+    });
+  };
+
+  let question = await asked();
+  // the answer that loses nothing has the focus
+  expect(document.activeElement).toBe(question.querySelector('[data-replace="no"]'));
+  question.querySelector<HTMLButtonElement>('[data-replace="no"]')!.click();
+  await vi.waitFor(() => {
+    if (mounted.querySelector("[data-replace-ask]") !== null) throw new Error("the question stayed");
+  });
+  question = await asked();
+  document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await vi.waitFor(() => {
+    if (mounted.querySelector("[data-replace-ask]") !== null) throw new Error("Escape did not decline");
+  });
+  expect(imports()).toEqual([]);
+
+  question = await asked();
+  question.querySelector<HTMLButtonElement>('[data-replace="yes"]')!.click();
+  await vi.waitFor(() => {
+    if (!said(mounted).includes("replacing the file")) throw new Error(`the replacing was not said: ${said(mounted)}`);
+  });
+  // the file that is there is the one replaced, under the name it has
+  expect(imports().map((request) => request.body!.name)).toEqual(["CS-2027.json"]);
+  // the button that was pressed is gone, and the focus was not lost with it
+  expect(document.activeElement).toBe(section(mounted, "requirements").querySelector("h2"));
+});
+
+it.each(["en", "he"] as const)("keeps both imports off while the folder is no Workspace, says why, and turns them on once created, in %s", async (language) => {
+  status = { ready: false, missing: ["catalogs", "requirements", "backups"] };
+  const mounted = mount({ language });
+  const create = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLButtonElement>("button[data-workspace-create]");
+    if (found === null) throw new Error("creating was not offered");
+    return found;
+  });
+  for (const name of ["catalogs", "requirements"] as const) {
+    const input = section(mounted, name).querySelector<HTMLInputElement>("input[type=file]")!;
+    expect(input.disabled).toBe(true);
+    expect(submit(mounted, name).disabled).toBe(true);
+    expect(section(mounted, name).querySelector("[data-import-off]")!.textContent).toBe(t(language, "workspaceImportOff"));
+    // a name in the page's language, not the browser's own words for a file control
+    expect(input.labels![0]!.textContent).toBe(t(language, name === "catalogs" ? "workspaceCatalogChoose" : "workspaceRequirementsChoose"));
+  }
+
+  create.click();
+  await vi.waitFor(() => {
+    if (mounted.querySelector("[data-import-off]") !== null) throw new Error("the imports stayed off");
+  });
+  await choose(mounted, "catalogs", jsonFile("crawl.json", { rows: [] }));
+  expect(submit(mounted, "catalogs").disabled).toBe(false);
 });

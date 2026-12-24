@@ -46,7 +46,9 @@ export function fetchWorkspaceStatus(client: ApiClient): Promise<StatusResult> {
 
 /** Creates the Workspace Layout, which only the student's own click asks for (docs/design.md, "Storage"). */
 export function createWorkspace(client: ApiClient): Promise<CreateResult> {
-  return askApi<CreateResult, { reason?: CreateRefusal }, WorkspaceStatus>(() => client.api.workspace.$post(), {
+  // the route reads no body, but the guard refuses a write that is not JSON, so an empty one is sent (#456)
+  const request = { json: {} } as InferRequestType<CreateRoute>;
+  return askApi<CreateResult, { reason?: CreateRefusal }, WorkspaceStatus>(() => client.api.workspace.$post(request), {
     refused: ({ reason }) => ({ kind: "refused", reason }),
     served: (body) => {
       const status = served(body);
