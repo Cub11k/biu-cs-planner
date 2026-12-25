@@ -7,9 +7,9 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     const screen = timetable(page);
 
     await screen.addCourse("Invented Programming");
-    await see(screen.trayEntry("Invented Programming")).toContainText("Pick a lecture");
+    await see(screen.trayEntry("Invented Programming")).toContainText("Pick a group: lecture");
     await screen.addCourse("Invented Algebra");
-    await see(screen.trayEntry("Invented Algebra")).toContainText("Pick a lecture");
+    await see(screen.trayEntry("Invented Algebra")).toContainText("Pick a group: lecture");
 
     await screen.openCourse("Invented Programming");
     await screen.group("89-110 · Lecture · 01").click();

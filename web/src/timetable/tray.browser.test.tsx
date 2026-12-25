@@ -141,7 +141,7 @@ it("says there are no Courses, and adds one from the Catalog with nothing picked
     pathname: "/api/timetable/2027/fall/tray",
     body: { courseNumber: "89-110", basedOn: "v0" },
   });
-  expect(says(mounted, "89-110")).toEqual([t("en", "trayNothingPicked"), "Pick a lecture"]);
+  expect(says(mounted, "89-110")).toEqual([t("en", "trayNothingPicked"), "Pick a group: lecture"]);
   expect(entry(mounted, "89-110")?.textContent).toContain("Introduction to Computer Science");
   // added is added: the search has nothing left to do for this Course
   const row = await catalogRow(mounted, "89-110");
@@ -186,7 +186,7 @@ it("says what is picked and what is next, until every Lesson Type is", async () 
   tile(mounted, "89-110 · Lecture · 01").click();
   await until(() => expect(tile(mounted, "89-110 · Lecture · 01").classList.contains("is-picked")).toBe(true));
   await showCourses(mounted);
-  await until(() => expect(says(mounted, "89-110")).toEqual(["Lecture 01", "Pick a tirgul"]));
+  await until(() => expect(says(mounted, "89-110")).toEqual(["Lecture 01", "Pick a group: tirgul"]));
 
   entry(mounted, "89-110")!.querySelector("button")!.click();
   await until(() => tile(mounted, "89-110 · Tirgul · 03"));

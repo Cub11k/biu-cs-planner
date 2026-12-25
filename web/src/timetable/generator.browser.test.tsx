@@ -166,13 +166,13 @@ it("lists the candidates best first, each with its four numbers in words", async
   expect(pane()!.matches("dialog:modal")).toBe(true);
   expect(listed().map(why)).toEqual([
     [
-      "0 minutes inside blocked times",
+      "0 minutes inside time to keep free",
       "4 free days, Sunday to Friday",
       "30 minutes of gaps between meetings",
       "Earliest start 10:00",
     ],
     [
-      "60 minutes inside blocked times",
+      "60 minutes inside time to keep free",
       "1 free day, Sunday to Friday",
       "0 minutes of gaps between meetings",
       "No meetings at a fixed time",
@@ -438,7 +438,7 @@ it("is in Hebrew and runs right to left", async () => {
 
   expect(getComputedStyle(opened).direction).toBe("rtl");
   expect(why(listed()[0]!)).toEqual([
-    "0 דקות בתוך זמנים חסומים",
+    "0 דקות על חשבון זמן להשאיר פנוי",
     "4 ימים פנויים, ראשון עד שישי",
     "30 דקות חלון בין מפגשים",
     "ההתחלה המוקדמת ביותר 10:00",

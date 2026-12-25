@@ -50,3 +50,16 @@ it.each([
   expect(t("he", key)).not.toBe(t("en", key));
   expect(t("he", key)).toMatch(/[\u0590-\u05FF]/);
 });
+
+/** #493: a Blocked Time has one name on screen, "time to keep free", and this is the other one. */
+it("never calls time to keep free a blocked time", () => {
+  for (const key of STRING_KEYS) {
+    expect(t("en", key), key).not.toMatch(/blocked time/i);
+    expect(t("he", key), key).not.toMatch(/זמן חסום|זמנים חסומים|הזמן החסום/);
+  }
+});
+
+/** #493: "Pick a exam". A Lesson Type is any of a dozen names, so no sentence may put an article before one. */
+it("puts no article before a Lesson Type", () => {
+  for (const key of STRING_KEYS) expect(t("en", key), key).not.toMatch(/\b(a|an|the) \{lessonType\}/i);
+});
