@@ -288,18 +288,18 @@ it("makes nothing of a list the Tray has moved on from, and says so, until it is
   fake.version += 1;
   const answer = await rereadWeek();
 
+  expect(pane()!.textContent).toContain(t("en", "generatorLoading"));
+  const before = asked;
   make(0).click();
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
   expect(generated()).toMatchObject([{ basedOn: "v0" }]);
   expect(fake.variants).toHaveLength(2);
 
-  const worked = answered;
+  await vi.waitFor(() => expect(asked).toBeGreaterThan(before));
   answer();
-  await vi.waitFor(() => expect(answered).toBeGreaterThan(worked));
-  await vi.waitFor(() => {
-    if (pane() !== null) make(0).click();
-    expect(pane()).toBeNull();
-  });
+  await vi.waitFor(() => expect(pane()!.textContent).not.toContain(t("en", "generatorLoading")));
+  make(0).click();
+  await vi.waitFor(() => expect(pane()).toBeNull());
   expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
@@ -337,16 +337,17 @@ it("does not show another Variant's candidates under the name of the one shown",
 it("is refused as stale like any other edit, and can be pressed again on the week read since", async () => {
   await openPane();
   fake.version += 1; // another tab saved
+  const before = asked;
 
   make(0).click();
   // in the dialog, which covers the strip of notices, and with the focus on it
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
   expect(document.activeElement).toBe(pane()!.querySelector(".notice-strip"));
-  // pressed over the old list it is refused again, and over the one worked out since it is made
-  await vi.waitFor(() => {
-    if (pane() !== null) make(0).click();
-    expect(pane()).toBeNull();
-  });
+  // the list is said to be worked out again until it has been, and one press on it is enough
+  await vi.waitFor(() => expect(asked).toBeGreaterThan(before));
+  await vi.waitFor(() => expect(pane()!.textContent).not.toContain(t("en", "generatorLoading")));
+  make(0).click();
+  await vi.waitFor(() => expect(pane()).toBeNull());
   expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
