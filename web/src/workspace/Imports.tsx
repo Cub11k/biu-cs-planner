@@ -31,7 +31,7 @@ type ImportProps = {
   disabled: boolean;
   /** Runs one import: the screen holds every act off until it answers, and says how it came out. */
   onImport: (work: () => Promise<Imported | undefined>) => void;
-  /** The last import, when it was one of this kind. */
+  /** The last import, or the last refused preview of one, when it was of this kind. */
   imported: Imported | undefined;
 };
 
@@ -58,6 +58,12 @@ export function CatalogImport({
   const [stated, setStated] = useState<number | undefined>(undefined);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const year = picked ?? stated ?? now;
+  /** `picked` as it is now, for a file whose reading began before the student picked a year. */
+  const pickedNow = useRef<number | undefined>(undefined);
+  const pick = (academicYear: number | undefined): void => {
+    pickedNow.current = academicYear;
+    setPicked(academicYear);
+  };
   const [chosen, setChosen] = useState<{ file: File; read: JsonFile } | undefined>(undefined);
   /** What the import would leave, with the very content and year a confirmation sends (#478). */
   const [preview, setPreview] = useState<{ content: unknown; academicYear: number; said: Imported } | undefined>(undefined);
@@ -68,6 +74,8 @@ export function CatalogImport({
   const years = new Set(Array.from({ length: YEARS_BACK + 2 }, (_, back) => now + 1 - back));
   years.add(year);
   const yearId = useId();
+
+  const noticed = preview === undefined ? 0 : importWarningsSaid(language, preview.said).length;
 
   const forget = (): void => {
     asked.current += 1;
@@ -96,7 +104,7 @@ export function CatalogImport({
     forget();
     setChosen(undefined);
     setStated(undefined);
-    setPicked(undefined);
+    pick(undefined);
   };
 
   const submit = (): void => {
@@ -111,6 +119,8 @@ export function CatalogImport({
     onImport(async () => {
       const answer = await importCatalog(api, academicYear, content);
       if (answer.kind === "imported") clear();
+      // it may have been written, or the Catalog may not be what was previewed: the next press looks again
+      else forget();
       return { of: "catalog", academicYear, answer };
     });
   };
@@ -146,14 +156,14 @@ export function CatalogImport({
           const its = read?.ok === true ? statedYear(read.value) : undefined;
           setStated(its);
           // a file that says its year outranks a year picked before it was chosen
-          if (its !== undefined) setPicked(undefined);
+          if (its !== undefined) pick(undefined);
           if (file === undefined || read === undefined) {
             setChosen(undefined);
             forget();
             return;
           }
           setChosen({ file, read });
-          look(read, its ?? picked ?? now);
+          look(read, its ?? pickedNow.current ?? now);
         }}
         onSubmit={submit}
         beside={
@@ -181,7 +191,7 @@ export function CatalogImport({
           disabled={disabled}
           onChange={(event) => {
             const academicYear = Number(event.target.value);
-            setPicked(academicYear);
+            pick(academicYear);
             if (chosen !== undefined) look(chosen.read, academicYear);
           }}
           className="rounded-lg border border-rule bg-paper px-2.5 py-1.5 disabled:opacity-50"
@@ -194,9 +204,16 @@ export function CatalogImport({
               </option>
             ))}
         </select>
-        {/* there before it has anything to say, so a screen reader hears it arrive */}
-        <p data-import-preview aria-live="polite" className="basis-full rounded-lg bg-hint px-3 py-2 empty:hidden">
-          {preview === undefined ? null : importSaid(language, preview.said, true)}
+        {/* in the accessibility tree before it has anything to say, so a screen reader hears it arrive */}
+        <p aria-live="polite" className={preview === undefined ? "sr-only" : "basis-full rounded-lg bg-hint px-3 py-2"}>
+          {preview === undefined ? null : (
+            <>
+              <span data-import-preview>{importSaid(language, preview.said, true)}</span>
+              {noticed === 0 ? null : (
+                <span className="sr-only"> {t(language, "workspaceCatalogPreviewWarnings", { count: noticed })}</span>
+              )}
+            </>
+          )}
         </p>
         {preview === undefined ? null : (
           <div className="basis-full empty:hidden">

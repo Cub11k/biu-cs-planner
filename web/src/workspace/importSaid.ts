@@ -1,5 +1,5 @@
 /**
- * What the Workspace screen says of an import (#460, #461): one sentence for how it came out, and
+ * What the Workspace screen says of an import (#460, #461) or a preview of one (#478): one sentence for how it came out, and
  * one for each Warning it raised. Exhaustive against the contract, so a refusal or a Warning added
  * to a route is a compile error here rather than one nobody is told of.
  */
@@ -116,7 +116,7 @@ export const programSaid = (
   program: Extract<ListedRequirements, { status: "read" }>["program"],
 ): string => localized(language, program.name) ?? program.id;
 
-/** How an import came out, in one sentence. */
+/** How an import or its preview came out, in one sentence. */
 export function importSaid(language: Language, imported: Imported, tokenHeld: boolean): string {
   const { answer } = imported;
   switch (answer.kind) {

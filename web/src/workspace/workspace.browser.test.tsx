@@ -434,7 +434,7 @@ async function pressImport(mounted: HTMLElement, name: "catalogs" | "requirement
   submit(mounted, name).click();
 }
 
-const previewSaid = (mounted: HTMLElement): string => mounted.querySelector("[data-import-preview]")!.textContent!;
+const previewSaid = (mounted: HTMLElement): string => mounted.querySelector("[data-import-preview]")?.textContent ?? "";
 
 async function previews(mounted: HTMLElement, year: string, offerings: number, language: Language = "en"): Promise<void> {
   await vi.waitFor(() => {
@@ -560,6 +560,49 @@ it("takes the first crawl's preview away as another is chosen, so it cannot be c
   ]);
 });
 
+it("previews the year picked while the file was still being read", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  await choose(mounted, "catalogs", jsonFile("first.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027);
+  let read = (_text: string): void => {};
+  const slow = jsonFile("slow.json", {});
+  slow.text = () => new Promise((settle) => (read = settle));
+  const input = section(mounted, "catalogs").querySelector<HTMLInputElement>("input[type=file]")!;
+  Object.defineProperty(input, "files", { value: [slow], configurable: true });
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await userEvent.selectOptions(section(mounted, "catalogs").querySelector<HTMLSelectElement>("[data-import-year]")!, "2025");
+  read('{"rows":[]}');
+  await previews(mounted, "2024-25", 2025);
+});
+
+it("takes the preview away after an import that may have been made, and previews again at the next press", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027);
+  importAnswer = json({});
+  await pressImport(mounted, "catalogs");
+  await saysSo(mounted, "workspaceImportAnswerUnreadable");
+  expect(previewSaid(mounted)).toBe("");
+  await pressImport(mounted, "catalogs");
+  await previews(mounted, "2026-27", 2027);
+  expect(imports()).toHaveLength(1);
+});
+
+it("keeps another import's account when a preview is refused after it", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  await choose(mounted, "requirements", jsonFile("cs-2027.json", RULES));
+  let refuse = (): void => {};
+  holdPreview = { year: 2027, until: new Promise((_, fail) => (refuse = () => fail(new TypeError("fetch failed")))) };
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await pressImport(mounted, "requirements");
+  await saysSo(mounted, "workspaceRequirementsImported");
+  refuse();
+  await vi.waitFor(() => {
+    if (submit(mounted, "catalogs").disabled) throw new Error("the preview was not answered");
+  });
+  await saysSo(mounted, "workspaceRequirementsImported");
+});
+
 it("says a preview that was refused, imports nothing, and looks again at the next press", async () => {
   const mounted = mount({ today: new Date(2026, 11, 24) });
   importAnswer = json({ reason: "stored-catalog-unreadable", warnings: [{ kind: "file-unreadable" }] }, 409);
@@ -577,6 +620,7 @@ it("says a preview that was refused, imports nothing, and looks again at the nex
 it("offers no import of the file chosen before while the next one is being read", async () => {
   const mounted = mount();
   await choose(mounted, "catalogs", jsonFile("first.json", { rows: [] }));
+  await vi.waitFor(() => expect(previewSaid(mounted)).not.toBe(""));
   let read = (_text: string): void => {};
   const slow = jsonFile("slow.json", {});
   slow.text = () => new Promise((settle) => (read = settle));
@@ -587,6 +631,7 @@ it("offers no import of the file chosen before while the next one is being read"
   await vi.waitFor(() => {
     if (!submit(mounted, "catalogs").disabled) throw new Error("the first file could still be imported");
   });
+  expect(previewSaid(mounted)).toBe("");
   read('{"rows":[]}');
   await vi.waitFor(() => {
     if (submit(mounted, "catalogs").disabled) throw new Error("the second file was not offered");
@@ -611,7 +656,7 @@ it("says a file that is not JSON is not, and sends nothing", async () => {
     await pressImport(mounted, name);
     await saysSo(mounted, "workspaceImportNotJson");
   }
-  expect(imports()).toEqual([]);
+  expect(sent.filter((request) => /\/(import|preview)$/.test(request.pathname))).toEqual([]);
 });
 
 it.each([

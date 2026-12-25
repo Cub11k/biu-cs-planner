@@ -134,7 +134,6 @@ it("previews what an import would leave, merged into the Catalog that is there, 
   const preview = await previewCrawl(workspace, CRAWL, { academicYear: 2027 });
 
   expect(preview).toEqual({
-    stored: "nothing-yet",
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
     warnings: [{ kind: "provenance-missing" }],
   });

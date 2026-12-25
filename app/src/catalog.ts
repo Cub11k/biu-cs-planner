@@ -28,7 +28,7 @@ export type ImportResult =
 type ImportRefused = Extract<ImportResult, { stored: false }>;
 
 /** What importing a Raw Crawl would leave in the Workspace now, with nothing written (#478). */
-export type ImportPreview = { stored: "nothing-yet"; summary: ImportSummary; warnings: Warning[] } | ImportRefused;
+export type ImportPreview = { summary: ImportSummary; warnings: Warning[] } | ImportRefused;
 
 export async function previewCrawl(
   workspace: Workspace,
@@ -36,8 +36,8 @@ export async function previewCrawl(
   options: { academicYear: number },
 ): Promise<ImportPreview> {
   const merged = await mergeCrawl(workspace, crawl, options);
-  if ("stored" in merged) return merged;
-  return { stored: "nothing-yet", summary: merged.summary, warnings: merged.warnings };
+  if ("reason" in merged) return merged;
+  return { summary: merged.summary, warnings: merged.warnings };
 }
 
 export async function importCrawl(
@@ -46,7 +46,7 @@ export async function importCrawl(
   options: { academicYear: number },
 ): Promise<ImportResult> {
   const merged = await mergeCrawl(workspace, crawl, options);
-  if ("stored" in merged) return merged;
+  if ("reason" in merged) return merged;
 
   try {
     await workspace.write({ kind: "catalog", academicYear: options.academicYear }, merged.catalog);

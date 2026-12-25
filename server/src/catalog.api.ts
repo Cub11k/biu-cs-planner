@@ -47,7 +47,7 @@ async function answerCrawl(c: Context, workspace: Workspace, use: typeof importC
   }
 
   const result = await use(workspace, crawl.data, { academicYear: year.data });
-  if (!result.stored) {
+  if ("reason" in result) {
     // the reason alone leaves the student nothing to act on, so the Warnings
     // explaining what is wrong with the stored file travel with it
     return c.json(
