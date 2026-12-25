@@ -22,8 +22,8 @@ import { importSaid, type Imported } from "./importSaid.ts";
 /**
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
  * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
- * holds with an import of each (`./Imports.tsx`), and the State File's backups with a Restore on
- * each. The State File picker and settings come later.
+ * holds with an import of each (`./Imports.tsx`), and the State File's backups by day, with a
+ * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker and settings come later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
  * #238). It is still an ordinary edit: one request, one guarded save based on the revision on
@@ -60,6 +60,15 @@ type Said = { key: StringKey; takenAt?: number };
 /** The moment a snapshot was taken, in the student's language; seconds, because two saves can share a minute. */
 const whenSaid = (language: Language, takenAt: number): string =>
   new Date(takenAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "medium" });
+
+/** The day a snapshot was taken, as the list is grouped by it: today, yesterday, or its date. */
+function daySaid(language: Language, takenAt: number, today: Date): string {
+  const day = new Date(takenAt).toDateString();
+  if (day === today.toDateString()) return t(language, "workspaceToday");
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (day === yesterday.toDateString()) return t(language, "workspaceYesterday");
+  return new Date(takenAt).toLocaleDateString(language, { dateStyle: "medium" });
+}
 
 const say = (language: Language, said: Said): string =>
   t(language, said.key, said.takenAt === undefined ? undefined : { when: whenSaid(language, said.takenAt) });
@@ -234,91 +243,102 @@ export function WorkspaceScreen({
   };
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
-      {/* every account of what just happened, the shell's and this screen's */}
-      <p role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft empty:hidden">
-        {said === undefined ? null : <span>{said}</span>}
-        {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
-        {imported === undefined ? null : <span data-workspace-imported>{importSaid(language, imported, tokenHeld)}</span>}
-        {restored.map((line) => (
-          <span key={line.key} data-workspace-restored>
-            {say(language, line)}
-          </span>
-        ))}
-        {notices}
-      </p>
-
-      {/* the State File's own Warnings: one line, true until the file changes (#172) */}
-      {warningsSaid.length === 0 ? null : (
-        <p data-file-warnings className="mb-4 max-w-prose text-sm text-ink-soft">
-          {t(language, "workspaceFileWarnings", {
-            list: new Intl.ListFormat(language, { type: "conjunction" }).format(warningsSaid.map((key) => t(language, key))),
-          })}
+    <main className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+      <div className="mx-auto max-w-[760px] pt-6">
+        <h1 className="text-[22px] font-semibold">{t(language, "workspace")}</h1>
+        <p className="mt-1 mb-4 text-ink-soft">{t(language, "workspaceAbout")}</p>
+        {/* every account of what just happened, the shell's and this screen's */}
+        <p role="status" className="mb-4 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-rule bg-hint px-3.5 py-2.5 empty:hidden">
+          {said === undefined ? null : <span>{said}</span>}
+          {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
+          {imported === undefined ? null : <span data-workspace-imported>{importSaid(language, imported, tokenHeld)}</span>}
+          {restored.map((line) => (
+            <span key={line.key} data-workspace-restored>
+              {say(language, line)}
+            </span>
+          ))}
+          {notices}
         </p>
-      )}
 
-      {folder === undefined || folder.ready ? null : (
-        <section data-workspace-not-ready className="mb-4 rounded-sm border border-rule bg-hint p-3 text-sm text-ink">
-          {folder.missing.length === 0 ? null : (
-            <p>{t(language, "workspaceMissing", { folders: folder.missing.map(onDisk).join(t(language, "workspaceListSeparator")) })}</p>
-          )}
-          {notAFolder.length === 0 ? null : (
-            <p>{t(language, "workspaceNotAFolder", { folders: notAFolder.map(onDisk).join(t(language, "workspaceListSeparator")) })}</p>
-          )}
-          <button
-            type="button"
-            data-workspace-create
-            // a file standing in a folder's place makes every create refuse, until it is moved
-            disabled={busy || notAFolder.length > 0}
-            onClick={create}
-            className="mt-2 rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-          >
-            {t(language, "workspaceCreate")}
-          </button>
-        </section>
-      )}
-
-      <CatalogImport
-        {...importProps}
-        held={catalogs}
-        today={today}
-        imported={imported?.of === "catalog" ? imported : undefined}
-      />
-      <RequirementsImport
-        {...importProps}
-        held={requirements}
-        imported={imported?.of === "requirements" ? imported : undefined}
-      />
-
-      <section aria-labelledby="workspace-backups" className="max-w-prose">
-        <h2 id="workspace-backups" className="mb-1 text-base font-semibold text-ink">
-          {t(language, "workspaceBackups")}
-        </h2>
-        <p className="mb-3 text-sm text-pencil">{t(language, "workspaceBackupsAbout")}</p>
-        {served === undefined ? null : served.snapshots.length === 0 ? (
-          <p className="text-sm text-pencil">{t(language, "workspaceBackupsNone")}</p>
-        ) : (
-          <ul data-workspace-backups className="divide-y divide-rule rounded-sm border border-rule bg-paper">
-            {served.snapshots.map(({ takenAt }) => (
-              <li key={takenAt} data-backup={takenAt} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <time dateTime={new Date(takenAt).toISOString()} className="text-ink">
-                  {whenSaid(language, takenAt)}
-                </time>
-                <button
-                  type="button"
-                  data-restore
-                  disabled={busy}
-                  aria-label={t(language, "workspaceRestoreLabel", { when: whenSaid(language, takenAt) })}
-                  onClick={() => restore(takenAt, served)}
-                  className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-                >
-                  {t(language, "workspaceRestore")}
-                </button>
-              </li>
-            ))}
-          </ul>
+        {/* the State File's own Warnings: one line, true until the file changes (#172) */}
+        {warningsSaid.length === 0 ? null : (
+          <p data-file-warnings className="mb-4 text-sm text-ink-soft">
+            {t(language, "workspaceFileWarnings", {
+              list: new Intl.ListFormat(language, { type: "conjunction" }).format(warningsSaid.map((key) => t(language, key))),
+            })}
+          </p>
         )}
-      </section>
+
+        {folder === undefined || folder.ready ? null : (
+          <section data-workspace-not-ready className="rounded-xl border border-rule bg-paper p-4">
+            {folder.missing.length === 0 ? null : (
+              <p>{t(language, "workspaceMissing", { folders: folder.missing.map(onDisk).join(t(language, "workspaceListSeparator")) })}</p>
+            )}
+            {notAFolder.length === 0 ? null : (
+              <p>{t(language, "workspaceNotAFolder", { folders: notAFolder.map(onDisk).join(t(language, "workspaceListSeparator")) })}</p>
+            )}
+            <button
+              type="button"
+              data-workspace-create
+              // a file standing in a folder's place makes every create refuse, until it is moved
+              disabled={busy || notAFolder.length > 0}
+              onClick={create}
+              className="mt-3.5 rounded-lg border border-ink bg-ink px-3 py-1.5 font-semibold text-paper disabled:opacity-40"
+            >
+              {t(language, "workspaceCreate")}
+            </button>
+          </section>
+        )}
+
+        <CatalogImport
+          {...importProps}
+          held={catalogs}
+          today={today}
+          imported={imported?.of === "catalog" ? imported : undefined}
+        />
+        <RequirementsImport
+          {...importProps}
+          held={requirements}
+          imported={imported?.of === "requirements" ? imported : undefined}
+        />
+
+        <section aria-labelledby="workspace-backups" className="mt-6">
+          <h2 id="workspace-backups" className="font-semibold">
+            {t(language, "workspaceBackups")}
+          </h2>
+          <p className="mb-2 text-sm text-ink-soft">{t(language, "workspaceBackupsAbout")}</p>
+          {served === undefined ? null : served.snapshots.length === 0 ? (
+            <p className="text-ink-soft">{t(language, "workspaceBackupsNone")}</p>
+          ) : (
+            <div data-workspace-backups>
+              {[...new Set(served.snapshots.map(({ takenAt }) => daySaid(language, takenAt, today)))].map((day) => (
+                <section key={day} data-backup-day>
+                  <h3 className="mt-3 mb-1.5 font-semibold">{day}</h3>
+                  <ul className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">
+                    {served.snapshots.filter(({ takenAt }) => daySaid(language, takenAt, today) === day).map(({ takenAt }) => (
+                      <li key={takenAt} data-backup={takenAt} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                        <time dateTime={new Date(takenAt).toISOString()}>
+                          {new Date(takenAt).toLocaleTimeString(language, { timeStyle: "medium" })}
+                        </time>
+                        <button
+                          type="button"
+                          data-restore
+                          disabled={busy}
+                          aria-label={t(language, "workspaceRestoreLabel", { when: whenSaid(language, takenAt) })}
+                          onClick={() => restore(takenAt, served)}
+                          className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
+                        >
+                          {t(language, "workspaceRestore")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }
@@ -344,9 +364,10 @@ function backupsSaid(language: Language, backups: BackupsState, tokenHeld: boole
   }
 }
 
-/** The Workspace screen's entry in the registry: last, at `/workspace`, as `docs/design.md` orders it. */
+/** The Workspace screen's entry in the registry: at `/workspace`, opened from the menu. */
 export const WORKSPACE_SCREEN: ScreenDefinition = {
   path: "/workspace",
   label: "workspace",
+  inMenu: true,
   render: (props) => <WorkspaceScreen {...props} />,
 };

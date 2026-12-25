@@ -1,12 +1,21 @@
 import { t, type Language } from "./i18n/strings.ts";
 
+/** A button of the top bar that is an icon, and the icon: its word is its accessible name and its tooltip. */
+export const ICON_BUTTON = "flex size-9 items-center justify-center rounded-lg text-ink enabled:hover:bg-hint disabled:opacity-35";
+export const ICON = {
+  viewBox: "0 0 24 24",
+  "aria-hidden": true,
+  className: "size-[18px] fill-none stroke-current stroke-[1.8] [stroke-linecap:round] [stroke-linejoin:round]",
+} as const;
+
+const PATHS = {
+  undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  redo: "m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+} as const;
+
 /**
- * Undo and redo, in the Timetable header beside the screen's other controls (#144).
- *
- * Two plain `<button>`s, for the reason `SchemeControl` gives for its native `<select>`:
- * a button arrives keyboard-reachable, announced with the word on it, and pressed by Enter
- * and Space without a line of code here. It needs no `sr-only` label either — that pattern
- * exists for a control with no visible text of its own, and these have theirs.
+ * Undo and redo, in the top bar beside the menu (#144, #483): two plain `<button>`s, each an icon
+ * with its word as its name.
  *
  * The visible focus state is `index.css`'s `:focus-visible` rule — a solid 2px outline in
  * `--ink`, so it follows the scheme the student chose. `history.browser.test.tsx` asserts
@@ -37,9 +46,8 @@ export function HistoryControls({
   onRedo: () => void;
 }): React.JSX.Element {
   return (
-    // `gap-1` between the pair, inside the header's own `gap-4` — they are one control read
-    // together, not two of the header's four things. No directional class: the header's `dir`
-    // puts undo before redo in both languages, which is on the right in Hebrew.
+    // no directional class: the header's `dir` puts undo before redo in both languages, which is on
+    // the right in Hebrew
     <span className="flex items-center gap-1">
       <HistoryButton language={language} which="undo" enabled={canUndo} onPress={onUndo} />
       <HistoryButton language={language} which="redo" enabled={canRedo} onPress={onRedo} />
@@ -71,9 +79,13 @@ function HistoryButton({
       data-history={which}
       disabled={!enabled}
       onClick={onPress}
-      className="rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft disabled:opacity-50"
+      aria-label={t(language, which)}
+      title={t(language, which)}
+      className={ICON_BUTTON}
     >
-      {t(language, which)}
+      <svg {...ICON}>
+        <path d={PATHS[which]} />
+      </svg>
     </button>
   );
 }

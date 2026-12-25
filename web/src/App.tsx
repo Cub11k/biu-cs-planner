@@ -1,10 +1,11 @@
-import { useEffect } from "react";
-import { hasLaunchToken } from "./api.ts";
+import { useCallback, useEffect, useState } from "react";
+import { api, hasLaunchToken } from "./api.ts";
 import { useWorkspaceChanges } from "./changes.ts";
 import { DIRECTION, t, type Language } from "./i18n/strings.ts";
 import { AppShell } from "./AppShell.tsx";
 import { SCREENS } from "./screens.tsx";
 import { useSettings } from "./settings.ts";
+import { fetchWorkspaceStatus, type WorkspaceStatus } from "./workspace/workspace.ts";
 
 /**
  * Opening the app lands on the Timetable (docs/design.md, "Screens"), inside the app shell that
@@ -53,6 +54,26 @@ export function App(): React.JSX.Element {
   const settings = useSettings({ changes: workspaceChanges });
   const { choose } = settings;
 
+  // Whether the folder is a Workspace yet, which every screen says while it is not (#483). Creating it
+  // is told to `onEdited`, so an unready folder is asked about again then.
+  const [workspaceStatus, setWorkspaceStatus] = useState<WorkspaceStatus | undefined>(undefined);
+  const [statusAsks, setStatusAsks] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void fetchWorkspaceStatus(api).then((answer) => {
+      if (current && answer.kind === "served") setWorkspaceStatus(answer.status);
+    });
+    return () => {
+      current = false;
+    };
+  }, [workspaceChanges, statusAsks]);
+  const { ask } = settings;
+  const notReady = workspaceStatus?.ready === false;
+  const onEdited = useCallback((): void => {
+    ask();
+    if (notReady) setStatusAsks((count) => count + 1);
+  }, [ask, notReady]);
+
   // The title follows the language with `lang` and `dir` (#310). `index.html`'s static title is the
   // first paint, which this replaces as soon as the language is known.
   useEffect(() => {
@@ -77,7 +98,8 @@ export function App(): React.JSX.Element {
       // was not saved because of a language switch they made themselves. Counted in here so the
       // screen re-reads at once. `onEdited` is the same fix pointing the other way.
       workspaceChanges={workspaceChanges + settings.writes}
-      onEdited={settings.ask}
+      onEdited={onEdited}
+      workspaceStatus={workspaceStatus}
       tokenHeld={tokenHeld}
     />
   );

@@ -27,15 +27,25 @@ export const shellEnglish = {
    */
   appName: "BIU CS Planner",
 
-  /** The other language, named in itself: the switch says where it takes you. */
-  otherLanguage: "עברית",
+  /** The menu at the end of the top bar (#483). */
+  menu: "Settings",
+  languageLabel: "Language",
+  /** Each language named in itself, in both tables. */
+  languageEnglish: "English",
+  languageHebrew: "עברית",
+
+  /** In place of a screen, while the folder holds no part of a Workspace yet. */
+  setUpHeading: "Set up your planner",
+  setUpNote:
+    "This folder is not a workspace yet. Create its folders, then import a catalog and your program's Requirements File.",
+  setUp: "Set up",
 
   /**
    * Light and dark. Three named states and not a two-way switch, because "no choice" is
    * one of them: a student who has chosen dark and changes their mind needs a way to hand
    * the decision back to the operating system, and a toggle offers none (#114).
    */
-  schemeLabel: "Colour scheme",
+  schemeLabel: "Appearance",
   schemeSystem: "System",
   schemeLight: "Light",
   schemeDark: "Dark",
@@ -73,7 +83,7 @@ export const shellEnglish = {
    * A click whose answer carried the State File's Warnings (#172): said once, retired by the next
    * act, and pointing at the Workspace screen's line rather than repeating it there.
    */
-  clickWarned: "Some of your saved work is not as the app expects; the Workspace screen lists what.",
+  clickWarned: "Some of your saved work is not as the app expects; Files and backups lists what.",
   /** One Semester of one Academic Year, as those two name it. */
   semesterOfYear: "{semester} {year}",
   /** The two labels `app/src/picks.ts` attaches to an edit, as the name of the thing done. */
@@ -424,10 +434,18 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
 
   appName: "מתכנן מדעי המחשב בר־אילן",
 
-  otherLanguage: "English",
+  menu: "הגדרות",
+  languageLabel: "שפה",
+  languageEnglish: "English",
+  languageHebrew: "עברית",
 
-  schemeLabel: "ערכת צבעים",
-  schemeSystem: "לפי הגדרות המערכת",
+  setUpHeading: "הגדרת המתכנן",
+  setUpNote:
+    "התיקייה הזו עדיין אינה סביבת עבודה. יוצרים את התיקיות שלה, ואז מייבאים קטלוג ואת קובץ הדרישות של התוכנית.",
+  setUp: "להגדרה",
+
+  schemeLabel: "תצוגה",
+  schemeSystem: "מערכת",
   schemeLight: "בהיר",
   schemeDark: "כהה",
 
@@ -440,7 +458,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   semesterIn: "ב{semester}",
   undoneEditElsewhere: "הפעולה בוטלה: {edit}; אף מערכת שעות לא השתנתה.",
   redoneEditElsewhere: "הפעולה בוצעה מחדש: {edit}; אף מערכת שעות לא השתנתה.",
-  clickWarned: "חלק מהעבודה השמורה שלכם אינו כפי שהיישום מצפה; מסך סביבת העבודה מפרט מה.",
+  clickWarned: "חלק מהעבודה השמורה שלכם אינו כפי שהיישום מצפה; המסך ״קבצים וגיבויים״ מפרט מה.",
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",
