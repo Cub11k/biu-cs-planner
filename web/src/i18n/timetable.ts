@@ -358,7 +358,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   examAfterAnother: "{days} ימים אחרי אחרת",
   examAfterAnotherOne: "יום אחד אחרי אחרת",
   examUnpublished: "עדיין ללא בחינה שפורסמה: {courses}. זו אינה כל תקופת הבחינות.",
-  weekExamClash: "התנגשות בחינות ב־{date}: {courses}",
+  weekExamClash: "התנגשות בחינות, {date}: {courses}",
   weekExamGaps: "{count} מרווחי בחינות מתחת ל־{spacing} ימים",
   weekExamGapsOne: "מרווח בחינות אחד מתחת ל־{spacing} ימים",
   examYearLongHeading: "קורסים שנתיים, ללא סמסטר",

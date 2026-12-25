@@ -723,7 +723,12 @@
       padding-inline: 1.125rem 0.75rem;
     }
 
+    .exam-days {
+      align-items: start;
+    }
+
     .exam-days > .exam-name {
+      padding-block-start: 0.4375rem;
       color: var(--ink-soft);
       font-size: 0.8125rem;
     }
@@ -856,6 +861,7 @@
     }
 
     .exam-card {
+      padding-inline: 0.5rem 0.25rem;
       white-space: nowrap;
       overflow: hidden;
     }
