@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { requirementsAccepting } from "./candidates.ts";
+import { equivalentCourse, requirementsAccepting } from "./candidates.ts";
 import { parseRequirementsFile } from "./file.ts";
 import type { RequirementsFile } from "./schema.ts";
 
@@ -46,6 +46,8 @@ it("names every Requirement that takes the Course, in tree order", () => {
 
 it("reads a Course through the file's Equivalences", () => {
   expect(requirementsAccepting(FILE, undefined, "89-109")).toEqual(["intro", "general"]);
+  expect(equivalentCourse(FILE, "89-109")).toBe("89-110");
+  expect(equivalentCourse(FILE, "89-110")).toBe("89-110");
 });
 
 it("includes the chosen Track's Requirements, and only the chosen Track's", () => {

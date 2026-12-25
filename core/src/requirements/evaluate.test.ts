@@ -778,6 +778,36 @@ describe("Tracks and Programs", () => {
   });
 });
 
+describe("degreeCredits, what the whole degree asks for (#483)", () => {
+  const total = (id: string, min: number, pool?: string) => ({ id, kind: "total", min, ...(pool === undefined ? {} : { pool }) });
+  const credits = (requirements: unknown[], options: { track?: string } = {}) =>
+    evaluate(
+      program({
+        courses: COURSES,
+        pools: [{ id: "seminars", kind: "list", courses: ["89-501"] }],
+        requirements,
+        tracks: [{ id: "ai", name: { he: "בינה" }, requirements: [total("ai-total", 130)] }],
+      }),
+      [],
+      options,
+    ).degreeCredits;
+
+  it("is the minimum of the top-level total that names no Pool", () => {
+    expect(credits([total("seminar", 200, "seminars"), total("overall", 120)])).toBe(120);
+  });
+
+  it("is absent when no such total is there: one that names a Pool, or one below the top, is not the degree's", () => {
+    expect(credits([])).toBeUndefined();
+    expect(credits([total("seminar", 4, "seminars")])).toBeUndefined();
+    expect(credits([{ id: "all", kind: "allOf", of: [total("nested", 120)] }])).toBeUndefined();
+  });
+
+  it("is the larger one when the chosen Track asks for a total of its own", () => {
+    expect(credits([total("overall", 120)], { track: "ai" })).toBe(130);
+    expect(credits([total("overall", 140)], { track: "ai" })).toBe(140);
+  });
+});
+
 describe("totals and Warnings", () => {
   const file = program({
     courses: [...COURSES, { number: "89-999" }],
