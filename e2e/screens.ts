@@ -58,12 +58,14 @@ export const progress = (page: Page) => ({
 export const plan = (page: Page) => {
   const card = (course: string): Locator => page.getByRole("article", { name: course });
   return {
-    fromSuggestedLayout: () => page.getByRole("button", { name: "New Plan from Suggested Layout" }).click(),
+    fromSuggestedLayout: () => page.getByRole("button", { name: "Fill from the Suggested Layout" }).click(),
     semester: (name: string) => page.getByRole("region", { name }),
     card,
+    /** Opens the editor at the card, sets the status in it, and shuts it. */
     setStatus: async (course: string, status: string) => {
-      await card(course).getByRole("button", { name: "Edit" }).click();
-      await card(course).getByLabel("Status").selectOption(status);
+      await card(course).getByRole("button", { name: course }).click();
+      await card(course).getByRole("group", { name: "Status" }).getByRole("button", { name: status }).click();
+      await card(course).getByRole("button", { name: "Close" }).click();
     },
   };
 };

@@ -90,7 +90,7 @@ Anything the vocabulary cannot express becomes a Manual Requirement with its tex
 - Exemptions (English level, preparatory math) are Attempts with the `exempt` status.
 - Completion is per Course, not per Group or per assignment, midterm or final.
 - The Plan axis is real Semesters (e.g. 2026-27 Fall/Spring/Summer), starting from the Cohort, with Summer collapsed by default.
-- "New Plan from Suggested Layout" creates planned Attempts once and keeps no link to the layout.
+- "New Plan from Suggested Layout" creates planned Attempts once and keeps no link to the layout. The button reads "Fill from the Suggested Layout", since it only adds.
 - The Plan is checked against the Requirements File, never the Catalog. Future years have no Catalog; the Offering Pattern stands in for it.
 - **Plan checks, all Warnings:**
   - Prerequisite order, allowing concurrent taking where the rule says so
@@ -163,7 +163,12 @@ The states need to differ in more than one property at once. Border style alone 
 ## Screens
 
 1. **Timetable** (landing): Semester tabs with a year control on top, opening on today's Semester when the URL names none, and the Variant tabs under them, with the button that opens the Generator's suggestions below those; Tray on the left; grid in the middle; Clashes in a strip above the week; a side panel on the end side that holds the Plan Diffs while there are any and the exam-period rail while any Course is picked (PR #423). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
-2. **Plan:** a column per Semester, grouped by year. Course cards drag between columns, and Warnings show on the cards.
+2. **Plan** (#482): a column per Semester, grouped by year, three years across and one below 1100 px. Summer is shown on request, and by itself when it holds a Course or a Warning.
+   - A card shows the Course, and its grade, its status or its Warning mark when it has one. The mark's accessible name says the Warnings in words. A mark's hue is the status, whose word is left off the card only when it is planned, or passed with a grade.
+   - Cards drag between columns. Pressing one opens **the one editor** at the card, over the columns so that none moves, and at the bottom of a phone's screen: the Warnings in words, the six statuses, the grade, "Move to" for moving without a drag, "Take it again" and "Remove from Plan". The grade shows on a passed or failed Attempt and on any that holds one, so the Warning about a grade with no result can be cleared; "Take it again" on a passed or failed one. Escape closes it and gives the focus back to the card.
+   - A Warning that assumes more than three Courses are passed names two and counts the rest, and opens to them (#474).
+   - A credit load or deadline Warning sits on its Semester, and the missing Requirements above the columns. A Course is added at the foot of the column it goes to.
+   - What became of an edit is said in one strip under the heading, until the next action. A grade that is not one is said beside its field. A Plan that cannot be read is said where the columns would be, with a link to the Workspace screen when the fix is there.
 3. **Progress:** the Requirement tree with satisfied and missing items, Pinning, and "what if I switched Track".
 4. **Courses:** Catalog search (department, Semester, day and time, Lesson Type). A Course page shows Groups, Exams, Prerequisites and the Requirements it can count toward.
 5. **Workspace:**
