@@ -96,6 +96,6 @@ function Needs({
   ) : null;
 }
 
-/** A Lesson Type inside a sentence: "pick a group: tirgul". */
+/** A Lesson Type inside a sentence: "pick: tirgul". */
 export const inSentence = (language: Language, lessonType: string): string =>
   lessonTypeName(lessonType, language).toLowerCase();

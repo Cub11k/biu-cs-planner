@@ -438,7 +438,7 @@ it("is in Hebrew and runs right to left", async () => {
 
   expect(getComputedStyle(opened).direction).toBe("rtl");
   expect(why(listed()[0]!)).toEqual([
-    "0 דקות על חשבון זמן להשאיר פנוי",
+    "0 דקות בתוך זמן שביקשתם להשאיר פנוי",
     "4 ימים פנויים, ראשון עד שישי",
     "30 דקות חלון בין מפגשים",
     "ההתחלה המוקדמת ביותר 10:00",

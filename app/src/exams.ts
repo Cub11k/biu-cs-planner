@@ -44,8 +44,9 @@ export type ExamsResult =
       variantName: string;
       exams: ExamCheck;
       /**
-       * The Courses `coursesWithUnknownExams` counts, by number and in the order they were picked, so
-       * the screen can name them rather than count them (#485).
+       * The picked Courses with no published Exams at all, by number and in the order they were picked,
+       * for the screen to name (#485). Not `coursesWithUnknownExams`, which counts a Course too when only
+       * one of its Offerings is unpublished: named here, it would be said to have no Exam beside its Exam.
        */
       coursesWithoutExams: string[];
       /**
@@ -98,7 +99,7 @@ const pickedCourses = (courseNumbers: readonly string[]): string[] => [...new Se
  * published Exams for needs nothing here — it already says so itself. Left out, those Courses
  * would simply be missing from an Exam Timeline that implied it was complete; handed in this way
  * `coursesWithUnknownExams` counts them and `coursesWithoutExams` names them, which is how the screen
- * admits the picture is partial.
+ * can say the picture is partial.
  */
 function sourcesFor(courseNumbers: readonly string[], offerings: readonly ExamSource[]): ExamSource[] {
   const picked = new Set(pickedCourses(courseNumbers));
@@ -157,12 +158,12 @@ export async function readExams(workspace: Workspace, at: TimetableRef): Promise
 
   const spacingDays = loaded.state.settings.examSpacingDays;
   const sources = sourcesFor(courseNumbers, catalog.kind === "read" ? (catalog.offerings ?? []) : []);
-  const unknown = new Set(sources.filter((source) => !source.exams.known).map((source) => source.courseNumber));
+  const published = new Set(sources.filter((source) => source.exams.known).map((source) => source.courseNumber));
   return {
     kind: "served",
     variantName: where.variant,
     exams: checkExams(sources, { spacingDays }),
-    coursesWithoutExams: pickedCourses(courseNumbers).filter((courseNumber) => unknown.has(courseNumber)),
+    coursesWithoutExams: pickedCourses(courseNumbers).filter((courseNumber) => !published.has(courseNumber)),
     spacingDays,
     version: loaded.version,
     warnings: loaded.warnings,

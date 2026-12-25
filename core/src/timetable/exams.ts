@@ -73,7 +73,7 @@ export interface ExamCheck {
   sittings: TimelineSitting[];
   warnings: ExamWarning[];
   /**
-   * How many Courses had no published Exams, so the screen can admit the picture is partial
+   * How many Courses had no published Exams, so a caller can admit the picture is partial
    * rather than implying an empty exam period. Courses and not Offerings, because an
    * `ExamSource` names no Semester: within the one Semester an Exam Timeline draws, a Course is an
    * Offering, and counting entries instead would count a Course once per picked Lesson Type.

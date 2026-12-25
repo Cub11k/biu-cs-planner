@@ -24,7 +24,7 @@ export const timetableEnglish = {
   viewExams: "Exams",
 
   /**
-   * The Exam Timeline (#485). Every sentence but the first three is about an answer that carried the
+   * The Exam Timeline (#485). Every sentence after `examsNonePicked` is about an answer that carried the
    * exam period: one that did not is `examsUnread`, never an empty timeline (#184's ruling).
    */
   examsHeading: "Exam period",
@@ -252,7 +252,7 @@ export const timetableEnglish = {
   variantMenu: "Variant actions",
   trayNothingPicked: "Nothing picked yet",
   /** No article before the Lesson Type, which no one article is right for: an exam, department hours (#493). */
-  trayPick: "Pick a group: {lessonType}",
+  trayPick: "Pick: {lessonType}",
   trayClash: "Clash",
   trayReady: "Ready",
   trayNotInCatalog: "Not in catalog",
@@ -404,7 +404,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeldLost: "הלחיצה שלכם לא נשמרה.",
   blockedNotSaved: "לא נשמר. מה שהקלדתם עדיין כאן.",
   blockedChanged:
-    "הזמן להשאיר פנוי שערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
+    "הזמן שביקשתם להשאיר פנוי ושערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
   picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",

@@ -61,7 +61,7 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
   generatorGroup: "{lessonType} {number}",
   generatorSeparator: ", ",
-  generatorBlocked: "{minutes} דקות על חשבון זמן להשאיר פנוי",
+  generatorBlocked: "{minutes} דקות בתוך זמן שביקשתם להשאיר פנוי",
   generatorFreeDays: "{days} ימים פנויים, ראשון עד שישי",
   generatorFreeDaysOne: "יום פנוי אחד, ראשון עד שישי",
   generatorGaps: "{minutes} דקות חלון בין מפגשים",

@@ -26,7 +26,7 @@ export type WeekLineProps = {
 
 /**
  * The line under the week (#484): its Warnings, each opening the Course or the Exam Timeline it is
- * about (#485), and never a refusal. The Courses that need a Group are one entry however many they are, so that a new Variant
+ * about (#485), and that the Exams could not be read. An edit's refusal is never here. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  */
 export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {

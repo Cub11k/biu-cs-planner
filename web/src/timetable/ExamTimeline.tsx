@@ -28,9 +28,9 @@ export type ExamTimelineProps = {
 const placed = (at: number, more: Record<string, string | number> = {}): CSSProperties =>
   ({ "--at": `${at}%`, ...more }) as CSSProperties;
 
-/** "A, B and C". */
+/** "A, B, and C". */
 export const listed = (language: Language, items: readonly string[]): string =>
-  new Intl.ListFormat(language === "he" ? "he" : "en-GB").format(items);
+  new Intl.ListFormat(language).format(items);
 
 /**
  * The Exam Timeline (#485; docs/design.md, "Exams"): the exam period of the Variant shown, in the

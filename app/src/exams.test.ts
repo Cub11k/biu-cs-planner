@@ -285,6 +285,23 @@ it("names the picked Courses with no published Exams, and no Course that has the
   expect(read.kind === "served" && read.exams.coursesWithUnknownExams).toBe(2);
 });
 
+/** Two Offerings answer to the Semester and one is unpublished: the Exams of the other are drawn. */
+it("does not name a Course as unpublished beside the Exams its other Offering has", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const unpublished: Offering = {
+    ...offering("89-110", []),
+    semesters: ["fall", "spring"],
+    exams: { known: false, sittings: [] },
+  };
+  workspace.seed({ kind: "catalog", academicYear: 2027 }, catalog([offering("89-110", ["2027-01-21"]), unpublished]));
+  await pickGroup(workspace, AT, pick("89-110"), { basedOn: undefined });
+
+  const read = await readExams(workspace, AT);
+
+  expect(read.kind === "served" && read.exams.sittings).toHaveLength(1);
+  expect(read.kind === "served" && read.coursesWithoutExams).toEqual([]);
+});
+
 it("answers an empty exam period before anything is picked, rather than failing", async () => {
   const workspace = memoryWorkspace({ created: true });
   workspace.seed({ kind: "catalog", academicYear: 2027 }, catalog([offering("89-110", ["2027-01-21"])]));

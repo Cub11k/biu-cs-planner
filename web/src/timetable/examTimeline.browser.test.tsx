@@ -293,14 +293,15 @@ it("says an Exam Clash in the line under the week, which opens the timeline and 
 });
 
 it("counts the gaps the spacing Warning names in the line under the week, at the student's own threshold", async () => {
-  install(PERIOD);
+  install({ ...PERIOD, spacingDays: 5 });
   const mounted = mount();
 
   await until(() =>
-    expect(line(mounted).querySelector("[data-exam-gaps]")?.textContent).toBe(t("en", "weekExamGapsOne", { spacing: 3 })),
+    expect(line(mounted).querySelector("[data-exam-gaps]")?.textContent).toBe(t("en", "weekExamGapsOne", { spacing: 5 })),
   );
   line(mounted).querySelector<HTMLButtonElement>("[data-exam-gaps]")!.click();
   await until(() => expect(cards(mounted)).toHaveLength(3));
+  expect(named(card(mounted, "89-112", "01-23"))).toContain(t("en", "examSpacingOne", { spacing: 5 }));
 });
 
 it("names the picked Courses with no published Exam, with others and alone", async () => {

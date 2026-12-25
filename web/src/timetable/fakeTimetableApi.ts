@@ -57,6 +57,8 @@ export type FakeExams =
       }>;
       warnings: unknown[];
       coursesWithoutExams: string[];
+      /** The student's own threshold; the default when not given. */
+      spacingDays?: number;
     }
   | "unreadable";
 
@@ -375,7 +377,7 @@ export function installFakeApi(options: {
         variantName: resolve(url.searchParams.get("variant"), position === null ? undefined : Number(position)),
         exams: { sittings: [], warnings: [], ...s.exams },
         coursesWithoutExams: s.exams?.coursesWithoutExams ?? [],
-        spacingDays: 3,
+        spacingDays: s.exams?.spacingDays ?? 3,
         version: `v${fake.version}`,
         warnings: [],
         catalogWarnings: [],
