@@ -116,6 +116,7 @@ export function ProgramChooser({
           <button
             type="submit"
             data-choose="submit"
+            data-focus="choose"
             disabled={disabled || file === ""}
             className={PRIMARY}
           >

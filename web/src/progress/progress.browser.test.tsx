@@ -400,7 +400,7 @@ it("says the credits first, then the Requirements by where they stand, then the 
   const mounted = await mount();
   await served(mounted);
 
-  expect(mounted.querySelector("h1[data-credits]")!.textContent).toBe(t("en", "progressDone", { done: 5, total: 20 }));
+  expect(mounted.querySelector("h1 [data-credits]")!.textContent).toBe(t("en", "progressDone", { done: 5, total: 20 }));
   expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAhead", { planned: 6, left: 9 }));
   expect(sections(mounted)).toEqual(["missing", "planned", "done", "nowhere"]);
   expect(inSection(mounted, "missing")).toEqual(["hebrew"]);
@@ -1123,6 +1123,35 @@ it("previews another Track, marked as a what-if, with what would change, and wri
   // the real one is not on screen beside it, so the two cannot be mistaken for each other
   expect(mounted.querySelectorAll("[data-program]")).toHaveLength(1);
   expect(writes()).toEqual([]);
+});
+
+it("keeps the focus and the open rows into a what-if and back, and says a Pin there", async () => {
+  pins = [{ courseNumber: "89-110", requirementId: "electives" }];
+  const mounted = await mount();
+  await served(mounted);
+  await openRow(mounted, "electives");
+  await openChange(mounted);
+  const button = (which: string) => mounted.querySelector<HTMLButtonElement>(`button[data-what-if="${which}"]`)!;
+  button("start").focus();
+  button("start").click();
+  await vi.waitFor(() => expect(document.activeElement).toBe(button("leave")));
+  choose(mounted.querySelector<HTMLSelectElement>('select[data-program-track="0"]')!, "ai");
+  await vi.waitFor(() => expect(mounted.querySelector("[data-what-if-view] [data-program]")).not.toBeNull());
+  expect(requirement(mounted, "electives").hasAttribute("open")).toBe(true);
+  expect(requirement(mounted, "electives").querySelector('[data-course="89-110"]')!.textContent).toContain(t("en", "progressPinned"));
+
+  button("leave").click();
+
+  await vi.waitFor(() => expect(document.activeElement).toBe(button("start")));
+  expect(requirement(mounted, "electives").hasAttribute("open")).toBe(true);
+  // closing it all from the keyboard leaves the focus on the button that did
+  const change = () => mounted.querySelector<HTMLButtonElement>("button[data-change]")!;
+  button("start").click();
+  await vi.waitFor(() => expect(mounted.querySelector("section[data-what-if]")).not.toBeNull());
+  change().focus();
+  change().click();
+  await vi.waitFor(() => expect(panel(mounted)).toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(change()));
 });
 
 it("closes the what-if with Change, back to the real Progress", async () => {

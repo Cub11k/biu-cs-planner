@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { localized, type Names } from "./names.ts";
 import {
@@ -28,7 +27,7 @@ const SECTION_STRING = {
   done: "progressAllDone",
 } as const satisfies Record<Standing, StringKey>;
 
-/** The bar's two colours, which the marks share: what is done, and what the Plan would add. */
+/** The bar's two colours: what is done, and what the Plan would add. */
 const DONE = "bg-status-passed";
 const PLANNED = "bg-[color-mix(in_srgb,var(--status-registered)_55%,var(--paper))]";
 const MARK = {
@@ -115,6 +114,8 @@ export function ProgramView({
   title,
   mark,
   edits,
+  opened,
+  onOpened,
   children,
 }: {
   language: Language;
@@ -129,13 +130,20 @@ export function ProgramView({
   /** What marks it as not the student's real Progress, when it is not. */
   mark?: string;
   edits?: ProgramEdits;
+  /** The rows open, by Requirement id, kept by the screen so a what-if looked at closes none. */
+  opened: ReadonlySet<string>;
+  onOpened: (id: string, open: boolean) => void;
   /** Drawn under the credits. */
   children?: React.ReactNode;
 }): React.JSX.Element {
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const { done, planned, degree } = creditsOf(program);
   const file = program.requirementsFile;
   const completed = new Set(everyNode(program.progress.requirements).flatMap((node) => node.completed.courses));
+  const Sub = Heading === "h1" ? "h2" : "h3";
+  const isPinned = (course: string): boolean =>
+    program.candidates.some(
+      (candidate) => countedAs(candidate) === course && program.pins.some((pin) => pin.courseNumber === candidate.courseNumber),
+    );
   const unplaced = unplacedCourses(program);
   const nameOf = (node: EvaluatedRequirement): string => names.requirement(node.id, file);
 
@@ -144,7 +152,9 @@ export function ProgramView({
     <>
       {standing === undefined ? null : <Mark standing={standing} />}
       <span className="min-w-0 flex-1">{names.course(course)}</span>
-      {edits === undefined ? null : (
+      {edits === undefined ? (
+        isPinned(course) && <span className="text-sm text-ink-soft">{t(language, "progressPinned")}</span>
+      ) : (
         <PinSelect language={language} program={program} others={others} course={course} names={names} edits={edits} loose={standing === undefined} />
       )}
       {said === undefined ? null : <span className="text-sm text-ink-soft">{said}</span>}
@@ -239,14 +249,7 @@ export function ProgramView({
       {...attributes}
       open={opened.has(id)}
       onToggle={(event) => {
-        const open = event.currentTarget.open;
-        setOpened((held) => {
-          if (held.has(id) === open) return held;
-          const next = new Set(held);
-          if (open) next.add(id);
-          else next.delete(id);
-          return next;
-        });
+        onOpened(id, event.currentTarget.open);
       }}
     >
       <summary
@@ -299,29 +302,29 @@ export function ProgramView({
 
   const section = (key: string, heading: StringKey, rows: React.ReactNode): React.JSX.Element => (
     <section key={key} data-section={key} className="mt-6">
-      <Under level={Heading} className="mb-2 font-semibold">
-        {t(language, heading)}
-      </Under>
+      <Sub className="mb-2 font-semibold">{t(language, heading)}</Sub>
       <div className="divide-y divide-rule-soft overflow-hidden rounded-lg border border-rule bg-paper">{rows}</div>
     </section>
   );
 
   return (
     <section data-program={file} className={Heading === "h2" ? "mt-7" : ""}>
-      {title === undefined && mark === undefined ? null : (
-        <p className="text-ink-soft">
-          {mark === undefined ? null : (
-            <span data-what-if-mark className="me-2 rounded-sm border border-dashed border-ink-soft px-1.5 text-sm">
-              {mark}
-            </span>
-          )}
-          {title}
-        </p>
-      )}
-      <Heading data-credits className={`font-semibold ${Heading === "h1" ? "text-[28px]" : "text-[22px]"}`}>
-        {degree === undefined
-          ? t(language, "progressDoneNoTotal", { done })
-          : t(language, "progressDone", { done, total: degree.needed })}
+      <Heading className={`font-semibold ${Heading === "h1" ? "text-[28px]" : "text-[22px]"}`}>
+        {title === undefined && mark === undefined ? null : (
+          <span className="block text-base font-normal text-ink-soft">
+            {mark === undefined ? null : (
+              <span data-what-if-mark className="me-2 rounded-sm border border-dashed border-ink-soft px-1.5 text-sm">
+                {mark}
+              </span>
+            )}
+            {title}{" "}
+          </span>
+        )}
+        <span data-credits>
+          {degree === undefined
+            ? t(language, "progressDoneNoTotal", { done })
+            : t(language, "progressDone", { done, total: degree.needed })}
+        </span>
       </Heading>
       <p data-credits-ahead className="mt-1 mb-3.5 text-ink-soft">
         {degree === undefined
@@ -367,12 +370,6 @@ export function ProgramView({
           )}
     </section>
   );
-}
-
-/** The heading one level under a Program's own. */
-function Under({ level, ...props }: { level: "h1" | "h2" } & React.ComponentProps<"h2">): React.JSX.Element {
-  const Tag = level === "h1" ? "h2" : "h3";
-  return <Tag {...props} />;
 }
 
 /**

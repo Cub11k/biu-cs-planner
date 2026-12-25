@@ -46,9 +46,8 @@ export function HistoryControls({
   onRedo: () => void;
 }): React.JSX.Element {
   return (
-    // `gap-1` between the pair, they are one control read
-    // together. No directional class: the header's `dir` puts undo before redo in both languages,
-    // which is on the right in Hebrew.
+    // no directional class: the header's `dir` puts undo before redo in both languages, which is on
+    // the right in Hebrew
     <span className="flex items-center gap-1">
       <HistoryButton language={language} which="undo" enabled={canUndo} onPress={onUndo} />
       <HistoryButton language={language} which="redo" enabled={canRedo} onPress={onRedo} />

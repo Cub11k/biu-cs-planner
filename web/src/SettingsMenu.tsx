@@ -12,8 +12,8 @@ const LANGUAGES = [
  * The one menu at the end of the top bar (#483), for what is rarely needed: the language, the colour
  * scheme and, as its children, links to the screens the navigation leaves out.
  *
- * A disclosure and not an ARIA `menu`: it holds buttons and links, each reached by Tab. Escape closes
- * it and gives the focus back, as does a press outside it or following a link.
+ * A disclosure and not an ARIA `menu`: it holds buttons and links, each reached by Tab. Escape and
+ * following a link close it and put the focus back on its button; a press outside it only closes it.
  */
 export function SettingsMenu({
   language,
@@ -104,7 +104,11 @@ export function SettingsMenu({
           </div>
           <SchemeControl language={language} />
           <hr className="my-1.5 border-rule" />
-          <div onClick={(event) => event.target instanceof HTMLAnchorElement && setOpen(false)}>{children}</div>
+          <div onClick={(event) => {
+              if (!(event.target instanceof HTMLAnchorElement)) return;
+              setOpen(false);
+              button.current?.focus();
+            }}>{children}</div>
         </div>
       )}
     </div>

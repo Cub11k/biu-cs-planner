@@ -6,7 +6,7 @@ import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { fetchCourses, type CourseFacts } from "../plan/plan.ts";
 import { useRead } from "../plan/useRead.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid } from "./ChangePanel.tsx";
+import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid, type RequirementsFiles } from "./ChangePanel.tsx";
 import { namesFor, type Names } from "./names.ts";
 import { ProgramView } from "./ProgramView.tsx";
 import {
@@ -20,7 +20,6 @@ import {
   untickManual,
   whatIfChanges,
   type EvaluatedProgram,
-  type ListedRequirements,
   type ProgramChoice,
   type ProgramProgress,
   type ProgramsChoice,
@@ -63,8 +62,8 @@ const readProgress = (): Promise<ProgressResult> => fetchProgress(api);
 const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);
 
 /** The Requirements Files to choose from, re-read when the Workspace changes. */
-function useRequirementsFiles(workspaceChanges: number): ListedRequirements[] | undefined | "loading" {
-  const [files, setFiles] = useState<ListedRequirements[] | undefined | "loading">("loading");
+function useRequirementsFiles(workspaceChanges: number): RequirementsFiles {
+  const [files, setFiles] = useState<RequirementsFiles>("loading");
   useEffect(() => {
     let current = true;
     void fetchRequirementsFiles(api).then((listed) => {
@@ -172,6 +171,18 @@ export function ProgressScreen({
   const names = namesFor(language, courses, [...realNames, ...previewNames]);
   const unchanged =
     whatIf !== undefined && progress.kind === "served" && sameChoices(whatIf, choicesOf(progress.programs));
+  /** The open rows, as `<Requirements File> <Requirement id>`; a what-if shows the same ones open. */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const rowsOf = ({ requirementsFile }: EvaluatedProgram) => ({
+    opened: new Set([...opened].flatMap((key) => (key.startsWith(`${requirementsFile} `) ? [key.slice(requirementsFile.length + 1)] : []))),
+    onOpened: (id: string, open: boolean): void => {
+      const key = `${requirementsFile} ${id}`;
+      setOpened((held) => {
+        if (held.has(key) === open) return held;
+        return new Set(open ? [...held, key] : [...held].filter((one) => one !== key));
+      });
+    },
+  });
   /** "Change" is open. Closing it leaves a what-if, which is a mode of it. */
   const [changing, setChanging] = useState(false);
   const panelId = useId();
@@ -199,19 +210,24 @@ export function ProgressScreen({
     });
     if (!sent) return;
     const from = document.activeElement;
-    pressed.current = [from, from?.closest("details")?.querySelector("summary")].flatMap((element) =>
-      element instanceof HTMLElement ? (element.dataset.focus ?? []) : [],
+    refocus(
+      ...[from, from?.closest("details")?.querySelector("summary")].flatMap((element) =>
+        element instanceof HTMLElement ? (element.dataset.focus ?? []) : [],
+      ),
     );
     onActed();
     setEditRefused(undefined);
   };
 
   /**
-   * The control the last edit was made with, then the row it was in, by `data-focus`. A control is
-   * disabled while the edit is out, which takes the focus off it, and the edit may have moved it: it
-   * goes back to the first of the two still there, unless the student has put it somewhere else.
+   * Where the focus goes if what was pressed is gone or was disabled, by `data-focus`: for an edit its
+   * control, then the row it was in, and always "Change" last. Tried once no edit is out, and left
+   * alone when the focus is somewhere already.
    */
   const pressed = useRef<string[]>([]);
+  const refocus = (...keys: string[]): void => {
+    pressed.current = [...keys, "change"];
+  };
   const page = useRef<HTMLElement>(null);
   useEffect(() => {
     if (sending || pressed.current.length === 0) return;
@@ -224,7 +240,7 @@ export function ProgressScreen({
       control?.focus({ preventScroll: true });
       if (control !== undefined && document.activeElement === control) return;
     }
-  }, [sending]);
+  });
 
   const choose = (programs: ProgramChoice[], then?: () => void): void =>
     send((basedOn) => thenProgress(choosePrograms(api, programs, basedOn)), then);
@@ -299,11 +315,13 @@ export function ProgressScreen({
         <button
           type="button"
           data-change
+          data-focus="change"
           aria-expanded={changing}
           aria-controls={changing ? panelId : undefined}
           onClick={() => {
             setChanging(!changing);
             setWhatIf(undefined);
+            refocus();
           }}
           className="text-ink underline underline-offset-3"
         >
@@ -325,8 +343,12 @@ export function ProgressScreen({
           <button
             type="button"
             data-what-if="start"
+            data-focus="what-if"
             disabled={sending}
-            onClick={() => setWhatIf(chosen)}
+            onClick={() => {
+              setWhatIf(chosen);
+              refocus("leave");
+            }}
             className={`justify-self-start ${BUTTON}`}
           >
             {t(language, "progressWhatIfStart")}
@@ -350,7 +372,10 @@ export function ProgressScreen({
             names={names}
             disabled={sending}
             keepOne
-            onPrograms={setWhatIf}
+            onPrograms={(programs) => {
+              setWhatIf(programs);
+              refocus();
+            }}
           />
           <span className="flex flex-wrap gap-2">
             <button
@@ -364,7 +389,14 @@ export function ProgressScreen({
             >
               {t(language, "progressWhatIfAdopt")}
             </button>
-            <button type="button" data-what-if="leave" onClick={() => setWhatIf(undefined)} className={BUTTON}>
+            <button type="button" data-what-if="leave"
+              data-focus="leave"
+              onClick={() => {
+                setWhatIf(undefined);
+                refocus("what-if");
+              }}
+              className={BUTTON}
+            >
               {t(language, "progressWhatIfLeave")}
             </button>
           </span>
@@ -414,6 +446,7 @@ export function ProgressScreen({
                       (other): other is EvaluatedProgram => other.status === "evaluated" && other !== program,
                     )}
                     names={names}
+                    {...rowsOf(program)}
                     heading={single ? "h1" : "h2"}
                     title={single ? undefined : programSaid(chosen[index]!)}
                     edits={{
@@ -449,6 +482,7 @@ export function ProgressScreen({
                 names={names}
                 preview={preview ?? { kind: "loading" }}
                 programSaid={programSaid}
+                rowsOf={rowsOf}
                 tokenHeld={tokenHeld}
               />
             )}
@@ -506,6 +540,7 @@ function WhatIfView({
   names,
   preview,
   programSaid,
+  rowsOf,
   tokenHeld,
 }: {
   language: Language;
@@ -513,6 +548,7 @@ function WhatIfView({
   names: Names;
   preview: ProgressState;
   programSaid: (program: ProgramChoice) => string;
+  rowsOf: (program: EvaluatedProgram) => Pick<React.ComponentProps<typeof ProgramView>, "opened" | "onOpened">;
   tokenHeld: boolean;
 }): React.JSX.Element {
   if (preview.kind !== "served") {
@@ -545,6 +581,7 @@ function WhatIfView({
             program={program}
             others={[]}
             names={names}
+            {...rowsOf(program)}
             heading="h2"
             title={programSaid(choicesOf([program])[0]!)}
             mark={t(language, "progressWhatIfHeading")}

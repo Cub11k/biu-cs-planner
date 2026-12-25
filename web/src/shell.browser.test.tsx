@@ -397,6 +397,7 @@ it("opens a screen the navigation leaves out from the menu, and says there that 
   await vi.waitFor(() => expect(mounted.querySelector("[data-files-screen]")).not.toBeNull());
   expect(location.pathname).toBe("/files");
   await closed(mounted);
+  expect(document.activeElement).toBe(menuButton(mounted));
   expect(nav(mounted).querySelector("[aria-current]")).toBeNull();
   expect((await openMenu(mounted)).querySelector('a[data-screen="/files"]')!.getAttribute("aria-current")).toBe("page");
 });
