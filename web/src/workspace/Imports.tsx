@@ -6,6 +6,7 @@ import {
   fetchRequirements,
   importCatalog,
   importRequirements,
+  previewCatalog,
   readJsonFile,
   requirementsName,
   statedYear,
@@ -14,7 +15,7 @@ import {
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
-import { importWarningsSaid, nameSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
+import { importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen's Catalogs and Requirements Files: what the Workspace holds, and a file from
@@ -43,32 +44,76 @@ export function CatalogImport({
   disabled,
   onImport,
   imported,
+  onPreview,
   held,
   today,
-}: ImportProps & { held: Held<number> | undefined; today: Date }): React.JSX.Element {
+}: ImportProps & {
+  /** Runs one preview, and says the refusal it answers with, if any. */
+  onPreview: ImportProps["onImport"];
+  held: Held<number> | undefined;
+  today: Date;
+}): React.JSX.Element {
   const now = academicYearOf(today);
   /** The year the chosen file states, and the one the student picked over it. */
   const [stated, setStated] = useState<number | undefined>(undefined);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const year = picked ?? stated ?? now;
-  const [file, setFile] = useState<File | undefined>(undefined);
+  const [chosen, setChosen] = useState<{ file: File; read: JsonFile } | undefined>(undefined);
+  /** What the import would leave, with the very content and year a confirmation sends (#478). */
+  const [preview, setPreview] = useState<{ content: unknown; academicYear: number; said: Imported } | undefined>(undefined);
+  const [previewing, setPreviewing] = useState(false);
+  /** Counts the previews asked for, so the answer to one that was overtaken is dropped. */
+  const asked = useRef(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const years = new Set(Array.from({ length: YEARS_BACK + 2 }, (_, back) => now + 1 - back));
   years.add(year);
   const yearId = useId();
 
-  const send = (chosen: File): void =>
-    onImport(async () => {
-      const read = await readJsonFile(chosen);
+  const forget = (): void => {
+    asked.current += 1;
+    setPreviewing(false);
+    setPreview(undefined);
+  };
+
+  const look = (read: JsonFile, academicYear: number): void => {
+    forget();
+    const mine = asked.current;
+    setPreviewing(true);
+    onPreview(async () => {
       const answer = read.ok
-        ? await importCatalog(api, year, read.value)
+        ? await previewCatalog(api, academicYear, read.value)
         : { kind: "refused" as const, reason: read.reason, warnings: [] };
-      if (answer.kind === "imported") {
-        setFile(undefined);
-        setStated(undefined);
-        setPicked(undefined);
-      }
-      return { of: "catalog", academicYear: year, answer };
+      if (asked.current !== mine) return undefined;
+      setPreviewing(false);
+      const said: Imported = { of: "catalog-preview", academicYear, answer };
+      if (!read.ok || answer.kind !== "previewed") return said;
+      setPreview({ content: read.value, academicYear, said });
+      return undefined;
     });
+  };
+
+  const clear = (): void => {
+    forget();
+    setChosen(undefined);
+    setStated(undefined);
+    setPicked(undefined);
+  };
+
+  const submit = (): void => {
+    // the button is about to go off, so the focus goes where the news will be
+    heading.current?.focus();
+    if (preview === undefined) {
+      // the last preview was refused, and what refused it may have been put right
+      if (chosen !== undefined) look(chosen.read, year);
+      return;
+    }
+    const { content, academicYear } = preview;
+    onImport(async () => {
+      const answer = await importCatalog(api, academicYear, content);
+      if (answer.kind === "imported") clear();
+      return { of: "catalog", academicYear, answer };
+    });
+  };
 
   return (
     <ImportSection
@@ -76,6 +121,7 @@ export function CatalogImport({
       language={language}
       heading="workspaceCatalogs"
       about="workspaceCatalogsAbout"
+      headingRef={heading}
       imported={imported}
     >
       <HeldList
@@ -94,15 +140,38 @@ export function CatalogImport({
         disabled={disabled}
         choose="workspaceCatalogChoose"
         submit="workspaceCatalogImport"
-        file={file}
-        onChoose={(chosen, read) => {
-          setFile(chosen);
+        file={chosen?.file}
+        waiting={previewing}
+        onChoose={(file, read) => {
           const its = read?.ok === true ? statedYear(read.value) : undefined;
           setStated(its);
           // a file that says its year outranks a year picked before it was chosen
           if (its !== undefined) setPicked(undefined);
+          if (file === undefined || read === undefined) {
+            setChosen(undefined);
+            forget();
+            return;
+          }
+          setChosen({ file, read });
+          look(read, its ?? picked ?? now);
         }}
-        onSubmit={send}
+        onSubmit={submit}
+        beside={
+          preview === undefined ? null : (
+            <button
+              type="button"
+              data-import-decline
+              disabled={disabled}
+              onClick={() => {
+                clear();
+                heading.current?.focus();
+              }}
+              className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
+            >
+              {t(language, "workspaceCatalogDecline")}
+            </button>
+          )
+        }
       >
         <label htmlFor={yearId}>{t(language, "workspaceCatalogYear")}</label>
         <select
@@ -110,7 +179,11 @@ export function CatalogImport({
           data-import-year
           value={year}
           disabled={disabled}
-          onChange={(event) => setPicked(Number(event.target.value))}
+          onChange={(event) => {
+            const academicYear = Number(event.target.value);
+            setPicked(academicYear);
+            if (chosen !== undefined) look(chosen.read, academicYear);
+          }}
           className="rounded-lg border border-rule bg-paper px-2.5 py-1.5 disabled:opacity-50"
         >
           {[...years]
@@ -121,6 +194,15 @@ export function CatalogImport({
               </option>
             ))}
         </select>
+        {/* there before it has anything to say, so a screen reader hears it arrive */}
+        <p data-import-preview aria-live="polite" className="basis-full rounded-lg bg-hint px-3 py-2 empty:hidden">
+          {preview === undefined ? null : importSaid(language, preview.said, true)}
+        </p>
+        {preview === undefined ? null : (
+          <div className="basis-full empty:hidden">
+            <ImportWarnings language={language} heading="workspaceCatalogPreviewWarnings" imported={preview.said} />
+          </div>
+        )}
       </ImportForm>
     </ImportSection>
   );
@@ -255,8 +337,6 @@ function ImportSection({
   children: React.ReactNode;
 }): React.JSX.Element {
   const headingId = useId();
-  const warningsId = useId();
-  const warnings = imported === undefined ? [] : importWarningsSaid(language, imported);
   return (
     <section data-import={name} aria-labelledby={headingId} className="mt-6">
       <h2 id={headingId} ref={headingRef} tabIndex={-1} className="font-semibold">
@@ -264,25 +344,43 @@ function ImportSection({
       </h2>
       <p className="mb-2 text-sm text-ink-soft">{t(language, about)}</p>
       {children}
-      {warnings.length === 0 ? null : (
-        <div className="mt-3 text-ink-soft">
-          <h3 id={warningsId} className="font-semibold">
-            {t(language, "workspaceImportWarnings", { count: warnings.length })}
-          </h3>
-          {/* a crawl can raise one per Group, so the list scrolls, and from the keyboard too */}
-          <ul
-            data-import-warnings
-            aria-labelledby={warningsId}
-            tabIndex={0}
-            className="mt-1 max-h-60 list-disc space-y-1 overflow-auto ps-5"
-          >
-            {warnings.map((said, index) => (
-              <li key={index}>{said}</li>
-            ))}
-          </ul>
-        </div>
+      {imported === undefined ? null : (
+        <ImportWarnings language={language} heading="workspaceImportWarnings" imported={imported} />
       )}
     </section>
+  );
+}
+
+/** Each Warning an import or its preview raised, and nothing when it raised none. */
+function ImportWarnings({
+  language,
+  heading,
+  imported,
+}: {
+  language: Language;
+  heading: StringKey;
+  imported: Imported;
+}): React.JSX.Element | null {
+  const warningsId = useId();
+  const warnings = importWarningsSaid(language, imported);
+  if (warnings.length === 0) return null;
+  return (
+    <div className="mt-3 text-ink-soft">
+      <h3 id={warningsId} className="font-semibold">
+        {t(language, heading, { count: warnings.length })}
+      </h3>
+      {/* a crawl can raise one per Group, so the list scrolls, and from the keyboard too */}
+      <ul
+        data-import-warnings
+        aria-labelledby={warningsId}
+        tabIndex={0}
+        className="mt-1 max-h-60 list-disc space-y-1 overflow-auto ps-5"
+      >
+        {warnings.map((said, index) => (
+          <li key={index}>{said}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -330,8 +428,10 @@ function ImportForm({
   submit,
   submitRef,
   file,
+  waiting = false,
   onChoose,
   onSubmit,
+  beside,
   children,
 }: {
   language: Language;
@@ -341,9 +441,13 @@ function ImportForm({
   submit: StringKey;
   submitRef?: React.Ref<HTMLButtonElement>;
   file: File | undefined;
+  /** The file chosen is still being looked at, which is why Import is off. */
+  waiting?: boolean;
   /** Heard twice for one choice: with nothing as it is made, and with the file once that is read. */
   onChoose: (file: File | undefined, read?: JsonFile) => void;
   onSubmit: (file: File) => void;
+  /** What stands after the submit button. */
+  beside?: React.ReactNode;
   children?: React.ReactNode;
 }): React.JSX.Element {
   const fileId = useId();
@@ -355,7 +459,7 @@ function ImportForm({
       className="mt-3 flex flex-wrap items-center gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (file !== undefined && !disabled) onSubmit(file);
+        if (file !== undefined && !disabled && !waiting) onSubmit(file);
       }}
     >
       <label className="relative cursor-pointer rounded-lg border border-rule bg-paper px-3 py-1.5 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
@@ -388,12 +492,13 @@ function ImportForm({
         ref={submitRef}
         type="submit"
         data-import-submit
-        disabled={disabled || file === undefined}
+        disabled={disabled || waiting || file === undefined}
         aria-describedby={notReady ? offId : undefined}
         className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
       >
         {t(language, submit)}
       </button>
+      {beside}
       {notReady ? (
         <p id={offId} data-import-off className="basis-full text-ink-soft">
           {t(language, "workspaceImportOff")}

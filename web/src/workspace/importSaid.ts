@@ -12,6 +12,7 @@ import type {
   CatalogImport,
   CatalogImportRefusal,
   CatalogImportWarning,
+  CatalogPreview,
   ListedRequirements,
   RequirementsImport,
   RequirementsImportRefusal,
@@ -19,8 +20,9 @@ import type {
   StoredCatalogWarning,
 } from "./imports.ts";
 
-/** An import that was answered, and what it was an import of. */
+/** An import or a preview of one that was answered, and what it was of. */
 export type Imported =
+  | { of: "catalog-preview"; academicYear: number; answer: CatalogPreview }
   | { of: "catalog"; academicYear: number; answer: CatalogImport }
   | { of: "requirements"; name: string; answer: RequirementsImport };
 
@@ -118,26 +120,28 @@ export const programSaid = (
 export function importSaid(language: Language, imported: Imported, tokenHeld: boolean): string {
   const { answer } = imported;
   switch (answer.kind) {
+    case "previewed":
     case "imported":
     case "refused":
-      return imported.of === "catalog" ? catalogSaid(language, imported) : requirementsSaid(language, imported);
+      return imported.of === "requirements" ? requirementsSaid(language, imported) : catalogSaid(language, imported);
     case "unauthorized":
       return unauthorizedSaid(language, tokenHeld);
     case "unreadable-answer":
-      return t(language, "workspaceImportAnswerUnreadable");
-    // the connection may have failed after the file was written
+      return t(language, imported.of === "catalog-preview" ? "workspacePreviewAnswerUnreadable" : "workspaceImportAnswerUnreadable");
+    // the connection may have failed after an import was written, and a preview writes nothing
     case "unreachable":
-      return `${t(language, "apiUnreachable")}. ${t(language, "workspaceImportUnconfirmed")}`;
+      return `${t(language, "apiUnreachable")}. ${t(language, imported.of === "catalog-preview" ? "workspaceImportNotDone" : "workspaceImportUnconfirmed")}`;
   }
 }
 
-function catalogSaid(language: Language, { academicYear, answer }: Extract<Imported, { of: "catalog" }>): string {
+function catalogSaid(language: Language, { academicYear, answer }: Exclude<Imported, { of: "requirements" }>): string {
   const year = yearSaid(language, academicYear);
   if (answer.kind === "refused") {
     return t(language, keyOf(CATALOG_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { year });
   }
-  if (answer.kind !== "imported") return "";
-  return t(language, "workspaceCatalogImported", { year, offerings: answer.offerings, groups: answer.groups });
+  if (answer.kind !== "imported" && answer.kind !== "previewed") return "";
+  const key = answer.kind === "previewed" ? "workspaceCatalogPreviewed" : "workspaceCatalogImported";
+  return t(language, key, { year, offerings: answer.offerings, groups: answer.groups });
 }
 
 function requirementsSaid(language: Language, { name, answer }: Extract<Imported, { of: "requirements" }>): string {
@@ -154,10 +158,10 @@ function requirementsSaid(language: Language, { name, answer }: Extract<Imported
 /** Each Warning an import raised, or the refusal of one, as its own sentence. */
 export function importWarningsSaid(language: Language, imported: Imported): string[] {
   const { answer } = imported;
-  if (answer.kind !== "imported" && answer.kind !== "refused") return [];
-  return imported.of === "catalog"
-    ? answer.warnings.map((warning) => catalogWarningSaid(language, warning as CatalogImportWarning))
-    : answer.warnings.map((warning) => requirementsWarningSaid(language, warning as RequirementsImportWarning));
+  if (answer.kind !== "imported" && answer.kind !== "previewed" && answer.kind !== "refused") return [];
+  return imported.of === "requirements"
+    ? answer.warnings.map((warning) => requirementsWarningSaid(language, warning as RequirementsImportWarning))
+    : answer.warnings.map((warning) => catalogWarningSaid(language, warning as CatalogImportWarning));
 }
 
 type AnyMeeting = Extract<CatalogImportWarning, { meeting: unknown }>["meeting"];

@@ -59,6 +59,12 @@ export const workspaceEnglish = {
   workspaceCatalogImport: "Import the catalog",
   /** The counts are of the whole year's Catalog, every part merged, not of the file alone. */
   workspaceCatalogImported: "Imported. The catalog for {year} now holds {offerings} offerings and {groups} groups.",
+  /** Said before anything is written (#478), with the same counts as the sentence above. */
+  workspaceCatalogPreviewed:
+    "Nothing is imported yet. With this file, the catalog for {year} would hold {offerings} offerings and {groups} groups.",
+  workspaceCatalogPreviewWarnings: "Noticed in this file ({count})",
+  workspaceCatalogDecline: "Don't import it",
+  workspacePreviewAnswerUnreadable: "The answer about that file could not be read. Nothing was imported.",
   workspaceCatalogNotACrawl: "That file is not a crawl of Shoham, so it was not imported.",
   workspaceCatalogBadYear: "That is not an academic year the app can use, so the file was not imported.",
   workspaceCatalogStoredUnreadable:
@@ -96,7 +102,7 @@ export const workspaceEnglish = {
   importWarnSemesterUnreadable: "{course}, group {group}: its semester could not be read.",
   importWarnMeetingsOverlap: "{course}, group {group} ({lesson}; {semesters}): two of its own meetings overlap: {first}, and {second}.",
   importWarnMeetingNoTime: "{course}, group {group} ({lesson}; {semesters}): a meeting does not end after it starts: {meeting}.",
-  importWarnGroupSuperseded: "{course}, group {group} ({lesson}; {semesters}) is not in this crawl any more, so it was removed.",
+  importWarnGroupSuperseded: "{course}, group {group} ({lesson}; {semesters}) is not in this crawl any more, so the import removes it.",
   importWarnUnusualNumber: "{course} is an unusual course number. It was imported as it is.",
   importWarnNumberUnreadable: "“{code}” could not be read as a course number.",
   importWarnDetailKey: "Course details under “{key}” could not be matched to a course.",
@@ -231,6 +237,11 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogYear: "שנה אקדמית",
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
+  workspaceCatalogPreviewed:
+    "עדיין לא יובא דבר. עם הקובץ הזה יהיו בקטלוג לשנת {year} {offerings} היצעי קורסים ו-{groups} קבוצות.",
+  workspaceCatalogPreviewWarnings: "מה עלה בקובץ הזה ({count})",
+  workspaceCatalogDecline: "לא לייבא אותו",
+  workspacePreviewAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לגבי הקובץ הזה. דבר לא יובא.",
   workspaceCatalogNotACrawl: "הקובץ הזה אינו זחילה משוהם, ולכן הוא לא יובא.",
   workspaceCatalogBadYear: "זו אינה שנה אקדמית שהאפליקציה יכולה להשתמש בה, ולכן הקובץ לא יובא.",
   workspaceCatalogStoredUnreadable:
@@ -264,7 +275,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importWarnSemesterUnreadable: "{course}, קבוצה {group}: לא ניתן היה לקרוא את הסמסטר.",
   importWarnMeetingsOverlap: "{course}, קבוצה {group} ({lesson}; {semesters}): שניים מהמפגשים שלה חופפים: {first}, וגם {second}.",
   importWarnMeetingNoTime: "{course}, קבוצה {group} ({lesson}; {semesters}): מפגש אינו מסתיים אחרי שהוא מתחיל: {meeting}.",
-  importWarnGroupSuperseded: "{course}, קבוצה {group} ({lesson}; {semesters}) אינה מופיעה עוד בזחילה הזו, ולכן הוסרה.",
+  importWarnGroupSuperseded: "{course}, קבוצה {group} ({lesson}; {semesters}) אינה מופיעה עוד בזחילה הזו, ולכן הייבוא מסיר אותה.",
   importWarnUnusualNumber: "{course} הוא מספר קורס חריג. הוא יובא כפי שהוא.",
   importWarnNumberUnreadable: "לא ניתן היה לקרוא את ״{code}״ כמספר קורס.",
   importWarnDetailKey: "לא ניתן היה להתאים לקורס את הפרטים שתחת ״{key}״.",

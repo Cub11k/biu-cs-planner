@@ -4,6 +4,7 @@ import {
   importCrawl,
   listCatalogs,
   listOfferings,
+  previewCrawl,
   readCourses,
   type CatalogRefused,
   type QueryWarning,
@@ -25,8 +26,40 @@ function catalogNotServed(c: Context, result: CatalogRefused | { kind: "read"; w
   return c.json({ warnings: result.warnings }, 404);
 }
 
+/** Reads a request's year and Raw Crawl and answers with what `use` makes of them. */
+async function answerCrawl(c: Context, workspace: Workspace, use: typeof importCrawl | typeof previewCrawl) {
+  const year = yearSchema.safeParse(c.req.param("year"));
+  if (!year.success) return c.json({ error: "bad-year" }, 400);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "body-not-json" }, 400);
+  }
+  if (hasDangerousKey(body)) return c.json({ error: "unsafe-keys" }, 400);
+
+  const crawl = rawCrawlSchema.safeParse(body);
+  // every part of a Raw Crawl is optional, so an object with none of them parses too: it is
+  // another kind of file, and importing it would store a Catalog of nothing (#460)
+  if (!crawl.success || !(crawl.data.rows ?? crawl.data.details ?? crawl.data.sections)) {
+    return c.json({ error: "not-a-raw-crawl" }, 400);
+  }
+
+  const result = await use(workspace, crawl.data, { academicYear: year.data });
+  if (!result.stored) {
+    // the reason alone leaves the student nothing to act on, so the Warnings
+    // explaining what is wrong with the stored file travel with it
+    return c.json(
+      result.fileWarnings ? { reason: result.reason, warnings: result.fileWarnings } : { reason: result.reason },
+      409,
+    );
+  }
+  return c.json({ summary: result.summary, warnings: result.warnings });
+}
+
 /**
- * The Catalog routes: the years the Workspace holds a Catalog for, importing a year's Raw Crawl,
+ * The Catalog routes: the years the Workspace holds a Catalog for, previewing and importing a year's Raw Crawl,
  * the Offerings of a Semester and of one Course, and the Courses the Plan and Progress screens name.
  */
 export function catalogRoutes(workspace: Workspace) {
@@ -41,45 +74,13 @@ export function catalogRoutes(workspace: Workspace) {
       return c.json({ catalogs: result.catalogs });
     })
 
-    .post(
-      "/api/catalog/:year/import",
-      capped,
-      async (c) => {
-        const year = yearSchema.safeParse(c.req.param("year"));
-        if (!year.success) return c.json({ error: "bad-year" }, 400);
+    /**
+     * What an import of this Raw Crawl would leave in the year's Catalog, and nothing written (#478).
+     * A path of its own rather than a flag on the import, so a request that gets it wrong writes nothing.
+     */
+    .post("/api/catalog/:year/preview", capped, (c) => answerCrawl(c, workspace, previewCrawl))
 
-        let body: unknown;
-        try {
-          body = await c.req.json();
-        } catch {
-          return c.json({ error: "body-not-json" }, 400);
-        }
-        if (hasDangerousKey(body)) return c.json({ error: "unsafe-keys" }, 400);
-
-        const crawl = rawCrawlSchema.safeParse(body);
-        // every part of a Raw Crawl is optional, so an object with none of them parses too: it is
-        // another kind of file, and importing it would store a Catalog of nothing (#460)
-        if (!crawl.success || !(crawl.data.rows ?? crawl.data.details ?? crawl.data.sections)) {
-          return c.json({ error: "not-a-raw-crawl" }, 400);
-        }
-
-        const result = await importCrawl(workspace, crawl.data, {
-          academicYear: year.data,
-        });
-        if (!result.stored) {
-          // the reason alone leaves the student nothing to act on, so the Warnings
-          // explaining what is wrong with the stored file travel with it
-          return c.json(
-            result.fileWarnings
-              ? { reason: result.reason, warnings: result.fileWarnings }
-              : { reason: result.reason },
-            409,
-          );
-        }
-
-        return c.json({ summary: result.summary, warnings: result.warnings });
-      },
-    )
+    .post("/api/catalog/:year/import", capped, (c) => answerCrawl(c, workspace, importCrawl))
 
     /**
      * The Courses the Plan and Progress screens name (#292, #462): each one's name and credits, from the

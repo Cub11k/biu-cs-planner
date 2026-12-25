@@ -230,6 +230,17 @@ export function WorkspaceScreen({
     });
   };
 
+  /** A preview writes nothing, so no act waits for one; it says only a refusal, and returns nothing otherwise. */
+  const runPreview = (work: () => Promise<Imported | undefined>): void => {
+    onActed();
+    retireAccounts();
+    void work().then((refused) => {
+      if (refused === undefined) return;
+      setImported(refused);
+      setAsked((count) => count + 1);
+    });
+  };
+
   const said = backupsSaid(language, backups, tokenHeld);
   const served = backups.kind === "served" ? backups : undefined;
   const folder = status?.kind === "served" ? status.status : undefined;
@@ -292,9 +303,10 @@ export function WorkspaceScreen({
 
         <CatalogImport
           {...importProps}
+          onPreview={runPreview}
           held={catalogs}
           today={today}
-          imported={imported?.of === "catalog" ? imported : undefined}
+          imported={imported?.of === "requirements" ? undefined : imported}
         />
         <RequirementsImport
           {...importProps}
