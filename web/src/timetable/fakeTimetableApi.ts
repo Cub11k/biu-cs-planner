@@ -10,7 +10,7 @@
  * tested there; this holds only as much of them as a page can see.
  *
  * It holds the Fall 2027 Timetable on the object it returns, and any other Semester in `semesters`,
- * so the Semester tabs can be tested against Timetables that differ (#418), and serves each
+ * so the Semester menu can be tested against Timetables that differ (#418), and serves each
  * Semester's exam period as a test sets it (#419) — the check itself is `core`'s.
  *
  * Test-only. It lives beside the screen because three browser test files share it.

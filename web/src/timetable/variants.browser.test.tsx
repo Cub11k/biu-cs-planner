@@ -16,6 +16,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { openCourse, openMenu, variantAction } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakeVariant } from "./fakeTimetableApi.ts";
 import type { GroupPick } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -135,10 +136,13 @@ const tab = (mounted: HTMLElement, name: string): HTMLButtonElement => {
   return found;
 };
 
-const action = (mounted: HTMLElement, which: string): HTMLButtonElement => {
-  const found = mounted.querySelector<HTMLButtonElement>(`button[data-variant-action="${which}"]`);
-  if (found === null) throw new Error(`no ${which} control`);
-  return found;
+/** Presses one item of the Variant menu. */
+const press = async (mounted: HTMLElement, which: string): Promise<void> => (await variantAction(mounted, which)).click();
+
+/** Gives the Variant shown another name, in the menu's field. */
+const rename = async (mounted: HTMLElement, to: string): Promise<void> => {
+  await userEvent.fill(await nameField(mounted), to);
+  await press(mounted, "save");
 };
 
 /** The groups drawn in ink on the week, by number. */
@@ -149,13 +153,9 @@ const inked = (mounted: HTMLElement): string[] =>
 
 const until = (check: () => void) => vi.waitFor(check);
 
-/** The naming field, once the form a click opened has rendered. */
-const nameField = (mounted: HTMLElement): Promise<HTMLInputElement> =>
-  vi.waitFor(() => {
-    const found = mounted.querySelector<HTMLInputElement>("form input");
-    if (found === null) throw new Error("the naming form did not open");
-    return found;
-  });
+/** The name of the Variant shown, in its menu. */
+const nameField = async (mounted: HTMLElement): Promise<HTMLInputElement> =>
+  (await openMenu(mounted, "variant")).querySelector<HTMLInputElement>("[data-variant-name]")!;
 
 const saves = () => fake.sent.filter((request) => request.method !== "GET");
 
@@ -188,7 +188,8 @@ it("picks into the Variant shown, naming it", async () => {
   tab(mounted, "A").click();
   await until(() => expect(selectedTab(mounted)).toBe("A"));
 
-  // a click on ink removes the Pick
+  // with its Course open, a click on ink removes the Pick
+  await openCourse(mounted, "89-110");
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
 
   await until(() => expect(inked(mounted)).toEqual([]));
@@ -196,13 +197,13 @@ it("picks into the Variant shown, naming it", async () => {
   expect(fake.variants.find((v) => v.name === "B")?.picks).toHaveLength(1);
 });
 
-it("creates a Variant with the name typed, and shows it", async () => {
+it("creates a Variant and shows it, and the name typed for it is the next step", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "create").click();
-  await userEvent.fill(await nameField(mounted), "Sunday off");
-  action(mounted, "save").click();
+  await press(mounted, "create");
+  await until(() => expect(selectedTab(mounted)).toBe("C"));
+  await rename(mounted, "Sunday off");
 
   await until(() => expect(selectedTab(mounted)).toBe("Sunday off"));
   expect(tabNames(mounted)).toEqual(["A", "B", "Sunday off"]);
@@ -210,27 +211,28 @@ it("creates a Variant with the name typed, and shows it", async () => {
   expect(saves()[0]).toMatchObject({
     method: "POST",
     pathname: "/api/timetable/2027/fall/variants",
-    body: { name: "Sunday off", basedOn: "v0" },
+    body: { basedOn: "v0" },
   });
+  expect(saves()[1]).toMatchObject({ body: { variant: "C", name: "Sunday off" } });
 });
 
-it("creates a Variant named by the server when the name is left empty", async () => {
+it("sends no name left empty, and none that is the name it has", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "create").click();
-  await nameField(mounted);
-  action(mounted, "save").click();
-
-  await until(() => expect(selectedTab(mounted)).toBe("C"));
-  expect(saves()[0]?.body).toEqual({ basedOn: "v0" });
+  const field = await nameField(mounted);
+  expect((await variantAction(mounted, "save")).disabled).toBe(true);
+  await userEvent.fill(field, "  ");
+  expect((await variantAction(mounted, "save")).disabled).toBe(true);
+  await userEvent.type(field, "{Enter}");
+  expect(saves()).toEqual([]);
 });
 
 it("duplicates the Variant shown, Picks and all, and shows the copy", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "duplicate").click();
+  await press(mounted, "duplicate");
 
   await until(() => expect(selectedTab(mounted)).toBe("C"));
   expect(tabNames(mounted)).toEqual(["A", "B", "C"]);
@@ -242,11 +244,8 @@ it("renames the Variant shown, starting from its name", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "rename").click();
-  const input = await nameField(mounted);
-  expect(input.value).toBe("B");
-  await userEvent.fill(input, "Mornings");
-  action(mounted, "save").click();
+  expect((await nameField(mounted)).value).toBe("B");
+  await rename(mounted, "Mornings");
 
   await until(() => expect(selectedTab(mounted)).toBe("Mornings"));
   expect(tabNames(mounted)).toEqual(["A", "Mornings"]);
@@ -257,9 +256,7 @@ it("says, as a Warning, that a name is already used, and keeps the edit", async 
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "rename").click();
-  await userEvent.fill(await nameField(mounted), "A");
-  action(mounted, "save").click();
+  await rename(mounted, "A");
 
   await until(() =>
     expect(mounted.textContent).toContain(t("en", "variantNameNotUnique", { name: "A" })),
@@ -272,19 +269,19 @@ it("marks the Variant shown as primary, and the mark moves", async () => {
   tab(mounted, "A").click();
   await until(() => expect(selectedTab(mounted)).toBe("A"));
 
-  action(mounted, "primary").click();
+  await press(mounted, "primary");
 
   await until(() => expect(primaryTab(mounted)).toBe("A"));
   expect(tabs(mounted).filter((candidate) => candidate.dataset.primary === "true")).toHaveLength(1);
   // the primary cannot be made primary again, so the control says so
-  expect(action(mounted, "primary").disabled).toBe(true);
+  expect((await variantAction(mounted, "primary")).disabled).toBe(true);
 });
 
 it("deletes the Variant shown, and lands on the primary that is left", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  action(mounted, "delete").click();
+  await press(mounted, "delete");
 
   await until(() => expect(tabNames(mounted)).toEqual(["A"]));
   expect(selectedTab(mounted)).toBe("A");
@@ -327,7 +324,7 @@ it("refuses a Variant edit made on a stale page, and says so", async () => {
   await until(() => expect(selectedTab(mounted)).toBe("B"));
   fake.changeUnderneath = true;
 
-  action(mounted, "duplicate").click();
+  await press(mounted, "duplicate");
 
   await until(() => expect(mounted.textContent).toContain(t("en", "picksStale")));
   expect(fake.variants.map((v) => v.name)).toEqual(["A", "B"]);
@@ -367,7 +364,7 @@ it("draws the tabs right to left in Hebrew, with every word around the names tra
   // the first Variant in file order is the start of the row, which is the right in Hebrew
   expect(first!.left).toBeGreaterThan(second!.left);
   expect(tab(mounted, "B").textContent).toContain(t("he", "variantPrimaryMark"));
-  expect(action(mounted, "create").textContent).toBe(t("he", "variantNew"));
+  expect((await variantAction(mounted, "create")).textContent).toBe(t("he", "variantNew"));
 });
 
 /**
@@ -378,8 +375,7 @@ it("makes the week the tabpanel the tabs control, labelled by the tab shown", as
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
 
-  // the innermost: the Semester tabs' panel holds this one (#418)
-  const panel = [...mounted.querySelectorAll<HTMLElement>('[role="tabpanel"]')].at(-1) ?? null;
+  const panel = mounted.querySelector<HTMLElement>('[role="tabpanel"]');
   expect(panel).not.toBeNull();
   expect(panel!.contains(mounted.querySelector(".day-column"))).toBe(true);
   for (const each of tabs(mounted)) expect(each.getAttribute("aria-controls")).toBe(panel!.id);
@@ -399,15 +395,10 @@ it("makes the week the tabpanel the tabs control, labelled by the tab shown", as
 it("opens and edits each of two Variants that share a name", async () => {
   const mounted = await openWeek();
   await until(() => expect(selectedTab(mounted)).toBe("B"));
-  const rename = async (to: string): Promise<void> => {
-    action(mounted, "rename").click();
-    await userEvent.fill(await nameField(mounted), to);
-    action(mounted, "save").click();
-  };
   const selected = (): number[] =>
     tabs(mounted).flatMap((each, index) => (each.getAttribute("aria-selected") === "true" ? [index] : []));
 
-  await rename("A");
+  await rename(mounted, "A");
   await until(() => expect(tabNames(mounted)).toEqual(["A", "A"]));
   expect(mounted.textContent).toContain(t("en", "variantNameNotUnique", { name: "A" }));
   // the renamed one is the one shown, and only it
@@ -424,7 +415,7 @@ it("opens and edits each of two Variants that share a name", async () => {
   expect(fake.sent.some((request) => request.search === "?variant=A&position=1")).toBe(true);
 
   // the second, edited: renamed out of the collision, its Picks with it
-  await rename("C");
+  await rename(mounted, "C");
   await until(() => expect(tabNames(mounted)).toEqual(["A", "C"]));
   expect(fake.variants.map((v) => [v.name, v.picks.map((p) => p.groupNumber)])).toEqual([
     ["A", ["01"]],
@@ -432,11 +423,11 @@ it("opens and edits each of two Variants that share a name", async () => {
   ]);
 
   // and back into it, then the first, edited
-  await rename("A");
+  await rename(mounted, "A");
   await until(() => expect(tabNames(mounted)).toEqual(["A", "A"]));
   tabs(mounted)[0]!.click();
   await until(() => expect(selected()).toEqual([0]));
-  await rename("Z");
+  await rename(mounted, "Z");
   await until(() => expect(tabNames(mounted)).toEqual(["Z", "A"]));
   expect(fake.variants.map((v) => [v.name, v.picks.map((p) => p.groupNumber)])).toEqual([
     ["Z", ["01"]],
@@ -517,12 +508,7 @@ async function chooseBeforeTheRead(group: string): Promise<HTMLElement> {
   document.body.append(mounted);
   root = createRoot(mounted);
   render("en", 0);
-  const course = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("aside button")].find((b) => b.textContent?.includes("89-110"));
-    if (found === undefined) throw new Error("no Course to choose");
-    return found as HTMLButtonElement;
-  });
-  course.click();
+  await openCourse(mounted, "89-110");
   (await vi.waitFor(() => tileOf(mounted, group))).click();
   return mounted;
 }
@@ -561,12 +547,7 @@ it.each([
 });
 
 /** Presses New variant or Duplicate, leaving the name to the server, which calls it C. */
-async function makeAnother(mounted: HTMLElement, which: "create" | "duplicate"): Promise<void> {
-  action(mounted, which).click();
-  if (which === "duplicate") return;
-  await nameField(mounted);
-  action(mounted, "save").click();
-}
+const makeAnother = (mounted: HTMLElement, which: "create" | "duplicate"): Promise<void> => press(mounted, which);
 
 /** #451: a save that landed with no week to show still says which Variant it made. */
 it.each(["create", "duplicate"] as const)("shows the Variant made when its %s is answered with no view", async (which) => {
@@ -660,9 +641,9 @@ const stepButton = (mounted: HTMLElement, which: "undo" | "redo"): HTMLButtonEle
 async function openWithTwoEdits(): Promise<HTMLElement> {
   const mounted = await openWeek();
   await until(() => expect(inked(mounted)).toEqual(["02"]));
+  await openCourse(mounted, "89-110");
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
   await until(() => expect(inked(mounted)).toEqual([]));
-  [...mounted.querySelectorAll<HTMLElement>("aside button, div button")].find((b) => b.textContent?.includes("89-110 ·"))!.click();
   (await vi.waitFor(() => tileOf(mounted, "01"))).click();
   await until(() => expect(inked(mounted)).toEqual(["01"]));
   await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
@@ -767,7 +748,7 @@ it("sends a click held behind an undo that did nothing, on the revision still sh
 it("replaces the Group an undo put back with the one clicked before it was read", async () => {
   const mounted = await openWeek();
   await until(() => expect(inked(mounted)).toEqual(["02"]));
-  [...mounted.querySelectorAll<HTMLElement>("aside button")].find((b) => b.textContent?.includes("89-110 · 3"))!.click();
+  await openCourse(mounted, "89-110");
   (await vi.waitFor(() => tileOf(mounted, "01"))).click();
   await until(() => expect(inked(mounted)).toEqual(["01"]));
   await until(() => expect(stepButton(mounted, "undo").disabled).toBe(false));
@@ -791,9 +772,7 @@ it.each([false, true])("stays on a Variant renamed while its own tab was pressed
   let release = (): void => {};
   fake.saveGate = new Promise((resolve) => (release = resolve));
   fake.noViewNext = noView;
-  action(mounted, "rename").click();
-  await userEvent.fill(await nameField(mounted), "X");
-  action(mounted, "save").click();
+  await rename(mounted, "X");
   await until(() => expect(saves()).toHaveLength(1));
   tab(mounted, "A").click();
 

@@ -15,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { addCourse, catalogRow, openCourse, showCourses } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakeVariant } from "./fakeTimetableApi.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
@@ -96,11 +97,9 @@ async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   document.body.append(mounted);
   root = createRoot(mounted);
   render(language, 0);
-  // the Tray is drawn once the State File has been read, and the Add control once the Catalog is
+  // the Courses are listed once the State File has been read
   await vi.waitFor(() => {
-    if (mounted.querySelector("button[data-tray-add]:not([disabled])") === null) {
-      throw new Error("the Catalog and the Tray are not both there yet");
-    }
+    if (mounted.querySelector('[data-generator="toggle"]:not([disabled])') === null) throw new Error("the Tray is not there yet");
   });
   return mounted;
 }
@@ -113,14 +112,11 @@ const entry = (mounted: HTMLElement, courseNumber: string): HTMLElement | null =
 const trayCourses = (mounted: HTMLElement): string[] =>
   [...mounted.querySelectorAll<HTMLElement>(".tray-entry")].map((li) => li.dataset.course ?? "");
 
-/** Each chip of a Tray entry, as "Lesson Type: Group" or "Lesson Type: —" while missing. */
-const chips = (mounted: HTMLElement, courseNumber: string): string[] =>
-  [...(entry(mounted, courseNumber)?.querySelectorAll<HTMLElement>(".tray-chip") ?? [])].map(
-    (chip) => `${chip.dataset.lessonType}:${chip.classList.contains("is-filled") ? chip.textContent?.split(" ").at(-1) : "—"}`,
-  );
-
-const incomplete = (mounted: HTMLElement, courseNumber: string): boolean =>
-  entry(mounted, courseNumber)?.querySelector(".tray-incomplete") !== null;
+/** What a row says is picked of its Course, and what it still needs. */
+const says = (mounted: HTMLElement, courseNumber: string): [picked: string, needs: string | null | undefined] => [
+  entry(mounted, courseNumber)?.querySelector("button .block")?.textContent ?? "no row",
+  entry(mounted, courseNumber)?.querySelector("button > .tag")?.textContent,
+];
 
 const tile = (mounted: HTMLElement, detail: string): HTMLElement => {
   const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].find((candidate) =>
@@ -130,27 +126,26 @@ const tile = (mounted: HTMLElement, detail: string): HTMLElement => {
   return found;
 };
 
-const addButton = (mounted: HTMLElement, courseNumber: string): HTMLButtonElement =>
-  mounted.querySelector<HTMLButtonElement>(`button[data-tray-add="${courseNumber}"]`)!;
-
-it("says the Tray is empty, and adds a Course from the Catalog with every chip empty", async () => {
+it("says there are no Courses, and adds one from the Catalog with nothing picked", async () => {
   const mounted = await openWeek();
   expect(mounted.textContent).toContain(t("en", "trayEmpty"));
 
-  addButton(mounted, "89-110").click();
+  await addCourse(mounted, "89-110");
 
+  // the Course just added is open, its Groups on the week
+  await until(() => tile(mounted, "89-110 · Lecture · 01"));
+  await until(() => expect(fake.labels).toHaveLength(1));
+  await showCourses(mounted);
   await until(() => expect(trayCourses(mounted)).toEqual(["89-110"]));
   expect(fake.sent.find((request) => request.method === "POST")).toMatchObject({
     pathname: "/api/timetable/2027/fall/tray",
     body: { courseNumber: "89-110", basedOn: "v0" },
   });
-  expect(chips(mounted, "89-110")).toEqual(["הרצאה:—", "תרגיל:—"]);
-  expect(incomplete(mounted, "89-110")).toBe(true);
+  expect(says(mounted, "89-110")).toEqual([t("en", "trayNothingPicked"), "Pick a lecture"]);
   expect(entry(mounted, "89-110")?.textContent).toContain("Introduction to Computer Science");
-  // added is added: the control has nothing left to do for this Course
-  expect(addButton(mounted, "89-110").disabled).toBe(true);
-  // and the Course just added is the one whose Groups are on the week
-  await until(() => tile(mounted, "89-110 · Lecture · 01"));
+  // added is added: the search has nothing left to do for this Course
+  const row = await catalogRow(mounted, "89-110");
+  expect(row.querySelector<HTMLButtonElement>("[data-tray-add]")!.disabled).toBe(true);
 });
 
 it("keeps a Course added when the week is read again", async () => {
@@ -166,7 +161,7 @@ it("keeps a Course added when the week is read again", async () => {
   expect(trayCourses(mounted)).toEqual(["89-210"]);
 });
 
-it("shows a Tray entry's Groups as pencil options when it is selected", async () => {
+it("shows a Course's Groups as pencil options when its row is pressed", async () => {
   setUp([{ name: "A", primary: true, picks: [], tray: ["89-210"] }]);
   const mounted = await openWeek();
   await until(() => expect(trayCourses(mounted)).toEqual(["89-210"]));
@@ -177,24 +172,28 @@ it("shows a Tray entry's Groups as pencil options when it is selected", async ()
     const option = tile(mounted, "89-210 · Lecture · 01");
     expect(option.classList.contains("is-picked")).toBe(false);
   });
-  expect(entry(mounted, "89-210")!.querySelector("button")!.getAttribute("aria-pressed")).toBe("true");
+  expect(mounted.querySelector('[data-course-panel="89-210"]')).not.toBeNull();
 });
 
-it("fills a chip when its Lesson Type is picked, and clears the incomplete mark once all are", async () => {
+it("says what is picked and what is next, until every Lesson Type is", async () => {
   const mounted = await openWeek();
-  addButton(mounted, "89-110").click();
-  // The entry, not the tile: the add selects the Course at once, so its Groups are on the week
+  await addCourse(mounted, "89-110");
+  // The answer, not the tile: the add opens the Course at once, so its Groups are on the week
   // before the add's answer is. A Pick sent then is based on the revision the add is spending,
   // and comes back refused as stale (#396).
-  await until(() => expect(trayCourses(mounted)).toEqual(["89-110"]));
+  await until(() => expect(mounted.querySelector("[data-tray-remove]")).not.toBeNull());
 
   tile(mounted, "89-110 · Lecture · 01").click();
-  await until(() => expect(chips(mounted, "89-110")).toEqual(["הרצאה:01", "תרגיל:—"]));
-  expect(incomplete(mounted, "89-110")).toBe(true);
+  await until(() => expect(tile(mounted, "89-110 · Lecture · 01").classList.contains("is-picked")).toBe(true));
+  await showCourses(mounted);
+  await until(() => expect(says(mounted, "89-110")).toEqual(["Lecture 01", "Pick a tirgul"]));
 
+  entry(mounted, "89-110")!.querySelector("button")!.click();
+  await until(() => tile(mounted, "89-110 · Tirgul · 03"));
   tile(mounted, "89-110 · Tirgul · 03").click();
-  await until(() => expect(chips(mounted, "89-110")).toEqual(["הרצאה:01", "תרגיל:03"]));
-  expect(incomplete(mounted, "89-110")).toBe(false);
+  await until(() => expect(tile(mounted, "89-110 · Tirgul · 03").classList.contains("is-picked")).toBe(true));
+  await showCourses(mounted);
+  await until(() => expect(says(mounted, "89-110")).toEqual(["Lecture 01, Tirgul 03", `✓${t("en", "trayReady")}`]));
   expect(entry(mounted, "89-110")?.dataset.complete).toBe("true");
 });
 
@@ -217,7 +216,7 @@ it("puts a Course picked but never added in the Tray, because it is on the week"
   const mounted = await openWeek();
 
   await until(() => expect(trayCourses(mounted)).toEqual(["89-210"]));
-  expect(chips(mounted, "89-210")).toEqual(["הרצאה:01"]);
+  expect(says(mounted, "89-210")[0]).toBe("Lecture 01");
 });
 
 it("removes a Course with its Picks, and its Groups leave the week", async () => {
@@ -239,8 +238,10 @@ it("removes a Course with its Picks, and its Groups leave the week", async () =>
   const mounted = await openWeek();
   await until(() => expect(tile(mounted, "89-110 · Lecture · 01").classList.contains("is-picked")).toBe(true));
 
-  mounted.querySelector<HTMLButtonElement>('button[data-tray-remove="89-110"]')!.click();
+  (await openCourse(mounted, "89-110")).querySelector<HTMLButtonElement>('[data-tray-remove="89-110"]')!.click();
 
+  // the panel closes with its Course, and the list has the place back
+  await until(() => expect(mounted.querySelector("[data-add-course]")).not.toBeNull());
   await until(() => expect(trayCourses(mounted)).toEqual([]));
   expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(0);
   expect(fake.sent.find((request) => request.method === "DELETE")).toMatchObject({
@@ -255,10 +256,9 @@ it("lists a Course this Semester's Catalog does not have, saying what is not kno
   const mounted = await openWeek();
 
   await until(() => expect(trayCourses(mounted)).toEqual(["89-999"]));
-  expect(entry(mounted, "89-999")?.textContent).toContain(t("en", "trayChipsUnknown"));
+  // and never that a Group is to be picked: what it needs is not known, so nothing is known to be missing
+  expect(says(mounted, "89-999")[1]).toBe(t("en", "trayNotInCatalog"));
   expect(entry(mounted, "89-999")?.dataset.complete).toBe("unknown");
-  // no incomplete mark: what it needs is not known, so nothing is known to be missing
-  expect(incomplete(mounted, "89-999")).toBe(false);
 });
 
 it("gives each Variant its own Tray", async () => {
@@ -274,15 +274,15 @@ it("gives each Variant its own Tray", async () => {
   await until(() => expect(trayCourses(mounted)).toEqual(["89-210"]));
 });
 
-it("draws the Tray in Hebrew, its chips named in Hebrew", async () => {
+it("lists the Courses in Hebrew, what they need said in Hebrew", async () => {
   setUp([{ name: "A", primary: true, picks: [], tray: ["89-110"] }]);
   const mounted = await openWeek("he");
 
   await until(() => expect(trayCourses(mounted)).toEqual(["89-110"]));
   expect(mounted.textContent).toContain(t("he", "trayHeading"));
   expect(entry(mounted, "89-110")?.textContent).toContain("מבוא למדעי המחשב");
-  expect(entry(mounted, "89-110")?.textContent).toContain(t("he", "lessonTirgul"));
-  expect(entry(mounted, "89-110")?.textContent).toContain(t("he", "trayIncomplete"));
+  expect(entry(mounted, "89-110")?.textContent).toContain(t("he", "trayNothingPicked"));
+  expect(says(mounted, "89-110")[1]).toBe(t("he", "trayPick", { lessonType: t("he", "lessonLecture") }));
 });
 
 /** A Course with two Offerings in Fall (#459), whose untimed Group both number 01. */
@@ -328,20 +328,21 @@ const addsOf = (mounted: HTMLElement, courseNumber: string): HTMLButtonElement[]
   ...mounted.querySelectorAll<HTMLButtonElement>(`button[data-tray-add="${courseNumber}"]`),
 ];
 
-it("lists exactly the rows a search matches, however often it changes, with a Course of two Offerings", async () => {
+it("lists a Course of two Offerings once, however often the search changes", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   fake.restore();
   fake = installFakeApi({ offerings: [PROJECT, INTRO, PROJECT_FALL, DATA] });
   const mounted = await openWeek();
   const listed = (): string[] =>
-    [...mounted.querySelectorAll<HTMLElement>("button[data-tray-add]")].map((button) => button.dataset.trayAdd!);
+    [...mounted.querySelectorAll<HTMLElement>("[data-catalog-course]")].map((row) => row.dataset.catalogCourse!);
+  await catalogRow(mounted, "89-100");
 
   for (const [text, rows] of [
     ["89-210", ["89-210"]],
-    ["", ["89-100", "89-110", "89-100", "89-210"]],
-    ["89-1", ["89-100", "89-110", "89-100"]],
+    ["", ["89-100", "89-110", "89-210"]],
+    ["89-1", ["89-100", "89-110"]],
     ["89-2", ["89-210"]],
-    ["tutoring", ["89-100", "89-100"]],
+    ["tutoring", ["89-100"]],
   ] as const) {
     search(mounted, text);
     await until(() => expect(listed()).toEqual(rows));
@@ -354,10 +355,12 @@ it("bases every Add in the list on the revision shown, with a Course of two Offe
   fake.restore();
   fake = installFakeApi({ offerings: [PROJECT, INTRO, PROJECT_FALL, DATA] });
   const mounted = await openWeek();
+  await catalogRow(mounted, "89-210");
   search(mounted, "89-210");
   await until(() => expect(addsOf(mounted, "89-110")).toHaveLength(0));
   addsOf(mounted, "89-210")[0]!.click();
-  await until(() => expect(trayCourses(mounted)).toEqual(["89-210"]));
+  await until(() => expect(fake.labels).toHaveLength(1));
+  await catalogRow(mounted, "89-100");
   search(mounted, "tutoring");
   await until(() => expect(addsOf(mounted, "89-210")).toHaveLength(0));
 
@@ -365,6 +368,8 @@ it("bases every Add in the list on the revision shown, with a Course of two Offe
   addsOf(mounted, "89-100")[0]!.click();
   await until(() => expect(fake.sent.filter((request) => request.method === "POST")).toHaveLength(2));
   expect(fake.sent.filter((request) => request.method === "POST").at(-1)!.body).toMatchObject({ basedOn: "v1" });
+  await until(() => expect(fake.labels).toHaveLength(2));
+  await showCourses(mounted);
   await until(() => expect(trayCourses(mounted)).toEqual(["89-210", "89-100"]));
 });
 
@@ -373,7 +378,7 @@ it("draws the Groups of every Offering of the Course chosen, and picks one of th
   fake.restore();
   fake = installFakeApi({ offerings: [PROJECT, PROJECT_FALL] });
   const mounted = await openWeek();
-  [...mounted.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Tutoring Project"))!.click();
+  await openCourse(mounted, "89-100");
 
   await until(() => tile(mounted, "· 03"));
   tile(mounted, "· 02");
@@ -397,7 +402,7 @@ it("keeps the focus on an untimed Group that picking moves up the strip", async 
   fake.restore();
   fake = installFakeApi({ offerings: [{ ...PROJECT, groups: [PROJECT.groups[0]!, { ...PROJECT.groups[0]!, number: "05" }] }] });
   const mounted = await openWeek();
-  [...mounted.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.includes("Tutoring Project"))!.click();
+  await openCourse(mounted, "89-100");
   const fifth = await vi.waitFor(() => {
     const found = [...mounted.querySelectorAll<HTMLElement>(".untimed .tile")].find((tile) => tile.textContent?.includes("· 05"));
     if (found === undefined) throw new Error("no untimed Group 05");

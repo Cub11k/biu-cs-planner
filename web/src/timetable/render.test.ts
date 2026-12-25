@@ -76,6 +76,9 @@ const week = (
             : courseNumber,
       }),
       ...(options.clashing === undefined ? {} : { clashing: options.clashing }),
+      open: offer?.courseNumber,
+      onHighlight: () => {},
+      onOpen: () => {},
       onPick: () => {},
     }),
   );
@@ -212,7 +215,7 @@ it("flips the whole screen to right-to-left in Hebrew", () => {
 
   expect(hebrew).toContain('dir="rtl"');
   expect(hebrew).toContain("מערכת שעות");
-  expect(hebrew).toContain("בחרו קורס");
+  expect(hebrew).toContain("הוספת קורס");
 
   const english = renderToStaticMarkup(
     createElement(TimetableScreen, { language: "en", onLanguage: () => {} }),
@@ -287,8 +290,9 @@ it("counts one Group as one, in both languages", () => {
         language,
         offerings: [one],
         picks: [],
-        selected: undefined,
-        onSelect: () => {},
+        added: new Set<string>(),
+        onOpen: () => {},
+        onAdd: undefined,
       }),
     );
 
@@ -307,8 +311,9 @@ it("says which Group is picked for a Course, beside the Course", () => {
       language: "en",
       offerings: [one],
       picks: [pick("הרצאה", "01", [["sunday", "10:00", "12:00"]])],
-      selected: undefined,
-      onSelect: () => {},
+      added: new Set<string>(),
+      onOpen: () => {},
+      onAdd: undefined,
     }),
   );
 

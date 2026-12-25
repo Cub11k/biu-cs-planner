@@ -49,6 +49,12 @@ export function lessonSlot(lessonType: string): LessonSlot {
   return SLOTS.get(lessonType.trim()) ?? "other";
 }
 
+/** Lecture, tirgul, lab, then the rest as they came: a crawl lists them in no order a student knows. */
+export const inLessonOrder = <T extends { lessonType: string }>(items: readonly T[]): T[] =>
+  [...items].sort(
+    (a, b) => LESSON_SLOTS.indexOf(lessonSlot(a.lessonType)) - LESSON_SLOTS.indexOf(lessonSlot(b.lessonType)),
+  );
+
 /**
  * The Lesson Type as the student should read it. Shoham publishes no English label, so a
  * known one is translated and an unknown one is shown as the Catalog wrote it — the same

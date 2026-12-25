@@ -22,6 +22,7 @@ import "./index.css";
 import { App } from "./App.tsx";
 import { t } from "./i18n/strings.ts";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 
 const ROOT = document.documentElement;
 
@@ -141,14 +142,7 @@ const said = (mounted: HTMLElement): string =>
 
 /** Chooses the fixture's Course, which puts its Group on the week as an option. */
 async function chooseCourse(mounted: HTMLElement): Promise<HTMLElement> {
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   return await vi.waitFor(() => {
     const found = mounted.querySelector<HTMLElement>(".day-column .tile");
     if (found === null) throw new Error("choosing the Course put no Meeting on the week");
@@ -233,11 +227,11 @@ it("says something when the Catalog's answer is a body it cannot read", async ()
   await vi.waitFor(() => {
     expect(mounted.textContent).toContain(t("en", "catalogAnswerUnreadable"));
   });
-  // The sidebar says that and only that. Asserted as the whole of it rather than as a list of
+  // The side pane says that and only that of the Catalog. Asserted as the whole of it rather than as a list of
   // sentences it must not contain: a negative assertion about a string built from a template
   // passes just as happily when the template was filled differently from the test's guess.
-  const aside = mounted.querySelector("aside");
-  expect(aside?.textContent).toBe(t("en", "catalogAnswerUnreadable"));
+  const account = mounted.querySelector("[data-catalog-account]");
+  expect(account?.textContent).toBe(t("en", "catalogAnswerUnreadable"));
 });
 
 /** Both sentences are in the translation files, in both languages, and are not each other. */
@@ -272,6 +266,6 @@ it("says the Catalog's unreadable sentence when the Offerings are served as {}",
   const mounted = mount();
 
   await vi.waitFor(() => {
-    expect(mounted.querySelector("aside")?.textContent).toBe(t("en", "catalogAnswerUnreadable"));
+    expect(mounted.querySelector("[data-catalog-account]")?.textContent).toBe(t("en", "catalogAnswerUnreadable"));
   });
 });

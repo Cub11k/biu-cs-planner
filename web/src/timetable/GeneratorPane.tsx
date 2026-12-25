@@ -3,10 +3,13 @@ import { api } from "../api.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { academicYearSpan } from "./calendar.ts";
 import { CatalogNotice } from "./CatalogPane.tsx";
-import type { Semester } from "./catalog.ts";
+import type { Offering, Semester } from "./catalog.ts";
+import { Dialog } from "./Dialog.tsx";
 import { fetchCandidates, type Candidate, type Candidates } from "./generator.ts";
-import { lessonTypeName } from "./lessonType.ts";
+import { inLessonOrder, lessonSlot, lessonTypeName } from "./lessonType.ts";
+import { SEMESTER_STRING } from "./SemesterMenu.tsx";
 import type { TimetableState } from "./TimetableNotices.tsx";
+import { hourRange, tilesFor, WEEK_DAYS } from "./week.ts";
 
 /** What became of "make a Variant of this": made, that candidate is gone, or refused as any edit is. */
 export type MadeAnswer = "made" | "gone" | "not-made";
@@ -17,11 +20,15 @@ export type GeneratorPaneProps = {
   semester: Semester;
   /** The Timetable on screen: the candidates are its Variant's, and are asked for again whenever it changes. */
   timetable: TimetableState;
+  /** This Semester's Offerings, which the small drawing of each week is made from. */
+  offerings: readonly Offering[];
   /** The Course name to show; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
   /** `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
   onMake: (choices: Candidate["choices"], basedOn: Candidates["version"]) => Promise<MadeAnswer>;
-  /** A candidate was gone, and the pane that would say so was closed or is about another Variant (#455). */
+  /** The screen's own notices, said in here once a candidate was pressed: the dialog covers their strip. */
+  notices: React.ReactNode;
+  /** A candidate was gone, and the dialog that would say so was closed or is about another Variant (#455). */
   onGoneUnseen: () => void;
 };
 
@@ -35,30 +42,36 @@ const sameVariant = (a: VariantShown, b: VariantShown): boolean =>
   a.variantName === b.variantName && a.variantPosition === b.variantPosition;
 
 /**
- * The Generator (#445; GLOSSARY.md), under the Variant tabs: a button that opens the ranked
- * candidates for the Variant shown, each with why it ranks where it does and a button that makes a
- * Variant of it. It ranks and checks nothing itself.
+ * The Generator (#445, #484; GLOSSARY.md), which the screen calls "Suggest a week": a button that opens
+ * the ranked candidates for the Variant shown in a dialog, each drawn small, with why it ranks where it
+ * does and a button that makes a Variant of it. It ranks and checks nothing itself.
  */
 export function GeneratorPane({
   language,
   academicYear,
   semester,
   timetable,
+  offerings,
   nameOf,
   onMake,
+  notices,
   onGoneUnseen,
 }: GeneratorPaneProps): React.JSX.Element {
-  const paneId = useId();
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<Read | undefined>(undefined);
   const [making, setMaking] = useState(false);
+  /** A candidate was pressed since the dialog opened, so the screen's notices are about that press. */
+  const [pressed, setPressed] = useState(false);
   /** The Variant whose candidate could not be made, so the sentence is not said over another's list. */
   const [gone, setGone] = useState<Shown | undefined>(undefined);
-  const opener = useRef<HTMLButtonElement>(null);
+  const said = useRef<HTMLDivElement>(null);
+  const told = useRef<HTMLDivElement>(null);
   const shown = timetable.kind === "served" ? timetable : undefined;
-  /** The Variant the pane is open over as of now, for an answer that comes back after the press. */
+  /** The Variant the dialog is open over as of now, for an answer that comes back after the press. */
   const openOver = useRef<Shown | undefined>(undefined);
   openOver.current = open ? shown : undefined;
+  // with no week to suggest for, the dialog is gone, and must not come back by itself with the next one
+  if (open && shown === undefined) setOpen(false);
 
   useEffect(() => {
     if (!open || shown === undefined) return;
@@ -83,58 +96,64 @@ export function GeneratorPane({
   const found = about?.answer;
   const noCatalog = found !== undefined && (found.catalogRefused !== null || found.catalogWarnings.length > 0);
 
-  const toggle = (): void => {
-    setOpen(!open);
+  const show = (to: boolean): void => {
+    setOpen(to);
+    setPressed(false);
     setRead(undefined);
     setGone(undefined);
   };
 
   const make = (choices: Candidate["choices"], basedOn: Candidates["version"]): void => {
     setMaking(true);
+    setPressed(true);
     setGone(undefined);
     void onMake(choices, basedOn).then((answer) => {
       setMaking(false);
       setGone(answer === "gone" ? shown : undefined);
       const over = openOver.current;
       if (answer === "gone" && !(over !== undefined && shown !== undefined && sameVariant(over, shown))) onGoneUnseen();
-      // the button pressed is disabled or gone by now, and would leave the focus nowhere
-      opener.current?.focus();
-      if (answer !== "made") return;
-      // the week of the Variant just made is what the student asked for, so the pane gives way to it
+      if (answer !== "made") {
+        // the button pressed is disabled or gone by now, and would leave the focus nowhere
+        (answer === "gone" ? said.current : told.current?.querySelector<HTMLElement>("[role=status]"))?.focus();
+        return;
+      }
+      // the week of the Variant just made is what the student asked for, so the dialog gives way to it
       setOpen(false);
       setRead(undefined);
     });
   };
 
   return (
-    <div className="border-b border-rule bg-paper px-4 py-1.5 text-sm">
+    <>
       <button
-        ref={opener}
         type="button"
         data-generator="toggle"
-        aria-expanded={open}
-        aria-controls={paneId}
         disabled={shown === undefined}
-        onClick={toggle}
-        className="variant-action"
+        onClick={() => show(true)}
+        className="button is-main"
       >
         {t(language, "generatorOpen")}
       </button>
       {open && shown !== undefined && (
-        <section id={paneId} aria-labelledby={`${paneId}-heading`} data-generator="pane" className="mt-2 max-h-72 overflow-auto">
-          <h2 id={`${paneId}-heading`} className="font-semibold">
-            {t(language, "generatorHeading", { name: shown.variantName })}
-          </h2>
-          {/* there for as long as the pane is, since a live region that arrives with its text may go unread */}
-          <div role="status">
-            {gone !== undefined && sameVariant(gone, shown) && <p>{t(language, "generatorGone")}</p>}
+        <Dialog
+          language={language}
+          title={t(language, "generatorHeading", { name: shown.variantName })}
+          onClose={() => show(false)}
+          data-generator="pane"
+        >
+          {/* there for as long as the dialog is, since a live region that arrives with its text may go unread */}
+          <div role="status" ref={said} tabIndex={-1}>
+            {gone !== undefined && sameVariant(gone, shown) && <p className="note mb-3">{t(language, "generatorGone")}</p>}
             {about === undefined ? (
-              <p className="text-pencil">{t(language, "generatorLoading")}</p>
+              <p className="text-ink-soft">{t(language, "generatorLoading")}</p>
             ) : found === undefined ? (
               <p>{t(language, "generatorUnread")}</p>
             ) : noCatalog ? null : (
               <SearchSaid language={language} found={found} />
             )}
+          </div>
+          <div ref={told} className="mb-3 empty:hidden">
+            {pressed && notices}
           </div>
           {found === undefined ? null : noCatalog ? (
             <CatalogNotice
@@ -146,16 +165,18 @@ export function GeneratorPane({
           ) : (
             <Found
               language={language}
+              semester={semester}
               found={found}
+              offerings={offerings}
               nameOf={nameOf}
               // a list worked out for an earlier Tray waits for the next one
               disabled={making || about?.askedFor !== shown}
               onMake={(choices) => make(choices, found.version)}
             />
           )}
-        </section>
+        </Dialog>
       )}
-    </div>
+    </>
   );
 }
 
@@ -165,7 +186,8 @@ function searchSaid(language: Language, found: Candidates): string | undefined {
   if (found.stopped !== null) return t(language, none ? "generatorStoppedNone" : "generatorStopped");
   if (!none) return undefined;
   if (found.trayCourses === 0) return t(language, "generatorTrayEmpty");
-  return t(language, found.leftOut.length === found.trayCourses ? "generatorNothingToCombine" : "generatorNone");
+  if (found.leftOut.length === found.trayCourses) return t(language, "generatorNothingToCombine");
+  return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
 }
 
 function SearchSaid({ language, found }: { language: Language; found: Candidates }): React.JSX.Element | null {
@@ -175,13 +197,17 @@ function SearchSaid({ language, found }: { language: Language; found: Candidates
 
 function Found({
   language,
+  semester,
   found,
+  offerings,
   nameOf,
   disabled,
   onMake,
 }: {
   language: Language;
+  semester: Semester;
   found: Candidates;
+  offerings: readonly Offering[];
   nameOf: (courseNumber: string) => string;
   disabled: boolean;
   onMake: (choices: Candidate["choices"]) => void;
@@ -190,7 +216,7 @@ function Found({
   return (
     <>
       {found.leftOut.length > 0 && (
-        <ul className="list-disc ps-5">
+        <ul className="list-disc py-1 ps-5">
           {found.leftOut.map(({ courseNumber, why }) => (
             <li key={courseNumber} data-generator-left-out={courseNumber}>
               {t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", {
@@ -200,41 +226,43 @@ function Found({
           ))}
         </ul>
       )}
-      <ol className="flex flex-wrap gap-2 py-2">
+      <ol>
         {found.candidates.map((candidate, index) => (
           <li
             key={JSON.stringify(candidate.choices)}
             data-generator="candidate"
-            className="flex flex-col items-start gap-1 rounded-sm border border-rule p-2"
+            className="suggestion"
           >
-            <h3 id={`${id}-${index}`} className="font-semibold">
-              {t(language, "generatorOption", { number: index + 1 })}
-            </h3>
-            <ul data-generator="why">
-              {whyOf(language, candidate).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <ul className="text-xs text-ink-soft">
-              {groupsOf(language, candidate).map(([courseNumber, groups]) => (
-                <li key={courseNumber}>
-                  {t(language, "generatorCourseGroups", { course: nameOf(courseNumber), groups })}
-                </li>
-              ))}
-            </ul>
+            <SmallWeek semester={semester} candidate={candidate} offerings={offerings} />
+            <div className="min-w-0">
+              <h3 id={`${id}-${index}`} className="font-semibold">
+                {t(language, "generatorOption", { number: index + 1 })}
+              </h3>
+              <ul data-generator="why" className="text-sm">
+                {whyOf(language, candidate).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <ul className="text-xs text-ink-soft">
+                {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
+                  <li key={courseNumber}>{said}</li>
+                ))}
+              </ul>
+            </div>
             <button
               type="button"
               data-generator="make"
               aria-describedby={`${id}-${index}`}
               disabled={disabled}
               onClick={() => onMake(candidate.choices)}
-              className="variant-action"
+              className={index === 0 ? "button is-main" : "button"}
             >
               {t(language, "generatorMake")}
             </button>
           </li>
         ))}
       </ol>
+      {found.candidates.length > 0 && <p className="pt-3 text-sm text-ink-soft">{t(language, "generatorKeeps")}</p>}
     </>
   );
 }
@@ -251,12 +279,74 @@ const whyOf = (language: Language, candidate: Candidate): string[] => [
     : t(language, "generatorStart", { time: candidate.earliestStart }),
 ];
 
-/** The Groups chosen, said once per Course. */
-function groupsOf(language: Language, candidate: Candidate): Array<[string, string]> {
-  const byCourse = new Map<string, string[]>();
-  for (const { courseNumber, lessonType, groupNumber } of candidate.choices) {
-    const said = t(language, "generatorGroup", { lessonType: lessonTypeName(lessonType, language), number: groupNumber });
-    byCourse.set(courseNumber, [...(byCourse.get(courseNumber) ?? []), said]);
+/** The Groups chosen, said once per Course, with the Semesters of its Offering when it has several here (#471). */
+function groupsOf(language: Language, candidate: Candidate, nameOf: (courseNumber: string) => string): Array<[string, string]> {
+  const separator = t(language, "generatorSeparator");
+  const byCourse = new Map<string, Candidate["choices"]>();
+  for (const choice of candidate.choices) {
+    byCourse.set(choice.courseNumber, [...(byCourse.get(choice.courseNumber) ?? []), choice]);
   }
-  return [...byCourse].map(([courseNumber, groups]) => [courseNumber, groups.join(t(language, "generatorSeparator"))]);
+  return [...byCourse].map(([courseNumber, choices]) => {
+    const course = nameOf(courseNumber);
+    const groups = inLessonOrder(choices)
+      .map(({ lessonType, groupNumber }) =>
+        t(language, "generatorGroup", { lessonType: lessonTypeName(lessonType, language), number: groupNumber }),
+      )
+      .join(separator);
+    // one Offering holds every Group a candidate has of a Course
+    const semesters = choices[0]?.semesters?.map((semester) => t(language, SEMESTER_STRING[semester])).join(separator);
+    return [
+      courseNumber,
+      semesters === undefined
+        ? t(language, "generatorCourseGroups", { course, groups })
+        : t(language, "generatorCourseGroupsOf", { course, semesters, groups }),
+    ];
+  });
+}
+
+/** The candidate's Groups on a week too small to read, for its shape alone: what they are is said beside it. */
+function SmallWeek({
+  semester,
+  candidate,
+  offerings,
+}: {
+  semester: Semester;
+  candidate: Candidate;
+  offerings: readonly Offering[];
+}): React.JSX.Element {
+  const groups = candidate.choices.flatMap(({ courseNumber, lessonType, groupNumber, semesters }) =>
+    offerings
+      .filter(
+        (offering) =>
+          offering.courseNumber === courseNumber &&
+          (semesters === undefined || JSON.stringify(semesters) === JSON.stringify(offering.semesters)),
+      )
+      .flatMap((offering) => offering.groups)
+      .filter((group) => group.lessonType === lessonType && group.number === groupNumber)
+      .map(({ meetings }) => ({ courseNumber, courseName: "", lessonType, number: groupNumber, meetings, picked: true })),
+  );
+  const tiles = tilesFor(groups, semester);
+  // the hours of an ordinary week at least, so one drawing can be held against the next
+  const { startHour, endHour } = hourRange([...tiles, { startMinutes: 8 * 60, endMinutes: 20 * 60 }]);
+  const percent = (minutes: number): string => `${(minutes / 60 / (endHour - startHour)) * 100}%`;
+  return (
+    <div className="small-week" aria-hidden="true">
+      {[...WEEK_DAYS, "friday" as const].map((day) => (
+        <div key={day}>
+          {tiles
+            .filter((tile) => tile.day === day)
+            .map((tile) => (
+              <i
+                key={tile.key}
+                data-lesson-slot={lessonSlot(tile.group.lessonType)}
+                style={{
+                  top: percent(tile.startMinutes - startHour * 60),
+                  height: percent(tile.endMinutes - tile.startMinutes),
+                }}
+              />
+            ))}
+        </div>
+      ))}
+    </div>
+  );
 }

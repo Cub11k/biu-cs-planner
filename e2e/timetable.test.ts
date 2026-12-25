@@ -7,21 +7,24 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     const screen = timetable(page);
 
     await screen.addCourse("Invented Programming");
-    await see(screen.trayEntry("Invented Programming")).toContainText("incomplete");
+    await see(screen.trayEntry("Invented Programming")).toContainText("Pick a lecture");
     await screen.addCourse("Invented Algebra");
-    await see(screen.trayEntry("Invented Algebra")).toContainText("incomplete");
+    await see(screen.trayEntry("Invented Algebra")).toContainText("Pick a lecture");
 
-    await screen.showGroups("Invented Programming");
+    await screen.openCourse("Invented Programming");
     await screen.group("89-110 · Lecture · 01").click();
-    await see(screen.trayEntry("Invented Programming")).toContainText("Lecture 01");
+    await see(screen.group("89-110 · Lecture · 01")).toHaveAttribute("aria-pressed", "true");
     await screen.group("89-110 · Tirgul · 01").click();
-    await see(screen.trayEntry("Invented Programming")).toContainText("Tirgul 01");
-    await see(screen.trayEntry("Invented Programming")).not.toContainText("incomplete");
+    await see(screen.group("89-110 · Tirgul · 01")).toHaveAttribute("aria-pressed", "true");
+    await screen.allCourses();
+    await see(screen.trayEntry("Invented Programming")).toContainText("Lecture 01, Tirgul 01");
+    await see(screen.trayEntry("Invented Programming")).toContainText("Ready");
 
-    await screen.showGroups("Invented Algebra");
+    await screen.openCourse("Invented Algebra");
     await screen.group("89-120 · Lecture · 01").click();
+    await screen.allCourses();
     await see(screen.trayEntry("Invented Algebra")).toContainText("Lecture 01");
-    await see(page.getByText("1 clash.", { exact: true })).toBeVisible();
+    await see(screen.warning("clashes with Invented")).toBeVisible();
 
     await screen.blockTime("Wednesday", "08:00", "10:00", "Work");
     await see(screen.week.getByText("Work")).toBeVisible();
@@ -32,7 +35,7 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     await screen.suggest();
     await screen.takeFirstSuggestion();
     await see(screen.variants).toHaveCount(3);
-    await see(page.getByText("1 clash.", { exact: true })).toBeHidden();
+    await see(screen.warning("clashes with Invented")).toBeHidden();
     // which Groups are best is the Generator's own tests' to say; here, every Lesson Type got one
     const suggested = (await stateFile()).timetables[0].variants[2].picks as { courseNumber: string; lessonType: string }[];
     expect(suggested.map((pick) => `${pick.courseNumber} ${pick.lessonType}`).sort()).toEqual([
@@ -47,7 +50,7 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     await page.reload();
     await see(screen.variants).toHaveCount(2);
     await see(screen.trayEntry("Invented Programming")).toContainText("Tirgul 01");
-    await see(page.getByText("1 clash.", { exact: true })).toBeVisible();
+    await see(screen.warning("clashes with Invented")).toBeVisible();
     await see(screen.week.getByText("Work")).toBeVisible();
 
     const picks = [

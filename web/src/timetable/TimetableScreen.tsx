@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { academicYearOf, academicYearSpan, semesterOf } from "./calendar.ts";
-import { SemesterTabs, semesterTabId } from "./SemesterTabs.tsx";
+import { SemesterMenu, semesterSaid } from "./SemesterMenu.tsx";
 import { courseName, type Semester } from "./catalog.ts";
 import { fetchOfferings } from "./offerings.ts";
 import {
@@ -31,10 +31,14 @@ import {
   type ScreenDefinition,
   type ScreenProps,
 } from "../AppShell.tsx";
-import { CatalogPane, type CatalogState } from "./CatalogPane.tsx";
-import { REFUSAL_STRING, staleSaid, TimetableNotices, type TimetableState } from "./TimetableNotices.tsx";
+import { CatalogAccount, catalogKnown, type CatalogState } from "./CatalogPane.tsx";
+import { clashingCourses, namedClashes, semesterCredits } from "./courses.ts";
+import { CourseList, creditsSaid } from "./CourseList.tsx";
+import { CoursePanel } from "./CoursePanel.tsx";
+import { CoursePicker } from "./CoursePicker.tsx";
+import { Dialog } from "./Dialog.tsx";
+import { REFUSAL_STRING, staleSaid, TimetableNotices, WeekUnread, type TimetableState } from "./TimetableNotices.tsx";
 import { addToTray, removeFromTray } from "./tray.ts";
-import { TrayColumn } from "./TrayColumn.tsx";
 import { PlanDiffsPanel } from "./PlanDiffsPanel.tsx";
 import { applyPlanDiff, isActionable, type ActionablePlanDiff } from "./planDiffs.ts";
 import { RegistrationConfirm } from "./RegistrationConfirm.tsx";
@@ -61,6 +65,7 @@ import {
   type VariantUrlBrowser,
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
+import { WeekLine } from "./WeekLine.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
 import { generateVariant, type Candidate, type Candidates } from "./generator.ts";
 import { ExamRail, type ExamRailState } from "./ExamRail.tsx";
@@ -124,6 +129,9 @@ type Follow = (about: VariantShown) => void;
 
 /** The tab a student chose: a Variant's name, and its position for when two share it (#322). */
 type VariantWanted = { name: string; position: number | undefined };
+
+/** The button that opens the Catalog search, for the focus to come back to. */
+const ADD_COURSE = "[data-add-course]";
 
 /** The page's own URL, where the open tab is kept across a reload (#325); none outside a browser. */
 const pageUrl = (): VariantUrlBrowser | undefined => (typeof window === "undefined" ? undefined : window);
@@ -251,8 +259,8 @@ export function TimetableScreen(props: TimetableScreenProps): React.JSX.Element 
 
 /**
  * The Timetable's entry in the screen registry: the landing screen, at the root path. No subtitle:
- * the header used to name today's Semester, and since the Semester tabs (#418) the Semester shown is
- * whichever the student chose, which the tabs and the year control already say.
+ * the header used to name today's Semester, and the Semester shown is whichever the student chose
+ * (#418), which the Semester menu says.
  */
 export const TIMETABLE_SCREEN: ScreenDefinition = {
   path: "/",
@@ -263,15 +271,14 @@ export const TIMETABLE_SCREEN: ScreenDefinition = {
 const TIMETABLE_SCREENS: readonly ScreenDefinition[] = [TIMETABLE_SCREEN];
 
 /**
- * The landing screen: the Semester tabs and the year control (#418), and under them the Timetable
- * of the Semester they chose. It opens on the Semester the URL names, and on today's when it names
- * none, as it always did.
+ * The landing screen: the Semester menu (#418, #484), beside it and under it the Timetable of the
+ * Semester it chose. It opens on the Semester the URL names, and on today's when it names none, as it
+ * always did.
  */
 export function TimetablePane(props: ScreenProps): React.JSX.Element {
   const [shown, setShown] = useState<SemesterInUrl>(
     () => semesterInUrl(pageUrl()) ?? { academicYear: academicYearOf(props.today), semester: semesterOf(props.today) },
   );
-  const panelId = useId();
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
     // the Semester goes into the URL at once, without a Variant: another Semester opens on its primary
@@ -279,31 +286,24 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
     setShown(next);
   };
   return (
-    <>
-      <SemesterTabs language={props.language} {...shown} onShow={show} panelId={panelId} />
-      <div
-        id={panelId}
-        role="tabpanel"
-        aria-labelledby={semesterTabId(panelId, shown.semester)}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        {/*
-          Keyed by the Semester, so another Semester is a fresh mount (#418). Everything a Semester's
-          Timetable holds — clicks held for the first read, edits held for a re-read, the Variant asked
-          for, the confirmation open — is about that Semester, and none of it may be sent for, or drawn
-          over, the next: an edit in flight when the tab changes answers into the Semester it was made
-          on, which is no longer mounted, and the one shown reads its own week.
-        */}
-        <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} />
-      </div>
-    </>
+    <div className="timetable">
+      <SemesterMenu language={props.language} {...shown} onShow={show} />
+      {/*
+        Keyed by the Semester, so another Semester is a fresh mount (#418). Everything a Semester's
+        Timetable holds — clicks held for the first read, edits held for a re-read, the Variant asked
+        for, the confirmation open — is about that Semester, and none of it may be sent for, or drawn
+        over, the next: an edit in flight when the Semester changes answers into the one it was made
+        on, which is no longer mounted, and the one shown reads its own week.
+      */}
+      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} />
+    </div>
   );
 }
 
 /**
- * The Timetable of one Semester of one Academic Year: the week, the Catalog to
- * choose a Course from, and the Picks the student has already made. Choosing a Course puts
- * its Groups on the week as options; clicking one Picks it, and clicking a Pick removes it.
+ * The Timetable of one Semester of one Academic Year: its Variants, the Courses, and the week. Opening
+ * a Course puts its Groups on the week as options and in the side pane as a list; pressing one in
+ * either Picks it, and pressing its Pick removes it.
  *
  * It reaches the domain only through the typed client in ../api.ts, which is the only
  * thing on this side that knows the API contract (docs/design.md, "Architecture"). Undo and redo
@@ -327,7 +327,32 @@ function SemesterTimetable({
   onUnsent,
 }: ScreenProps &
   SemesterInUrl): React.JSX.Element {
+  /** The Course that is open: view state, and never a State File edit. */
   const [selected, setSelected] = useState<string | undefined>(undefined);
+  /** The search that adds a Course is open. */
+  const [adding, setAdding] = useState(false);
+  /** The Group pointed at, in the side pane or on the week, which lights up on the week. */
+  const [highlighted, setHighlighted] = useState<string | undefined>(undefined);
+  const side = useRef<HTMLElement>(null);
+  /** What has the focus once the Course is closed, whose panel had it. */
+  const focusAfter = useRef<string | undefined>(undefined);
+  const openCourse = (courseNumber: string): void => {
+    setAdding(false);
+    setSelected(courseNumber);
+    // open already: its panel takes the focus again, so the press is seen to have been taken
+    if (courseNumber === selected) side.current?.querySelector<HTMLElement>("[data-course-panel] h2")?.focus();
+  };
+  const closeCourse = (focus: string): void => {
+    focusAfter.current = focus;
+    setHighlighted(undefined);
+    setSelected(undefined);
+  };
+  useEffect(() => {
+    if (selected !== undefined || focusAfter.current === undefined) return;
+    const wanted = side.current?.querySelector<HTMLElement>(focusAfter.current);
+    (wanted ?? side.current?.querySelector<HTMLElement>(ADD_COURSE))?.focus();
+    focusAfter.current = undefined;
+  }, [selected]);
   /**
    * That a click was refused because the file had changed, and how many times this screen
    * has had to re-read for that reason.
@@ -611,7 +636,7 @@ function SemesterTimetable({
    * claim no such answer makes. **It is true only because of an invariant** (#120, #184): a Clash
    * is drawn on a Pick and nowhere else, and no Group is drawn as a Pick from an answer that is not
    * served (`picks` above is `undefined`, so every tile is `is-unread`). Anything that draws a Group
-   * from such an answer — a held click shown optimistically, the Tray's hatching, a Blocked Time —
+   * from such an answer — a held click shown optimistically, an option's hatching, a Blocked Time —
    * has to make this `Clash[] | undefined` first; `unread.browser.test.tsx` fails if it does not.
    */
   const clashes = timetable.kind === "served" ? timetable.clashes : [];
@@ -998,8 +1023,8 @@ function SemesterTimetable({
   const variantEdits =
     timetable.kind === "served"
       ? {
-          create: (name: string | undefined) =>
-            sendEdit((query, basedOn) => createVariant(api, query, name, basedOn), followAnswer),
+          // with no name, for the server to give it the next free letter
+          create: () => sendEdit((query, basedOn) => createVariant(api, query, undefined, basedOn), followAnswer),
           duplicate: () =>
             sendEdit((query, basedOn) => duplicateVariant(api, query, basedOn), followAnswer),
           rename: (name: string) =>
@@ -1071,7 +1096,7 @@ function SemesterTimetable({
       : undefined;
 
   /**
-   * "Make a Variant of this" for one of the Generator's candidates (#445): an ordinary edit, and the
+   * "Use this week" for one of the Generator's candidates (#445): an ordinary edit, and the
    * Variant made is the one shown next. One the server would no longer make wrote nothing, so the
    * Timetable is read again in its place, as after a stale Plan Diff.
    *
@@ -1099,24 +1124,24 @@ function SemesterTimetable({
   const onAddToTray =
     timetable.kind === "served"
       ? (courseNumber: string): void => {
-          setSelected(courseNumber);
+          openCourse(courseNumber);
           sendEdit((query, basedOn) => addToTray(api, query, courseNumber, basedOn));
         }
       : undefined;
 
-  /** Taking a Course out, with its Picks; its Groups leave the week with it. */
+  /** Taking a Course out, with its Picks, which goes back to the list; its Groups leave the week with it. */
   const onRemoveFromTray =
     timetable.kind === "served"
       ? (courseNumber: string): void => {
-          if (selected === courseNumber) setSelected(undefined);
+          closeCourse(ADD_COURSE);
           sendEdit((query, basedOn) => removeFromTray(api, query, courseNumber, basedOn));
         }
       : undefined;
 
   /**
-   * "Apply to Plan" for one Plan Diff (#296; ADR-0008), from a Tray badge or the side panel. One
-   * request and one undo step; the answer is the Timetable afterwards, so the badge and the entry
-   * leave the screen because the server says the Plan Diff is gone, not because the page assumed it.
+   * "Apply to Plan" for one Plan Diff (#296; ADR-0008), from the list under the Courses. One
+   * request and one undo step; the answer is the Timetable afterwards, so the entry
+   * leaves the screen because the server says the Plan Diff is gone, not because the page assumed it.
    * A Plan Diff the file no longer has is said so, and the Timetable is read again in its place.
    */
   const onApplyPlanDiff =
@@ -1165,7 +1190,6 @@ function SemesterTimetable({
     examRead.variantPosition === timetable.variantPosition
       ? examRead.state
       : { kind: "loading" };
-  const sidePane = planDiffs.length > 0 || railShown;
 
   /**
    * The student's answer to the confirmation. "Apply all" is sent on the revision the preview was
@@ -1176,6 +1200,8 @@ function SemesterTimetable({
     registering !== undefined && timetable.kind === "served" && timetable.variantName === registering.variant
       ? registering
       : undefined;
+  // with no week to confirm over, it must not come back by itself with the next one
+  if (registering !== undefined && timetable.kind !== "served") setRegistering(undefined);
   const answerRegistration = (applyDiffs: boolean): void => {
     const preview = registering?.preview;
     setRegistering(undefined);
@@ -1424,163 +1450,230 @@ function SemesterTimetable({
     });
   }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight]);
 
-  // one spelling of the year on the whole screen: the header and the sidebar disagreeing
+  // one spelling of the year on the whole screen: the row and the side pane disagreeing
   // about 2026-27 and 2027 reads as if a different year were the one missing
   const yearLabel = t(language, "academicYear", academicYearSpan(academicYear));
 
+  const served = timetable.kind === "served" ? timetable : undefined;
+  const unread = timetable.kind === "served" || timetable.kind === "loading" ? undefined : timetable;
+  const offeringsOf = (courseNumber: string) => offerings.filter((offering) => offering.courseNumber === courseNumber);
+  const named = namedClashes(clashes);
+  const groups = weekGroups({ offering: chosen, picks, nameOf, semester, blockedTimes: served?.blockedTimes ?? [] });
+  const credits = served === undefined || served.tray.length === 0 ? undefined : semesterCredits(served.tray, offerings);
+  const catalogAccount = (
+    <CatalogAccount language={language} tokenHeld={tokenHeld} catalog={catalog} academicYear={yearLabel} />
+  );
+
+  const strip = (
+    <TimetableNotices
+      language={language}
+      tokenHeld={tokenHeld}
+      timetable={timetable}
+      heldWaiting={held.length > 0}
+      heldEditCount={heldEditCount}
+      heldLost={heldLost}
+      staleSave={staleSave}
+      onReapply={onReapply}
+      planDiffStale={planDiffStale}
+      unknownSave={unknownSave}
+      readsKept={readsKept}
+      undoWaitsForRead={
+        readsKept === 0
+          ? undefined
+          : // a refusal moved nothing: someone else moved the file (#440)
+            spentElsewhere === timetable
+            ? "undoWaitsForReadElsewhere"
+            : awaitingFrom === timetable
+              ? "undoWaitsForRead"
+              : undefined
+      }
+      notices={notices}
+    />
+  );
+
   return (
     <>
-      {/* the side panel is there only while it holds something: Plan Diffs, or the exam rail of a
-          Semester with picked Courses — a Timetable with neither is laid out exactly as it was (ADR-0008) */}
-      <div
-        className={`grid min-h-0 flex-1 ${
-          sidePane ? "grid-cols-[18rem_minmax(0,1fr)_16rem]" : "grid-cols-[18rem_minmax(0,1fr)]"
-        }`}
-      >
-        {/*
-          The left column, Layout E: the Tray above, this Semester's Catalog below (#283). Two
-          parts with two sources — the Tray is the State File's, the Catalog the Catalog's — so
-          each says its own account of an answer it could not get, and neither covers the other's.
-        */}
-        <div className="flex min-h-0 flex-col gap-4 overflow-auto border-e border-rule bg-desk p-4">
-          <TrayColumn
-            language={language}
-            tray={timetable.kind === "served" ? timetable.tray : undefined}
-            nameOf={nameOf}
-            selected={selected}
-            onSelect={setSelected}
-            onRemove={onRemoveFromTray}
-            planDiffs={planDiffs}
-            onApplyPlanDiff={onApplyPlanDiff}
-          />
-          <BlockedTimesEditor
-            language={language}
-            semester={semester}
-            blockedTimes={timetable.kind === "served" ? timetable.blockedTimes : undefined}
-            warnings={timetable.kind === "served" ? timetable.blockedTimeWarnings : []}
-            edits={blockedEdits}
-          />
-          <CatalogPane
-            language={language}
-            tokenHeld={tokenHeld}
-            catalog={catalog}
-            academicYear={yearLabel}
-            offerings={offerings}
-            // `undefined` while unread, which the list says once above itself (#119)
-            picks={picks}
-            selected={selected}
-            onSelect={setSelected}
-            added={
-              new Set(
-                timetable.kind === "served"
-                  ? timetable.tray
-                      .filter((entry) => entry.origins.includes("added"))
-                      .map((entry) => entry.courseNumber)
-                  : [],
-              )
-            }
-            onAdd={onAddToTray}
-          />
-        </div>
+      <VariantTabs
+        language={language}
+        variants={served?.variants ?? []}
+        shown={served && { name: served.variantName, position: served.variantPosition }}
+        onShow={showVariant}
+        panelId={weekPanelId}
+        edits={variantEdits}
+      />
+      <div className="ms-auto">
+        <GeneratorPane
+          language={language}
+          academicYear={academicYear}
+          semester={semester}
+          timetable={timetable}
+          offerings={offerings}
+          nameOf={nameOf}
+          onMake={onMakeGenerated}
+          notices={strip}
+          onGoneUnseen={onUnsent}
+        />
+      </div>
+      {confirming !== undefined && (
+        <RegistrationConfirm
+          language={language}
+          variant={confirming.variant}
+          preview={confirming.preview}
+          nameOf={nameOf}
+          onApplyAll={() => answerRegistration(true)}
+          onOnlyMark={() => answerRegistration(false)}
+          onCancel={() => setRegistering(undefined)}
+        />
+      )}
+      {strip}
 
-        <section className="flex min-w-0 flex-col">
-          <VariantTabs
-            language={language}
-            variants={timetable.kind === "served" ? timetable.variants : []}
-            shown={
-              timetable.kind === "served"
-                ? { name: timetable.variantName, position: timetable.variantPosition }
-                : undefined
-            }
-            onShow={showVariant}
-            panelId={weekPanelId}
-            edits={variantEdits}
-          />
-          <GeneratorPane
-            language={language}
-            academicYear={academicYear}
-            semester={semester}
-            timetable={timetable}
-            nameOf={nameOf}
-            onMake={onMakeGenerated}
-            onGoneUnseen={onUnsent}
-          />
-          {confirming !== undefined && (
-            <RegistrationConfirm
+      <div className="timetable-main">
+        <aside ref={side} className="timetable-side">
+          {catalogAccount}
+          {selected === undefined ? (
+            <>
+              <section aria-labelledby={`${weekPanelId}-courses`} data-courses="">
+                <div className="side-heading">
+                  <h2 id={`${weekPanelId}-courses`} className="flex-1">
+                    {t(language, "trayHeading")}
+                  </h2>
+                  {credits !== undefined && (
+                    <span className="text-sm font-normal text-ink-soft" data-credits="">
+                      {creditsSaid(language, credits)}
+                    </span>
+                  )}
+                </div>
+                {/* said rather than drawn as a Tray with nothing in it (#119, #184) */}
+                {unread !== undefined && (
+                  <p data-picks-unread className="text-ink-soft">
+                    {t(language, "catalogPicksUnread")}
+                  </p>
+                )}
+                {served !== undefined && served.tray.length === 0 && (
+                  <p className="text-ink-soft">{t(language, "trayEmpty")}</p>
+                )}
+                {served !== undefined && served.tray.length > 0 && (
+                  <CourseList
+                    language={language}
+                    tray={served.tray}
+                    offeringsOf={offeringsOf}
+                    catalogKnown={catalogKnown(catalog)}
+                    clashing={clashingCourses(named)}
+                    nameOf={nameOf}
+                    onOpen={openCourse}
+                  />
+                )}
+                <button
+                  type="button"
+                  data-add-course=""
+                  onClick={() => setAdding(true)}
+                  className={`button mt-2.5 w-full text-center ${served?.tray.length === 0 ? "is-main" : ""}`}
+                >
+                  {t(language, "trayAddOpen")}
+                </button>
+              </section>
+              <BlockedTimesEditor
+                language={language}
+                semester={semester}
+                blockedTimes={served?.blockedTimes}
+                warnings={served?.blockedTimeWarnings ?? []}
+                edits={blockedEdits}
+                waiting={heldEditCount > 0}
+              />
+              {planDiffs.length > 0 && (
+                <PlanDiffsPanel language={language} planDiffs={planDiffs} nameOf={nameOf} onApply={onApplyPlanDiff} />
+              )}
+              {railShown && <ExamRail language={language} state={railState} nameOf={nameOf} />}
+            </>
+          ) : (
+            <CoursePanel
               language={language}
-              variant={confirming.variant}
-              preview={confirming.preview}
-              nameOf={nameOf}
-              onApplyAll={() => answerRegistration(true)}
-              onOnlyMark={() => answerRegistration(false)}
-              onCancel={() => setRegistering(undefined)}
+              semester={semester}
+              courseNumber={selected}
+              name={nameOf(selected)}
+              offerings={chosenOfferings}
+              catalogRead={catalogKnown(catalog)}
+              entry={served?.tray.find((entry) => entry.courseNumber === selected)}
+              trayRead={served !== undefined}
+              groups={groups.filter((group) => group.courseNumber === selected)}
+              onPick={onPick}
+              highlighted={highlighted}
+              onHighlight={setHighlighted}
+              onBack={() => closeCourse(`[data-course="${CSS.escape(selected)}"] button`)}
+              onAdd={onAddToTray && (() => onAddToTray(selected))}
+              onRemove={onRemoveFromTray && (() => onRemoveFromTray(selected))}
             />
           )}
-          <TimetableNotices
-            language={language}
-            tokenHeld={tokenHeld}
-            chosen={chosen}
-            timetable={timetable}
-            heldWaiting={held.length > 0}
-            heldEditCount={heldEditCount}
-            heldLost={heldLost}
-            staleSave={staleSave}
-            onReapply={onReapply}
-            planDiffStale={planDiffStale}
-            unknownSave={unknownSave}
-            readsKept={readsKept}
-            undoWaitsForRead={
-              readsKept === 0
-                ? undefined
-                : // a refusal moved nothing: someone else moved the file (#440)
-                  spentElsewhere === timetable
-                  ? "undoWaitsForReadElsewhere"
-                  : awaitingFrom === timetable
-                    ? "undoWaitsForRead"
-                    : undefined
-            }
-            notices={notices}
-            clashes={clashes}
-            variantWarnings={variantWarnings}
-            nameOf={nameOf}
-          />
+        </aside>
 
+        <section className="week-panel">
           {/* the panel the Variant tabs control, labelled by the tab shown — a tab pattern without
               one is incomplete (#324); only while there are tabs to control it */}
           <div
-            className="min-h-0 flex-1 overflow-auto"
+            className="flex-1"
             id={weekPanelId}
             {...(shownTab === -1
               ? {}
               : { role: "tabpanel", "aria-labelledby": variantTabId(weekPanelId, shownTab) })}
           >
-            <WeekGrid
-              language={language}
-              semester={semester}
-              groups={weekGroups({
-                offering: chosen,
-                picks,
-                nameOf,
-                semester,
-                blockedTimes: timetable.kind === "served" ? timetable.blockedTimes : [],
-              })}
-              blockedTimes={timetable.kind === "served" ? timetable.blockedTimes : []}
-              clashing={clashingGroups(clashes)}
-              onPick={onPick}
-            />
-          </div>
-        </section>
-
-        {/* The side panel, Layout E: the Plan Diffs of the Variant shown (#296), and its exam rail (#419). */}
-        {sidePane && (
-          <aside className="flex min-h-0 flex-col gap-4 overflow-auto border-s border-rule bg-desk p-4">
-            {planDiffs.length > 0 && (
-              <PlanDiffsPanel language={language} planDiffs={planDiffs} nameOf={nameOf} onApply={onApplyPlanDiff} />
+            {unread !== undefined && <WeekUnread language={language} tokenHeld={tokenHeld} timetable={unread} />}
+            {/* an unread week still draws the Groups of an open Course, which the Catalog knows */}
+            {(unread === undefined || chosen !== undefined) && (
+              <WeekGrid
+                language={language}
+                semester={semester}
+                groups={groups}
+                open={selected}
+                blockedTimes={served?.blockedTimes ?? []}
+                clashing={clashingGroups(clashes)}
+                highlighted={highlighted}
+                onHighlight={setHighlighted}
+                onPick={onPick}
+                onOpen={openCourse}
+              />
             )}
-            {railShown && <ExamRail language={language} state={railState} nameOf={nameOf} />}
-          </aside>
-        )}
+          </div>
+          <WeekLine
+            language={language}
+            tray={served?.tray}
+            catalogKnown={catalogKnown(catalog)}
+            open={selected}
+            clashes={named}
+            variantWarnings={variantWarnings}
+            nameOf={nameOf}
+            onOpen={openCourse}
+          />
+        </section>
       </div>
+
+      {adding && (
+        <Dialog
+          language={language}
+          title={t(language, "trayAddTitle", { semester: semesterSaid(language, academicYear, semester) })}
+          onClose={() => setAdding(false)}
+          data-add-dialog=""
+        >
+          {catalog.kind !== "served" ? (
+            catalogAccount
+          ) : (
+            <CoursePicker
+              language={language}
+              offerings={offerings}
+              // `undefined` while unread, which the list says once above itself (#119)
+              picks={picks}
+              added={
+                new Set(
+                  (served?.tray ?? [])
+                    .filter((entry) => entry.origins.includes("added"))
+                    .map((entry) => entry.courseNumber),
+                )
+              }
+              onOpen={openCourse}
+              onAdd={onAddToTray}
+            />
+          )}
+        </Dialog>
+      )}
     </>
   );
 }

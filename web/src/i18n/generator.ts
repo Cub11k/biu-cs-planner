@@ -1,17 +1,21 @@
 /**
- * The Generator pane's strings (#445), in the Timetable.
+ * The strings of "Suggest a week" (#445, #484), in the Timetable.
  *
  * One of the tables `./strings.ts` composes into one `t()`. Hebrew is typed against this file's
  * English keys, so a key missing from either language fails the typecheck.
  */
 export const generatorEnglish = {
-  generatorOpen: "Suggest timetables",
+  generatorOpen: "Suggest a week",
   generatorHeading: "Suggested timetables for {name}",
   generatorLoading: "Working out timetables…",
   generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
   generatorNothingToCombine: "No course to schedule here has groups to choose from.",
   generatorNone: "Every combination of the groups offered here has a clash, so there is no timetable to suggest.",
+  /** No candidate, and a combination passed over that may have had no Clash (#471). */
+  generatorNonePassedOver:
+    "There is no timetable to suggest. Some combinations were not suggested, because a course here is " +
+    "offered in two ways and its groups could be mistaken for the other one's. One of those may have no clash.",
   generatorStopped:
     "The search stopped at its limit before trying every combination, so there may be a better one than these.",
   generatorStoppedNone:
@@ -20,6 +24,8 @@ export const generatorEnglish = {
   generatorLeftOutNoGroups: "{course} is left out: the catalog lists no groups for it.",
   generatorOption: "Option {number}",
   generatorCourseGroups: "{course}: {groups}",
+  /** A Course with several Offerings here: the Semesters of the one these Groups are of (#471). */
+  generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
   generatorGroup: "{lessonType} {number}",
   generatorSeparator: ", ",
   generatorBlocked: "{minutes} minutes inside blocked times",
@@ -28,26 +34,31 @@ export const generatorEnglish = {
   generatorGaps: "{minutes} minutes of gaps between meetings",
   generatorStart: "Earliest start {time}",
   generatorNoStart: "No meetings at a fixed time",
-  generatorMake: "Make a variant of this",
+  generatorMake: "Use this week",
+  generatorKeeps: "Using one makes a new variant. The one you have stays.",
   generatorGone: "That variant was not made: the catalog or your variants changed. The suggestions were worked out again.",
   /** The undo stack's name for it, said by the shell. */
   editGenerateVariant: "making a suggested variant",
 } as const;
 
 export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
-  generatorOpen: "הצעת מערכות שעות",
+  generatorOpen: "הצעת שבוע",
   generatorHeading: "מערכות שעות מוצעות עבור {name}",
   generatorLoading: "מחשב הצעות למערכת שעות…",
   generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
   generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",
   generatorNone: "בכל צירוף של הקבוצות המוצעות כאן יש התנגשות, ולכן אין מערכת להציע.",
+  generatorNonePassedOver:
+    "אין מערכת שעות להציע. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות והקבוצות שלו " +
+    "עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שלאחד מהם אין התנגשות.",
   generatorStopped: "החיפוש נעצר במגבלה שלו לפני שנוסו כל הצירופים, ולכן ייתכן שיש מערכת טובה מאלה.",
   generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
   generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
   generatorLeftOutNoGroups: "{course} לא נכלל: בקטלוג אין לו קבוצות.",
   generatorOption: "אפשרות {number}",
   generatorCourseGroups: "{course}: {groups}",
+  generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
   generatorGroup: "{lessonType} {number}",
   generatorSeparator: ", ",
   generatorBlocked: "{minutes} דקות בתוך זמנים חסומים",
@@ -56,7 +67,8 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorGaps: "{minutes} דקות חלון בין מפגשים",
   generatorStart: "ההתחלה המוקדמת ביותר {time}",
   generatorNoStart: "אין מפגשים בשעה קבועה",
-  generatorMake: "יצירת חלופה מזו",
+  generatorMake: "שימוש בשבוע הזה",
+  generatorKeeps: "השימוש יוצר חלופה חדשה. הקיימת נשארת.",
   generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
   editGenerateVariant: "יצירת חלופה מוצעת",
 };

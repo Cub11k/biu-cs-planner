@@ -15,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { chooseSemester, shownSemester, variantAction } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakePlanDiffs, type FakeVariant } from "./fakeTimetableApi.ts";
 import type { PlanDiff } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -91,9 +92,6 @@ async function openWeek(
 
 const until = (check: () => void) => vi.waitFor(check);
 
-const action = (mounted: HTMLElement, name: string): HTMLButtonElement =>
-  mounted.querySelector<HTMLButtonElement>(`button[data-variant-action="${name}"]`)!;
-
 const confirmation = (mounted: HTMLElement): HTMLElement | null =>
   mounted.querySelector<HTMLElement>("[data-registration-confirm]");
 
@@ -110,16 +108,16 @@ const marksSent = () => fake!.sent.filter((request) => request.pathname.endsWith
 it("lists every change apply all would make before anything is written", async () => {
   const mounted = await openWeek({ A: [MOVE, NOT_OFFERED, ADD] });
 
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
 
   await until(() => expect(confirmation(mounted)).not.toBeNull());
-  expect(confirmation(mounted)!.getAttribute("role")).toBe("dialog");
+  expect(confirmation(mounted)!.matches("dialog:modal")).toBe(true);
   expect(confirmation(mounted)!.textContent).toContain(t("en", "registrationHeading", { name: "A" }));
   const changes = [...confirmation(mounted)!.querySelectorAll("li")].map((li) => li.textContent);
   expect(changes).toEqual([
-    "89-230 is planned for this semester, but this year's catalog offers it in Semester B. Move to Semester B in plan.",
+    "89-230 is planned for this semester, but this year's catalog offers it in Semester B. Move to Semester B in Plan.",
     "89-999 is planned for this semester, but is not in this year's catalog. Nothing to apply.",
-    "Data Structures is in this variant but not in your plan for this semester. Add to plan.",
+    "Data Structures is in this variant but not in your plan for this semester. Add to Plan.",
     "Set to registered in your plan: Intro, Data Structures.",
   ]);
   // the preview was read for the Variant on screen, and nothing has been sent that writes
@@ -133,7 +131,7 @@ it("lists every change apply all would make before anything is written", async (
 
 it("sends apply all as the mark with applyDiffs, and the tab shows the mark", async () => {
   const mounted = await openWeek({ A: [MOVE, ADD] });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
 
   answer(mounted, "apply").click();
@@ -149,24 +147,24 @@ it("sends apply all as the mark with applyDiffs, and the tab shows the mark", as
   expect(confirmation(mounted)).toBeNull();
   expect(fake!.labels).toEqual(["mark-variant-registered"]);
   // the Plan Diffs the mark applied are gone with it
-  await until(() => expect(mounted.querySelectorAll(".plan-diff-badge")).toHaveLength(0));
+  await until(() => expect(mounted.querySelectorAll("[data-plan-diff-entry]")).toHaveLength(0));
 });
 
 it("sends only mark with applyDiffs false, and leaves the Plan Diffs where they were", async () => {
   const mounted = await openWeek({ A: [ADD] });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
 
   answer(mounted, "mark").click();
 
   await until(() => expect(marks(mounted)).toEqual(["A"]));
   expect(marksSent()[0]?.body).toEqual({ variant: "A", position: 0, applyDiffs: false, basedOn: "v0" });
-  expect(mounted.querySelectorAll(".plan-diff-badge")).toHaveLength(1);
+  expect(mounted.querySelectorAll("[data-plan-diff-entry]")).toHaveLength(1);
 });
 
 it("sends nothing when the confirmation is cancelled", async () => {
   const mounted = await openWeek({ A: [ADD] });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
 
   answer(mounted, "cancel").click();
@@ -179,7 +177,7 @@ it("sends nothing when the confirmation is cancelled", async () => {
 it("marks without asking when there is nothing to apply and nothing to register", async () => {
   const mounted = await openWeek({ A: [NOT_OFFERED] }, { registers: {} });
 
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
 
   await until(() => expect(marks(mounted)).toEqual(["A"]));
   expect(marksSent()[0]?.body).toMatchObject({ applyDiffs: false });
@@ -193,13 +191,13 @@ it("unmarks the registered Variant from its tab", async () => {
   );
   await until(() => expect(marks(mounted)).toEqual(["A"]));
 
-  action(mounted, "unmark-registered").click();
+  (await variantAction(mounted, "unmark-registered")).click();
 
   await until(() => expect(marks(mounted)).toEqual([]));
   expect(marksSent()).toEqual([
     expect.objectContaining({ method: "DELETE", body: { variant: "A", position: 0, basedOn: "v0" } }),
   ]);
-  expect(action(mounted, "mark-registered")).not.toBeNull();
+  expect((await variantAction(mounted, "mark-registered")).disabled).toBe(false);
 });
 
 it("says so when a hand-edited file marks two Variants registered", async () => {
@@ -226,7 +224,7 @@ it("marks the tab it was pressed on, even when another tab is shown before the p
     release = resolve;
   });
 
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(fake!.sent.some((request) => request.pathname.endsWith("/registration"))).toBe(true));
   mounted.querySelector<HTMLButtonElement>('[role="tab"][data-variant="B"]')!.click();
   await until(() =>
@@ -240,7 +238,7 @@ it("marks the tab it was pressed on, even when another tab is shown before the p
 
 it("refuses apply all when the list changed since the confirmation was read, and says so (#355)", async () => {
   const mounted = await openWeek({ A: [MOVE, ADD] });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
   // a new Catalog lands while the student reads: the move is gone, so "all" is no longer what was listed
   fake!.planDiffs.A = [ADD];
@@ -252,12 +250,12 @@ it("refuses apply all when the list changed since the confirmation was read, and
   expect(fake!.labels).toEqual([]);
   expect(marks(mounted)).toEqual([]);
   // and the Timetable is read again, so the list on screen is the one the server has
-  await until(() => expect(mounted.querySelectorAll(".plan-diff-badge")).toHaveLength(1));
+  await until(() => expect(mounted.querySelectorAll("[data-plan-diff-entry]")).toHaveLength(1));
 });
 
 it("joins the Courses it would register with the separator of the language shown (#356)", async () => {
   const mounted = await openWeek({ A: [ADD] }, { language: "he" });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
 
   const registers = confirmation(mounted)!.querySelector('[data-registration-change="registers"]')!;
@@ -269,7 +267,7 @@ it("joins the Courses it would register with the separator of the language shown
 /** #455: the same refusal, answered after the student left, is said where they went. */
 it("says apply all was not saved to a student who left for another Semester", async () => {
   const mounted = await openWeek({ A: [MOVE, ADD] });
-  action(mounted, "mark-registered").click();
+  (await variantAction(mounted, "mark-registered")).click();
   await until(() => expect(confirmation(mounted)).not.toBeNull());
   fake!.planDiffs.A = [ADD];
   let release = (): void => {};
@@ -277,9 +275,8 @@ it("says apply all was not saved to a student who left for another Semester", as
   answer(mounted, "apply").click();
   await until(() => expect(marksSent()).toHaveLength(1));
 
-  const spring = mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!;
-  spring.click();
-  await until(() => expect(spring.getAttribute("aria-selected")).toBe("true"));
+  await chooseSemester(mounted, "spring");
+  await until(() => expect(shownSemester(mounted)).toBe("spring"));
   expect(mounted.textContent).not.toContain(t("en", "picksHeldLost"));
   release();
 

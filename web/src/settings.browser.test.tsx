@@ -25,6 +25,7 @@ import "./index.css";
 import { App } from "./App.tsx";
 import { t, type Language } from "./i18n/strings.ts";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 
 const ROOT = document.documentElement;
 
@@ -784,14 +785,7 @@ it("re-reads the preferences at once after a Pick, so the next language switch i
   await settingsReady(mounted);
 
   // choose the fixture's Course, which puts its Group on the week
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   const tile = await vi.waitFor(() => {
     const found = mounted.querySelector<HTMLElement>(".day-column .tile");
     if (found === null) throw new Error("choosing the Course put no Meeting on the week");

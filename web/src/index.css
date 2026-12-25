@@ -29,12 +29,24 @@
   /* Red pen: a Clash, and the one hue that means the same thing wherever it appears. */
   --red-pen: #b3261e;
 
+  /* What can be pressed, and the one thing to press first (#484). */
+  --accent: #1f5f99;
+  --on-accent: #ffffff;
+  --selected: #e8f0f8;
+
+  /* A Course that is ready, one that still needs something, and the tints they sit on (#484). */
+  --ok: #1a7043;
+  /* A note beside something that differs, as a Plan Warning is: amber, and not red pen. */
+  --plan-diff: #8a4b00;
+  --warn: #8a5200;
+  --warn-tint: #fdf3e2;
+  --red-pen-tint: #fcebea;
+  --shadow: rgb(22 40 58 / 0.16);
+  --veil: rgb(10 20 30 / 0.4);
+
   /* Hatching: time already taken (#282). Two stripes, the prototype's, a step off the paper. */
   --hatch-a: #dfe6ed;
   --hatch-b: #f3f6f9;
-
-  /* A Plan Diff (#296): amber, a note in the margin — not red pen, since nothing is wrong yet. */
-  --plan-diff: #8a4b00;
 
   /* A save that did not land, beside the form that keeps what was typed (#345): not red pen, which is a Clash. */
   --not-saved: #9a3412;
@@ -80,10 +92,20 @@
 
   --dark-red-pen: #f2857c;
 
+  --dark-accent: #7db4e8;
+  --dark-on-accent: #0e1a26;
+  --dark-selected: #22344a;
+
+  --dark-ok: #63c48d;
+  --dark-plan-diff: #e3a25a;
+  --dark-warn: #e5ad5c;
+  --dark-warn-tint: #33291a;
+  --dark-red-pen-tint: #3a2222;
+  --dark-shadow: rgb(0 0 0 / 0.5);
+  --dark-veil: rgb(0 0 0 / 0.6);
+
   --dark-hatch-a: #26313d;
   --dark-hatch-b: #18212b;
-
-  --dark-plan-diff: #e3a25a;
 
   --dark-not-saved: #f4a77a;
 
@@ -127,10 +149,19 @@
 
     --red-pen: var(--dark-red-pen);
 
+    --accent: var(--dark-accent);
+    --on-accent: var(--dark-on-accent);
+    --selected: var(--dark-selected);
+    --ok: var(--dark-ok);
+    --plan-diff: var(--dark-plan-diff);
+    --warn: var(--dark-warn);
+    --warn-tint: var(--dark-warn-tint);
+    --red-pen-tint: var(--dark-red-pen-tint);
+    --shadow: var(--dark-shadow);
+    --veil: var(--dark-veil);
+
     --hatch-a: var(--dark-hatch-a);
     --hatch-b: var(--dark-hatch-b);
-
-    --plan-diff: var(--dark-plan-diff);
 
     --not-saved: var(--dark-not-saved);
 
@@ -165,10 +196,19 @@
 
   --red-pen: var(--dark-red-pen);
 
+  --accent: var(--dark-accent);
+  --on-accent: var(--dark-on-accent);
+  --selected: var(--dark-selected);
+  --ok: var(--dark-ok);
+  --plan-diff: var(--dark-plan-diff);
+  --warn: var(--dark-warn);
+  --warn-tint: var(--dark-warn-tint);
+  --red-pen-tint: var(--dark-red-pen-tint);
+  --shadow: var(--dark-shadow);
+  --veil: var(--dark-veil);
+
   --hatch-a: var(--dark-hatch-a);
   --hatch-b: var(--dark-hatch-b);
-
-  --plan-diff: var(--dark-plan-diff);
 
   --not-saved: var(--dark-not-saved);
 
@@ -197,6 +237,9 @@
   --color-rule: var(--rule);
   --color-rule-soft: var(--rule-soft);
   --color-hint: var(--hint);
+  --color-red-pen: var(--red-pen);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
   --color-status-planned: var(--status-planned);
   --color-status-registered: var(--status-registered);
   --color-status-passed: var(--status-passed);
@@ -228,6 +271,7 @@
 @layer components {
   .week {
     display: grid;
+    grid-template-columns: 3.25rem repeat(var(--days), minmax(0, 1fr));
     background: var(--paper);
     --half: calc(var(--hour) / 2);
   }
@@ -293,6 +337,10 @@
    */
   .tile {
     position: absolute;
+    /* a button stands its words in the middle; a Meeting reads from its start */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
     border: 2px dashed color-mix(in srgb, var(--lesson) 55%, var(--paper));
     border-radius: 4px;
     background: var(--paper);
@@ -413,48 +461,8 @@
     border-color: var(--red-pen);
   }
 
-  /**
-   * The legend above the grid: the same three states, side by side, so a student can tell
-   * which is which before reading a week of them. All three are defined here rather than
-   * one of them inline, because they are only worth anything compared with each other.
-   *
-   * It shows the states and not a Lesson Type, so it borrows the ink colour rather than a
-   * hue any one tile would use — and the clashing swatch is also picked, because on the
-   * week a Clash is always a Pick.
-   */
-  .legend-swatch {
-    border: 2px dashed var(--pencil);
-    background: var(--paper);
-  }
-
-  .legend-swatch.is-picked {
-    border-style: solid;
-    border-color: var(--ink-soft);
-    border-inline-start-width: 5px;
-    background: color-mix(in srgb, var(--ink-soft) 14%, var(--paper));
-  }
-
-  .legend-swatch.is-hatched {
-    border-color: var(--rule);
-    border-style: solid;
-    background-image: repeating-linear-gradient(
-      45deg,
-      var(--hatch-a) 0 3px,
-      var(--hatch-b) 3px 6px
-    );
-  }
-
-  .legend-swatch.is-clashing {
-    border-style: solid;
-    border-color: var(--red-pen);
-    background-image: repeating-linear-gradient(
-      45deg,
-      color-mix(in srgb, var(--red-pen) 22%, transparent) 0 5px,
-      transparent 5px 11px
-    );
-  }
-
   .tile-name {
+    flex: none;
     font-weight: 620;
     color: var(--ink);
     line-height: 1.2;
@@ -472,114 +480,456 @@
   }
 
   /**
-   * The Variant tabs (#281). The tab shown carries a thick block-end edge in ink — a second
-   * property beside the weight, so it does not depend on a hue to read — and the primary mark
-   * is pencil grey, because it is a fact about the Variant rather than about the selection.
+   * The open Course's week (#484): the Groups of the others lose their Lesson Type's colour, and
+   * nothing else. **Not an opacity**, as for `is-unread` above: their text stays as readable as it was.
+   * A Clash keeps its red pen.
    */
-  .variant-tab {
+  .tile.is-other {
+    --lesson: var(--rule);
+  }
+
+  .tile.is-other.is-picked:not(.is-clashing) {
     background: var(--paper);
+  }
+
+  /**
+   * The Timetable (#484): the row of controls, the strip of notices, and under them the side pane
+   * beside the week. The page scrolls and not a box inside it, so the week can be read whole; the
+   * names of the days and the line under the week stay in sight as it does.
+   */
+  .timetable {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  .timetable-main {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: 20.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .timetable-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    position: sticky;
+    inset-block-start: 0;
+    max-height: 100dvh;
+    overflow-y: auto;
+    /* room for a focus ring, which the scrolling would cut */
+    padding: 0.125rem;
+  }
+
+  .week-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    /* and not hidden, which would make it the box the sticky names stick to */
+    overflow: clip;
+  }
+
+  .week-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.125rem;
+    padding: 0.625rem 0.875rem;
+    border-block-start: 1px solid var(--rule);
+    background: var(--paper);
+    font-size: 0.875rem;
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+  }
+
+  /* there all the time, as a live region has to be, and not a line of its own while it is empty */
+  .week-line:empty {
+    padding: 0;
+    border: 0;
+  }
+
+  .week-line button {
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .week-line button:hover {
+    text-decoration: underline;
+  }
+
+  /* The strip shows once it holds more than what is there for a screen reader alone. */
+  .notice-strip {
+    position: absolute;
+  }
+
+  /* in sight however far the week is scrolled, since what was not saved is said here alone */
+  .notice-strip:has(> :not(.sr-only)) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.875rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 10px;
+    background: var(--warn-tint);
+    color: var(--warn);
+  }
+
+  .semester-opener {
+    padding: 0.25rem 0.5rem;
+    margin-inline-start: -0.5rem;
+    border-radius: 8px;
+    font-size: 1.375rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .segments {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 0.1875rem;
+    border-radius: 8px;
+    background: var(--rule-soft);
+  }
+
+  .variant-tab {
+    padding: 0.3125rem 0.75rem;
+    border-radius: 6px;
     color: var(--ink-soft);
     cursor: pointer;
   }
 
   .variant-tab.is-selected {
+    background: var(--paper);
     color: var(--ink);
     font-weight: 600;
-    border-block-end-width: 3px;
+    box-shadow: 0 1px 3px var(--shadow);
   }
 
   .variant-primary {
-    color: var(--pencil);
-  }
-
-  /** The registered mark (#297): ink and weight rather than a hue, because it is a fact, not a warning. */
-  .variant-registered {
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .variant-action {
-    border: 1px solid var(--rule);
-    border-radius: 2px;
-    background: var(--paper);
     color: var(--ink-soft);
-    padding: 0.125rem 0.5rem;
+  }
+
+  .variant-registered {
+    color: var(--ok);
+  }
+
+  .button {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 0.4375rem 0.75rem;
     cursor: pointer;
   }
 
-  .variant-action:disabled {
+  .button.is-main {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .link-button {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .button:hover:not(:disabled, .is-main),
+  .icon-button:hover:not(:disabled),
+  .semester-opener:hover,
+  .menu-item:hover:not(:disabled),
+  .card-row:hover {
+    background: var(--selected);
+  }
+
+  .button:disabled,
+  .icon-button:disabled,
+  .link-button:disabled,
+  .menu-item:disabled {
     opacity: 0.5;
     cursor: default;
   }
 
-  /**
-   * A Tray chip (#283): one Lesson Type of a Course. **Filled** once picked — solid, with the
-   * Lesson Type's own colour on the start edge, as ink is on the week — and **missing** while not:
-   * dashed and pencil grey, as an option nobody has taken. Two properties apart, as the week's
-   * states are (docs/design.md, "Visual language").
-   */
-  .tray-chip {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px dashed var(--pencil);
-    color: var(--pencil);
-    white-space: nowrap;
-  }
-
-  .tray-chip[data-lesson-slot="lecture"] { --lesson: var(--lesson-lecture); }
-  .tray-chip[data-lesson-slot="tirgul"] { --lesson: var(--lesson-tirgul); }
-  .tray-chip[data-lesson-slot="lab"] { --lesson: var(--lesson-lab); }
-  .tray-chip[data-lesson-slot="other"] { --lesson: var(--lesson-other); }
-
-  .tray-chip.is-filled {
-    border-style: solid;
-    border-color: var(--lesson);
-    border-inline-start-width: 3px;
-    color: var(--ink);
-    background: color-mix(in srgb, var(--lesson) 12%, var(--paper));
-  }
-
-  /** The incomplete mark: red pen's hue, because a Course missing a Lesson Type is a Warning. */
-  .tray-incomplete {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px solid var(--red-pen);
-    color: var(--red-pen);
-  }
-
-  /**
-   * A Plan Diff badge on a Tray entry, and the apply it offers (#296). Amber and outlined, so it
-   * reads apart from a chip (dashed or solid in the Lesson Type's colour) and from the incomplete
-   * mark (red pen), by colour and by its dotted underline — two properties, as the week's are.
-   */
-  .plan-diff-badge {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px solid var(--plan-diff);
-    color: var(--plan-diff);
+  .field {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
     background: var(--paper);
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
+    padding: 0.4375rem 0.625rem;
+    max-width: 100%;
   }
 
-  button.plan-diff-badge {
+  /* A menu is a popover: with no inset it would stand in the middle, so it is hung from its button. */
+  .menu-panel {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    margin: 0.375rem 0 0;
+    min-width: 14.5rem;
+    max-width: calc(100vw - 1rem);
+    padding: 0.375rem;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 28px var(--shadow);
+  }
+
+  .menu.is-end > .menu-panel {
+    position-area: block-end span-inline-start;
+  }
+
+  .menu-item {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border-radius: 6px;
+    text-align: start;
     cursor: pointer;
   }
 
-  button.plan-diff-badge[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--plan-diff) 12%, var(--paper));
+  .menu-item[aria-current] {
+    font-weight: 650;
   }
 
-  .plan-diff-entry {
-    border-inline-start: 3px solid var(--plan-diff);
+  .menu-section {
+    border-block-start: 1px solid var(--rule);
+    margin-block-start: 0.375rem;
+    padding-block-start: 0.375rem;
+  }
+
+  .dialog {
+    width: min(41rem, calc(100% - 2rem));
+    max-height: 80dvh;
+    margin: 9vh auto auto;
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 28px var(--shadow);
+  }
+
+  .dialog::backdrop {
+    background: var(--veil);
+  }
+
+  .dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-block-end: 1px solid var(--rule);
+    position: sticky;
+    inset-block-start: 0;
+    background: var(--paper);
+    z-index: 1;
+  }
+
+  .side-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-block-end: 0.5rem;
+    font-weight: 650;
+  }
+
+  .card-list {
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    overflow: hidden;
+  }
+
+  .card-list > * + * {
+    border-block-start: 1px solid var(--rule-soft);
+  }
+
+  .card-row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.6875rem 0.75rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* the list clips what is outside it, the ring of a row at its edge with it */
+  .card-list :focus-visible {
+    outline-offset: -2px;
+  }
+
+  /** What a Course still needs, or a fact about it. The words say it; the colour only helps. */
+  .tag {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 99px;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .tag.is-plain {
+    background: var(--rule-soft);
+    color: var(--ink-soft);
+  }
+
+  .tag.is-ok {
+    color: var(--ok);
+  }
+
+  .tag.is-warn {
+    background: var(--warn-tint);
+    color: var(--warn);
+  }
+
+  .tag.is-clash {
+    background: var(--red-pen-tint);
+    color: var(--red-pen);
+  }
+
+  .note {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 8px;
+    background: var(--rule-soft);
+    color: var(--ink);
+    font-size: 0.875rem;
+  }
+
+  .group-row {
+    display: grid;
+    grid-template-columns: 1.25rem 1fr;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .group-row:is(:hover, .is-highlighted) {
+    background: var(--selected);
+  }
+
+  :is(.group-row, .small-week i)[data-lesson-slot="lecture"] { --lesson: var(--lesson-lecture); }
+  :is(.group-row, .small-week i)[data-lesson-slot="tirgul"] { --lesson: var(--lesson-tirgul); }
+  :is(.group-row, .small-week i)[data-lesson-slot="lab"] { --lesson: var(--lesson-lab); }
+  :is(.group-row, .small-week i)[data-lesson-slot="other"] { --lesson: var(--lesson-other); }
+
+  .group-row[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--lesson) 12%, var(--paper));
+  }
+
+  .group-dot {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-block-start: 0.125rem;
+    border: 2px solid var(--ink-soft);
+    border-radius: 50%;
+  }
+
+  .group-row[aria-pressed="true"] > .group-dot {
+    border: 6px solid var(--lesson);
+  }
+
+  /* neither empty nor filled: whether it is a Pick has not been read */
+  .group-row[aria-pressed="mixed"] > .group-dot {
+    border-style: dotted;
+    border-color: var(--pencil);
+  }
+
+  .suggestion {
+    display: grid;
+    grid-template-columns: 9.5rem 1fr auto;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 0.875rem;
+    border-block-end: 1px solid var(--rule-soft);
+  }
+
+  .small-week {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+    height: 4.75rem;
+  }
+
+  .small-week > div {
+    position: relative;
+    border-radius: 2px;
+    background: var(--rule-soft);
+  }
+
+  .small-week i {
+    position: absolute;
+    inset-inline: 1px;
+    border-radius: 2px;
+    background: var(--lesson);
   }
 
   /* An Untimed Group sits here and never on the grid. */
   .untimed .tile {
     position: static;
     min-width: 11rem;
+  }
+  @media (max-width: 800px) {
+    .timetable-main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .timetable-side {
+      position: static;
+      max-height: none;
+    }
+
+    .week {
+      grid-template-columns: 2.4rem repeat(var(--days), minmax(0, 1fr));
+    }
+
+    .week-head {
+      padding: 0.5rem 0.125rem;
+      font-size: 0.6875rem;
+    }
+
+    .day-column .tile {
+      padding: 0.1875rem;
+    }
+
+    .day-column .tile-name {
+      font-size: 0.6875rem;
+      overflow-wrap: anywhere;
+    }
+
+    .suggestion {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+    }
+
+    .small-week {
+      width: 9.5rem;
+    }
   }
 }

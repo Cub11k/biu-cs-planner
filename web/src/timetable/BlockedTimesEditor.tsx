@@ -1,18 +1,15 @@
-import { useId, useState } from "react";
-import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { useEffect, useId, useRef, useState } from "react";
+import { t, type Language } from "../i18n/strings.ts";
 import type { Day, Semester } from "./catalog.ts";
 import type { BlockedRange } from "./blockedTimes.ts";
 import type { BlockedTime, BlockedTimeWarning } from "./picks.ts";
+import { Dialog } from "./Dialog.tsx";
+import { Menu } from "./Menu.tsx";
+import { SEMESTER_STRING, SEMESTERS } from "./SemesterMenu.tsx";
 import { WEEK_DAYS } from "./week.ts";
 
 /** Every Day a Blocked Time can fall on: the week, and Friday, which it brings onto the grid. */
 const DAYS: readonly Day[] = [...WEEK_DAYS, "friday"];
-
-const SEMESTER_STRING = {
-  fall: "semesterFall",
-  spring: "semesterSpring",
-  summer: "semesterSummer",
-} as const satisfies Record<Semester, StringKey>;
 
 export type BlockedTimesEditorProps = {
   language: Language;
@@ -35,6 +32,8 @@ export type BlockedTimesEditorProps = {
         copyTo: (semester: Semester) => void;
       }
     | undefined;
+  /** An edit waits for the Timetable to be read again, which the form says over a save of its own. */
+  waiting: boolean;
 };
 
 /**
@@ -46,14 +45,13 @@ export type FormAnswer = { landed: true } | { landed: false; said: string | unde
 const EMPTY: BlockedRange = { day: "sunday", start: "08:00", end: "10:00", label: "" };
 
 /**
- * Entering the Semester's Blocked Times (#282): a list of them with Edit and Remove, a form for
- * a new one or a changed one, and copying them all to another Semester.
+ * The Semester's Blocked Times (#282, #484), which the screen calls time to keep free: pressing one
+ * edits it, and beside "Add" they can all be copied to another Semester.
  *
- * A form rather than a popover over the grid: every control is an ordinary field with a label,
- * reached with Tab and submitted with Enter, which is what keeps it usable without a mouse. The
- * student types one range; a range that ends before it starts wraps past midnight, and the server
- * stores it as two rows (GLOSSARY.md, Blocked Time) — this form does not need to know that rule,
- * and the list then shows both rows, which is the truth about what was stored.
+ * The form is a dialog of ordinary fields, so it needs no mouse. The student types one range; a range
+ * that ends before it starts wraps past midnight, and the server stores it as two rows (GLOSSARY.md,
+ * Blocked Time) — this form does not need to know that rule, and the list then shows both rows,
+ * which is the truth about what was stored.
  */
 export function BlockedTimesEditor({
   language,
@@ -61,17 +59,24 @@ export function BlockedTimesEditor({
   blockedTimes,
   warnings,
   edits,
+  waiting,
 }: BlockedTimesEditorProps): React.JSX.Element {
   /** The form: closed, a new Blocked Time, or the one at this position, as it was when opened. */
   const [editing, setEditing] = useState<"new" | { index: number; was: BlockedTime } | undefined>(undefined);
   const [range, setRange] = useState<BlockedRange>(EMPTY);
-  const others = (["fall", "spring", "summer"] as const).filter((other) => other !== semester);
-  const [copyTarget, setCopyTarget] = useState<Semester>(others[0]!);
   /** Why the last save from the form did not land, shown beside it until the next try. */
   const [notSaved, setNotSaved] = useState<string | undefined>(undefined);
   /** A save from the form is in flight, so a second press cannot send it twice. */
   const [saving, setSaving] = useState(false);
-  const ids = { day: useId(), start: useId(), end: useId(), label: useId(), copy: useId() };
+  const headingId = useId();
+  const section = useRef<HTMLElement>(null);
+  /** The row to give the focus to once its form closes: an edit draws a new row, with a new button. */
+  const edited = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (editing !== undefined || edited.current === undefined) return;
+    section.current?.querySelector<HTMLElement>(`[data-blocked-row="${edited.current}"] button`)?.focus();
+    edited.current = undefined;
+  }, [editing]);
 
   const open = (index?: number): void => {
     const held = index === undefined ? undefined : blockedTimes?.[index];
@@ -97,169 +102,186 @@ export function BlockedTimesEditor({
     setNotSaved(undefined);
     void sent.then((answer) => {
       setSaving(false);
-      if (answer.landed) setEditing(undefined);
-      else setNotSaved(answer.said ?? "");
+      if (answer.landed) {
+        edited.current = editing === "new" ? undefined : editing.index;
+        setEditing(undefined);
+      } else setNotSaved(answer.said ?? "");
     });
   };
 
+  const saidOf = (blocked: BlockedTime): string => blocked.label || t(language, "blockedUnlabelled");
+  const kept = blockedTimes !== undefined && blockedTimes.length > 0;
   return (
-    <section className="flex flex-col gap-1.5" aria-label={t(language, "blockedHeading")}>
-      <h2 className="text-sm font-semibold">{t(language, "blockedHeading")}</h2>
+    <section ref={section} aria-labelledby={headingId} data-blocked-times="">
+      <div className="side-heading">
+        <h2 id={headingId} className="flex-1">
+          {t(language, "blockedHeading")}
+        </h2>
+        {kept && (
+          <Menu
+            name="copy-blocked"
+            opener={t(language, "blockedCopy")}
+            openerClass="link-button text-sm"
+            disabled={edits === undefined}
+            end
+          >
+            {(close) =>
+              SEMESTERS.filter((other) => other !== semester).map((other) => (
+                <button
+                  key={other}
+                  type="button"
+                  data-blocked-action="copy"
+                  data-copy-to={other}
+                  onClick={() => {
+                    close();
+                    edits?.copyTo(other);
+                  }}
+                  className="menu-item"
+                >
+                  {t(language, SEMESTER_STRING[other])}
+                </button>
+              ))
+            }
+          </Menu>
+        )}
+        <button
+          type="button"
+          data-blocked-action="new"
+          aria-describedby={headingId}
+          disabled={edits === undefined}
+          onClick={() => open()}
+          className="link-button text-sm"
+        >
+          {t(language, "blockedAdd")}
+        </button>
+      </div>
 
       {blockedTimes !== undefined && blockedTimes.length === 0 && (
-        <p className="text-sm text-pencil">{t(language, "blockedNone")}</p>
+        <p className="text-sm text-ink-soft">{t(language, "blockedNone")}</p>
       )}
-      {blockedTimes !== undefined && blockedTimes.length > 0 && (
-        <ul className="flex flex-col gap-1">
+      {kept && (
+        <ul>
           {blockedTimes.map((blocked, index) => (
             <li
+              // by what it is and not its place alone: a button pressed again must never be another's (#453)
               key={`${index}:${blocked.day}:${blocked.start}`}
-              className="blocked-row flex flex-wrap items-center gap-1 text-sm"
+              className="flex items-center gap-1 text-sm"
               data-blocked-row={index}
             >
-              <span className="min-w-0 flex-1">
-                <span className="font-medium">{blocked.label || t(language, "blockedUnlabelled")}</span>
-                {" · "}
-                {t(language, blocked.day)}{" "}
+              <button
+                type="button"
+                data-blocked-action="edit"
+                title={t(language, "blockedEdit", { what: saidOf(blocked) })}
+                disabled={edits === undefined}
+                onClick={() => open(index)}
+                className="menu-item min-w-0 flex-1"
+              >
+                {saidOf(blocked)}, {t(language, blocked.day)}{" "}
                 <bdi dir="ltr">
                   {blocked.start}–{blocked.end}
                 </bdi>
                 {warnings.some((warning) => warning.index === index) && (
-                  <span className="tray-incomplete ms-1">{t(language, "blockedDoesNotAdvance")}</span>
+                  <span className="tag is-warn ms-1.5">{t(language, "blockedDoesNotAdvance")}</span>
                 )}
-              </span>
-              <button
-                type="button"
-                data-blocked-action="edit"
-                disabled={edits === undefined}
-                onClick={() => open(index)}
-                className="variant-action text-xs"
-              >
-                {t(language, "blockedEdit")}
               </button>
               <button
                 type="button"
                 data-blocked-action="remove"
+                aria-label={t(language, "blockedRemove", { what: saidOf(blocked) })}
                 disabled={edits === undefined}
                 onClick={() => edits?.remove(index)}
-                className="variant-action text-xs"
+                className="icon-button"
               >
-                {t(language, "blockedRemove")}
+                <span aria-hidden="true">✕</span>
               </button>
             </li>
           ))}
         </ul>
       )}
 
-      {editing === undefined ? (
-        <div className="flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            data-blocked-action="new"
-            disabled={edits === undefined}
-            onClick={() => open()}
-            className="variant-action text-xs"
-          >
-            {t(language, "blockedAdd")}
-          </button>
-          {blockedTimes !== undefined && blockedTimes.length > 0 && (
-            <>
-              <label htmlFor={ids.copy} className="sr-only">
-                {t(language, "blockedCopyTarget")}
+      {editing !== undefined && (
+        <Dialog
+          language={language}
+          title={t(language, editing === "new" ? "blockedNewTitle" : "blockedEditTitle")}
+          onClose={() => setEditing(undefined)}
+          data-blocked-dialog=""
+        >
+          <form onSubmit={submit} className="blocked-form flex flex-col items-start gap-3.5">
+            {/* there before it has anything to say, since a live region that arrives with its text may go unread */}
+            <div role="alert">
+              {notSaved !== undefined && (
+                <p className="blocked-not-saved" data-blocked-not-saved="">
+                  {t(language, "blockedNotSaved")} {notSaved}
+                </p>
+              )}
+              {saving && waiting && <p data-blocked-waiting="">{t(language, "picksHeldForReread")}</p>}
+            </div>
+            <label className="w-full">
+              {t(language, "blockedLabel")}
+              <input
+                data-autofocus=""
+                data-blocked-field="label"
+                value={range.label}
+                maxLength={200}
+                onChange={(event) => setRange({ ...range, label: event.target.value })}
+                className="field block w-full"
+              />
+            </label>
+            <div className="flex flex-wrap gap-3">
+              <label>
+                {t(language, "blockedDay")}
+                <select
+                  data-blocked-field="day"
+                  value={range.day}
+                  onChange={(event) => setRange({ ...range, day: event.target.value as Day })}
+                  className="field block"
+                >
+                  {DAYS.map((day) => (
+                    <option key={day} value={day}>
+                      {t(language, day)}
+                    </option>
+                  ))}
+                </select>
               </label>
-              <select
-                id={ids.copy}
-                value={copyTarget}
-                onChange={(event) => setCopyTarget(event.target.value as Semester)}
-                className="rounded-sm border border-rule bg-paper px-1 py-0.5 text-xs"
-              >
-                {others.map((other) => (
-                  <option key={other} value={other}>
-                    {t(language, SEMESTER_STRING[other])}
-                  </option>
-                ))}
-              </select>
+              <label>
+                {t(language, "blockedStart")}
+                <input
+                  type="time"
+                  data-blocked-field="start"
+                  required
+                  value={range.start}
+                  onChange={(event) => setRange({ ...range, start: event.target.value })}
+                  className="field block"
+                />
+              </label>
+              <label>
+                {t(language, "blockedEnd")}
+                <input
+                  type="time"
+                  data-blocked-field="end"
+                  required
+                  value={range.end}
+                  onChange={(event) => setRange({ ...range, end: event.target.value })}
+                  className="field block"
+                />
+              </label>
+            </div>
+            <p className="text-sm text-ink-soft">{t(language, "blockedWrapHint")}</p>
+            <span className="flex gap-2">
               <button
-                type="button"
-                data-blocked-action="copy"
-                disabled={edits === undefined}
-                onClick={() => edits?.copyTo(copyTarget)}
-                className="variant-action text-xs"
+                type="submit"
+                data-blocked-action="save"
+                disabled={saving || edits === undefined}
+                className="button is-main"
               >
-                {t(language, "blockedCopy")}
+                {t(language, "blockedSave")}
               </button>
-            </>
-          )}
-        </div>
-      ) : (
-        <form onSubmit={submit} className="blocked-form grid grid-cols-2 gap-1 text-xs">
-          <label htmlFor={ids.day} className="text-pencil">
-            {t(language, "blockedDay")}
-          </label>
-          <select
-            id={ids.day}
-            value={range.day}
-            onChange={(event) => setRange({ ...range, day: event.target.value as Day })}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-          >
-            {DAYS.map((day) => (
-              <option key={day} value={day}>
-                {t(language, day)}
-              </option>
-            ))}
-          </select>
-          <label htmlFor={ids.start} className="text-pencil">
-            {t(language, "blockedStart")}
-          </label>
-          <input
-            id={ids.start}
-            type="time"
-            required
-            value={range.start}
-            onChange={(event) => setRange({ ...range, start: event.target.value })}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-          />
-          <label htmlFor={ids.end} className="text-pencil">
-            {t(language, "blockedEnd")}
-          </label>
-          <input
-            id={ids.end}
-            type="time"
-            required
-            value={range.end}
-            onChange={(event) => setRange({ ...range, end: event.target.value })}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-          />
-          <label htmlFor={ids.label} className="text-pencil">
-            {t(language, "blockedLabel")}
-          </label>
-          <input
-            id={ids.label}
-            value={range.label}
-            maxLength={200}
-            onChange={(event) => setRange({ ...range, label: event.target.value })}
-            className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-          />
-          <p className="col-span-2 text-pencil">{t(language, "blockedWrapHint")}</p>
-          {notSaved !== undefined && (
-            <p className="col-span-2 blocked-not-saved" data-blocked-not-saved="">
-              {t(language, "blockedNotSaved")} {notSaved}
-            </p>
-          )}
-          <span className="col-span-2 flex gap-1">
-            <button
-              type="submit"
-              data-blocked-action="save"
-              disabled={saving || edits === undefined}
-              className="variant-action"
-            >
-              {t(language, "blockedSave")}
-            </button>
-            <button type="button" onClick={() => setEditing(undefined)} className="variant-action">
-              {t(language, "blockedCancel")}
-            </button>
-          </span>
-        </form>
+              <button type="button" onClick={() => setEditing(undefined)} className="button">
+                {t(language, "blockedCancel")}
+              </button>
+            </span>
+          </form>
+        </Dialog>
       )}
     </section>
   );

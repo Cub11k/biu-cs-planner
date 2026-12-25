@@ -115,6 +115,7 @@ it("ranks the combinations of the Variant's Tray against the Semester's Blocked 
     ],
     // given in Spring only, so this Semester has no Offering of it
     leftOut: [{ courseNumber: "89-230", why: "no-offering" }],
+    passedOver: false,
     stopped: null,
     catalogWarnings: [],
     catalogRefused: null,
