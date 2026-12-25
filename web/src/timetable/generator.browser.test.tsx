@@ -60,6 +60,8 @@ let gate: Promise<void> | undefined;
 let editGate: Promise<void> | undefined;
 /** How many times the candidates route has answered. */
 let answered = 0;
+/** How many times it was asked. */
+let asked = 0;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
 /** Set to answer a candidate made with no view (#451). */
@@ -72,6 +74,7 @@ beforeEach(() => {
   gate = undefined;
   editGate = undefined;
   answered = 0;
+  asked = 0;
   answersAbout = undefined;
   noView = false;
 });
@@ -97,6 +100,7 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
       const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
       const body = found;
+      asked += 1;
       await gate;
       answered += 1;
       return body === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json({ ...body, ...about });
@@ -258,16 +262,45 @@ it("leaves the student on the tab they moved to while a candidate was being refu
   expect(tab("B").getAttribute("aria-selected")).toBe("true");
 });
 
-it("makes nothing of a list the Tray has moved on from, until it is worked out again", async () => {
-  await openPane();
+/** Re-reads the week, and waits until it is on screen and its candidates, held at `gate`, are asked for. */
+async function rereadWeek(): Promise<() => void> {
   let answer = () => {};
   gate = new Promise((resolve) => (answer = resolve));
-  fake.version += 1;
+  const before = asked;
   render("en", 1);
+  await vi.waitFor(() => expect(asked).toBe(before + 1));
+  return answer;
+}
 
-  await vi.waitFor(() => expect(make(0).disabled).toBe(true));
+/** A save tells every page to read again, its own too, so a re-read lands around most presses. */
+it("makes the Variant of a press that a re-read of the same week landed before (#495)", async () => {
+  await openPane();
+  await rereadWeek();
+
+  make(0).click();
+
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
+});
+
+it("makes nothing of a list the Tray has moved on from, and says so, until it is worked out again (#495)", async () => {
+  await openPane();
+  fake.version += 1;
+  const answer = await rereadWeek();
+
+  make(0).click();
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
+  expect(generated()).toMatchObject([{ basedOn: "v0" }]);
+  expect(fake.variants).toHaveLength(2);
+
+  const worked = answered;
   answer();
-  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  await vi.waitFor(() => expect(answered).toBeGreaterThan(worked));
+  await vi.waitFor(() => {
+    if (pane() !== null) make(0).click();
+    expect(pane()).toBeNull();
+  });
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
 it("sends the revision a candidate was worked out from, not the one on screen", async () => {
@@ -309,10 +342,11 @@ it("is refused as stale like any other edit, and can be pressed again on the wee
   // in the dialog, which covers the strip of notices, and with the focus on it
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
   expect(document.activeElement).toBe(pane()!.querySelector(".notice-strip"));
-  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
-  make(0).click();
-
-  await vi.waitFor(() => expect(pane()).toBeNull());
+  // pressed over the old list it is refused again, and over the one worked out since it is made
+  await vi.waitFor(() => {
+    if (pane() !== null) make(0).click();
+    expect(pane()).toBeNull();
+  });
   expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 

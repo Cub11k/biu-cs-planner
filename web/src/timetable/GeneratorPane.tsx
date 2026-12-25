@@ -169,8 +169,10 @@ export function GeneratorPane({
               found={found}
               offerings={offerings}
               nameOf={nameOf}
-              // a list worked out for an earlier Tray waits for the next one
-              disabled={making || about?.askedFor !== shown}
+              // not while the next list is on its way: a re-read lands around any press, and one on a
+              // disabled button is lost with nothing said (#495). A list of an earlier Tray is refused by
+              // its revision, and that is said.
+              disabled={making}
               onMake={(choices) => make(choices, found.version)}
             />
           )}
