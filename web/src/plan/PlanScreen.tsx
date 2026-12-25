@@ -451,9 +451,10 @@ export function PlanScreen({
         </div>
       </div>
 
-      {/* every account of what just happened, the shell's and this screen's; the region stays, so it is heard, and stays in view of a card far down */}
-      <div role="status" className="sticky top-0 z-10">
-        <div data-plan-strip className={`mb-3 flex max-h-[30dvh] flex-wrap overflow-y-auto gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
+      {/* every account of what just happened, the shell's and this screen's; the region stays, so it is heard, and
+          stays in view of a card far down, but for the layout's account, which can fill a phone */}
+      <div role="status" className={summary === undefined ? "sticky top-0 z-10" : undefined}>
+        <div data-plan-strip className={`mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
           {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
           {refused === undefined ? null : <span data-plan-refused>{t(language, refused)}</span>}
           {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}

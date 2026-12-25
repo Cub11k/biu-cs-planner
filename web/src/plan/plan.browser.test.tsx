@@ -1394,6 +1394,12 @@ it("keeps the strip in view of a card far down the page", async () => {
     });
     expect(mounted.querySelector("main")!.scrollTop).toBeGreaterThan(200);
     expect(strip.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+
+    // the Suggested Layout's account can be long, so it scrolls away with the page
+    mounted.querySelector<HTMLButtonElement>("button[data-plan-layout]")!.click();
+    await vi.waitFor(() => expect(mounted.querySelector("[data-plan-summary]")).not.toBeNull());
+    mounted.querySelector("main")!.scrollTop = 400;
+    expect(mounted.querySelector("[data-plan-summary]")!.getBoundingClientRect().bottom).toBeLessThan(0);
   } finally {
     await page.viewport(was.width, was.height);
   }
