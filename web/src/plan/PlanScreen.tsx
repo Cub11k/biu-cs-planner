@@ -36,7 +36,7 @@ import { useRead } from "./useRead.ts";
 /**
  * The Plan screen (#292, #482, `docs/design.md` "Screens"): the student's Attempts laid out across
  * Semesters (ADR-0009), a column per Semester grouped by Academic Year, from their Cohort onward.
- * Summer is collapsed unless it holds an Attempt or the student opens it. Each Attempt is a card:
+ * Summer is collapsed unless it holds an Attempt or a Warning, or the student opens it. Each Attempt is a card:
  * its Course, and its grade, its status or its Warning mark when it has one. It drags to another
  * column, and pressing it opens the one editor at the card, over the columns rather than among them:
  * the Warnings in words, the status, the grade, "Move to" for a student without a pointer, a retake
@@ -48,9 +48,9 @@ import { useRead } from "./useRead.ts";
  * **Every change is one request, one guarded save and one undo step**, and the screen shows the
  * Plan the server answers with — never one it worked out itself. That includes a column's credit
  * total, which is the server's too (#352): the number the credit-load check judges, so a column and
- * its Warning cannot disagree (`columnCredits`). **Warnings are drawn where they
- * point** — marked on the card of the Attempt and said in its editor, on the column of the Semester, above the columns for a
- * Program — and none blocks a drag or an edit (CLAUDE.md).
+ * its Warning cannot disagree (`columnCredits`). **Warnings are drawn where they point** — marked on
+ * the card of the Attempt and said in its editor, on the column of the Semester, above the columns for
+ * a Program — and none blocks a drag or an edit (CLAUDE.md).
  *
  * It reaches the domain only through the typed client (`./plan.ts`): the Plan, the Cohort the
  * columns start at, and the Course names and credits, which come from the Requirements Files and
@@ -285,6 +285,8 @@ export function PlanScreen({
    * by `addAt`. Page state, kept here so that a moved card stays open.
    */
   const [open, setOpen] = useState<string | undefined>(undefined);
+  /** Whether the last press began in what is open: text selected out of a field ends beside it, and is no press there. */
+  const pressedInside = useRef(false);
   /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column. */
   const editedWith = useRef<string[] | undefined>(undefined);
 
@@ -396,14 +398,19 @@ export function PlanScreen({
     document.querySelector<HTMLElement>(`[data-plan-opens="${CSS.escape(open ?? "")}"]`)?.focus();
     setOpen(undefined);
   };
+  /** Shuts one card's or column's own, once what it was open for is saved, and never what was opened since. */
+  const done = (id: string) => (): void => setOpen((now) => (now === id ? undefined : now));
   const toggle = (id: string): void => setOpen(open === id ? undefined : id);
 
   return (
     // its own scroller with a kept gutter, so an editor that reaches past the end moves no column
     <main
       className="min-h-0 flex-[1_1_0px] overflow-y-auto px-4 pb-6 [scrollbar-gutter:stable]"
+      onPointerDown={(event) => {
+        pressedInside.current = (event.target as Element).closest("[data-plan-popover]") !== null;
+      }}
       onClick={(event) => {
-        if (!(event.target as Element).closest("[data-plan-popover], [data-plan-opens]")) setOpen(undefined);
+        if (!pressedInside.current && !(event.target as Element).closest("[data-plan-popover], [data-plan-opens]")) setOpen(undefined);
       }}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -444,9 +451,9 @@ export function PlanScreen({
         </div>
       </div>
 
-      {/* every account of what just happened, the shell's and this screen's; the region stays, so it is heard */}
-      <div role="status">
-        <div data-plan-strip className={`mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
+      {/* every account of what just happened, the shell's and this screen's; the region stays, so it is heard, and stays in view of a card far down */}
+      <div role="status" className="sticky top-0 z-10">
+        <div data-plan-strip className={`mb-3 flex max-h-[30dvh] flex-wrap overflow-y-auto gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
           {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
           {refused === undefined ? null : <span data-plan-refused>{t(language, refused)}</span>}
           {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}
@@ -565,7 +572,7 @@ export function PlanScreen({
                                     )
                                   }
                                   onRemove={() =>
-                                    send((basedOn) => removeAttempt(api, attempt.id, basedOn), () => setOpen(undefined))
+                                    send((basedOn) => removeAttempt(api, attempt.id, basedOn), done(attempt.id))
                                   }
                                 />
                               ))}
@@ -595,7 +602,7 @@ export function PlanScreen({
                                     onAdd={(courseNumber) =>
                                       send(
                                         (basedOn) => addAttempt(api, { courseNumber, ...at, status: "planned" }, basedOn),
-                                        () => setOpen(undefined),
+                                        done(adding),
                                       )
                                     }
                                   />
@@ -787,10 +794,12 @@ function Popover({
   }, []);
   const shut = useRef(onClose);
   shut.current = onClose;
-  // on the document, because the focus is on nothing while the edit it was made with is saved
+  // on the document, because the focus is on nothing while the edit it was made with is saved; a key
+  // pressed in the shell's own controls is theirs
   useEffect(() => {
     const pressed = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") shut.current();
+      const { activeElement } = document;
+      if (event.key === "Escape" && (activeElement === document.body || activeElement?.closest("main"))) shut.current();
     };
     document.addEventListener("keydown", pressed);
     return () => document.removeEventListener("keydown", pressed);
@@ -968,8 +977,9 @@ function Editor({
   onType: (text: string) => void;
 }): React.JSX.Element {
   const ids = useId();
-  /** What was last set as a grade and is not one. */
-  const [notAGrade, setNotAGrade] = useState<string | undefined>(undefined);
+  const [refusedGrade, setRefusedGrade] = useState<string | undefined>(undefined);
+  /** What was set as a grade and is not one, for as long as the field still says it. */
+  const notAGrade = refusedGrade === grade ? refusedGrade : undefined;
   const hasResult = attempt.status === "passed" || attempt.status === "failed";
   return (
     <div className="mt-3 grid gap-3">
@@ -997,7 +1007,7 @@ function Editor({
           onSubmit={(event) => {
             event.preventDefault();
             const typed = gradeOf(grade, GRADE_WORDS);
-            setNotAGrade(typed === undefined ? grade : undefined);
+            setRefusedGrade(typed === undefined ? grade : undefined);
             if (typed === undefined) onNotAGrade();
             else onGrade(typed);
           }}
@@ -1077,7 +1087,7 @@ function Editor({
  * Adding a Course to a Semester, by its number or its name: what is typed is matched against the
  * Courses the Workspace knows — a number, a name in either language, or an offered entry — and
  * anything else is taken as the course number it was typed as, since a Course no file knows yet is
- * still a Course the student may plan. What was typed stays until it is added.
+ * still a Course the student may plan. What was typed stays when the Course is not added.
  */
 function AddCourse({
   language,

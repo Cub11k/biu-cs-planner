@@ -118,7 +118,7 @@ export const planHebrew: Record<keyof typeof planEnglish, string> = {
   planAddYear: "הצגת שנה נוספת",
   planColumnCredits: "{credits} נ״ז",
   planColumnJoin: " · ",
-  planColumnUnknown: "ללא נקודות זכות ידועות: {count}",
+  planColumnUnknown: "ללא נ״ז ידועות: {count}",
   planCardCredits: "{credits} נ״ז",
   planCardNoCredits: "נקודות הזכות אינן ידועות",
   planCardWarned: "אזהרה: {warnings}",

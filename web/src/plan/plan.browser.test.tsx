@@ -205,10 +205,7 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-/**
- * Opened on a day in the Spring of Academic Year 2027: a column shown, and not the first one, so the
- * add form starting at this Semester is told from it starting at the first column.
- */
+/** Opened on a day in the Spring of Academic Year 2027. */
 const TODAY = new Date(2027, 2, 5);
 
 async function mount(language: Language = "en", workspaceChanges = 0): Promise<HTMLElement> {
@@ -521,7 +518,9 @@ it("takes a pass typed as a word, and says what is not a grade without sending i
   });
   expect(sent.some((request) => request.method === "PATCH")).toBe(false);
 
+  // said for as long as the field holds what is not one
   type(grade(), "pass");
+  await vi.waitFor(() => expect(card(mounted, "a1")!.querySelector("[data-attempt-not-a-grade]")).toBeNull());
   set().click();
   await vi.waitFor(() => {
     if (card(mounted, "a1")!.querySelector("[data-card-grade]")?.textContent !== t("en", "planGradePass")) {
@@ -735,6 +734,7 @@ it("speaks Hebrew right to left, the first Academic Year and Semester at the rig
     column(mounted, "2027-spring")!.getBoundingClientRect().left,
   );
   expect(card(mounted, "a1")!.textContent).toContain("מבוא למדעי המחשב");
+  expect(card(mounted, "a1")!.getAttribute("aria-label")).toBe(isolated("89-110 מבוא למדעי המחשב"));
   expect(card(mounted, "a1")!.textContent).toContain(t("he", "planStatusPassed"));
   expect(mounted.querySelector("button[data-plan-layout]")!.textContent).toBe(t("he", "planLayoutAction"));
 });
@@ -1350,6 +1350,53 @@ it("keeps the card open and the focus where it was while its edit is saved", asy
   await saving(() => userEvent.keyboard("{Enter}"));
   await vi.waitFor(() => expect(card(mounted, "a2")).toBeNull());
   expect(document.activeElement).toBe(column(mounted, "2028-fall"));
+});
+
+it("leaves open what was opened while another card's edit was saved, with what was typed in it", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openCard(mounted, "a2");
+  let release!: () => void;
+  heldEdit = new Promise((resolve) => (release = resolve));
+
+  removeButton(mounted, "a2").click();
+  await openCard(mounted, "add:2028-fall");
+  const typed = () => mounted.querySelector<HTMLInputElement>("input[data-plan-add-course]")?.value;
+  type(mounted.querySelector<HTMLInputElement>("input[data-plan-add-course]")!, "algor");
+  release();
+
+  await vi.waitFor(() => expect(card(mounted, "a2")).toBeNull());
+  expect(typed()).toBe("algor");
+
+  // text selected out of the field ends its press beside the form, which is not a press there
+  const input = mounted.querySelector<HTMLInputElement>("input[data-plan-add-course]")!;
+  await userEvent.dragAndDrop(input, mounted.querySelector("main h1")!);
+  expect(typed()).toBe("algor");
+  await userEvent.click(mounted.querySelector("main h1")!);
+  await vi.waitFor(() => expect(typed()).toBeUndefined());
+});
+
+it("keeps the strip in view of a card far down the page", async () => {
+  const was = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(390, 600);
+  try {
+    attempts = attempts.map((attempt) => (attempt.id === "a2" ? { ...attempt, academicYear: 2029 } : attempt));
+    const mounted = await mount();
+    await served(mounted);
+    refuseNextEdit = "backup-refused";
+    toggle(mounted, "a2").scrollIntoView({ block: "center" });
+    await openCard(mounted, "a2");
+    statusButton(mounted, "passed").click();
+    const strip = await vi.waitFor(() => {
+      const found = mounted.querySelector("[data-plan-refused]");
+      if (found === null) throw new Error("the refusal was not said");
+      return found;
+    });
+    expect(mounted.querySelector("main")!.scrollTop).toBeGreaterThan(200);
+    expect(strip.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  } finally {
+    await page.viewport(was.width, was.height);
+  }
 });
 
 it("closes by Escape while an edit is saved, and leaves the focus on the card once it is", async () => {
