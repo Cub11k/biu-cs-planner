@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { LANGUAGES } from "../i18n/strings.ts";
+import { LANGUAGES, t } from "../i18n/strings.ts";
 import type { CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
 import { catalogWarningSaid, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
 
@@ -90,4 +90,14 @@ it("says an import refused for a stored Catalog of another year was not made, an
   };
   expect(importSaid("en", imported, true)).toBe("The file was not imported.");
   expect(importWarningsSaid("en", imported)[0]).toContain("2025-26");
+});
+
+it("never says a preview that got no answer may have imported the file", () => {
+  for (const language of LANGUAGES) {
+    for (const kind of ["unreachable", "unreadable-answer"] as const) {
+      const preview = importSaid(language, { of: "catalog-preview", academicYear: 2027, answer: { kind } }, true);
+      expect(preview).not.toBe(importSaid(language, { of: "catalog", academicYear: 2027, answer: { kind } }, true));
+      expect(preview).not.toContain(t(language, "workspaceImportUnconfirmed"));
+    }
+  }
 });

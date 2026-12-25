@@ -11,6 +11,7 @@
 import type { ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
@@ -40,8 +41,10 @@ let refuseCreates: string[];
 let catalogYears: number[];
 let requirementsFiles: Array<{ name: string; status: string; [more: string]: unknown }>;
 let requirementsUnreachable: boolean;
-/** What the next import answers instead of being made. */
+/** What the next import, or preview of one, answers instead of being made. */
 let importAnswer: Response | undefined;
+/** Holds the answer to a preview of this year back until it settles. */
+let holdPreview: { year: number; until: Promise<void> } | undefined;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -62,6 +65,7 @@ beforeEach(() => {
   requirementsFiles = [];
   requirementsUnreachable = false;
   importAnswer = undefined;
+  holdPreview = undefined;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const { pathname } = new URL(url, location.href);
@@ -91,7 +95,7 @@ beforeEach(() => {
     if (pathname === "/api/catalogs") return json({ catalogs: catalogYears.map((academicYear) => ({ academicYear })) });
     if (pathname === "/api/requirements" && requirementsUnreachable) throw new TypeError("fetch failed");
     if (pathname === "/api/requirements") return json({ files: requirementsFiles });
-    if (pathname.endsWith("/import") && importAnswer !== undefined) {
+    if (/\/(import|preview)$/.test(pathname) && importAnswer !== undefined) {
       const answer = importAnswer;
       importAnswer = undefined;
       return answer;
@@ -102,6 +106,12 @@ beforeEach(() => {
       const replaced = requirementsFiles.some((file) => file.name === name);
       requirementsFiles = [...requirementsFiles.filter((file) => file.name !== name), listed];
       return json({ listed, replaced });
+    }
+    if (/^\/api\/catalog\/\d+\/preview$/.test(pathname)) {
+      const year = Number(pathname.split("/")[3]);
+      if (holdPreview?.year === year) await holdPreview.until;
+      // not the import's counts, because the Catalog may change between the two; the year tells two apart
+      return json({ summary: { offerings: year, groups: 7, meetings: 0, exams: 0 }, warnings: [{ kind: "provenance-missing" }] });
     }
     if (pathname.startsWith("/api/catalog/")) {
       catalogYears = [...new Set([...catalogYears, Number(pathname.split("/")[3])])].sort();
@@ -416,6 +426,23 @@ async function choose(mounted: HTMLElement, name: "catalogs" | "requirements", f
 const submit = (mounted: HTMLElement, name: "catalogs" | "requirements"): HTMLButtonElement =>
   section(mounted, name).querySelector<HTMLButtonElement>("button[data-import-submit]")!;
 
+/** Presses Import once it is on: a Catalog's is off until its preview is there (#478). */
+async function pressImport(mounted: HTMLElement, name: "catalogs" | "requirements"): Promise<void> {
+  await vi.waitFor(() => {
+    if (submit(mounted, name).disabled) throw new Error("Import stayed off");
+  });
+  submit(mounted, name).click();
+}
+
+const previewSaid = (mounted: HTMLElement): string => mounted.querySelector("[data-import-preview]")!.textContent!;
+
+async function previews(mounted: HTMLElement, year: string, offerings: number, language: Language = "en"): Promise<void> {
+  await vi.waitFor(() => {
+    if (previewSaid(mounted) !== t(language, "workspaceCatalogPreviewed", { year, offerings, groups: 7 }))
+      throw new Error(`the preview was not said: ${previewSaid(mounted)}`);
+  });
+}
+
 const held = (mounted: HTMLElement, name: "catalogs" | "requirements"): string[] =>
   [...section(mounted, name).querySelectorAll<HTMLElement>("[data-held-one]")].map((one) => one.dataset.heldOne!);
 
@@ -438,7 +465,8 @@ it("imports a crawl for the current Academic Year or the one it states, says wha
   await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
   expect(year()).toBe("2027");
   await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
-  submit(mounted, "catalogs").click();
+  await previews(mounted, "2025-26", 2026);
+  await pressImport(mounted, "catalogs");
 
   await vi.waitFor(() => {
     if (!said(mounted).includes(t("en", "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520 })))
@@ -453,6 +481,97 @@ it("imports a crawl for the current Academic Year or the one it states, says wha
   );
   // the file went in, so there is none to send twice
   expect(submit(mounted, "catalogs").disabled).toBe(true);
+  expect(previewSaid(mounted)).toBe("");
+});
+
+it.each(["en", "he"] as const)("says what a chosen crawl would leave before anything is sent to be imported, and declining sends nothing, by keyboard, in %s", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027, language);
+  const catalogs = section(mounted, "catalogs");
+  expect(catalogs.querySelector("[data-import-warnings]")!.textContent).toBe(t(language, "importWarnProvenanceMissing"));
+
+  // from the year: the Warnings, Import, and then the answer that writes nothing
+  catalogs.querySelector<HTMLSelectElement>("[data-import-year]")!.focus();
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(catalogs.querySelector("[data-import-warnings]"));
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(submit(mounted, "catalogs"));
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement!.textContent).toBe(t(language, "workspaceCatalogDecline"));
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    if (previewSaid(mounted) !== "") throw new Error("the preview stayed");
+  });
+  expect(catalogs.querySelector("[data-chosen-file]")!.textContent).toBe(t(language, "workspaceNoFile"));
+  expect(document.activeElement).toBe(catalogs.querySelector("h2"));
+  expect(imports()).toEqual([]);
+
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027, language);
+  submit(mounted, "catalogs").focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t(language, "workspaceCatalogImported", { year: "2026-27", offerings: 185, groups: 520 })))
+      throw new Error(`the import was not said: ${said(mounted)}`);
+  });
+  expect(imports()).toHaveLength(1);
+  expect(document.activeElement).toBe(catalogs.querySelector("h2"));
+});
+
+it("previews again for another year, drops an answer that comes late, and imports the crawl and year previewed", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  let answerLate = (): void => {};
+  holdPreview = { year: 2027, until: new Promise((settle) => (answerLate = settle)) };
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [], details: {} }));
+  // nothing is known of it yet, so it cannot be confirmed
+  expect(submit(mounted, "catalogs").disabled).toBe(true);
+
+  await userEvent.selectOptions(section(mounted, "catalogs").querySelector<HTMLSelectElement>("[data-import-year]")!, "2025");
+  await previews(mounted, "2024-25", 2025);
+  answerLate();
+  await new Promise((settle) => setTimeout(settle, 50));
+  await previews(mounted, "2024-25", 2025);
+
+  await pressImport(mounted, "catalogs");
+  await vi.waitFor(() => {
+    if (imports().length === 0) throw new Error("nothing was imported");
+  });
+  expect(imports()).toEqual([{ method: "POST", pathname: "/api/catalog/2025/import", body: { rows: [], details: {} } }]);
+});
+
+it("takes the first crawl's preview away as another is chosen, so it cannot be confirmed any more", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  await choose(mounted, "catalogs", jsonFile("first.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027);
+  let answer = (): void => {};
+  holdPreview = { year: 2026, until: new Promise((settle) => (answer = settle)) };
+  await choose(mounted, "catalogs", jsonFile("second.json", { meta: { label: "2026-cs" }, rows: [] }));
+  expect(previewSaid(mounted)).toBe("");
+  expect(submit(mounted, "catalogs").disabled).toBe(true);
+  answer();
+  await previews(mounted, "2025-26", 2026);
+  await pressImport(mounted, "catalogs");
+  await vi.waitFor(() => {
+    if (imports().length === 0) throw new Error("nothing was imported");
+  });
+  expect(imports()).toEqual([
+    { method: "POST", pathname: "/api/catalog/2026/import", body: { meta: { label: "2026-cs" }, rows: [] } },
+  ]);
+});
+
+it("says a preview that was refused, imports nothing, and looks again at the next press", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  importAnswer = json({ reason: "stored-catalog-unreadable", warnings: [{ kind: "file-unreadable" }] }, 409);
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await saysSo(mounted, "workspaceCatalogStoredUnreadable");
+  expect(section(mounted, "catalogs").querySelectorAll("[data-import-warnings] li")).toHaveLength(1);
+  expect(previewSaid(mounted)).toBe("");
+
+  await pressImport(mounted, "catalogs");
+  await previews(mounted, "2026-27", 2027);
+  expect(said(mounted)).toBe("");
+  expect(imports()).toEqual([]);
 });
 
 it("offers no import of the file chosen before while the next one is being read", async () => {
@@ -489,7 +608,7 @@ it("says a file that is not JSON is not, and sends nothing", async () => {
   const mounted = mount();
   for (const name of ["catalogs", "requirements"] as const) {
     await choose(mounted, name, new File(["not json"], `${name}.json`));
-    submit(mounted, name).click();
+    await pressImport(mounted, name);
     await saysSo(mounted, "workspaceImportNotJson");
   }
   expect(imports()).toEqual([]);
@@ -515,12 +634,14 @@ it.each([
 ] as const)("says an import into %s refused with %o as that refusal, and keeps the file chosen", async (name, body, code, key) => {
   const mounted = mount();
   await choose(mounted, name, jsonFile("chosen.json", RULES));
+  if (name === "catalogs") await vi.waitFor(() => expect(previewSaid(mounted)).not.toBe(""));
   importAnswer = json(body, code);
-  submit(mounted, name).click();
+  await pressImport(mounted, name);
 
   await saysSo(mounted, key);
   // the Warnings a refusal carries are why it was refused
-  expect(section(mounted, name).querySelectorAll("[data-import-warnings] li")).toHaveLength("warnings" in body ? body.warnings.length : 0);
+  const refusals = [...section(mounted, name).querySelectorAll("[data-import-warnings]")].filter((list) => list.closest("form") === null);
+  expect(refusals.flatMap((list) => [...list.children])).toHaveLength("warnings" in body ? body.warnings.length : 0);
   await vi.waitFor(() => {
     if (submit(mounted, name).disabled) throw new Error("the file could not be tried again");
   });
@@ -583,7 +704,7 @@ it("asks before replacing a Requirements File, one dropped in since included, an
 
 it.each(["en", "he"] as const)("keeps both imports off while the folder is no Workspace, says why, and turns them on once created, in %s", async (language) => {
   status = { ready: false, missing: ["catalogs", "requirements", "backups"] };
-  const mounted = mount({ language });
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
   const create = await vi.waitFor(() => {
     const found = mounted.querySelector<HTMLButtonElement>("button[data-workspace-create]");
     if (found === null) throw new Error("creating was not offered");
@@ -603,5 +724,6 @@ it.each(["en", "he"] as const)("keeps both imports off while the folder is no Wo
     if (mounted.querySelector("[data-import-off]") !== null) throw new Error("the imports stayed off");
   });
   await choose(mounted, "catalogs", jsonFile("crawl.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027, language);
   expect(submit(mounted, "catalogs").disabled).toBe(false);
 });
