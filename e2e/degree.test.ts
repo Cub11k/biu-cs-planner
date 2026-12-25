@@ -19,7 +19,6 @@ it("plans the degree: Cohort, Program, a Plan from the Suggested Layout, a Cours
     await see(semesters.semester("Semester A 2026-27").getByRole("article", { name: "Invented Programming" })).toBeVisible();
     await see(semesters.semester("Semester B 2026-27").getByRole("article", { name: "Invented Structures" })).toBeVisible();
     await semesters.setStatus("Invented Programming", "Passed");
-    // the badge and not the list of statuses, which always holds the word
     await see(semesters.card("Invented Programming").locator("[data-status-badge]")).toHaveText("Passed");
 
     await open(page, "Progress");
