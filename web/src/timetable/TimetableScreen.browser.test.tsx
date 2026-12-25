@@ -263,7 +263,7 @@ it.each(TOKEN_STATES)(
 );
 
 it.each(TOKEN_STATES)(
-  "says refused Picks in the hint line, for a page that $page",
+  "says refused Picks in the notice strip, for a page that $page",
   async ({ tokenHeld, said, notSaid }) => {
     timetableRefused = true;
     const mounted = mount({ tokenHeld });
@@ -279,7 +279,7 @@ it.each(TOKEN_STATES)(
 );
 
 it.each(TOKEN_STATES)(
-  "says a refused undo in the hint line, for a page that $page",
+  "says a refused undo in the notice strip, for a page that $page",
   async ({ tokenHeld, said, notSaid }) => {
     const mounted = mount({ tokenHeld });
     await servedWeek(mounted);
@@ -300,7 +300,7 @@ it.each(TOKEN_STATES)(
 );
 
 it.each(TOKEN_STATES)(
-  "says a refused preference in the hint line, for a page that $page",
+  "says a refused preference in the notice strip, for a page that $page",
   async ({ tokenHeld, said, notSaid }) => {
     const mounted = mount({ tokenHeld, settingsNotice: { kind: "unauthorized" } });
     await servedWeek(mounted);

@@ -1,9 +1,8 @@
 /// <reference types="@vitest/browser-playwright" />
 /**
- * Plan Diffs on the Timetable (#296): a badge on the Tray entry each is about, pressing it offering
- * its "apply to Plan", the side panel listing every one with a one-click apply, the screen following
- * the answer, nothing at all without a Plan, a stale apply said in a sentence, and the Plan Diffs
- * following the Variant tab.
+ * Plan Diffs on the Timetable (#296, #484): the short list under the Courses, each one with a one-click
+ * apply or none, the screen following the answer, nothing at all without a Plan, a stale apply said in
+ * a sentence, and the Plan Diffs following the Variant tab.
  *
  * A browser, because what is under test is a press, a request and a re-render. The API is the fake
  * in `./fakeTimetableApi.ts`, which serves the Plan Diffs a test gives it — `core` computes them

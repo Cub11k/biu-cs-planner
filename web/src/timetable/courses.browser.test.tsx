@@ -1,0 +1,287 @@
+/// <reference types="@vitest/browser-playwright" />
+/**
+ * The list of Courses and the Course opened from it (#484): looking at one without adding it, what the
+ * Plan alone put there, where the focus goes, the line under the week, and the other Courses stepping
+ * back without fading. A browser, because it is about presses, focus and what is drawn how large.
+ *
+ * Fixture data is invented (ADR-0006): the shapes of the course numbers are real, the names are not.
+ */
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import "../index.css";
+import { t, type Language } from "../i18n/strings.ts";
+import type { Offering } from "./catalog.ts";
+import { catalogRow, chooseSemester, openCourse, shownSemester, showCourses } from "./driving.ts";
+import { installFakeApi, type FakeApi, type FakeVariant } from "./fakeTimetableApi.ts";
+import { TimetableScreen } from "./TimetableScreen.tsx";
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday"] as const;
+
+/** A Course of one lecture and one tirgul, on a Day of its own, or on the first one's. */
+const course = (index: number, day = DAYS[index % 5]!): Offering => ({
+  courseNumber: `89-11${index}`,
+  nameHebrew: `קורס ארוך למדי מספר ${index}`,
+  nameEnglish: `A Course With a Rather Long Name ${index}`,
+  credits: { known: true, total: 5 },
+  semesters: ["fall"],
+  groups: [
+    {
+      number: "01",
+      lessonType: "הרצאה",
+      lecturers: ["ד״ר כהן"],
+      meetings: [{ semester: "fall", day, start: "10:00", end: "12:00" }],
+    },
+    {
+      number: "02",
+      lessonType: "תרגיל",
+      lecturers: [],
+      meetings: [{ semester: "fall", day, start: "14:00", end: "16:00" }],
+    },
+  ],
+  exams: { known: false, sittings: [] },
+});
+const SEVEN = [0, 1, 2, 3, 4, 5, 6].map((index) => course(index));
+const [FIRST, SECOND] = SEVEN as [Offering, Offering];
+
+const lectureOf = (offering: Offering): FakeVariant["picks"][number] => ({
+  courseNumber: offering.courseNumber,
+  lessonType: "הרצאה",
+  groupNumber: "01",
+  meetings: [...offering.groups[0]!.meetings],
+});
+
+let fake: FakeApi;
+let host: HTMLElement | undefined;
+let root: Root | undefined;
+let startedAt = "";
+
+beforeEach(() => {
+  startedAt = `${location.pathname}${location.search}${location.hash}`;
+});
+
+afterEach(async () => {
+  history.replaceState(null, "", startedAt);
+  root?.unmount();
+  host?.remove();
+  root = undefined;
+  host = undefined;
+  fake.restore();
+  await page.viewport(1920, 900);
+});
+
+async function openWeek(
+  options: Partial<Parameters<typeof installFakeApi>[0]> = {},
+  language: Language = "en",
+): Promise<HTMLElement> {
+  fake = installFakeApi({ offerings: SEVEN, ...options });
+  const mounted = document.createElement("div");
+  host = mounted;
+  document.body.append(mounted);
+  root = createRoot(mounted);
+  root.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />,
+  );
+  await vi.waitFor(() => {
+    if (mounted.querySelector('[data-generator="toggle"]:not([disabled])') === null) throw new Error("not read yet");
+  });
+  return mounted;
+}
+
+const until = (check: () => void) => vi.waitFor(check);
+const saves = () => fake.sent.filter((request) => request.method !== "GET");
+const tiles = (mounted: HTMLElement, courseNumber: string): HTMLElement[] =>
+  [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].filter((tile) => tile.textContent?.includes(courseNumber));
+const variant = (over: Partial<FakeVariant>): FakeVariant => ({ name: "A", primary: true, picks: [], tray: [], ...over });
+
+it("shows a Course on the week to look at, and saves nothing until it is added", async () => {
+  const mounted = await openWeek();
+
+  const panel = await openCourse(mounted, FIRST.courseNumber);
+
+  await until(() => expect(tiles(mounted, FIRST.courseNumber)).toHaveLength(2));
+  expect(panel.textContent).toContain(t("en", "courseLooking"));
+  expect(panel.querySelector("[data-tray-remove]")).toBeNull();
+  expect(saves()).toEqual([]);
+
+  // gone again, from the week and from the list, with nothing asked of the server
+  await showCourses(mounted);
+  await until(() => expect(tiles(mounted, FIRST.courseNumber)).toHaveLength(0));
+  expect(mounted.textContent).toContain(t("en", "trayEmpty"));
+  expect(saves()).toEqual([]);
+
+  // and added from its panel, which stays open over it
+  await openCourse(mounted, FIRST.courseNumber);
+  mounted.querySelector<HTMLButtonElement>('[data-course-panel] [data-tray-add]')!.click();
+  await until(() => expect(fake.labels).toHaveLength(1));
+  await until(() => expect(mounted.querySelector("[data-course-panel] [data-tray-remove]")).not.toBeNull());
+  expect(mounted.textContent).not.toContain(t("en", "courseLooking"));
+});
+
+it("lists a Course's Groups by Lesson Type, each with its time, who teaches it and what it Clashes with", async () => {
+  const clashing = course(9, "sunday");
+  const mounted = await openWeek({
+    offerings: [FIRST, clashing],
+    variants: [variant({ tray: [FIRST.courseNumber], picks: [lectureOf(FIRST)] })],
+  });
+
+  const panel = await openCourse(mounted, clashing.courseNumber);
+
+  await until(() => expect(panel.querySelector("[data-clashes-with]")).not.toBeNull());
+  expect([...panel.querySelectorAll("h3")].map((heading) => heading.textContent)).toEqual(["Lecture", "Tirgul"]);
+  const [lecture, tirgul] = [...panel.querySelectorAll<HTMLElement>("[data-group]")];
+  expect(lecture!.textContent).toContain("Sunday 10:00–12:00");
+  expect(lecture!.textContent).toContain("ד״ר כהן");
+  expect(lecture!.querySelector("[data-clashes-with]")!.textContent).toContain("A Course With a Rather Long Name 0");
+  expect(tirgul!.querySelector("[data-clashes-with]")).toBeNull();
+
+  // pressing it there is pressing it on the week, and the Clash is never a reason to refuse it
+  lecture!.click();
+  await until(() => expect(lecture!.getAttribute("aria-pressed")).toBe("true"));
+  expect(tiles(mounted, clashing.courseNumber)[0]!.classList.contains("is-picked")).toBe(true);
+});
+
+it("offers no Remove for a Course only the Plan put there, and links to the Plan instead", async () => {
+  const mounted = await openWeek({ variants: [variant({ tray: [SECOND.courseNumber] })], planned: [FIRST.courseNumber] });
+
+  const panel = await openCourse(mounted, FIRST.courseNumber);
+
+  expect(panel.querySelector("[data-from-plan]")!.textContent).toContain(t("en", "courseFromPlan"));
+  expect(panel.querySelector<HTMLAnchorElement>("[data-from-plan] a")!.getAttribute("href")).toBe("/plan");
+  expect(panel.querySelector("[data-tray-remove]")).toBeNull();
+  expect(panel.querySelector("[data-tray-add]")).toBeNull();
+
+  await showCourses(mounted);
+  const added = await openCourse(mounted, SECOND.courseNumber);
+  expect(added.querySelector("[data-tray-remove]")).not.toBeNull();
+  expect(added.querySelector("[data-from-plan]")).toBeNull();
+});
+
+it("tags a Year-long Course, in the list, in the search and where it is open", async () => {
+  const yearLong: Offering = { ...FIRST, semesters: ["fall", "spring"] };
+  const mounted = await openWeek({ offerings: [yearLong, SECOND], variants: [variant({ tray: [yearLong.courseNumber] })] });
+
+  expect(mounted.querySelectorAll(".tray-entry [data-year-long]")).toHaveLength(1);
+  expect((await catalogRow(mounted, yearLong.courseNumber)).querySelector("[data-year-long]")).not.toBeNull();
+  expect((await catalogRow(mounted, SECOND.courseNumber)).querySelector("[data-year-long]")).toBeNull();
+  const panel = await openCourse(mounted, yearLong.courseNumber);
+  expect(panel.querySelector("h2 [data-year-long]")!.textContent).toBe(t("en", "trayYearLong"));
+});
+
+it("keeps the line under the week to one row for seven Courses with nothing picked, at 1440×900", async () => {
+  await page.viewport(1440, 900);
+  const mounted = await openWeek({ variants: [variant({ tray: SEVEN.map((each) => each.courseNumber) })] });
+
+  const line = mounted.querySelector<HTMLElement>(".week-line")!;
+  await until(() => expect(line.textContent).toBe(t("en", "weekNeedGroups", { count: 7 })));
+  const entry = line.querySelector<HTMLElement>("button")!;
+  const one = parseFloat(getComputedStyle(entry).lineHeight);
+  expect(entry.getClientRects()).toHaveLength(1);
+  expect(entry.getBoundingClientRect().height).toBeLessThan(2 * one);
+  expect(line.getBoundingClientRect().height).toBeLessThan(3 * one);
+  // and is on screen with the week, not under it
+  expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(900);
+
+  entry.click();
+  await until(() => expect(mounted.querySelector(`[data-course-panel="${FIRST.courseNumber}"]`)).not.toBeNull());
+});
+
+it("names the one Course that needs a Group and what it needs, and then that every one is set", async () => {
+  const mounted = await openWeek({ variants: [variant({ tray: [FIRST.courseNumber], picks: [lectureOf(FIRST)] })] });
+  const line = mounted.querySelector<HTMLElement>(".week-line")!;
+  await until(() =>
+    expect(line.textContent).toBe(
+      t("en", "weekNeedsGroup", { course: "A Course With a Rather Long Name 0", lessonType: "tirgul" }),
+    ),
+  );
+
+  line.querySelector("button")!.click();
+  await until(() => expect(tiles(mounted, "Tirgul · 02")).toHaveLength(1));
+  tiles(mounted, "Tirgul · 02")[0]!.click();
+
+  await until(() => expect(line.textContent).toBe(t("en", "weekAllSet")));
+});
+
+it("names each Clash, and opens its Course from there", async () => {
+  const mounted = await openWeek({
+    variants: [variant({ picks: [lectureOf(FIRST), lectureOf(SECOND)] })],
+    blockedTimes: [{ semester: "fall", day: "monday", start: "11:00", end: "13:00", label: "work" }],
+  });
+  const named = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLButtonElement>(".week-line [data-clash]");
+    if (found === null) throw new Error("no Clash is named");
+    return found;
+  });
+  expect(named.textContent).toBe(
+    t("en", "clashWithBlocked", { group: "A Course With a Rather Long Name 1 Lecture 01", label: "work" }),
+  );
+  // the row of that Course says so too, and no other's does
+  expect([...mounted.querySelectorAll(".tray-entry")].map((row) => row.querySelector(".is-clash") !== null)).toEqual([false, true]);
+
+  named.click();
+
+  await until(() => expect(mounted.querySelector(`[data-course-panel="${SECOND.courseNumber}"]`)).not.toBeNull());
+  expect(saves()).toEqual([]);
+});
+
+it("takes the other Courses' colour while one is open, and never fades them", async () => {
+  const mounted = await openWeek({
+    variants: [variant({ tray: [FIRST.courseNumber, SECOND.courseNumber], picks: [lectureOf(FIRST), lectureOf(SECOND)] })],
+  });
+  const other = () => tiles(mounted, SECOND.courseNumber)[0]!;
+  const edge = () => getComputedStyle(other()).borderInlineStartColor;
+  const before = edge();
+  const text = getComputedStyle(other()).color;
+
+  await openCourse(mounted, FIRST.courseNumber);
+
+  await until(() => expect(edge()).not.toBe(before));
+  expect(getComputedStyle(other()).opacity).toBe("1");
+  expect(getComputedStyle(other()).color).toBe(text);
+
+  // a press on it opens it, rather than taking away a Pick that was only being looked at
+  other().click();
+  await until(() => expect(mounted.querySelector(`[data-course-panel="${SECOND.courseNumber}"]`)).not.toBeNull());
+  await until(() => expect(edge()).toBe(before));
+  expect(saves()).toEqual([]);
+});
+
+it("puts the focus on the Course opened, and back on its row when it is closed", async () => {
+  const mounted = await openWeek({ variants: [variant({ tray: [FIRST.courseNumber, SECOND.courseNumber] })] });
+  const row = () => mounted.querySelector<HTMLButtonElement>(`[data-course="${SECOND.courseNumber}"] button`)!;
+
+  row().focus();
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-course-panel] h2")));
+  await showCourses(mounted);
+  await until(() => expect(document.activeElement).toBe(row()));
+
+  // removed, there is no row to go back to
+  (await openCourse(mounted, SECOND.courseNumber)).querySelector<HTMLButtonElement>("[data-tray-remove]")!.click();
+  await until(() => expect(mounted.querySelector("[data-add-course]")).not.toBeNull());
+  await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-add-course]")));
+});
+
+it("closes the search on Escape with nothing opened or added, and gives the focus back", async () => {
+  const mounted = await openWeek();
+  const add = mounted.querySelector<HTMLButtonElement>("[data-add-course]")!;
+  add.focus();
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(document.activeElement).toBe(mounted.querySelector('[data-add-dialog] input[type="search"]')));
+
+  await userEvent.keyboard("{Escape}");
+
+  await until(() => expect(mounted.querySelector("[data-add-dialog]")).toBeNull());
+  expect(document.activeElement).toBe(add);
+  expect(saves()).toEqual([]);
+});
+
+it("leaves the Course open behind with its Semester", async () => {
+  const mounted = await openWeek();
+  await openCourse(mounted, FIRST.courseNumber);
+
+  await chooseSemester(mounted, "spring");
+
+  await until(() => expect(shownSemester(mounted)).toBe("spring"));
+  await until(() => expect(mounted.querySelector("[data-course-panel]")).toBeNull());
+});
