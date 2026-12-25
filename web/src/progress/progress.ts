@@ -1,6 +1,6 @@
 /**
  * Asking the API for Progress, and sending the Progress screen's edits (#288): a Pin, an unpin, a
- * tick and an untick, the student's Programs (#331) and their Cohort.
+ * tick, the Courses it rests on (#458) and an untick, the student's Programs (#331) and their Cohort.
  *
  * Beside the screen rather than inside it, as `../timetable/picks.ts` is, so every answer the API
  * can give is testable against a fake fetch. The shapes are read off the contract and never

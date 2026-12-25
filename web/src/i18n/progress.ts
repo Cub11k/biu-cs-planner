@@ -111,6 +111,7 @@ export const progressEnglish = {
   /** The Courses a tick rests on (#458), by number: a note, so nothing here says they count. */
   progressManualTickedWith: "Ticked off: {courses}",
   progressTickCourse: "Which course?",
+  progressTickCourseRemove: "Remove {course} from {requirement}",
   progressManualOpen: "Check this yourself",
   progressMorePlanned: "{said}, {planned} more planned",
   progressNoCourses: "No course counts here yet.",
@@ -219,6 +220,7 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressManualTicked: "סומן",
   progressManualTickedWith: "סומן: {courses}",
   progressTickCourse: "איזה קורס?",
+  progressTickCourseRemove: "הסר את {course} מתוך {requirement}",
   progressManualOpen: "יש לבדוק בעצמך",
   progressMorePlanned: "{said}, ועוד {planned} בתכנון",
   progressNoCourses: "אין עדיין קורס שנספר כאן.",

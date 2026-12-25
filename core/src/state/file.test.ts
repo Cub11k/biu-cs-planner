@@ -1218,7 +1218,7 @@ it("keeps a tick whose Courses it cannot read, with the ones it can", () => {
   const result = parseStateFile({
     schemaVersion: CURRENT_STATE_SCHEMA_VERSION,
     manualTicks: [
-      { requirementId: "english", courseNumbers: ["89-110", 89, "89-110", "89-1195"] },
+      { requirementId: "english", courseNumbers: ["89-110", 89, "89-110", "", "89-1195"] },
       { requirementId: "hebrew", courseNumbers: "89-110" },
       { requirementId: "seminar", courseNumbers: [] },
     ],
@@ -1231,6 +1231,7 @@ it("keeps a tick whose Courses it cannot read, with the ones it can", () => {
   ]);
   expect(result.warnings).toEqual([
     { kind: "entry-dropped", at: "manualTicks[0].courseNumbers[1]" },
+    { kind: "entry-dropped", at: "manualTicks[0].courseNumbers[3]" },
     { kind: "list-unreadable", at: "manualTicks[1].courseNumbers" },
   ]);
 });

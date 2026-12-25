@@ -178,8 +178,9 @@ export function ProgramView({
       return { course, said: t(language, key), standing: now ? ("done" as const) : ("planned" as const) };
     });
 
+  /** None unless it is ticked now: a reissued file can keep the id for a Requirement that is not manual. */
   const tickCoursesOf = (node: EvaluatedRequirement): string[] =>
-    program.tickCourses.find((tick) => tick.requirementId === node.id)?.courseNumbers ?? [];
+    (node.ticked === true && program.tickCourses.find((tick) => tick.requirementId === node.id)?.courseNumbers) || [];
 
   /** The Courses a tick rests on (#458), which the student only notes: they count nothing here. */
   const tickCourses = (node: EvaluatedRequirement): React.JSX.Element => {
@@ -196,7 +197,7 @@ export function ProgramView({
                   <button
                     type="button"
                     data-focus={`untick-course ${file} ${node.id} ${course}`}
-                    aria-label={`${t(language, "progressRemoveProgram")}: ${names.course(course)}`}
+                    aria-label={t(language, "progressTickCourseRemove", { course: names.course(course), requirement: nameOf(node) })}
                     disabled={edits.disabled}
                     onClick={() => edits.onTickCourses(node.id, named.filter((one) => one !== course))}
                     className={`${BUTTON} text-sm`}

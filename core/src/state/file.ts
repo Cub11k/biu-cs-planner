@@ -447,7 +447,7 @@ function readTick(raw: unknown, at: string, warnings: StateFileWarning[]): Manua
   }
   const source = raw as Record<string, unknown>;
   const courseNumbers = [
-    ...new Set(readEach(z.string(), source.courseNumbers, `${at}.courseNumbers`, warnings)),
+    ...new Set(readEach(z.string().min(1), source.courseNumbers, `${at}.courseNumbers`, warnings)),
   ];
   return courseNumbers.length === 0 ? head.data : { ...head.data, courseNumbers };
 }

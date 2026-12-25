@@ -38,6 +38,10 @@ let ticked: boolean;
 /** The Courses the tick names (#458). */
 let tickCourses: string[];
 let undoLabel: string;
+/** While set, the Manual Requirement is inside another. */
+let manualNested: boolean;
+/** While set, a reissued file asks for credits under the id that was ticked. */
+let manualReissued: boolean;
 let version: number;
 let refuseNextEdit: string | undefined;
 /** While set, a read of Progress waits on it, so a test can look at the screen mid-re-read (#377). */
@@ -77,6 +81,26 @@ const KNOWN_FILES = ["cs-2027", "math-2027"];
 function progressBody(of: typeof programs = programs, real = true): unknown {
   const pinnedToElectives = pins.some((pin) => pin.courseNumber === "89-110" && pin.requirementId === "electives");
   const evaluation = (status: string, courses: string[], extra: object = {}) => ({ status, courses, ...extra });
+  const credits = { credits: { counted: 0, needed: 6 } };
+  const manual = manualReissued
+    ? {
+        id: "hebrew",
+        kind: "credits",
+        name: { he: "הבעה עברית", en: "Hebrew expression" },
+        completed: evaluation("missing", [], credits),
+        projected: evaluation("missing", [], credits),
+        children: [],
+      }
+    : {
+        id: "hebrew",
+        kind: "manual",
+        name: { he: "הבעה עברית", en: "Hebrew expression" },
+        text: { he: "עמידה בבחינת הבעה", en: "Pass the expression exam" },
+        ticked,
+        completed: evaluation(ticked ? "satisfied" : "missing", []),
+        projected: evaluation(ticked ? "satisfied" : "missing", []),
+        children: [],
+      };
   const tree = (track: string | undefined) => [
     {
       id: "intro",
@@ -101,16 +125,18 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       }),
       children: [],
     },
-    {
-      id: "hebrew",
-      kind: "manual",
-      name: { he: "הבעה עברית", en: "Hebrew expression" },
-      text: { he: "עמידה בבחינת הבעה", en: "Pass the expression exam" },
-      ticked,
-      completed: evaluation(ticked ? "satisfied" : "missing", []),
-      projected: evaluation(ticked ? "satisfied" : "missing", []),
-      children: [],
-    },
+    ...(manualNested
+      ? [
+          {
+            id: "skills",
+            kind: "allOf",
+            name: { he: "מיומנויות", en: "Skills" },
+            completed: evaluation("missing", [], { met: { count: 0, needed: 1 } }),
+            projected: evaluation("missing", [], { met: { count: 0, needed: 1 } }),
+            children: [manual],
+          },
+        ]
+      : [manual]),
     ...(nested
       ? [
           {
@@ -189,7 +215,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
             ? { id: "math", name: { he: "מתמטיקה", en: "Mathematics" } }
             : { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
         requirements: [
-          ...tree("ai").map(({ id, name }) => (id === "intro" && introUnnamed ? { id, course: "89-110" } : { id, name })),
+          ...[...tree("ai"), ...(manualNested ? [manual] : [])].map(({ id, name }) => (id === "intro" && introUnnamed ? { id, course: "89-110" } : { id, name })),
         ],
       })),
     version: `v${version}`,
@@ -208,6 +234,8 @@ beforeEach(() => {
   ticked = false;
   tickCourses = [];
   undoLabel = "pin-course";
+  manualNested = false;
+  manualReissued = false;
   version = 1;
   refuseNextEdit = undefined;
   heldRead = undefined;
@@ -600,6 +628,34 @@ it("shows a named Course with no Attempt, and only shows the Courses in a what-i
   });
   expect(namedOn(tried)).toEqual(["89-999", "89-110"]);
   expect(tried.querySelectorAll("button, select, input")).toHaveLength(0);
+});
+
+it("names Courses on a ticked Requirement inside another", async () => {
+  ticked = true;
+  tickCourses = ["89-110"];
+  manualNested = true;
+  const mounted = await mount();
+  await served(mounted);
+  const row = await openRow(mounted, "skills");
+  expect(namedOn(row)).toEqual(["89-110"]);
+  expect(row.querySelector("[data-tick-course] button")!.getAttribute("aria-label")).toBe(
+    t("en", "progressTickCourseRemove", {
+      course: isolated("89-110 Intro to Computing"),
+      requirement: isolated("Hebrew expression"),
+    }),
+  );
+
+  await userEvent.selectOptions(adder(row)!, "89-320");
+  await vi.waitFor(() => expect(namedOn(row)).toEqual(["89-110", "89-320"]));
+});
+
+it("says what is left of a Requirement a reissued file no longer lets the student tick", async () => {
+  ticked = true;
+  tickCourses = ["89-110"];
+  manualReissued = true;
+  const mounted = await mount();
+  await served(mounted);
+  expect(saidOn(requirement(mounted, "hebrew"))).toBe(t("en", "progressLeftCredits", { left: 6 }));
 });
 
 it("says a tick's Courses in Hebrew, and names the edit an undo took back", async () => {
