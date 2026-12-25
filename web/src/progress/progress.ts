@@ -16,6 +16,7 @@ type PinRoute = ProgressRoutes["pins"]["$post"];
 type UnpinRoute = ProgressRoutes["pins"]["$delete"];
 type TickRoute = ProgressRoutes["ticks"]["$post"];
 type UntickRoute = ProgressRoutes["ticks"]["$delete"];
+type TickCoursesRoute = ProgressRoutes["ticks"]["courses"]["$put"];
 type ProgramsRoute = ApiClient["api"]["programs"]["$put"];
 type CohortRoute = ApiClient["api"]["cohort"]["$put"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
@@ -156,6 +157,17 @@ export function untickManual(
 ): Promise<ProgressResult> {
   const request = { json: { ...tick, basedOn } } as InferRequestType<UntickRoute>;
   return ask(() => client.api.progress.ticks.$delete(request));
+}
+
+/** Sets the Courses a tick rests on (#458), the whole list; an empty one clears them. */
+export function nameTickCourses(
+  client: ApiClient,
+  tick: TickRequest,
+  courseNumbers: string[],
+  basedOn: ProgressVersion,
+): Promise<ProgressResult> {
+  const request = { json: { ...tick, courseNumbers, basedOn } } as InferRequestType<TickCoursesRoute>;
+  return ask(() => client.api.progress.ticks.courses.$put(request));
 }
 
 /** One file in `requirements/`, as the Program chooser lists it. */

@@ -35,6 +35,9 @@ let previews: unknown[];
 let unreadableInReal: string[];
 let pins: Array<{ courseNumber: string; requirementId: string }>;
 let ticked: boolean;
+/** The Courses the tick names (#458). */
+let tickCourses: string[];
+let undoLabel: string;
 let version: number;
 let refuseNextEdit: string | undefined;
 /** While set, a read of Progress waits on it, so a test can look at the screen mid-re-read (#377). */
@@ -162,6 +165,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
           warnings: [{ kind: "course-unknown", courseNumber: "10-001" }],
         },
         pins,
+        tickCourses: ticked && tickCourses.length > 0 ? [{ requirementId: "hebrew", courseNumbers: tickCourses }] : [],
         candidates: [
           { requirementIds: ["intro", "electives"], ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
           { courseNumber: "89-320", requirementIds: ["electives"] },
@@ -202,6 +206,8 @@ beforeEach(() => {
   unreadableInReal = [];
   pins = [];
   ticked = false;
+  tickCourses = [];
+  undoLabel = "pin-course";
   version = 1;
   refuseNextEdit = undefined;
   heldRead = undefined;
@@ -233,7 +239,7 @@ beforeEach(() => {
     if (pathname === "/api/history/undo") {
       canUndo = false;
       version += 1;
-      return json({ label: "pin-course", at: 1, version: `v${version}`, canUndo: false, canRedo: true, warnings: [] });
+      return json({ label: undoLabel, at: 1, version: `v${version}`, canUndo: false, canRedo: true, warnings: [] });
     }
     if (pathname === "/api/progress" && searchParams.has("whatIf")) {
       const whatIf = JSON.parse(searchParams.get("whatIf")!) as typeof programs;
@@ -309,6 +315,11 @@ beforeEach(() => {
       const pin = { courseNumber: body?.courseNumber as string, requirementId: body?.requirementId as string };
       pins = pins.filter((held) => held.courseNumber !== pin.courseNumber);
       if (method === "POST") pins.push(pin);
+      version += 1;
+      return json(progressBody());
+    }
+    if (pathname === "/api/progress/ticks/courses") {
+      tickCourses = body?.courseNumbers as string[];
       version += 1;
       return json(progressBody());
     }
@@ -513,6 +524,107 @@ it("ticks a Manual Requirement, showing its own text, and unticks it", async () 
     if (box().checked) throw new Error("the untick was not drawn");
   });
   expect(lastSent("/api/progress/ticks")).toMatchObject({ method: "DELETE", body: { basedOn: "v2" } });
+});
+
+/* #458: the Courses a ticked Manual Requirement rests on. */
+
+const TICK_COURSES = "/api/progress/ticks/courses";
+const namedOn = (row: HTMLElement): (string | undefined)[] =>
+  [...row.querySelectorAll<HTMLElement>("[data-tick-course]")].map((one) => one.dataset.tickCourse);
+const adder = (row: HTMLElement): HTMLSelectElement | null => row.querySelector("select[data-tick-course-add]");
+const saidOn = (row: HTMLElement): string => row.querySelector("[data-standing-said]")!.textContent!;
+
+it("names, changes and clears the Courses of a tick, one save each, and keeps them over a reload", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  const row = () => requirement(mounted, "hebrew");
+  await openRow(mounted, "hebrew");
+  // nothing to name them on until it is ticked
+  expect(adder(row())).toBeNull();
+  row().querySelector<HTMLInputElement>('input[data-tick="hebrew"]')!.click();
+  await vi.waitFor(() => expect(adder(row())?.disabled).toBe(false));
+  expect(saidOn(row())).toBe(t("en", "progressManualTicked"));
+  // every Course with an Attempt, and no other
+  expect([...adder(row())!.options].map((option) => option.value)).toEqual(["", "89-110", "89-320", "10-001"]);
+
+  adder(row())!.focus();
+  await userEvent.selectOptions(adder(row())!, "89-110");
+  await vi.waitFor(() => expect(namedOn(row())).toEqual(["89-110"]));
+  expect(row().querySelector("[data-tick-course]")!.textContent).toContain("Intro to Computing");
+  await vi.waitFor(() => expect(document.activeElement).toBe(adder(row())));
+  await userEvent.selectOptions(adder(row())!, "10-001");
+  await vi.waitFor(() => expect(namedOn(row())).toEqual(["89-110", "10-001"]));
+  expect(saidOn(row())).toBe(t("en", "progressManualTickedWith", { courses: "89-110, 10-001" }));
+  expect([...adder(row())!.options].map((option) => option.value)).toEqual(["", "89-320"]);
+  expect(sent.filter((request) => request.pathname === TICK_COURSES).map((request) => request.body)).toEqual([
+    { requirementsFile: "cs-2027", requirementId: "hebrew", courseNumbers: ["89-110"], basedOn: "v2" },
+    { requirementsFile: "cs-2027", requirementId: "hebrew", courseNumbers: ["89-110", "10-001"], basedOn: "v3" },
+  ]);
+
+  root!.unmount();
+  host!.remove();
+  host = undefined;
+  const again = await mount();
+  await served(again);
+  expect(saidOn(requirement(again, "hebrew"))).toBe(t("en", "progressManualTickedWith", { courses: "89-110, 10-001" }));
+  await openRow(again, "hebrew");
+
+  const remove = (course: string) =>
+    requirement(again, "hebrew").querySelector<HTMLButtonElement>(`[data-tick-course="${course}"] button`);
+  // as a key press finds it
+  remove("89-110")!.focus();
+  remove("89-110")!.click();
+  await vi.waitFor(() => expect(namedOn(requirement(again, "hebrew"))).toEqual(["10-001"]));
+  await vi.waitFor(() => expect(remove("10-001")!.disabled).toBe(false));
+  // the button pressed is gone, and the focus is on the row it was in
+  expect(document.activeElement).toBe(requirement(again, "hebrew").querySelector("summary"));
+  remove("10-001")!.click();
+  await vi.waitFor(() => expect(saidOn(requirement(again, "hebrew"))).toBe(t("en", "progressManualTicked")));
+  expect(lastSent(TICK_COURSES)!.body).toMatchObject({ courseNumbers: [] });
+});
+
+it("shows a named Course with no Attempt, and only shows the Courses in a what-if", async () => {
+  ticked = true;
+  tickCourses = ["89-999", "89-110"];
+  const mounted = await mount();
+  await served(mounted);
+  const row = await openRow(mounted, "hebrew");
+  expect(namedOn(row)).toEqual(["89-999", "89-110"]);
+  expect([...adder(row)!.options].map((option) => option.value)).toEqual(["", "89-320", "10-001"]);
+
+  choose((await startWhatIf(mounted)).querySelector<HTMLSelectElement>('select[data-program-track="0"]')!, "ai");
+  const tried = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLElement>('[data-what-if-view] [data-requirement="hebrew"]');
+    if (found === null) throw new Error("no what-if yet");
+    return found;
+  });
+  expect(namedOn(tried)).toEqual(["89-999", "89-110"]);
+  expect(tried.querySelectorAll("button, select, input")).toHaveLength(0);
+});
+
+it("says a tick's Courses in Hebrew, and names the edit an undo took back", async () => {
+  ticked = true;
+  tickCourses = ["89-110", "89-320"];
+  canUndo = true;
+  undoLabel = "name-tick-courses";
+  const mounted = await mount("he");
+  await served(mounted);
+  const row = await openRow(mounted, "hebrew");
+  expect(saidOn(row)).toBe("סומן: 89-110, 89-320");
+  expect(row.querySelector("[data-tick-course]")!.textContent).toContain("מבוא לחישוב");
+  expect(adder(row)!.options[0]!.textContent).toBe("איזה קורס?");
+
+  const undo = await vi.waitFor(() => {
+    const button = mounted.querySelector<HTMLButtonElement>('button[data-history="undo"]');
+    if (button === null || button.disabled) throw new Error("undo is not offered");
+    return button;
+  });
+  undo.click();
+  await vi.waitFor(() =>
+    expect([...mounted.querySelectorAll('[role="status"]')].map((one) => one.textContent).join(" ")).toContain(
+      "שינוי הקורסים של דרישה מסומנת",
+    ),
+  );
 });
 
 it("says when no Program is chosen, and lets the student choose one", async () => {
