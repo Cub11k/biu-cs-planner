@@ -1,11 +1,11 @@
 /**
- * The Generator pane's strings (#445), in the Timetable.
+ * The strings of "Suggest a week" (#445, #484), in the Timetable.
  *
  * One of the tables `./strings.ts` composes into one `t()`. Hebrew is typed against this file's
  * English keys, so a key missing from either language fails the typecheck.
  */
 export const generatorEnglish = {
-  generatorOpen: "Suggest timetables",
+  generatorOpen: "Suggest a week",
   generatorHeading: "Suggested timetables for {name}",
   generatorLoading: "Working out timetables…",
   generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
@@ -34,14 +34,15 @@ export const generatorEnglish = {
   generatorGaps: "{minutes} minutes of gaps between meetings",
   generatorStart: "Earliest start {time}",
   generatorNoStart: "No meetings at a fixed time",
-  generatorMake: "Make a variant of this",
+  generatorMake: "Use this week",
+  generatorKeeps: "Using one makes a new variant. The one you have stays.",
   generatorGone: "That variant was not made: the catalog or your variants changed. The suggestions were worked out again.",
   /** The undo stack's name for it, said by the shell. */
   editGenerateVariant: "making a suggested variant",
 } as const;
 
 export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
-  generatorOpen: "הצעת מערכות שעות",
+  generatorOpen: "הצעת שבוע",
   generatorHeading: "מערכות שעות מוצעות עבור {name}",
   generatorLoading: "מחשב הצעות למערכת שעות…",
   generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
@@ -66,7 +67,8 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorGaps: "{minutes} דקות חלון בין מפגשים",
   generatorStart: "ההתחלה המוקדמת ביותר {time}",
   generatorNoStart: "אין מפגשים בשעה קבועה",
-  generatorMake: "יצירת חלופה מזו",
+  generatorMake: "שימוש בשבוע הזה",
+  generatorKeeps: "השימוש יוצר חלופה חדשה. הקיימת נשארת.",
   generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
   editGenerateVariant: "יצירת חלופה מוצעת",
 };

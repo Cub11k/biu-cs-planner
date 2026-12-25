@@ -11,30 +11,42 @@ export const open = (page: Page, screen: Screen): Promise<void> =>
   page.getByRole("navigation").getByRole("link", { name: screen, exact: true }).click();
 
 export const timetable = (page: Page) => {
-  const tray = page.getByRole("region", { name: "To schedule" });
-  const blocked = page.getByRole("region", { name: "Blocked times" });
-  // the inner of two: the Semester tabs control a panel as well, around the whole screen
-  const week = page.getByRole("tabpanel").last();
+  const tray = page.getByRole("region", { name: "Courses", exact: true });
+  const blocked = page.getByRole("region", { name: "Time to keep free" });
+  const week = page.getByRole("tabpanel");
+  const dialog = page.getByRole("dialog");
   return {
-    addCourse: (course: string) => page.getByRole("button", { name: `Add ${course} to the courses to schedule` }).click(),
-    /** A Course waiting in the Tray, with what is picked for it. */
+    /** Adds a Course and goes back to the list; adding opens it. */
+    addCourse: async (course: string) => {
+      await tray.getByRole("button", { name: "Add a course" }).click();
+      await dialog.getByRole("searchbox").fill(course);
+      await dialog.getByRole("button", { name: `Add ${course}` }).click();
+      await page.getByRole("button", { name: "All courses" }).click();
+    },
+    /** A Course in the list, with what is picked for it and what it still needs. */
     trayEntry: (course: string) => tray.getByRole("listitem").filter({ hasText: course }),
-    showGroups: (course: string) => tray.getByRole("button", { name: course }).first().click(),
+    openCourse: (course: string) => tray.getByRole("listitem").getByRole("button", { name: course }).click(),
+    allCourses: () => page.getByRole("button", { name: "All courses" }).click(),
+    /** An entry of the line under the week. */
+    warning: (said: string) => page.getByRole("group", { name: "What to look at in this week" }).getByText(said),
     /** A Group on the week: `89-110 · Lecture · 01`. */
     group: (said: string) => week.getByRole("button", { name: said }),
     week,
     variants: page.getByRole("tablist", { name: "Variants" }).getByRole("tab"),
-    duplicateVariant: () => page.getByRole("button", { name: "Duplicate", exact: true }).click(),
-    blockTime: async (day: string, start: string, end: string, label: string) => {
-      await blocked.getByRole("button", { name: "Add blocked time" }).click();
-      await blocked.getByLabel("Day").selectOption(day);
-      await blocked.getByLabel("From").fill(start);
-      await blocked.getByLabel("Until").fill(end);
-      await blocked.getByLabel("Label").fill(label);
-      await blocked.getByRole("button", { name: "Save" }).click();
+    duplicateVariant: async () => {
+      await page.getByRole("button", { name: "Variant actions" }).click();
+      await page.getByRole("button", { name: "Duplicate this variant" }).click();
     },
-    suggest: () => page.getByRole("button", { name: "Suggest timetables" }).click(),
-    takeFirstSuggestion: () => page.getByRole("button", { name: "Make a variant of this" }).first().click(),
+    blockTime: async (day: string, start: string, end: string, label: string) => {
+      await blocked.getByRole("button", { name: "Add" }).click();
+      await dialog.getByLabel("What for").fill(label);
+      await dialog.getByLabel("Day").selectOption(day);
+      await dialog.getByLabel("From").fill(start);
+      await dialog.getByLabel("Until").fill(end);
+      await dialog.getByRole("button", { name: "Save" }).click();
+    },
+    suggest: () => page.getByRole("button", { name: "Suggest a week" }).click(),
+    takeFirstSuggestion: () => page.getByRole("button", { name: "Use this week" }).first().click(),
     undo: () => page.getByRole("button", { name: "Undo", exact: true }).click(),
   };
 };

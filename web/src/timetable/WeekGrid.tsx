@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { isUntimedIn, type Semester } from "./catalog.ts";
 import { lessonSlot, lessonTypeName } from "./lessonType.ts";
@@ -30,20 +29,31 @@ export type WeekGridProps = {
    * is looking at as options. `week.ts` builds the list; this draws it.
    */
   groups: readonly WeekGroup[];
+  /** The Course that is open: pressing one of its Groups Picks it, and the other Courses step back. */
+  open?: string | undefined;
   /** The Groups a Clash touches, by `groupKey`. Red pen, and nothing refused. */
   clashing?: ReadonlySet<string>;
+  /** The Group pointed at, by `groupKey`, here or in the side pane. */
+  highlighted?: string | undefined;
+  onHighlight: (groupKey: string | undefined) => void;
   /**
    * Picking a Group — or, on one already picked, removing that Pick. A Group whose pick
    * state is not known yet is neither: what the screen does with that click is its own
    * decision (#111), and this component only reports it.
    */
   onPick: (group: WeekGroup) => void;
+  /** Opening the Course of a Pick that is not the open one's. */
+  onOpen: (courseNumber: string) => void;
   /** The Semester's Blocked Times, drawn as hatched time behind the Groups (#282). */
   blockedTimes?: readonly BlockedTime[];
 };
 
 /**
  * One Semester's week.
+ *
+ * Pressing a Group of the open Course Picks it or removes its Pick, and pressing any other Pick opens
+ * its Course (#484), so no Pick goes by a press meant to look at it. While a Course is open the others
+ * lose their Lesson Type's colour, which keeps their text as readable as it was.
  *
  * Three of the states docs/design.md, "Visual language" names are drawn here: **pencil**, a
  * dashed outline for an option nobody has taken; **ink**, a solid border with a thick start
@@ -59,11 +69,19 @@ export function WeekGrid({
   language,
   semester,
   groups,
+  open,
   clashing,
+  highlighted,
+  onHighlight,
   onPick,
+  onOpen,
   blockedTimes = [],
 }: WeekGridProps): React.JSX.Element {
-  const [highlighted, setHighlighted] = useState<string | undefined>(undefined);
+  /** What pressing a Group does, and the state a toggle has: `mixed` while the Picks are unread (#111). */
+  const press = (group: WeekGroup): Press =>
+    group.courseNumber === open
+      ? { onClick: () => onPick(group), "aria-pressed": group.picked ?? "mixed", "aria-busy": group.picked === undefined }
+      : { onClick: () => onOpen(group.courseNumber) };
 
   const tiles = tilesFor(groups, semester);
   const blocked = blockedTiles(blockedTimes, semester);
@@ -74,7 +92,7 @@ export function WeekGrid({
   const untimed = groups.filter((group) => isUntimedIn(group, semester));
 
   const grid = {
-    gridTemplateColumns: `3.25rem repeat(${days.length}, minmax(0, 1fr))`,
+    "--days": days.length,
     "--hour": `${HOUR_PX}px`,
   } as React.CSSProperties;
 
@@ -119,8 +137,9 @@ export function WeekGrid({
                   language={language}
                   clashes={clashing?.has(tile.groupKey) ?? false}
                   highlighted={tile.groupKey === highlighted}
-                  onHighlight={setHighlighted}
-                  onPick={onPick}
+                  other={open !== undefined && tile.group.courseNumber !== open}
+                  onHighlight={onHighlight}
+                  press={press(tile.group)}
                 />
               ))}
           </div>
@@ -129,20 +148,21 @@ export function WeekGrid({
 
       {untimed.length > 0 && (
         <div className="untimed flex flex-wrap items-center gap-2 border-t border-rule bg-paper px-3 py-2">
-          <span className="text-xs text-pencil">{t(language, "noFixedTime")}</span>
+          <span className="text-xs text-ink-soft">{t(language, "noFixedTime")}</span>
           {untimed.map((group, index) => (
             <button
               // two Offerings of one Course may number a Group alike (#459); counted among its likes, so
               // a Group keeps its button, and the focus on it, when picking moves it up the strip
               key={`${groupKey(group)}|${untimed.slice(0, index).filter((other) => groupKey(other) === groupKey(group)).length}`}
               type="button"
-              className={tileClass(group, clashing?.has(groupKey(group)) ?? false, false)}
+              className={tileClass(
+                group,
+                clashing?.has(groupKey(group)) ?? false,
+                groupKey(group) === highlighted,
+                open !== undefined && group.courseNumber !== open,
+              )}
               data-lesson-slot={lessonSlot(group.lessonType)}
-              // three states, because the Picks may not have been read yet: `mixed` is
-              // "we cannot say", and clicking it asks for the Group rather than toggling
-              aria-pressed={group.picked ?? "mixed"}
-              aria-busy={group.picked === undefined}
-              onClick={() => onPick(group)}
+              {...press(group)}
             >
               <span
                 className="tile-name"
@@ -165,6 +185,9 @@ export function WeekGrid({
   );
 }
 
+/** What a press does, and the state of the toggle when it is one. */
+type Press = { onClick: () => void; "aria-pressed"?: boolean | "mixed"; "aria-busy"?: boolean };
+
 /**
  * Pencil, ink and red pen, as classes rather than as styles: the colours are tokens in
  * index.css and a component holds no raw colour value (docs/design.md, "Light and dark").
@@ -173,14 +196,15 @@ export function WeekGrid({
  * rather than truthiness: a Group whose pick state the page has not read yet gets neither
  * ink nor pencil, because either would be an answer nobody has (#111).
  */
-function tileClass(group: WeekGroup, clashes: boolean, highlighted: boolean): string {
+function tileClass(group: WeekGroup, clashes: boolean, highlighted: boolean, other: boolean): string {
   return [
     "tile",
     group.picked === true ? "is-picked" : undefined,
     group.picked === undefined ? "is-unread" : undefined,
-    group.picked === false && group.wouldClash === true ? "is-hatched" : undefined,
+    group.picked === false && (group.clashesWith?.length ?? 0) > 0 ? "is-hatched" : undefined,
     clashes ? "is-clashing" : undefined,
     highlighted ? "is-highlighted" : undefined,
+    other ? "is-other" : undefined,
   ]
     .filter((part) => part !== undefined)
     .join(" ");
@@ -222,16 +246,19 @@ function GroupTile({
   language,
   clashes,
   highlighted,
+  other,
   onHighlight,
-  onPick,
+  press,
 }: {
   tile: Tile;
   range: HourRange;
   language: Language;
   clashes: boolean;
   highlighted: boolean;
+  /** A Course is open, and this is not one of its Groups. */
+  other: boolean;
   onHighlight: (groupKey: string | undefined) => void;
-  onPick: (group: WeekGroup) => void;
+  press: Press;
 }): React.JSX.Element {
   const box = tileBox(tile, range, HOUR_PX);
   const text = tileText({
@@ -247,19 +274,18 @@ function GroupTile({
   return (
     <button
       type="button"
-      className={tileClass(tile.group, clashes, highlighted)}
+      className={tileClass(tile.group, clashes, highlighted, other)}
       data-lesson-slot={lessonSlot(tile.group.lessonType)}
-      // a toggle, because clicking a Group already picked removes that Pick; "pressed" is
-      // what a screen reader says instead of the ink a sighted student sees — and `mixed`
+      // a toggle on the open Course, because clicking a Group already picked removes that Pick;
+      // "pressed" is what a screen reader says instead of the ink a sighted student sees — and `mixed`
       // while the Picks have not been read, which is neither pressed nor not (#111).
       //
       // ARIA has no "unknown" for a toggle, and `mixed` means *partly* pressed, so it is the
       // least wrong of three rather than the right one: `false` asserts this Group is not a
       // Pick, and dropping the attribute turns the toggle into a command mid-flight. What
       // makes it honest is `aria-busy` beside it — "partly pressed, and still being worked
-      // out" — and the notice line, which is a live region so the held click is announced.
-      aria-pressed={tile.group.picked ?? "mixed"}
-      aria-busy={tile.group.picked === undefined}
+      // out" — and the notice strip, which is a live region so the held click is announced.
+      {...press}
       style={
         {
           top: box.topPx,
@@ -269,7 +295,6 @@ function GroupTile({
           "--name-lines": text.nameLines,
         } as React.CSSProperties
       }
-      onClick={() => onPick(tile.group)}
       onMouseEnter={() => onHighlight(tile.groupKey)}
       onMouseLeave={() => onHighlight(undefined)}
       onFocus={() => onHighlight(tile.groupKey)}

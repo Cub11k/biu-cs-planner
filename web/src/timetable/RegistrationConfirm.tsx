@@ -1,5 +1,5 @@
-import { useId } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { Dialog } from "./Dialog.tsx";
 import { planDiffApply, planDiffKey, planDiffSaid } from "./PlanDiffsPanel.tsx";
 import { isActionable } from "./planDiffs.ts";
 import type { RegistrationPreview } from "./registration.ts";
@@ -23,8 +23,7 @@ export type RegistrationConfirmProps = {
  * registered — then "apply all", "only mark" and cancel. Nothing reaches the Plan but by the first
  * (ADR-0008).
  *
- * Inline under the tabs rather than a modal, so the week it is about stays in view. It takes the
- * focus when it opens, as the rename form does, and Escape cancels it.
+ * A dialog (#484), with the focus on the answer the question is about; Escape cancels it.
  */
 export function RegistrationConfirm({
   language,
@@ -35,21 +34,15 @@ export function RegistrationConfirm({
   onOnlyMark,
   onCancel,
 }: RegistrationConfirmProps): React.JSX.Element {
-  const headingId = useId();
   const served = preview.kind === "served" ? preview : undefined;
   return (
-    <section
-      role="dialog"
-      aria-labelledby={headingId}
+    <Dialog
+      language={language}
+      title={t(language, "registrationHeading", { name: variant })}
+      onClose={onCancel}
       data-registration-confirm=""
-      className="flex flex-col gap-2 border-b border-rule bg-hint px-4 py-3 text-sm"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onCancel();
-      }}
     >
-      <h2 id={headingId} className="font-semibold">
-        {t(language, "registrationHeading", { name: variant })}
-      </h2>
+      <div className="flex flex-col items-start gap-3">
       {served === undefined ? (
         <p>{t(language, "registrationUnavailable")}</p>
       ) : served.planDiffs.length === 0 && served.registers.length === 0 ? (
@@ -78,15 +71,14 @@ export function RegistrationConfirm({
           </ul>
         </>
       )}
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-2">
         {served !== undefined && (
           <button
             type="button"
             data-registration="apply"
-            // the student is here to answer, so the answer the question is about has the focus
-            autoFocus
+            data-autofocus=""
             onClick={onApplyAll}
-            className="variant-action"
+            className="button is-main"
           >
             {t(language, "registrationApplyAll")}
           </button>
@@ -94,16 +86,17 @@ export function RegistrationConfirm({
         <button
           type="button"
           data-registration="mark"
-          autoFocus={served === undefined}
+          {...(served === undefined ? { "data-autofocus": "" } : {})}
           onClick={onOnlyMark}
-          className="variant-action"
+          className="button"
         >
           {t(language, "registrationOnlyMark")}
         </button>
-        <button type="button" data-registration="cancel" onClick={onCancel} className="variant-action">
+        <button type="button" data-registration="cancel" onClick={onCancel} className="button">
           {t(language, "registrationCancel")}
         </button>
       </div>
-    </section>
+      </div>
+    </Dialog>
   );
 }
