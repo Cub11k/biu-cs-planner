@@ -257,6 +257,7 @@ const EDIT_LABEL_STRING = new Map<string, StringKey>([
   ["unpin-course", "editUnpinCourse"],
   ["tick-manual", "editTickManual"],
   ["untick-manual", "editUntickManual"],
+  ["name-tick-courses", "editNameTickCourses"],
   ["add-attempt", "editAddAttempt"],
   ["update-attempt", "editUpdateAttempt"],
   ["move-attempt", "editMoveAttempt"],

@@ -122,6 +122,7 @@ export const shellEnglish = {
   editUnpinCourse: "unpinning a course",
   editTickManual: "ticking off a requirement",
   editUntickManual: "unticking a requirement",
+  editNameTickCourses: "changing the courses of a ticked requirement",
   /** The labels `app/src/plan.ts` attaches to the Plan edits (#290, #293). */
   editAddAttempt: "adding a course to the Plan",
   editUpdateAttempt: "changing a course's status or grade",
@@ -487,6 +488,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   editUnpinCourse: "ביטול הצמדת קורס",
   editTickManual: "סימון דרישה כבוצעה",
   editUntickManual: "ביטול סימון דרישה",
+  editNameTickCourses: "שינוי הקורסים של דרישה מסומנת",
   editAddAttempt: "הוספת קורס לתוכנית",
   editUpdateAttempt: "שינוי מצב או ציון של קורס",
   editMoveAttempt: "העברת קורס לסמסטר אחר",

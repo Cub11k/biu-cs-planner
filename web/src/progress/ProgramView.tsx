@@ -11,7 +11,7 @@ import {
   type EvaluatedRequirement,
   type Standing,
 } from "./progress.ts";
-import { SELECT, Warnings } from "./said.tsx";
+import { BUTTON, SELECT, Warnings } from "./said.tsx";
 
 /** What a Program's edits are, absent in a what-if (#289), where nothing edits. */
 export type ProgramEdits = {
@@ -19,6 +19,8 @@ export type ProgramEdits = {
   onPin: (courseNumber: string, requirementId: string) => void;
   onUnpin: (courseNumber: string, requirementId: string) => void;
   onTick: (requirementId: string, ticked: boolean) => void;
+  /** The Courses a tick rests on, as the whole list (#458). */
+  onTickCourses: (requirementId: string, courseNumbers: string[]) => void;
 };
 
 const SECTION_STRING = {
@@ -176,27 +178,83 @@ export function ProgramView({
       return { course, said: t(language, key), standing: now ? ("done" as const) : ("planned" as const) };
     });
 
+  /** None unless it is ticked now: a reissued file can keep the id for a Requirement that is not manual. */
+  const tickCoursesOf = (node: EvaluatedRequirement): string[] =>
+    (node.ticked === true && program.tickCourses.find((tick) => tick.requirementId === node.id)?.courseNumbers) || [];
+
+  /** The Courses a tick rests on (#458), which the student only notes: they count nothing here. */
+  const tickCourses = (node: EvaluatedRequirement): React.JSX.Element => {
+    const named = tickCoursesOf(node);
+    const offered = program.candidates.map(({ courseNumber }) => courseNumber).filter((course) => !named.includes(course));
+    return (
+      <>
+        {named.length === 0 ? null : (
+          <ul>
+            {named.map((course) => (
+              <li key={course} data-tick-course={course} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5">
+                <span className="min-w-0 flex-1">{names.course(course)}</span>
+                {edits === undefined ? null : (
+                  <button
+                    type="button"
+                    data-focus={`untick-course ${file} ${node.id} ${course}`}
+                    aria-label={t(language, "progressTickCourseRemove", { course: names.course(course), requirement: nameOf(node) })}
+                    disabled={edits.disabled}
+                    onClick={() => edits.onTickCourses(node.id, named.filter((one) => one !== course))}
+                    className={`${BUTTON} text-sm`}
+                  >
+                    {t(language, "progressRemoveProgram")}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {edits === undefined || offered.length === 0 ? null : (
+          <select
+            data-tick-course-add={node.id}
+            data-focus={`tick-course ${file} ${node.id}`}
+            aria-label={`${nameOf(node)}: ${t(language, "progressTickCourse")}`}
+            value=""
+            disabled={edits.disabled}
+            onChange={(event) => edits.onTickCourses(node.id, [...named, event.target.value])}
+            className={`${SELECT} text-sm`}
+          >
+            <option value="">{t(language, "progressTickCourse")}</option>
+            {offered.map((course) => (
+              <option key={course} value={course}>
+                {names.course(course)}
+              </option>
+            ))}
+          </select>
+        )}
+      </>
+    );
+  };
+
   const inside = (node: EvaluatedRequirement): React.JSX.Element => {
     const listed = coursesOf(node);
     return (
       <>
         {node.kind === "manual" ? (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5">
-            <span className="text-ink-soft">{localized(language, node.text)}</span>
-            {edits === undefined ? null : (
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  data-tick={node.id}
-                  data-focus={`tick ${file} ${node.id}`}
-                  checked={node.ticked === true}
-                  disabled={edits.disabled}
-                  onChange={(event) => edits.onTick(node.id, event.target.checked)}
-                />
-                {t(language, "progressTicked")}
-              </label>
-            )}
-          </div>
+          <>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 py-1.5">
+              <span className="text-ink-soft">{localized(language, node.text)}</span>
+              {edits === undefined ? null : (
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    data-tick={node.id}
+                    data-focus={`tick ${file} ${node.id}`}
+                    checked={node.ticked === true}
+                    disabled={edits.disabled}
+                    onChange={(event) => edits.onTick(node.id, event.target.checked)}
+                  />
+                  {t(language, "progressTicked")}
+                </label>
+              )}
+            </div>
+            {node.ticked === true ? tickCourses(node) : null}
+          </>
         ) : node.children.length > 0 ? (
           <ul>{node.children.map(child)}</ul>
         ) : listed.length > 0 ? (
@@ -265,7 +323,11 @@ export function ProgramView({
   const requirement = (node: EvaluatedRequirement): React.JSX.Element => {
     const amount = amountOf(node.completed);
     const numbers = numbersSaid(language, node);
-    const said = standingSaid(language, node);
+    const named = tickCoursesOf(node);
+    const said =
+      named.length === 0
+        ? standingSaid(language, node)
+        : t(language, "progressManualTickedWith", { courses: named.join(t(language, "progressListSeparator")) });
     return row(
       node.id,
       <>

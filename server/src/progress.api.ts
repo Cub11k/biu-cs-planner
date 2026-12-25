@@ -4,6 +4,7 @@ import {
   choosePrograms,
   importRequirementsFile,
   listRequirementsFiles,
+  nameTickCoursesOf,
   pinCourseTo,
   readPrograms,
   readProgress,
@@ -80,6 +81,11 @@ const savedTickSchema = z.object({
   requirementsFile: z.string().min(1).max(200),
   requirementId: z.string().min(1).max(200),
   basedOn: basedOnSchema,
+});
+
+/** The Courses a tick rests on (#458), as a whole list: an empty one clears them. */
+const savedTickCoursesSchema = savedTickSchema.extend({
+  courseNumbers: z.array(z.string().min(1).max(200)).max(200),
 });
 
 /** A Pin: a Course, and the Requirement of one Requirements File it counts toward. */
@@ -273,6 +279,22 @@ export function progressRoutes({ workspace, into }: RouteDependencies) {
       return answer(
         c,
         await untickManualRequirement(workspace, tick, { basedOn, history: into }),
+        progressFields,
+      );
+    })
+
+    /**
+     * Sets the Courses a ticked Manual Requirement rests on: a save, one undo step. They are shown
+     * and never checked, so a Course with no Attempt is stored without a Warning. For a Requirement
+     * that is not ticked nothing is saved, and the answer is Progress as it stands.
+     */
+    .put("/api/progress/ticks/courses", capped, async (c) => {
+      const body = await bodyAs(c, savedTickCoursesSchema, "not-tick-courses");
+      if (!body.ok) return c.json({ error: body.error }, 400);
+      const { basedOn, courseNumbers, ...tick } = body.value;
+      return answer(
+        c,
+        await nameTickCoursesOf(workspace, tick, courseNumbers, { basedOn, history: into }),
         progressFields,
       );
     });

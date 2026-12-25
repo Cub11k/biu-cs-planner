@@ -1,6 +1,6 @@
 /**
  * Asking the API for Progress, and sending the Progress screen's edits (#288): a Pin, an unpin, a
- * tick and an untick, the student's Programs (#331) and their Cohort.
+ * tick, the Courses it rests on (#458) and an untick, the student's Programs (#331) and their Cohort.
  *
  * Beside the screen rather than inside it, as `../timetable/picks.ts` is, so every answer the API
  * can give is testable against a fake fetch. The shapes are read off the contract and never
@@ -16,6 +16,7 @@ type PinRoute = ProgressRoutes["pins"]["$post"];
 type UnpinRoute = ProgressRoutes["pins"]["$delete"];
 type TickRoute = ProgressRoutes["ticks"]["$post"];
 type UntickRoute = ProgressRoutes["ticks"]["$delete"];
+type TickCoursesRoute = ProgressRoutes["ticks"]["courses"]["$put"];
 type ProgramsRoute = ApiClient["api"]["programs"]["$put"];
 type CohortRoute = ApiClient["api"]["cohort"]["$put"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
@@ -156,6 +157,17 @@ export function untickManual(
 ): Promise<ProgressResult> {
   const request = { json: { ...tick, basedOn } } as InferRequestType<UntickRoute>;
   return ask(() => client.api.progress.ticks.$delete(request));
+}
+
+/** Sets the Courses a tick rests on (#458), the whole list; an empty one clears them. */
+export function nameTickCourses(
+  client: ApiClient,
+  tick: TickRequest,
+  courseNumbers: string[],
+  basedOn: ProgressVersion,
+): Promise<ProgressResult> {
+  const request = { json: { ...tick, courseNumbers, basedOn } } as InferRequestType<TickCoursesRoute>;
+  return ask(() => client.api.progress.ticks.courses.$put(request));
 }
 
 /** One file in `requirements/`, as the Program chooser lists it. */

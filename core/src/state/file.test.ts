@@ -92,7 +92,10 @@ function fullFile() {
     ],
     cohort: { academicYear: 2026, semester: "fall" },
     programs: [{ requirementsFile: "cs-2027", track: "ai" }, { requirementsFile: "math-2027" }],
-    manualTicks: [{ requirementId: "hebrew-expression", requirementsFile: "cs-2027" }],
+    manualTicks: [
+      { requirementId: "hebrew-expression", requirementsFile: "cs-2027" },
+      { requirementId: "english", requirementsFile: "cs-2027", courseNumbers: ["89-110", "89-1195"] },
+    ],
     settings: { language: "he", examSpacingDays: 5, creditLoadLimit: 30 },
   };
 }
@@ -732,6 +735,8 @@ it("names Courses by course number and nothing by Catalog entry", () => {
     // #287: the Cohort and the Programs name a Requirements File by its name, never by content
     "cohort",
     "courseNumber",
+    // #458: the Courses a tick names, by number like every other Course here
+    "courseNumbers",
     // #291: the credit load a Semester may carry before it raises a Warning
     "creditLoadLimit",
     "day",
@@ -1205,6 +1210,29 @@ it("drops a tick it cannot read and keeps the rest", () => {
   expect(result.warnings).toEqual([
     { kind: "entry-dropped", at: "manualTicks[1]" },
     { kind: "entry-dropped", at: "manualTicks[2]", field: "requirementId" },
+  ]);
+});
+
+/** #458: what a tick names is never worth losing the tick over, which would unsatisfy the Requirement. */
+it("keeps a tick whose Courses it cannot read, with the ones it can", () => {
+  const result = parseStateFile({
+    schemaVersion: CURRENT_STATE_SCHEMA_VERSION,
+    manualTicks: [
+      { requirementId: "english", courseNumbers: ["89-110", 89, "89-110", "", "89-1195"] },
+      { requirementId: "hebrew", courseNumbers: "89-110" },
+      { requirementId: "seminar", courseNumbers: [] },
+    ],
+  });
+
+  expect(result.state?.manualTicks).toEqual([
+    { requirementId: "english", courseNumbers: ["89-110", "89-1195"] },
+    { requirementId: "hebrew" },
+    { requirementId: "seminar" },
+  ]);
+  expect(result.warnings).toEqual([
+    { kind: "entry-dropped", at: "manualTicks[0].courseNumbers[1]" },
+    { kind: "entry-dropped", at: "manualTicks[0].courseNumbers[3]" },
+    { kind: "list-unreadable", at: "manualTicks[1].courseNumbers" },
   ]);
 });
 

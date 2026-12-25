@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { pinCourse, tickManual, unpinCourse, untickManual } from "./pins.ts";
+import { nameTickCourses, pinCourse, tickManual, unpinCourse, untickManual } from "./pins.ts";
 import { setPrograms } from "./programs.ts";
 import { stateSchema, type State } from "./schema.ts";
 
@@ -149,4 +149,48 @@ it("reads an older tick with no file as the first Program's", () => {
   expect(
     untickManual(before, { requirementsFile: "cs-2027", requirementId: "hebrew" }).manualTicks,
   ).toEqual([]);
+});
+
+/* #458: a tick may name the Courses it rests on. Kept and shown, never checked. */
+
+const HEBREW = { requirementsFile: "cs-2027", requirementId: "hebrew" };
+
+it("names Courses on a tick, changes them, and clears them back to a plain tick", () => {
+  const ticked = tickManual(tickManual(doubleMajor(), HEBREW), { ...HEBREW, requirementsFile: "math-2027" });
+
+  const named = nameTickCourses(ticked, HEBREW, ["89-110", "89-1195", "89-110"]);
+  expect(named.manualTicks).toEqual([
+    { ...HEBREW, courseNumbers: ["89-110", "89-1195"] },
+    { ...HEBREW, requirementsFile: "math-2027" },
+  ]);
+
+  const changed = nameTickCourses(named, HEBREW, ["89-1195"]);
+  expect(changed.manualTicks[0]).toEqual({ ...HEBREW, courseNumbers: ["89-1195"] });
+
+  expect(nameTickCourses(changed, HEBREW, [])).toEqual(ticked);
+});
+
+it("hands back the very State for the same Courses, and for a Requirement that is not ticked", () => {
+  const ticked = tickManual(doubleMajor(), HEBREW);
+  const named = nameTickCourses(ticked, HEBREW, ["89-110", "89-1195"]);
+
+  expect(nameTickCourses(named, HEBREW, ["89-110", "89-1195"])).toBe(named);
+  expect(nameTickCourses(ticked, HEBREW, [])).toBe(ticked);
+  expect(nameTickCourses(named, { ...HEBREW, requirementId: "english" }, ["89-110"])).toBe(named);
+});
+
+it("names Courses on an older tick with no file as the first Program's", () => {
+  const before = { ...doubleMajor(), manualTicks: [{ requirementId: "hebrew" }] };
+
+  expect(nameTickCourses(before, HEBREW, ["89-110"]).manualTicks).toEqual([
+    { ...HEBREW, courseNumbers: ["89-110"] },
+  ]);
+  expect(nameTickCourses(before, { ...HEBREW, requirementsFile: "math-2027" }, ["89-110"])).toBe(before);
+});
+
+it("keeps a tick's Courses when it is ticked again, and drops them with the tick", () => {
+  const named = nameTickCourses(tickManual(doubleMajor(), HEBREW), HEBREW, ["89-110"]);
+
+  expect(tickManual(named, HEBREW)).toBe(named);
+  expect(tickManual(untickManual(named, HEBREW), HEBREW).manualTicks).toEqual([HEBREW]);
 });

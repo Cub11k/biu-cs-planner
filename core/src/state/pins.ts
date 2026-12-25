@@ -3,7 +3,7 @@ import type { ManualTick, Pin, State } from "./schema.ts";
 
 /**
  * Pins and ticked Manual Requirements (#288): Pin a Course to a Requirement, unpin it, tick a
- * Manual Requirement, untick it. Each is a plain `state -> state` function the guarded writer is
+ * Manual Requirement, name the Courses its tick rests on (#458), untick it. Each is a plain `state -> state` function the guarded writer is
  * handed with its own label, so each is one undo step (ADR-0013), and each hands back the State it
  * was given when nothing moves, so nothing is saved.
  *
@@ -69,6 +69,27 @@ export function tickManual(state: State, tick: RequirementRef): State {
       { requirementsFile: tick.requirementsFile, requirementId: tick.requirementId },
     ],
   };
+}
+
+/**
+ * Names the Courses a tick rests on (#458), as a whole list: an empty one clears them. They are only
+ * shown, so naming one changes no evaluation. A Requirement that is not ticked has nothing to name
+ * them on, and the State comes back as it was.
+ */
+export function nameTickCourses(state: State, tick: RequirementRef, courses: readonly string[]): State {
+  const courseNumbers = [...new Set(courses)];
+  const named = JSON.stringify(courseNumbers);
+  let moved = false;
+  const manualTicks = state.manualTicks.map((held): ManualTick => {
+    if (!sameRequirement(state, held, tick) || JSON.stringify(held.courseNumbers ?? []) === named) return held;
+    moved = true;
+    return {
+      requirementsFile: tick.requirementsFile,
+      requirementId: tick.requirementId,
+      ...(courseNumbers.length === 0 ? {} : { courseNumbers }),
+    };
+  });
+  return moved ? { ...state, manualTicks } : state;
 }
 
 /** Unticks a Manual Requirement, so a mistake is reversible. */
