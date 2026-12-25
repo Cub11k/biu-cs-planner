@@ -231,7 +231,7 @@ function BlockedBlock({
       data-blocked-index={block.index}
       style={{ top: box.topPx, height: box.heightPx }}
     >
-      {/* the editor's and the Clashes strip's word for no label, so the three agree */}
+      {/* the word of the editor and of the line under the week for no label, so the three agree */}
       <span className="blocked-label">{block.label || t(language, "blockedUnlabelled")}</span>{" "}
       <bdi dir="ltr" className="blocked-times">
         {formatClock(block.startMinutes)}–{formatClock(block.endMinutes)}

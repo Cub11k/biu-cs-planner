@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Day, Semester } from "./catalog.ts";
 import type { BlockedRange } from "./blockedTimes.ts";
@@ -32,6 +32,8 @@ export type BlockedTimesEditorProps = {
         copyTo: (semester: Semester) => void;
       }
     | undefined;
+  /** An edit waits for the Timetable to be read again, which the form says over a save of its own. */
+  waiting: boolean;
 };
 
 /**
@@ -57,6 +59,7 @@ export function BlockedTimesEditor({
   blockedTimes,
   warnings,
   edits,
+  waiting,
 }: BlockedTimesEditorProps): React.JSX.Element {
   /** The form: closed, a new Blocked Time, or the one at this position, as it was when opened. */
   const [editing, setEditing] = useState<"new" | { index: number; was: BlockedTime } | undefined>(undefined);
@@ -66,6 +69,14 @@ export function BlockedTimesEditor({
   /** A save from the form is in flight, so a second press cannot send it twice. */
   const [saving, setSaving] = useState(false);
   const headingId = useId();
+  const section = useRef<HTMLElement>(null);
+  /** The row to give the focus to once its form closes: an edit draws a new row, with a new button. */
+  const edited = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (editing !== undefined || edited.current === undefined) return;
+    section.current?.querySelector<HTMLElement>(`[data-blocked-row="${edited.current}"] button`)?.focus();
+    edited.current = undefined;
+  }, [editing]);
 
   const open = (index?: number): void => {
     const held = index === undefined ? undefined : blockedTimes?.[index];
@@ -91,15 +102,17 @@ export function BlockedTimesEditor({
     setNotSaved(undefined);
     void sent.then((answer) => {
       setSaving(false);
-      if (answer.landed) setEditing(undefined);
-      else setNotSaved(answer.said ?? "");
+      if (answer.landed) {
+        edited.current = editing === "new" ? undefined : editing.index;
+        setEditing(undefined);
+      } else setNotSaved(answer.said ?? "");
     });
   };
 
   const saidOf = (blocked: BlockedTime): string => blocked.label || t(language, "blockedUnlabelled");
   const kept = blockedTimes !== undefined && blockedTimes.length > 0;
   return (
-    <section aria-labelledby={headingId} data-blocked-times="">
+    <section ref={section} aria-labelledby={headingId} data-blocked-times="">
       <div className="side-heading">
         <h2 id={headingId} className="flex-1">
           {t(language, "blockedHeading")}
@@ -150,6 +163,7 @@ export function BlockedTimesEditor({
         <ul>
           {blockedTimes.map((blocked, index) => (
             <li
+              // by what it is and not its place alone: a button pressed again must never be another's (#453)
               key={`${index}:${blocked.day}:${blocked.start}`}
               className="flex items-center gap-1 text-sm"
               data-blocked-row={index}
@@ -200,6 +214,7 @@ export function BlockedTimesEditor({
                   {t(language, "blockedNotSaved")} {notSaved}
                 </p>
               )}
+              {saving && waiting && <p data-blocked-waiting="">{t(language, "picksHeldForReread")}</p>}
             </div>
             <label className="w-full">
               {t(language, "blockedLabel")}

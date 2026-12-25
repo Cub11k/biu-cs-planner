@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 /**
  * Blocked Times on the Timetable screen (#282): drawn hatched with their label, a pencil option
- * overlapping one hatched, a Pick overlapping one in red pen and in the Clashes strip, the
+ * overlapping one hatched, a Pick overlapping one in red pen and in the line under the week, the
  * editor's add, edit, remove and copy reaching the API, and Friday appearing.
  *
  * A browser, because hatching and a Day column are what a student sees. The API is the fake in
@@ -212,6 +212,19 @@ it("edits a Blocked Time, starting from what it says, and sends its position", a
   });
 });
 
+it("gives the focus back to the row edited, though the edit moved it to another hour", async () => {
+  const mounted = await openWeek({ blockedTimes: [WORK] });
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  blockedAction(mounted, "edit", 0).focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(await field(mounted, t("en", "blockedStart")), "09:00");
+  blockedAction(mounted, "save").click();
+
+  await until(() => expect(rows(mounted)[0]).toContain("09:00"));
+  await until(() => expect(mounted.querySelector("form.blocked-form")).toBeNull());
+  expect(document.activeElement).toBe(blockedAction(mounted, "edit", 0));
+});
+
 it("removes a Blocked Time, and its hatching leaves the week", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await until(() => expect(blocks(mounted)).toHaveLength(1));
@@ -419,6 +432,10 @@ it.each(["remove", "replace"] as const)("never sends a held %s to the Blocked Ti
     blockedAction(mounted, "edit", 0).click();
     await field(mounted, t("en", "blockedLabel"));
     blockedAction(mounted, "save").click();
+    // said in the form too, which covers the strip that says it
+    await until(() =>
+      expect(mounted.querySelector("[data-blocked-waiting]")?.textContent).toBe(t("en", "picksHeldForReread")),
+    );
   }
   await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
 

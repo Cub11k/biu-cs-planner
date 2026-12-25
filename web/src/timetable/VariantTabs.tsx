@@ -26,7 +26,7 @@ export type VariantTabsProps = {
    */
   edits:
     | {
-        create: (name: string | undefined) => void;
+        create: () => void;
         duplicate: () => void;
         rename: (name: string) => void;
         remove: () => void;
@@ -181,7 +181,7 @@ export function VariantTabs({
           const on = current === undefined ? undefined : edits;
           return (
             <>
-              {item("create", t(language, "variantNew"), edits && (() => edits.create(undefined)))}
+              {item("create", t(language, "variantNew"), edits?.create)}
               {item("duplicate", t(language, "variantDuplicate"), on?.duplicate)}
               <div className="menu-section">
                 {current !== undefined && (

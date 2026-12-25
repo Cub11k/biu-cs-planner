@@ -8,6 +8,10 @@ export type WeekLineProps = {
   language: Language;
   /** The Tray, or `undefined` while it is not read, when nothing can be said of it. */
   tray: readonly TrayEntry[] | undefined;
+  /** Whether what the Catalog has is known, without which what a Course misses is not. */
+  catalogKnown: boolean;
+  /** The Course that is open, which the entry for several Courses goes on from. */
+  open: string | undefined;
   clashes: readonly NamedClash[];
   variantWarnings: readonly VariantWarning[];
   nameOf: (courseNumber: string) => string;
@@ -19,14 +23,14 @@ export type WeekLineProps = {
  * refusal. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  */
-export function WeekLine({ language, tray, clashes, variantWarnings, nameOf, onOpen }: WeekLineProps): React.JSX.Element {
+export function WeekLine({ language, tray, catalogKnown, open, clashes, variantWarnings, nameOf, onOpen }: WeekLineProps): React.JSX.Element {
   const groupSaid = ({ courseNumber, lessonType, number }: NamedClash["group"]): string =>
     `${nameOf(courseNumber)} ${lessonTypeName(lessonType, language)} ${number}`;
   const need = (tray ?? []).flatMap((entry) => {
     const lessonType = missingLessonType(entry);
     return lessonType === undefined ? [] : [{ courseNumber: entry.courseNumber, lessonType }];
   });
-  const [first] = need;
+  const first = need[(need.findIndex(({ courseNumber }) => courseNumber === open) + 1) % need.length];
   const quiet = clashes.length === 0 && variantWarnings.length === 0 && first === undefined;
   return (
     <div role="group" aria-label={t(language, "weekLine")} aria-live="polite" className="week-line">
@@ -63,18 +67,18 @@ export function WeekLine({ language, tray, clashes, variantWarnings, nameOf, onO
         </button>
       )}
       {quiet && tray !== undefined && tray.length > 0 && (
-        <AllSet language={language} known={tray.every((entry) => entry.complete === true)} />
+        <AllSet language={language} catalogKnown={catalogKnown} known={tray.every((entry) => entry.complete === true)} />
       )}
     </div>
   );
 }
 
 /** With nothing to warn of: that all is well, or that nobody can say so. */
-function AllSet({ language, known }: { language: Language; known: boolean }): React.JSX.Element {
+function AllSet({ language, catalogKnown, known }: { language: Language; catalogKnown: boolean; known: boolean }): React.JSX.Element {
   return known ? (
     <span className="text-ok">{t(language, "weekAllSet")}</span>
   ) : (
-    <span className="text-ink-soft">{t(language, "weekMissingUnknown")}</span>
+    <span className="text-ink-soft">{t(language, catalogKnown ? "weekMissingUnknown" : "weekMissingNoCatalog")}</span>
   );
 }
 

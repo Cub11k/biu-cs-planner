@@ -152,6 +152,16 @@ it("applies the one pressed, and only it, and lists what is left", async () => {
   expect(fake!.labels).toEqual(["apply-plan-diff-add"]);
 });
 
+it("sends a move as one, naming its Course", async () => {
+  const mounted = await openWeek({ A: [DROP, MOVE] });
+  await until(() => expect(panelEntries(mounted)).toEqual(["drop:89-110", "move:89-230"]));
+
+  applyButton(mounted, "move:89-230")!.click();
+
+  await until(() => expect(panelEntries(mounted)).toEqual(["drop:89-110"]));
+  expect(applies()[0]?.body).toMatchObject({ kind: "move", courseNumber: "89-230" });
+});
+
 it("shows no Plan Diffs section without a Plan", async () => {
   const mounted = await openWeek({}, { planned: [] });
   await until(() => expect(entry(mounted, "89-210")).not.toBeNull());

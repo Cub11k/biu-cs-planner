@@ -3,7 +3,7 @@ import { useId, useRef, type ReactNode } from "react";
 /**
  * A button and the short list of rare actions it opens (#484). The browser's own popover: it closes on
  * Escape and on a press outside, gives the focus back to the button, and tells a screen reader whether
- * it is open. With no inset set it stands where it is in the document, which is right under its button.
+ * it is open. `.menu-panel` hangs it from its button.
  */
 export function Menu({
   name,

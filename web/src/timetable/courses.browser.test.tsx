@@ -182,8 +182,11 @@ it("keeps the line under the week to one row for seven Courses with nothing pick
   // and is on screen with the week, not under it
   expect(line.getBoundingClientRect().bottom).toBeLessThanOrEqual(900);
 
-  entry.click();
-  await until(() => expect(mounted.querySelector(`[data-course-panel="${FIRST.courseNumber}"]`)).not.toBeNull());
+  // each press goes on to the next of them
+  for (const { courseNumber } of [FIRST, SECOND]) {
+    entry.click();
+    await until(() => expect(mounted.querySelector(`[data-course-panel="${courseNumber}"]`)).not.toBeNull());
+  }
 });
 
 it("names the one Course that needs a Group and what it needs, and then that every one is set", async () => {
@@ -222,6 +225,46 @@ it("names each Clash, and opens its Course from there", async () => {
 
   await until(() => expect(mounted.querySelector(`[data-course-panel="${SECOND.courseNumber}"]`)).not.toBeNull());
   expect(saves()).toEqual([]);
+
+  // pressed again with that Course open, it takes the student to it
+  named.focus();
+  named.click();
+  await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-course-panel] h2")));
+});
+
+it("never says a Course is not in a Catalog that was not read", async () => {
+  const mounted = await openWeek({
+    offerings: [],
+    catalogs: { "2027/fall": null },
+    variants: [variant({ tray: [FIRST.courseNumber] })],
+  });
+  // no Catalog for the year is a Catalog without it
+  await until(() => expect(mounted.querySelector(".tray-entry .tag")?.textContent).toBe(t("en", "trayNotInCatalog")));
+
+  // one that could not be read is not
+  const served = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(input).includes("/api/catalog/") ? new Response("<html>") : served(input, init)) as typeof fetch;
+  root!.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={1} />);
+  await until(() => expect(mounted.textContent).toContain(t("en", "catalogAnswerUnreadable")));
+  expect(mounted.querySelector(".tray-entry .tag")).toBeNull();
+  expect(mounted.querySelector(".week-line")!.textContent).toBe(t("en", "weekMissingNoCatalog"));
+});
+
+it("keeps a refusal in sight however far the week is scrolled", async () => {
+  await page.viewport(1440, 500);
+  const mounted = await openWeek({ variants: [variant({ tray: [FIRST.courseNumber] })] });
+  await openCourse(mounted, FIRST.courseNumber);
+  fake.changeUnderneath = true;
+  window.scrollTo(0, document.documentElement.scrollHeight);
+  expect(window.scrollY).toBeGreaterThan(100);
+  tiles(mounted, "Tirgul · 02")[0]!.click();
+
+  const strip = mounted.querySelector<HTMLElement>(".notice-strip")!;
+  await until(() => expect(strip.textContent).toContain(t("en", "picksStaleStillPossible").slice(0, 12)));
+  const { top, bottom } = strip.getBoundingClientRect();
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(500);
 });
 
 it("takes the other Courses' colour while one is open, and never fades them", async () => {

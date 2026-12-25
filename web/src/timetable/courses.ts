@@ -50,6 +50,14 @@ export const clashingCourses = (clashes: readonly NamedClash[]): Set<string> =>
 export const isYearLong = ({ semesters }: { semesters: readonly Semester[] }): boolean =>
   semesters.includes("fall") && semesters.includes("spring");
 
+/** What an Offering adds to one Semester, or `undefined` when its credits are not known. */
+const creditsHere = (offering: Offering): number | undefined =>
+  offering.credits.known !== true || offering.credits.total === undefined
+    ? undefined
+    : isYearLong(offering)
+      ? offering.credits.total / 2
+      : offering.credits.total;
+
 /**
  * The credits of these Courses in one Semester, a Year-long Course's by half, or `undefined` when any
  * of them is not known: a sum that left one out would read as the whole.
@@ -57,9 +65,12 @@ export const isYearLong = ({ semesters }: { semesters: readonly Semester[] }): b
 export function semesterCredits(tray: readonly TrayEntry[], offerings: readonly Offering[]): number | undefined {
   let sum = 0;
   for (const { courseNumber } of tray) {
-    const offering = offerings.find((held) => held.courseNumber === courseNumber);
-    if (offering?.credits.known !== true || offering.credits.total === undefined) return undefined;
-    sum += isYearLong(offering) ? offering.credits.total / 2 : offering.credits.total;
+    // of several Offerings, only what they agree on is known
+    const [counted, ...others] = new Set(
+      offerings.filter((offering) => offering.courseNumber === courseNumber).map(creditsHere),
+    );
+    if (counted === undefined || others.length > 0) return undefined;
+    sum += counted;
   }
   return sum;
 }

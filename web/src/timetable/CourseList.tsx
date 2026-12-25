@@ -25,6 +25,8 @@ export type CourseListProps = {
   /** The Tray as the server derived it (#283). */
   tray: readonly TrayEntry[];
   offeringsOf: (courseNumber: string) => readonly Offering[];
+  /** Whether what the Catalog has is known, without which "not in it" is not. */
+  catalogKnown: boolean;
   /** The Courses a Clash touches. */
   clashing: ReadonlySet<string>;
   /** The Course name to show; its number when nothing can name it. */
@@ -37,7 +39,7 @@ export type CourseListProps = {
  * the one thing it still needs. It decides nothing: what each needs is the server's derivation
  * (`trayEntries` in `core`), and pressing a row opens the Course.
  */
-export function CourseList({ language, tray, offeringsOf, clashing, nameOf, onOpen }: CourseListProps): React.JSX.Element {
+export function CourseList({ language, tray, offeringsOf, catalogKnown, clashing, nameOf, onOpen }: CourseListProps): React.JSX.Element {
   return (
     <ul className="card-list">
       {tray.map((entry) => {
@@ -59,7 +61,7 @@ export function CourseList({ language, tray, offeringsOf, clashing, nameOf, onOp
                     : picked.map((chip) => `${lessonTypeName(chip.lessonType, language)} ${chip.groupNumber}`).join(", ")}
                 </span>
               </span>
-              <Needs language={language} entry={entry} clashes={clashing.has(entry.courseNumber)} />
+              <Needs language={language} entry={entry} catalogKnown={catalogKnown} clashes={clashing.has(entry.courseNumber)} />
             </button>
           </li>
         );
@@ -72,13 +74,15 @@ export function CourseList({ language, tray, offeringsOf, clashing, nameOf, onOp
 function Needs({
   language,
   entry,
+  catalogKnown,
   clashes,
 }: {
   language: Language;
   entry: TrayEntry;
+  catalogKnown: boolean;
   clashes: boolean;
 }): React.JSX.Element | null {
-  if (!entry.known) return <span className="tag is-plain">{t(language, "trayNotInCatalog")}</span>;
+  if (!entry.known && catalogKnown) return <span className="tag is-plain">{t(language, "trayNotInCatalog")}</span>;
   if (clashes) return <span className="tag is-clash">{t(language, "trayClash")}</span>;
   const missing = missingLessonType(entry);
   if (missing !== undefined) {

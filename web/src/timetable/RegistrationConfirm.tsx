@@ -43,59 +43,59 @@ export function RegistrationConfirm({
       data-registration-confirm=""
     >
       <div className="flex flex-col items-start gap-3">
-      {served === undefined ? (
-        <p>{t(language, "registrationUnavailable")}</p>
-      ) : served.planDiffs.length === 0 && served.registers.length === 0 ? (
-        <p>{t(language, "registrationNothing")}</p>
-      ) : (
-        <>
-          <p>{t(language, "registrationIntro")}</p>
-          <ul className="list-disc space-y-1 ps-5" data-registration-changes="">
-            {served.planDiffs.map((diff) => {
-              const said = planDiffSaid(language, diff, nameOf(diff.courseNumber));
-              return (
-                <li key={planDiffKey(diff)} data-registration-change={planDiffKey(diff)}>
-                  {isActionable(diff)
-                    ? t(language, "registrationApplies", { said, apply: planDiffApply(language, diff) })
-                    : t(language, "registrationNotApplied", { said })}
+        {served === undefined ? (
+          <p>{t(language, "registrationUnavailable")}</p>
+        ) : served.planDiffs.length === 0 && served.registers.length === 0 ? (
+          <p>{t(language, "registrationNothing")}</p>
+        ) : (
+          <>
+            <p>{t(language, "registrationIntro")}</p>
+            <ul className="list-disc space-y-1 ps-5" data-registration-changes="">
+              {served.planDiffs.map((diff) => {
+                const said = planDiffSaid(language, diff, nameOf(diff.courseNumber));
+                return (
+                  <li key={planDiffKey(diff)} data-registration-change={planDiffKey(diff)}>
+                    {isActionable(diff)
+                      ? t(language, "registrationApplies", { said, apply: planDiffApply(language, diff) })
+                      : t(language, "registrationNotApplied", { said })}
+                  </li>
+                );
+              })}
+              {served.registers.length > 0 && (
+                <li data-registration-change="registers">
+                  {t(language, "registrationRegisters", {
+                    courses: served.registers.map(nameOf).join(t(language, "registrationSeparator")),
+                  })}
                 </li>
-              );
-            })}
-            {served.registers.length > 0 && (
-              <li data-registration-change="registers">
-                {t(language, "registrationRegisters", {
-                  courses: served.registers.map(nameOf).join(t(language, "registrationSeparator")),
-                })}
-              </li>
-            )}
-          </ul>
-        </>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {served !== undefined && (
+              )}
+            </ul>
+          </>
+        )}
+        <div className="flex flex-wrap gap-2">
+          {served !== undefined && (
+            <button
+              type="button"
+              data-registration="apply"
+              data-autofocus=""
+              onClick={onApplyAll}
+              className="button is-main"
+            >
+              {t(language, "registrationApplyAll")}
+            </button>
+          )}
           <button
             type="button"
-            data-registration="apply"
-            data-autofocus=""
-            onClick={onApplyAll}
-            className="button is-main"
+            data-registration="mark"
+            {...(served === undefined ? { "data-autofocus": "" } : {})}
+            onClick={onOnlyMark}
+            className="button"
           >
-            {t(language, "registrationApplyAll")}
+            {t(language, "registrationOnlyMark")}
           </button>
-        )}
-        <button
-          type="button"
-          data-registration="mark"
-          {...(served === undefined ? { "data-autofocus": "" } : {})}
-          onClick={onOnlyMark}
-          className="button"
-        >
-          {t(language, "registrationOnlyMark")}
-        </button>
-        <button type="button" data-registration="cancel" onClick={onCancel} className="button">
-          {t(language, "registrationCancel")}
-        </button>
-      </div>
+          <button type="button" data-registration="cancel" onClick={onCancel} className="button">
+            {t(language, "registrationCancel")}
+          </button>
+        </div>
       </div>
     </Dialog>
   );

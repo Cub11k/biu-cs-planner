@@ -306,7 +306,9 @@ it("is refused as stale like any other edit, and can be pressed again on the wee
   fake.version += 1; // another tab saved
 
   make(0).click();
-  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksStale")));
+  // in the dialog, which covers the strip of notices, and with the focus on it
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
+  expect(document.activeElement).toBe(pane()!.querySelector(".notice-strip"));
   await vi.waitFor(() => expect(make(0).disabled).toBe(false));
   make(0).click();
 
@@ -331,17 +333,17 @@ it.each([
   }) as typeof fetch;
   refuse = "save-revision-unreadable";
   make(0).click();
-  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "saveUnconfirmed")));
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "saveUnconfirmed")));
   await vi.waitFor(() => expect(make(0).disabled).toBe(false));
 
   refuse = undefined;
   make(0).click();
-  await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksHeldForReread")));
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksHeldForReread")));
   expect(generated()).toHaveLength(1);
   if (moved) fake.version += 1;
   release();
 
-  if (moved) await vi.waitFor(() => expect(host.textContent).toContain(t("en", "picksStale")));
+  if (moved) await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
   else await vi.waitFor(() => expect(pane()).toBeNull());
   expect(generated().map((body) => (body as { basedOn: string }).basedOn)).toEqual(["v0", "v0"]);
   expect(fake.variants).toHaveLength(moved ? 2 : 3);

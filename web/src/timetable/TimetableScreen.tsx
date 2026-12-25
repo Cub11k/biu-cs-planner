@@ -31,7 +31,7 @@ import {
   type ScreenDefinition,
   type ScreenProps,
 } from "../AppShell.tsx";
-import { CatalogAccount, type CatalogState } from "./CatalogPane.tsx";
+import { CatalogAccount, catalogKnown, type CatalogState } from "./CatalogPane.tsx";
 import { clashingCourses, namedClashes, semesterCredits } from "./courses.ts";
 import { CourseList, creditsSaid } from "./CourseList.tsx";
 import { CoursePanel } from "./CoursePanel.tsx";
@@ -339,6 +339,8 @@ function SemesterTimetable({
   const openCourse = (courseNumber: string): void => {
     setAdding(false);
     setSelected(courseNumber);
+    // open already: its panel takes the focus again, so the press is seen to have been taken
+    if (courseNumber === selected) side.current?.querySelector<HTMLElement>("[data-course-panel] h2")?.focus();
   };
   const closeCourse = (focus: string): void => {
     focusAfter.current = focus;
@@ -634,7 +636,7 @@ function SemesterTimetable({
    * claim no such answer makes. **It is true only because of an invariant** (#120, #184): a Clash
    * is drawn on a Pick and nowhere else, and no Group is drawn as a Pick from an answer that is not
    * served (`picks` above is `undefined`, so every tile is `is-unread`). Anything that draws a Group
-   * from such an answer — a held click shown optimistically, the Tray's hatching, a Blocked Time —
+   * from such an answer — a held click shown optimistically, an option's hatching, a Blocked Time —
    * has to make this `Clash[] | undefined` first; `unread.browser.test.tsx` fails if it does not.
    */
   const clashes = timetable.kind === "served" ? timetable.clashes : [];
@@ -1021,8 +1023,8 @@ function SemesterTimetable({
   const variantEdits =
     timetable.kind === "served"
       ? {
-          create: (name: string | undefined) =>
-            sendEdit((query, basedOn) => createVariant(api, query, name, basedOn), followAnswer),
+          // with no name, for the server to give it the next free letter
+          create: () => sendEdit((query, basedOn) => createVariant(api, query, undefined, basedOn), followAnswer),
           duplicate: () =>
             sendEdit((query, basedOn) => duplicateVariant(api, query, basedOn), followAnswer),
           rename: (name: string) =>
@@ -1094,7 +1096,7 @@ function SemesterTimetable({
       : undefined;
 
   /**
-   * "Make a Variant of this" for one of the Generator's candidates (#445): an ordinary edit, and the
+   * "Use this week" for one of the Generator's candidates (#445): an ordinary edit, and the
    * Variant made is the one shown next. One the server would no longer make wrote nothing, so the
    * Timetable is read again in its place, as after a stale Plan Diff.
    *
@@ -1198,6 +1200,8 @@ function SemesterTimetable({
     registering !== undefined && timetable.kind === "served" && timetable.variantName === registering.variant
       ? registering
       : undefined;
+  // with no week to confirm over, it must not come back by itself with the next one
+  if (registering !== undefined && timetable.kind !== "served") setRegistering(undefined);
   const answerRegistration = (applyDiffs: boolean): void => {
     const preview = registering?.preview;
     setRegistering(undefined);
@@ -1460,29 +1464,55 @@ function SemesterTimetable({
     <CatalogAccount language={language} tokenHeld={tokenHeld} catalog={catalog} academicYear={yearLabel} />
   );
 
+  const strip = (
+    <TimetableNotices
+      language={language}
+      tokenHeld={tokenHeld}
+      timetable={timetable}
+      heldWaiting={held.length > 0}
+      heldEditCount={heldEditCount}
+      heldLost={heldLost}
+      staleSave={staleSave}
+      onReapply={onReapply}
+      planDiffStale={planDiffStale}
+      unknownSave={unknownSave}
+      readsKept={readsKept}
+      undoWaitsForRead={
+        readsKept === 0
+          ? undefined
+          : // a refusal moved nothing: someone else moved the file (#440)
+            spentElsewhere === timetable
+            ? "undoWaitsForReadElsewhere"
+            : awaitingFrom === timetable
+              ? "undoWaitsForRead"
+              : undefined
+      }
+      notices={notices}
+    />
+  );
+
   return (
     <>
-      <div className="contents">
-        <VariantTabs
+      <VariantTabs
+        language={language}
+        variants={served?.variants ?? []}
+        shown={served && { name: served.variantName, position: served.variantPosition }}
+        onShow={showVariant}
+        panelId={weekPanelId}
+        edits={variantEdits}
+      />
+      <div className="ms-auto">
+        <GeneratorPane
           language={language}
-          variants={served?.variants ?? []}
-          shown={served && { name: served.variantName, position: served.variantPosition }}
-          onShow={showVariant}
-          panelId={weekPanelId}
-          edits={variantEdits}
+          academicYear={academicYear}
+          semester={semester}
+          timetable={timetable}
+          offerings={offerings}
+          nameOf={nameOf}
+          onMake={onMakeGenerated}
+          notices={strip}
+          onGoneUnseen={onUnsent}
         />
-        <div className="ms-auto">
-          <GeneratorPane
-            language={language}
-            academicYear={academicYear}
-            semester={semester}
-            timetable={timetable}
-            offerings={offerings}
-            nameOf={nameOf}
-            onMake={onMakeGenerated}
-            onGoneUnseen={onUnsent}
-          />
-        </div>
       </div>
       {confirming !== undefined && (
         <RegistrationConfirm
@@ -1495,30 +1525,7 @@ function SemesterTimetable({
           onCancel={() => setRegistering(undefined)}
         />
       )}
-      <TimetableNotices
-        language={language}
-        tokenHeld={tokenHeld}
-        timetable={timetable}
-        heldWaiting={held.length > 0}
-        heldEditCount={heldEditCount}
-        heldLost={heldLost}
-        staleSave={staleSave}
-        onReapply={onReapply}
-        planDiffStale={planDiffStale}
-        unknownSave={unknownSave}
-        readsKept={readsKept}
-        undoWaitsForRead={
-          readsKept === 0
-            ? undefined
-            : // a refusal moved nothing: someone else moved the file (#440)
-              spentElsewhere === timetable
-              ? "undoWaitsForReadElsewhere"
-              : awaitingFrom === timetable
-                ? "undoWaitsForRead"
-                : undefined
-        }
-        notices={notices}
-      />
+      {strip}
 
       <div className="timetable-main">
         <aside ref={side} className="timetable-side">
@@ -1550,6 +1557,7 @@ function SemesterTimetable({
                     language={language}
                     tray={served.tray}
                     offeringsOf={offeringsOf}
+                    catalogKnown={catalogKnown(catalog)}
                     clashing={clashingCourses(named)}
                     nameOf={nameOf}
                     onOpen={openCourse}
@@ -1570,6 +1578,7 @@ function SemesterTimetable({
                 blockedTimes={served?.blockedTimes}
                 warnings={served?.blockedTimeWarnings ?? []}
                 edits={blockedEdits}
+                waiting={heldEditCount > 0}
               />
               {planDiffs.length > 0 && (
                 <PlanDiffsPanel language={language} planDiffs={planDiffs} nameOf={nameOf} onApply={onApplyPlanDiff} />
@@ -1583,11 +1592,12 @@ function SemesterTimetable({
               courseNumber={selected}
               name={nameOf(selected)}
               offerings={chosenOfferings}
-              catalogRead={catalog.kind === "served"}
+              catalogRead={catalogKnown(catalog)}
               entry={served?.tray.find((entry) => entry.courseNumber === selected)}
               trayRead={served !== undefined}
               groups={groups.filter((group) => group.courseNumber === selected)}
               onPick={onPick}
+              highlighted={highlighted}
               onHighlight={setHighlighted}
               onBack={() => closeCourse(`[data-course="${CSS.escape(selected)}"] button`)}
               onAdd={onAddToTray && (() => onAddToTray(selected))}
@@ -1626,6 +1636,8 @@ function SemesterTimetable({
           <WeekLine
             language={language}
             tray={served?.tray}
+            catalogKnown={catalogKnown(catalog)}
+            open={selected}
             clashes={named}
             variantWarnings={variantWarnings}
             nameOf={nameOf}

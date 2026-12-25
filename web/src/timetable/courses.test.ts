@@ -39,6 +39,13 @@ it("gives no sum with one Course's credits not known, or its Offering not in the
   expect(semesterCredits(tray, [offering("89-110", 5)])).toBeUndefined();
 });
 
+it("counts a Course of several Offerings by what they agree on, and not at all when they do not", () => {
+  const tray = [entry("89-110")];
+  const [fall, year] = [offering("89-110", 4), offering("89-110", 4, ["fall", "spring"])];
+  expect(semesterCredits(tray, [fall, { ...fall }])).toBe(4);
+  expect(semesterCredits(tray, [fall, year])).toBeUndefined();
+});
+
 it("names a Clash once however many Meetings make it, and each pair on its own", () => {
   const group = (courseNumber: string) => ({ courseNumber, lessonType: "הרצאה", number: "01" });
   const blockedTime = { semester: "fall", day: "sunday", start: "08:00", end: "20:00", label: "work" } as const;

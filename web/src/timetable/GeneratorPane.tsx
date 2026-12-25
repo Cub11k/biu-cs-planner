@@ -26,6 +26,8 @@ export type GeneratorPaneProps = {
   nameOf: (courseNumber: string) => string;
   /** `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
   onMake: (choices: Candidate["choices"], basedOn: Candidates["version"]) => Promise<MadeAnswer>;
+  /** The screen's own notices, said in here once a candidate was pressed: the dialog covers their strip. */
+  notices: React.ReactNode;
   /** A candidate was gone, and the dialog that would say so was closed or is about another Variant (#455). */
   onGoneUnseen: () => void;
 };
@@ -52,18 +54,24 @@ export function GeneratorPane({
   offerings,
   nameOf,
   onMake,
+  notices,
   onGoneUnseen,
 }: GeneratorPaneProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<Read | undefined>(undefined);
   const [making, setMaking] = useState(false);
+  /** A candidate was pressed since the dialog opened, so the screen's notices are about that press. */
+  const [pressed, setPressed] = useState(false);
   /** The Variant whose candidate could not be made, so the sentence is not said over another's list. */
   const [gone, setGone] = useState<Shown | undefined>(undefined);
   const said = useRef<HTMLDivElement>(null);
+  const told = useRef<HTMLDivElement>(null);
   const shown = timetable.kind === "served" ? timetable : undefined;
   /** The Variant the dialog is open over as of now, for an answer that comes back after the press. */
   const openOver = useRef<Shown | undefined>(undefined);
   openOver.current = open ? shown : undefined;
+  // with no week to suggest for, the dialog is gone, and must not come back by itself with the next one
+  if (open && shown === undefined) setOpen(false);
 
   useEffect(() => {
     if (!open || shown === undefined) return;
@@ -90,12 +98,14 @@ export function GeneratorPane({
 
   const show = (to: boolean): void => {
     setOpen(to);
+    setPressed(false);
     setRead(undefined);
     setGone(undefined);
   };
 
   const make = (choices: Candidate["choices"], basedOn: Candidates["version"]): void => {
     setMaking(true);
+    setPressed(true);
     setGone(undefined);
     void onMake(choices, basedOn).then((answer) => {
       setMaking(false);
@@ -104,7 +114,7 @@ export function GeneratorPane({
       if (answer === "gone" && !(over !== undefined && shown !== undefined && sameVariant(over, shown))) onGoneUnseen();
       if (answer !== "made") {
         // the button pressed is disabled or gone by now, and would leave the focus nowhere
-        said.current?.focus();
+        (answer === "gone" ? said.current : told.current?.querySelector<HTMLElement>("[role=status]"))?.focus();
         return;
       }
       // the week of the Variant just made is what the student asked for, so the dialog gives way to it
@@ -141,6 +151,9 @@ export function GeneratorPane({
             ) : noCatalog ? null : (
               <SearchSaid language={language} found={found} />
             )}
+          </div>
+          <div ref={told} className="mb-3 empty:hidden">
+            {pressed && notices}
           </div>
           {found === undefined ? null : noCatalog ? (
             <CatalogNotice
@@ -222,19 +235,19 @@ function Found({
           >
             <SmallWeek semester={semester} candidate={candidate} offerings={offerings} />
             <div className="min-w-0">
-            <h3 id={`${id}-${index}`} className="font-semibold">
-              {t(language, "generatorOption", { number: index + 1 })}
-            </h3>
-            <ul data-generator="why" className="text-sm">
-              {whyOf(language, candidate).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <ul className="text-xs text-ink-soft">
-              {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
-                <li key={courseNumber}>{said}</li>
-              ))}
-            </ul>
+              <h3 id={`${id}-${index}`} className="font-semibold">
+                {t(language, "generatorOption", { number: index + 1 })}
+              </h3>
+              <ul data-generator="why" className="text-sm">
+                {whyOf(language, candidate).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <ul className="text-xs text-ink-soft">
+                {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
+                  <li key={courseNumber}>{said}</li>
+                ))}
+              </ul>
             </div>
             <button
               type="button"

@@ -145,7 +145,6 @@ export const timetableEnglish = {
   variantDelete: "Delete variant",
   variantNameRename: "Name",
   variantSave: "Save",
-  variantCancel: "Cancel",
   /** Warnings and never refusals: the edit went through, and the tabs show it. */
   variantNameNotUnique: "Two variants are named “{name}”. Rename one so each tab says which it is.",
   variantPrimaryNotUnique:
@@ -257,6 +256,7 @@ export const timetableEnglish = {
   weekLine: "What to look at in this week",
   weekNeedsGroup: "{course}: pick a {lessonType}",
   weekNeedGroups: "{count} courses still need a group",
+  weekMissingNoCatalog: "What is missing is not known without a catalog.",
   weekMissingUnknown: "What is missing is not known for a course that is not in the catalog.",
   weekAllSet: "Everything is picked and nothing clashes.",
   blockedNewTitle: "Keep time free",
@@ -388,7 +388,6 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   variantDelete: "מחיקת החלופה",
   variantNameRename: "שם",
   variantSave: "שמירה",
-  variantCancel: "ביטול",
   variantNameNotUnique: "שתי חלופות נקראות „{name}”. שנו את שמה של אחת מהן כדי שכל לשונית תאמר מהי.",
   variantPrimaryNotUnique: "למערכת השעות הזו אין בדיוק חלופה ראשית אחת. סמנו את זו שאיתה תירשמו.",
 
@@ -474,8 +473,9 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   groupClashesWith: "{course}, {lessonType}",
   clashWithGroup: "{group} מתנגשת עם {other}.",
   weekLine: "מה דורש תשומת לב בשבוע הזה",
-  weekNeedsGroup: "{course}: חסר {lessonType}",
+  weekNeedsGroup: "{course}, חסר: {lessonType}",
   weekNeedGroups: "ל־{count} קורסים עדיין חסרה קבוצה",
+  weekMissingNoCatalog: "בלי קטלוג לא ידוע מה חסר.",
   weekMissingUnknown: "לא ידוע מה חסר בקורס שאינו בקטלוג.",
   weekAllSet: "הכול נבחר ואין התנגשויות.",
   blockedNewTitle: "השארת זמן פנוי",

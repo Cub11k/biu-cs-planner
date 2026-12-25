@@ -1,6 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 /**
- * The Semester tabs and the year control (#418): another Semester's week, Tray, Blocked Times,
+ * The Semester menu and the year control (#418): another Semester's week, Tray, Blocked Times,
  * Variants and Plan Diffs; the Academic Year and Semester kept in the URL with the Variant, which is
  * honoured only for the Semester it was stored with (#345's item 3); today's Semester when the URL
  * names none; and an edit in flight while the tab changes kept to the Semester it was made on.

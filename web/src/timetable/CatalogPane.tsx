@@ -20,6 +20,10 @@ const WARNING_STRING = new Map<CatalogWarning["kind"], StringKey>([
 const isAbsence = (warnings: readonly CatalogWarning[]): boolean =>
   warnings.length === 0 || warnings.every((warning) => warning.kind === "no-catalog-for-year");
 
+/** Whether what the Catalog has is known: it was read, or there is none for the year (#184). */
+export const catalogKnown = (catalog: CatalogState): boolean =>
+  catalog.kind === "served" || (catalog.kind === "not-served" && isAbsence(catalog.warnings));
+
 /**
  * Why there is no Catalog to choose from, or nothing when it was served. The Catalog's own answer,
  * apart from the State File's, so each says what became of its own read. An answer this page could not

@@ -24,7 +24,8 @@ export type CoursePanelProps = {
   /** The Course's Groups as the week draws them. */
   groups: readonly WeekGroup[];
   onPick: (group: WeekGroup) => void;
-  /** Lights the Group up on the week. */
+  /** The Group pointed at, by `groupKey`, here or on the week, and pointing at one. */
+  highlighted: string | undefined;
   onHighlight: (groupKey: string | undefined) => void;
   onBack: () => void;
   /** Adding it and taking it out, or `undefined` for *not now*: there is no revision to base it on. */
@@ -130,7 +131,7 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                       onMouseLeave={() => props.onHighlight(undefined)}
                       onFocus={() => props.onHighlight(key)}
                       onBlur={() => props.onHighlight(undefined)}
-                      className="group-row"
+                      className={`group-row ${key === props.highlighted ? "is-highlighted" : ""}`}
                     >
                       <span aria-hidden="true" className="group-dot" />
                       <span className="min-w-0">
