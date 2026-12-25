@@ -42,7 +42,7 @@ export type {
   ExamSitting,
   ExamSource,
   ExamWarning,
-  RailSitting,
+  TimelineSitting,
 } from "./timetable/exams.ts";
 export { findMeetingClashes } from "./timetable/clashes.ts";
 // The Generator: the clash-free Group combinations of a Tray, ranked (#443).

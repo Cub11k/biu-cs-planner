@@ -315,7 +315,7 @@ it("falls back to the primary when another window deleted the tab chosen", async
   expect(selectedTab(mounted)).toBe("B");
   // and stops asking for the Variant that is gone
   render("en", 2);
-  // the week's own read; the exam rail's beside it names the Variant the week came back about
+  // the week's own read; the exam period's beside it names the Variant the week came back about
   await until(() => expect(fake.sent.filter((request) => request.pathname.endsWith("/fall")).at(-1)?.search).toBe(""));
 });
 

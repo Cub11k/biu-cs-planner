@@ -292,7 +292,7 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * is shared by all its Groups (GLOSSARY.md), so this answer needs the Catalog as well as the
      * State File, while a Pick needs neither — and `TimetableView` is what every write route
      * answers with, so folding the exam period in would put a Catalog read behind every Pick and
-     * every undo. The exam rail is its own panel in the side pane (`docs/design.md`, "Screens"),
+     * every undo. The Exam Timeline is a view of its own beside the week (`docs/design.md`, "Exams"),
      * and this is its own read of its own two files.
      *
      * Domain operations and no file path, as everywhere: a year and a Semester name it, and which
@@ -307,8 +307,8 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      *
      * A refusal is the named 409 the week answers with, and for the same reason: the Picks and
      * the threshold are in the State File, so a State File that cannot be read leaves no question
-     * to answer. A Catalog that cannot be served is **not** a refusal of the rail — it is an exam
-     * period nobody has published, which comes back as a Warning and a rail that admits it is
+     * to answer. A Catalog that cannot be served is **not** a refusal here — it is an exam
+     * period nobody has published, which comes back as a Warning and an exam period that admits it is
      * partial. A Catalog the Workspace would not touch is the Catalog query's own refusal arm
      * (#149), and rides inside the 200 as `catalogRefused`, apart from `catalogWarnings`; it is
      * `null` whenever the Catalog was read or looked for.
@@ -316,7 +316,7 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
     .get("/api/timetable/:year/:semester/exams", async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      // the same `?variant=` the week takes, so the rail can follow the tab the week shows
+      // the same `?variant=` the week takes, so the Exam Timeline can follow the tab the week shows
       const variant = variantQuery(c);
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
@@ -326,11 +326,13 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
         position: variant.position,
       });
       return answer(c, result, (read) => ({
-        // named as the week's answer names it, so a page can see that the rail it draws and the
+        // named as the week's answer names it, so a page can see that the Exam Timeline it draws and the
         // grid beside it are about one Variant
         variantName: read.variantName,
         exams: read.exams,
-        // what "too close" means here, so whatever draws the rail says the student's own number
+        // the picked Courses with no published Exams, for the screen to name (#485)
+        coursesWithoutExams: read.coursesWithoutExams,
+        // what "too close" means here, so whatever draws the Exam Timeline says the student's own number
         // rather than repeating a default it would be free to get wrong
         spacingDays: read.spacingDays,
         version: read.version,

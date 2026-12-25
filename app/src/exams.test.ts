@@ -133,7 +133,7 @@ it("warns about a wider gap once the student widens the threshold", async () => 
   ]);
 });
 
-it("serves the sittings in date order, so the rail can space its marks", async () => {
+it("serves the sittings in date order, so the Exam Timeline can space its cards", async () => {
   const workspace = await twoExams(TWO_DAYS);
 
   const read = await readExams(workspace, AT);
@@ -170,7 +170,7 @@ it("counts a Course once however many Lesson Types are picked for it", async () 
  * Two Offerings of one Course in one Academic Year, which a Catalog can hold: it keys an Offering
  * by its Course **and its Semesters** (`offeringKey`, `core/src/shoham/changes.ts`), so a Fall one
  * and a Year-long one are two entries and both answer to a Fall query. Both sets of sittings reach
- * the rail — `checkExams`'s own doc promises exactly that ("Two Offerings of one Course whose
+ * the Exam Timeline — `checkExams`'s own doc promises exactly that ("Two Offerings of one Course whose
  * Exams genuinely differ both survive, because the whole sitting is the key and not the course
  * number"), and a `Map` keyed by course number in the app layer would have made the promise
  * unkeepable by dropping whichever came first.
@@ -209,7 +209,7 @@ it("names the Variant it answered for", async () => {
 
 /**
  * A Course the Catalog cannot answer for is still part of the student's Semester, so it is handed
- * to the check with its Exams unknown rather than left out: a rail that simply omitted it would
+ * to the check with its Exams unknown rather than left out: an Exam Timeline that simply omitted it would
  * imply an exam period it had no business implying. Every way of not knowing lands here — no
  * Catalog for the year, a Course that is not in the one there is, an Offering nobody has published
  * Exams for — and the Catalog's own Warnings say which.
@@ -223,6 +223,7 @@ it("counts a picked Course the Catalog cannot answer for as one whose Exams are 
   expect(read.kind).toBe("served");
   expect(read.kind === "served" && read.exams.coursesWithUnknownExams).toBe(1);
   expect(read.kind === "served" && read.exams.sittings).toEqual([]);
+  expect(read.kind === "served" && read.coursesWithoutExams).toEqual(["89-110"]);
   // and why it could not be answered for travels with it, about the Catalog and not the State File
   expect(read.kind === "served" && read.catalogWarnings).toEqual([
     { kind: "no-catalog-for-year", academicYear: 2027 },
@@ -231,7 +232,7 @@ it("counts a picked Course the Catalog cannot answer for as one whose Exams are 
 });
 
 /**
- * #149: a Catalog the Workspace would not touch is a refusal, not a Catalog Warning. The rail is
+ * #149: a Catalog the Workspace would not touch is a refusal, not a Catalog Warning. The exam period is
  * still served — the Picks are in the State File, which was read — with the refusal apart from
  * `catalogWarnings`, which hold only Warnings about a Catalog that was looked for.
  */
@@ -259,6 +260,29 @@ it("carries a refused Catalog apart from the Catalog's Warnings", async () => {
     reason: "unreadable",
     sentence: "refusing the Catalog for the Academic Year 2027: it is there and cannot be read",
   });
+});
+
+/** #485: named and not only counted, each once however many Lesson Types are picked, in the order picked. */
+it("names the picked Courses with no published Exams, and no Course that has them", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const unpublished = (courseNumber: string): Offering => ({
+    ...offering(courseNumber, []),
+    exams: { known: false, sittings: [] },
+  });
+  workspace.seed(
+    { kind: "catalog", academicYear: 2027 },
+    catalog([offering("89-110", ["2027-01-21"]), unpublished("89-112"), unpublished("89-230")]),
+  );
+  let version: string | undefined;
+  for (const group of [pick("89-230"), pick("89-110"), pick("89-112"), { ...pick("89-230"), lessonType: "תרגיל" }]) {
+    const saved = await pickGroup(workspace, AT, group, { basedOn: version });
+    version = saved.kind === "served" ? saved.version : undefined;
+  }
+
+  const read = await readExams(workspace, AT);
+
+  expect(read.kind === "served" && read.coursesWithoutExams).toEqual(["89-230", "89-112"]);
+  expect(read.kind === "served" && read.exams.coursesWithUnknownExams).toBe(2);
 });
 
 it("answers an empty exam period before anything is picked, rather than failing", async () => {
@@ -293,10 +317,10 @@ it("refuses when the State File cannot be read, as the week does", async () => {
 
 /**
  * #214's stopgap, end to end: the Catalog's own `semesters` is what marks an Offering Year-long, so a
- * Year-long Course picked in Fall reaches the rail labelled so — with its Spring dates still listed —
+ * Year-long Course picked in Fall reaches the Exam Timeline labelled so — with its Spring dates still listed —
  * and raises no spacing Warning across the boundary between the two exam periods.
  */
-it("hands a Year-long Offering's sittings to the rail as Year-long, outside the spacing check (#214)", async () => {
+it("hands a Year-long Offering's sittings to the Exam Timeline as Year-long, outside the spacing check (#214)", async () => {
   const workspace = await twoExams(TWO_DAYS);
   workspace.seed(
     { kind: "catalog", academicYear: 2027 },

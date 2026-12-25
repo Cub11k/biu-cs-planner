@@ -1,6 +1,8 @@
 import { t, type Language } from "../i18n/strings.ts";
 import { missingLessonType, type NamedClash } from "./courses.ts";
 import { inSentence } from "./CourseList.tsx";
+import { listed } from "./ExamTimeline.tsx";
+import { clashDays, dateSaid, examGaps, type ExamsState } from "./exams.ts";
 import { lessonTypeName } from "./lessonType.ts";
 import type { TrayEntry, VariantWarning } from "./picks.ts";
 
@@ -13,17 +15,21 @@ export type WeekLineProps = {
   /** The Course that is open, which the entry for several Courses goes on from. */
   open: string | undefined;
   clashes: readonly NamedClash[];
+  /** The exam period, or `undefined` while the Tray is not read. */
+  exams: ExamsState | undefined;
   variantWarnings: readonly VariantWarning[];
   nameOf: (courseNumber: string) => string;
   onOpen: (courseNumber: string) => void;
+  /** Goes to the Exam Timeline. */
+  onExams: () => void;
 };
 
 /**
- * The line under the week (#484): its Warnings, each opening the Course it is about, and never a
- * refusal. The Courses that need a Group are one entry however many they are, so that a new Variant
+ * The line under the week (#484): its Warnings, each opening the Course or the Exam Timeline it is
+ * about (#485), and never a refusal. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  */
-export function WeekLine({ language, tray, catalogKnown, open, clashes, variantWarnings, nameOf, onOpen }: WeekLineProps): React.JSX.Element {
+export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {
   const groupSaid = ({ courseNumber, lessonType, number }: NamedClash["group"]): string =>
     `${nameOf(courseNumber)} ${lessonTypeName(lessonType, language)} ${number}`;
   const need = (tray ?? []).flatMap((entry) => {
@@ -31,7 +37,18 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, variantW
     return lessonType === undefined ? [] : [{ courseNumber: entry.courseNumber, lessonType }];
   });
   const first = need[(need.findIndex(({ courseNumber }) => courseNumber === open) + 1) % need.length];
-  const quiet = clashes.length === 0 && variantWarnings.length === 0 && first === undefined;
+  const period = exams?.kind === "served" ? exams.period : undefined;
+  const examClashes = period === undefined ? [] : clashDays(period);
+  const tight = period === undefined ? 0 : examGaps(period).filter((gap) => gap.tight).length;
+  const ready = (tray ?? []).every((entry) => entry.complete === true);
+  const quiet =
+    clashes.length === 0 &&
+    variantWarnings.length === 0 &&
+    first === undefined &&
+    examClashes.length === 0 &&
+    tight === 0 &&
+    // "nothing clashes" is said of the Exams too, so not before they are read (#184)
+    (!ready || period !== undefined || exams?.kind === "none-picked");
   return (
     <div role="group" aria-label={t(language, "weekLine")} aria-live="polite" className="week-line">
       {clashes.map((clash) => (
@@ -50,6 +67,14 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, variantW
               })}
         </button>
       ))}
+      {examClashes.map((day) => (
+        <button key={day.date} type="button" data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
+          {t(language, "weekExamClash", {
+            date: dateSaid(language, day.date),
+            courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
+          })}
+        </button>
+      ))}
       {/* a Warning about the Variants and never a refusal: the edit that made it went through */}
       {variantWarnings.map((warning) => (
         <span key={`${warning.kind}:${"name" in warning ? warning.name : ""}`} className="text-warn">
@@ -66,8 +91,20 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, variantW
               })}
         </button>
       )}
+      {period !== undefined && tight > 0 && (
+        <button type="button" data-exam-gaps={tight} onClick={onExams} className="text-warn">
+          {tight === 1
+            ? t(language, "weekExamGapsOne", { spacing: period.spacingDays })
+            : t(language, "weekExamGaps", { count: tight, spacing: period.spacingDays })}
+        </button>
+      )}
+      {exams?.kind === "unread" && (
+        <button type="button" data-exams-unread="" onClick={onExams} className="text-ink-soft">
+          {t(language, "examsUnread")}
+        </button>
+      )}
       {quiet && tray !== undefined && tray.length > 0 && (
-        <AllSet language={language} catalogKnown={catalogKnown} known={tray.every((entry) => entry.complete === true)} />
+        <AllSet language={language} catalogKnown={catalogKnown} known={ready} />
       )}
     </div>
   );

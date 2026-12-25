@@ -56,7 +56,7 @@ export type FakeExams =
         yearLong: boolean;
       }>;
       warnings: unknown[];
-      coursesWithUnknownExams: number;
+      coursesWithoutExams: string[];
     }
   | "unreadable";
 
@@ -373,7 +373,8 @@ export function installFakeApi(options: {
       const position = url.searchParams.get("position");
       return json({
         variantName: resolve(url.searchParams.get("variant"), position === null ? undefined : Number(position)),
-        exams: s.exams ?? { sittings: [], warnings: [], coursesWithUnknownExams: 0 },
+        exams: { sittings: [], warnings: [], ...s.exams },
+        coursesWithoutExams: s.exams?.coursesWithoutExams ?? [],
         spacingDays: 3,
         version: `v${fake.version}`,
         warnings: [],

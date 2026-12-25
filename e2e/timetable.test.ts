@@ -26,6 +26,10 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     await see(screen.trayEntry("Invented Algebra")).toContainText("Lecture 01");
     await see(screen.warning("clashes with Invented")).toBeVisible();
 
+    await screen.show("Exams");
+    await see(screen.exams).toContainText("No published exam yet: Invented Programming and Invented Algebra.");
+    await screen.show("Week");
+
     await screen.blockTime("Wednesday", "08:00", "10:00", "Work");
     await see(screen.week.getByText("Work")).toBeVisible();
 

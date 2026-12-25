@@ -160,7 +160,7 @@ export type PickOptions = {
  * that share the name, the one at `position` — and the primary otherwise (`resolveVariant`).
  *
  * Exported because `./exams.ts` answers about the same Variant this one does, and a second copy
- * of the fallback would let the exam rail quietly be about a different Variant than the week
+ * of the fallback would let the Exam Timeline quietly be about a different Variant than the week
  * beside it.
  */
 export const variantShownIn = (state: State, at: TimetableRef): VariantRef => ({

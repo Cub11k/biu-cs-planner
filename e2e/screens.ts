@@ -36,6 +36,9 @@ export const timetable = (page: Page) => {
     /** A Group on the week: `89-110 · Lecture · 01`. */
     group: (said: string) => week.getByRole("button", { name: said }),
     week,
+    /** The Exam Timeline, in the place of the week. */
+    exams: page.getByRole("region", { name: "Exam period" }),
+    show: (view: "Week" | "Exams") => page.getByRole("button", { name: view, exact: true }).click(),
     variants: page.getByRole("tablist", { name: "Variants" }).getByRole("tab"),
     duplicateVariant: async () => {
       await page.getByRole("button", { name: "Variant actions" }).click();
