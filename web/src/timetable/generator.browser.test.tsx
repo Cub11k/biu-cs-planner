@@ -60,6 +60,8 @@ let gate: Promise<void> | undefined;
 let editGate: Promise<void> | undefined;
 /** How many times the candidates route has answered. */
 let answered = 0;
+/** How many times it was asked. */
+let asked = 0;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
 /** Set to answer a candidate made with no view (#451). */
@@ -72,6 +74,7 @@ beforeEach(() => {
   gate = undefined;
   editGate = undefined;
   answered = 0;
+  asked = 0;
   answersAbout = undefined;
   noView = false;
 });
@@ -97,6 +100,7 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
       const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
       const body = found;
+      asked += 1;
       await gate;
       answered += 1;
       return body === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json({ ...body, ...about });
@@ -166,13 +170,13 @@ it("lists the candidates best first, each with its four numbers in words", async
   expect(pane()!.matches("dialog:modal")).toBe(true);
   expect(listed().map(why)).toEqual([
     [
-      "0 minutes inside blocked times",
+      "0 minutes inside time to keep free",
       "4 free days, Sunday to Friday",
       "30 minutes of gaps between meetings",
       "Earliest start 10:00",
     ],
     [
-      "60 minutes inside blocked times",
+      "60 minutes inside time to keep free",
       "1 free day, Sunday to Friday",
       "0 minutes of gaps between meetings",
       "No meetings at a fixed time",
@@ -258,16 +262,45 @@ it("leaves the student on the tab they moved to while a candidate was being refu
   expect(tab("B").getAttribute("aria-selected")).toBe("true");
 });
 
-it("makes nothing of a list the Tray has moved on from, until it is worked out again", async () => {
-  await openPane();
+/** Re-reads the week, and waits until it is on screen and its candidates, held at `gate`, are asked for. */
+async function rereadWeek(): Promise<() => void> {
   let answer = () => {};
   gate = new Promise((resolve) => (answer = resolve));
-  fake.version += 1;
+  const before = asked;
   render("en", 1);
+  await vi.waitFor(() => expect(asked).toBe(before + 1));
+  return answer;
+}
 
-  await vi.waitFor(() => expect(make(0).disabled).toBe(true));
+/** A save tells every page to read again, its own too, so a re-read lands around most presses. */
+it("makes the Variant of a press that a re-read of the same week landed before (#495)", async () => {
+  await openPane();
+  await rereadWeek();
+
+  make(0).click();
+
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
+});
+
+it("makes nothing of a list the Tray has moved on from, and says so, until it is worked out again (#495)", async () => {
+  await openPane();
+  fake.version += 1;
+  const answer = await rereadWeek();
+
+  expect(pane()!.textContent).toContain(t("en", "generatorLoading"));
+  const before = asked;
+  make(0).click();
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
+  expect(generated()).toMatchObject([{ basedOn: "v0" }]);
+  expect(fake.variants).toHaveLength(2);
+
+  await vi.waitFor(() => expect(asked).toBeGreaterThan(before));
   answer();
-  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  await vi.waitFor(() => expect(pane()!.textContent).not.toContain(t("en", "generatorLoading")));
+  make(0).click();
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
 
 it("sends the revision a candidate was worked out from, not the one on screen", async () => {
@@ -304,14 +337,16 @@ it("does not show another Variant's candidates under the name of the one shown",
 it("is refused as stale like any other edit, and can be pressed again on the week read since", async () => {
   await openPane();
   fake.version += 1; // another tab saved
+  const before = asked;
 
   make(0).click();
   // in the dialog, which covers the strip of notices, and with the focus on it
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "picksStale")));
   expect(document.activeElement).toBe(pane()!.querySelector(".notice-strip"));
-  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
+  // the list is said to be worked out again until it has been, and one press on it is enough
+  await vi.waitFor(() => expect(asked).toBeGreaterThan(before));
+  await vi.waitFor(() => expect(pane()!.textContent).not.toContain(t("en", "generatorLoading")));
   make(0).click();
-
   await vi.waitFor(() => expect(pane()).toBeNull());
   expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]);
 });
@@ -438,7 +473,7 @@ it("is in Hebrew and runs right to left", async () => {
 
   expect(getComputedStyle(opened).direction).toBe("rtl");
   expect(why(listed()[0]!)).toEqual([
-    "0 דקות בתוך זמנים חסומים",
+    "0 דקות בתוך זמן שביקשתם להשאיר פנוי",
     "4 ימים פנויים, ראשון עד שישי",
     "30 דקות חלון בין מפגשים",
     "ההתחלה המוקדמת ביותר 10:00",

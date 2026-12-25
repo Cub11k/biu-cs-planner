@@ -61,3 +61,8 @@ export async function variantAction(mounted: HTMLElement, which: string): Promis
   if (item === null) throw new Error(`the Variant menu has no ${which}`);
   return item;
 }
+
+/** Chooses the Exam Timeline in place of the week. */
+export async function showExams(mounted: HTMLElement): Promise<void> {
+  (await found<HTMLButtonElement>(mounted, '[data-view="exams"]', "there is no choice of the exams")).click();
+}

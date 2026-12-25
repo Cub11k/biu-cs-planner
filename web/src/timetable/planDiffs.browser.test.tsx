@@ -14,6 +14,7 @@
  * the names are not, and no crawled data is committed to this repo (ADR-0006).
  */
 import { createRoot, type Root } from "react-dom/client";
+import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
@@ -150,6 +151,33 @@ it("applies the one pressed, and only it, and lists what is left", async () => {
   });
   await until(() => expect(panelEntries(mounted)).toEqual(["drop:89-110"]));
   expect(fake!.labels).toEqual(["apply-plan-diff-add"]);
+});
+
+/** #493: the button pressed leaves with its Plan Diff, and the focus must not be left nowhere. */
+it("gives the focus to what follows after a Plan Diff is applied by keyboard", async () => {
+  const mounted = await openWeek({ A: [ADD, DROP, NOT_OFFERED] });
+  await until(() => expect(panelEntries(mounted)).toHaveLength(3));
+  const press = async (key: string, left: number): Promise<void> => {
+    applyButton(mounted, key)!.focus();
+    await userEvent.keyboard("{Enter}");
+    await until(() => expect(panelEntries(mounted)).toHaveLength(left));
+  };
+
+  await press("add:89-210", 2);
+  await until(() => expect(document.activeElement).toBe(applyButton(mounted, "drop:89-110")));
+  // what is left has nothing to apply, so no button: the list's heading
+  await press("drop:89-110", 1);
+  await until(() => expect(document.activeElement).toBe(panel(mounted)!.querySelector("h2")));
+});
+
+it("gives the focus to \"Add a course\" once the last Plan Diff is applied", async () => {
+  const mounted = await openWeek({ A: [ADD] });
+  await until(() => expect(panelEntries(mounted)).toHaveLength(1));
+  applyButton(mounted, "add:89-210")!.focus();
+  await userEvent.keyboard("{Enter}");
+
+  await until(() => expect(panel(mounted)).toBeNull());
+  await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-add-course]")));
 });
 
 it("sends a move as one, naming its Course", async () => {

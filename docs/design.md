@@ -138,7 +138,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 - **Year-long Courses:** one Pick per year, and the same Group covers both Semesters — confirmed from a real crawl, see [`research/shoham-raw-shape.md`](research/shoham-raw-shape.md).
 - **Untimed Groups** sit in a "No fixed time" strip under the grid. They count toward credits and Exams and never Clash.
 - **Clashes:** picked blocks that overlap sit side by side with a red border, as a Warning only.
-- **Warnings:** one line under the week holds them. Each Clash is named and opens its Course; when more than one Course needs a Group they are one entry, "5 courses still need a group", so a new Variant keeps it to a row.
+- **Warnings:** one line under the week holds them. Each Clash is named and opens its Course, and an Exam Clash opens the Exam Timeline; when more than one Course needs a Group they are one entry, "5 courses still need a group", so a new Variant keeps it to a row.
 - **Notices:** what was refused, not saved, held or read again is said in one strip under the row of controls. A form keeps its own error and what was typed.
 - **Tray contents:** the Semester's planned Attempts plus Courses added directly.
 - **Plan Diffs:** a short list under the Courses, each with a few words on where the two differ and its one-click apply. One with nothing to apply is said without a button: a Course not in this year's Catalog, one offered in another Semester where the Plan already has it, and one "being scheduled in {Semester}", a `drop` held back as a note while another Semester's primary Variant in the same Academic Year holds the Course (#363).
@@ -150,7 +150,11 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 - Every Moed is checked. A Clash is any two Exams on the same day, whichever Moed each belongs to; students decide what matters.
 - Spacing Warning when Exams are fewer than **3 days** apart, adjustable in settings — and the stored setting is what the check is given, never a default standing in for it. The exam period is read per request, from the State File the threshold and the Picks are in plus that year's Catalog, because an Exam belongs to the Offering and no Pick carries one.
 - The threshold is a count of calendar days: **whole, and never negative**. `0` is allowed and means *never warn me about spacing* — the check warns on a gap *fewer* than the threshold and two Exams on one day are a Clash, so zero raises nothing. A write of anything else is refused as the shape of the request it is, before the domain sees it; a State File already holding one still opens, with the field at its default and a Warning naming it, because a bound on a value is not a reason to lose a student's file.
-- v1 draws the exam period as a **vertical rail** in the side pane rather than a list, so the gaps can be felt: one mark per Exam, the distance between marks proportional to the days between them, מועד ב lighter, tight gaps in red.
+- The **Exam Timeline** draws the exam period in the place of the week, chosen by "Week" and "Exams" in the row above (#485). One axis to scale, a line per Course, a card per Exam with its date, time and Moed: the first Moed filled, later ones outlined. The days between Exams run along the top, and a gap the spacing Warning names is red, with a band through every line. Two sittings of one Course too close for their cards take a second row in its line. A card and a line's name open the Course, and the other lines then lose their color.
+- **Two Exams on one day:** both cards in red pen, a red line through every lane at that day, and a red 0 in the row of days, under the numbers beside it so that neither hides the other. The line under the week names the day and the Courses, and counts the gaps that are too short; each opens the Exam Timeline.
+- **Where there is no room for the axis,** below 52rem of panel, which is a phone and a narrow window, the cards are a list by Course. A clashing card names the other Course and any other crowded one says how many days it is after another. On a phone the Exams come before the Courses.
+- **Under the timeline:** a Year-long Course's Exams, which record no Semester (#214), one in an Exam Clash in red; and the picked Courses with no published Exam, by name.
+- An exam period that could not be read is said there and in the line under the week, never drawn as empty (#184). Without a Catalog to read it from that is what is said too, with a link to the Workspace screen, and not that every Course has no published Exam. "Nothing clashes" waits for the Exams.
 
 ### Plan Diff
 
@@ -166,7 +170,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 
 ## Screens
 
-1. **Timetable** (landing): one row of controls above everything: the Semester, whose menu has the other Semesters and Academic Years and which opens on today's when the URL names none; the Variant tabs; one menu for the rest of what can be done to a Variant; and "Suggest a week", which opens the Generator's suggestions. Under it, the side pane on the start side and the week beside it, the Warnings in a line under the week. The side pane lists the Courses, the Blocked Times, the Plan Diffs while there are any and the exam-period rail while any Course is picked, or the one Course that is open. On a phone the pane is above the week (#484). Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
+1. **Timetable** (landing): one row of controls above everything: the Semester, whose menu has the other Semesters and Academic Years and which opens on today's when the URL names none; the Variant tabs; one menu for the rest of what can be done to a Variant; "Week" or "Exams", which the panel below shows; and "Suggest a week", which opens the Generator's suggestions. Under it, the side pane on the start side and the week or the Exam Timeline beside it, the Warnings in a line under the week. The side pane lists the Courses, the Blocked Times and the Plan Diffs while there are any, or the one Course that is open. On a phone the pane is above the week (#484), and below the Exam Timeline. Undo and redo serve every Semester from one stack (ADR-0013), so an undo or redo that changed Semesters other than the one shown names them, each through the translation tables (#427, #433), and one that changed no Semester at all — a Pin, the Cohort — names the edit and says no timetable changed (#433).
 2. **Plan** (#482): a column per Semester, grouped by year, three years across and one below 1100 px. Summer is shown on request, and by itself when it holds a Course or a Warning.
    - A card shows the Course, and its grade, its status or its Warning mark when it has one. The mark's accessible name says the Warnings in words. A mark's hue is the status, whose word is left off the card only when it is planned, or passed with a grade.
    - Cards drag between columns. Pressing one opens **the one editor** at the card, over the columns so that none moves, and at the bottom of a phone's screen: the Warnings in words, the six statuses, the grade, "Move to" for moving without a drag, "Take it again" and "Remove from Plan". The grade shows on a passed or failed Attempt and on any that holds one, so the Warning about a grade with no result can be cleared; "Take it again" on a passed or failed one. Escape closes it and gives the focus back to the card.
@@ -327,7 +331,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 1. Schemas and migrations
 2. Shoham Importer and Catalog import (crawler built alongside, in its own repo)
 3. Timetable: manual grid, Variants, Clashes, Exams, Blocked Times; then the State File and Workspace storage
-   - Built, the Tray included: Variants, Blocked Times and the Tray landed in PR #317. Exams are checked (`app/src/exams.ts`, served at `/api/timetable/:year/:semester/exams`) and drawn as the side pane's exam-period rail, and every Semester of every Academic Year is reachable from the Semester tabs (PR #423).
+   - Built, the Tray included: Variants, Blocked Times and the Tray landed in PR #317. Exams are checked (`app/src/exams.ts`, served at `/api/timetable/:year/:semester/exams`) and drawn as the Exam Timeline (#485), and every Semester of every Academic Year is reachable from the Semester menu (PR #423, #484).
 4. Requirement engine, Assignment solver, Progress
    - The engine and the solver exist in `core` (`core/src/requirements/`, PR #319): the Requirements File, Progress evaluation and the Assignment solver. The app reaches them and the Progress screen shows them since PR #330 (`app/src/progress.ts`, `web/src/progress/`).
 5. Plan screen and Plan checks
@@ -345,7 +349,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 - Docker image and platform installers
 - A form-based Requirement editor
 - Manual English name edits (an overrides file in the Workspace)
-- Full exam calendar view, beyond the timeline
+- Full exam calendar view, beyond the Exam Timeline
 - Refining the dark palette: the current lesson-type hues read as too neon
 - Tuning the Generator's preferences: its ranking order is fixed
 - Data repo index format

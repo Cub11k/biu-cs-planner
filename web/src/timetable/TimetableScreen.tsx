@@ -39,8 +39,9 @@ import { CoursePicker } from "./CoursePicker.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { REFUSAL_STRING, staleSaid, TimetableNotices, WeekUnread, type TimetableState } from "./TimetableNotices.tsx";
 import { addToTray, removeFromTray } from "./tray.ts";
-import { PlanDiffsPanel } from "./PlanDiffsPanel.tsx";
+import { PlanDiffsPanel, planDiffKey } from "./PlanDiffsPanel.tsx";
 import { applyPlanDiff, isActionable, type ActionablePlanDiff } from "./planDiffs.ts";
+import { focusWhenLost } from "./focus.ts";
 import { RegistrationConfirm } from "./RegistrationConfirm.tsx";
 import {
   fetchRegistration,
@@ -68,8 +69,8 @@ import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
 import { generateVariant, type Candidate, type Candidates } from "./generator.ts";
-import { ExamRail, type ExamRailState } from "./ExamRail.tsx";
-import { fetchExams } from "./exams.ts";
+import { ExamTimeline } from "./ExamTimeline.tsx";
+import { fetchExams, type ExamsState } from "./exams.ts";
 
 /**
  * A click waiting for the first Timetable answer, and the week it was made on.
@@ -279,6 +280,8 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   const [shown, setShown] = useState<SemesterInUrl>(
     () => semesterInUrl(pageUrl()) ?? { academicYear: academicYearOf(props.today), semester: semesterOf(props.today) },
   );
+  /** Kept over a change of Semester: a student comparing exam periods stays with them. */
+  const [view, setView] = useState<TimetableView>("week");
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
     // the Semester goes into the URL at once, without a Variant: another Semester opens on its primary
@@ -295,10 +298,15 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         over, the next: an edit in flight when the Semester changes answers into the one it was made
         on, which is no longer mounted, and the one shown reads its own week.
       */}
-      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} />
+      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={setView} />
     </div>
   );
 }
+
+/** What the panel beside the Courses shows: the week, or the Exam Timeline in its place (#485). */
+type TimetableView = "week" | "exams";
+
+const VIEW_STRING = { week: "viewWeek", exams: "viewExams" } as const satisfies Record<TimetableView, StringKey>;
 
 /**
  * The Timetable of one Semester of one Academic Year: its Variants, the Courses, and the week. Opening
@@ -325,8 +333,10 @@ function SemesterTimetable({
   onRevision,
   notices,
   onUnsent,
+  view,
+  onView,
 }: ScreenProps &
-  SemesterInUrl): React.JSX.Element {
+  SemesterInUrl & { view: TimetableView; onView: (view: TimetableView) => void }): React.JSX.Element {
   /** The Course that is open: view state, and never a State File edit. */
   const [selected, setSelected] = useState<string | undefined>(undefined);
   /** The search that adds a Course is open. */
@@ -1138,6 +1148,22 @@ function SemesterTimetable({
         }
       : undefined;
 
+  const planDiffs = timetable.kind === "served" ? timetable.planDiffs : [];
+  /** The Plan Diff whose apply was pressed, and where it was listed: its button leaves with it (#493). */
+  const applied = useRef<{ key: string; index: number } | undefined>(undefined);
+  useEffect(() => {
+    if (applied.current === undefined || timetable.kind !== "served") return;
+    const { key, index } = applied.current;
+    if (timetable.planDiffs.some((diff) => planDiffKey(diff) === key)) return;
+    applied.current = undefined;
+    const rows = side.current?.querySelectorAll("[data-plan-diff-entry]");
+    focusWhenLost(
+      rows?.[Math.min(index, rows.length - 1)]?.querySelector<HTMLElement>("button"),
+      side.current?.querySelector<HTMLElement>("#plan-diffs-heading"),
+      side.current?.querySelector<HTMLElement>(ADD_COURSE),
+    );
+  }, [timetable]);
+
   /**
    * "Apply to Plan" for one Plan Diff (#296; ADR-0008), from the list under the Courses. One
    * request and one undo step; the answer is the Timetable afterwards, so the entry
@@ -1147,6 +1173,7 @@ function SemesterTimetable({
   const onApplyPlanDiff =
     timetable.kind === "served"
       ? (diff: ActionablePlanDiff): void => {
+          applied.current = { key: planDiffKey(diff), index: planDiffs.indexOf(diff) };
           void sendEdit(async (query, basedOn) => {
             const answer = await applyPlanDiff(api, query, diff, basedOn);
             if (answer.kind !== "plan-diff-stale") return answer;
@@ -1156,21 +1183,18 @@ function SemesterTimetable({
           });
         }
       : undefined;
-  const planDiffs = timetable.kind === "served" ? timetable.planDiffs : [];
 
   /**
-   * The exam rail's read (#419), and which Variant it is about. Asked again for every Timetable
+   * The exam period's read (#419), and which Variant it is about. Asked again for every Timetable
    * answer that lands — a Pick, a step, a Workspace change, another tab — because the exam period
-   * is the Picks' and every one of those is a new account of them. The rail on screen stays until
+   * is the Picks' and every one of those is a new account of them. The one on screen stays until
    * the next read arrives, but only over the Variant it was read for — by position as well as
    * name, since two Variants can share one (#322, #428).
    */
   const [examRead, setExamRead] = useState<
-    { variantName: string; variantPosition: number | undefined; state: ExamRailState } | undefined
+    { variantName: string; variantPosition: number | undefined; state: ExamsState } | undefined
   >(undefined);
   const examAsked = useRef(0);
-  /** The rail is drawn while the Semester has picked Courses: an unread week has none to draw by. */
-  const railShown = timetable.kind === "served" && timetable.picks.length > 0;
   useEffect(() => {
     if (timetable.kind !== "served" || timetable.picks.length === 0) return;
     const mine = (examAsked.current += 1);
@@ -1183,13 +1207,21 @@ function SemesterTimetable({
       },
     );
   }, [timetable, academicYear, semester]);
-  const railState: ExamRailState =
-    examRead !== undefined &&
-    timetable.kind === "served" &&
-    examRead.variantName === timetable.variantName &&
-    examRead.variantPosition === timetable.variantPosition
-      ? examRead.state
-      : { kind: "loading" };
+  const exams: ExamsState =
+    timetable.kind !== "served"
+      ? { kind: "loading" }
+      : timetable.picks.length === 0
+        ? { kind: "none-picked" }
+        : catalog.kind === "not-served" || catalog.kind === "refused"
+          ? { kind: "no-catalog" }
+          : examRead?.variantName === timetable.variantName && examRead.variantPosition === timetable.variantPosition
+            ? examRead.state
+            : { kind: "loading" };
+  /** How often the line under the week went to the Exam Timeline, which has the focus each time. */
+  const [examsAsked, setExamsAsked] = useState(0);
+  useEffect(() => {
+    if (examsAsked > 0) document.getElementById(weekPanelId)?.querySelector<HTMLElement>("[data-exam-timeline]")?.focus();
+  }, [examsAsked, weekPanelId]);
 
   /**
    * The student's answer to the confirmation. "Apply all" is sent on the revision the preview was
@@ -1501,7 +1533,21 @@ function SemesterTimetable({
         panelId={weekPanelId}
         edits={variantEdits}
       />
-      <div className="ms-auto">
+      <div className="ms-auto flex flex-wrap items-center gap-3">
+        <div role="group" aria-label={t(language, "viewChoice")} className="segments">
+          {(["week", "exams"] as const).map((which) => (
+            <button
+              key={which}
+              type="button"
+              data-view={which}
+              aria-pressed={view === which}
+              onClick={() => onView(which)}
+              className={`variant-tab ${view === which ? "is-selected" : ""}`}
+            >
+              {t(language, VIEW_STRING[which])}
+            </button>
+          ))}
+        </div>
         <GeneratorPane
           language={language}
           academicYear={academicYear}
@@ -1527,7 +1573,7 @@ function SemesterTimetable({
       )}
       {strip}
 
-      <div className="timetable-main">
+      <div className={`timetable-main ${view === "exams" ? "is-exams" : ""}`}>
         <aside ref={side} className="timetable-side">
           {catalogAccount}
           {selected === undefined ? (
@@ -1583,7 +1629,6 @@ function SemesterTimetable({
               {planDiffs.length > 0 && (
                 <PlanDiffsPanel language={language} planDiffs={planDiffs} nameOf={nameOf} onApply={onApplyPlanDiff} />
               )}
-              {railShown && <ExamRail language={language} state={railState} nameOf={nameOf} />}
             </>
           ) : (
             <CoursePanel
@@ -1618,7 +1663,10 @@ function SemesterTimetable({
           >
             {unread !== undefined && <WeekUnread language={language} tokenHeld={tokenHeld} timetable={unread} />}
             {/* an unread week still draws the Groups of an open Course, which the Catalog knows */}
-            {(unread === undefined || chosen !== undefined) && (
+            {view === "exams" && unread === undefined && (
+              <ExamTimeline language={language} state={exams} open={selected} nameOf={nameOf} onOpen={openCourse} />
+            )}
+            {view === "week" && (unread === undefined || chosen !== undefined) && (
               <WeekGrid
                 language={language}
                 semester={semester}
@@ -1639,9 +1687,14 @@ function SemesterTimetable({
             catalogKnown={catalogKnown(catalog)}
             open={selected}
             clashes={named}
+            exams={served && exams}
             variantWarnings={variantWarnings}
             nameOf={nameOf}
             onOpen={openCourse}
+            onExams={() => {
+              onView("exams");
+              setExamsAsked((count) => count + 1);
+            }}
           />
         </section>
       </div>

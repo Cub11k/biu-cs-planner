@@ -1,5 +1,5 @@
 /**
- * The Timetable screen's strings: the Catalog pane, the week and its Picks, Variants, the Tray,
+ * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline, Variants, the Tray,
  * Plan Diffs and registration, Blocked Times, and the names of Days and Lesson Types.
  *
  * One of the tables `./strings.ts` composes into one `t()`; a string is added to the file of the
@@ -18,22 +18,39 @@ export const timetableEnglish = {
   yearPrevious: "Previous academic year",
   yearNext: "Next academic year",
 
+  /** The choice in the row above the week (#485): the week, or the Exam Timeline in its place. */
+  viewChoice: "Week or exams",
+  viewWeek: "Week",
+  viewExams: "Exams",
+
   /**
-   * The exam rail in the side pane (#419). Every sentence here is about an answer that carried the
-   * exam period: one that did not is `examRailUnread`, never an empty rail (#184's ruling).
+   * The Exam Timeline (#485). Every sentence after `examsNonePicked` is about an answer that carried the
+   * exam period: one that did not is `examsUnread`, never an empty timeline (#184's ruling).
    */
-  examRailHeading: "Exam period",
-  examRailLoading: "Reading the exam dates…",
-  examRailUnread: "The exam dates could not be read, so none are shown.",
-  examRailNone: "None of the picked courses has a published exam.",
+  examsHeading: "Exam period",
+  examsLoading: "Reading the exam dates…",
+  examsUnread: "The exam dates could not be read, so none are shown.",
+  examsNonePicked: "No exam dates yet. Pick a group to see its course's exams.",
+  examsNone: "None of the picked courses has a published exam.",
+  examMoedA: "Moed A",
+  examMoedB: "Moed B",
+  examMoedC: "Moed C",
+  examDaysBetween: "Days between exams",
+  /** What a card says to a screen reader and on hover, one after another. */
   examSitting: "{course}, {moed}: {date} at {time}",
-  examGap: "{days} days after the one before",
-  examGapOne: "1 day after the one before",
-  examSpacing: "Fewer than {spacing} days from {count} other exams.",
-  examSpacingOne: "Fewer than {spacing} days from another exam.",
-  examClash: "Exam clash on {date}: {first} and {second}.",
-  examUnknown: "{count} picked courses have no published exams yet, so this is not the whole exam period.",
-  examUnknownOne: "1 picked course has no published exams yet, so this is not the whole exam period.",
+  examGap: "{days} days after the exam before",
+  examGapOne: "1 day after the exam before",
+  examSameDay: "Same day as {courses}",
+  examSpacing: "Fewer than {spacing} days from {count} other exams",
+  examSpacingOne: "Fewer than {spacing} days from another exam",
+  /** On a card where there is no axis to show it. */
+  examAfterAnother: "{days} days after another",
+  examAfterAnotherOne: "1 day after another",
+  examUnpublished: "No published exam yet: {courses}. This is not the whole exam period.",
+  /** In the line under the week, where each opens the Exam Timeline. */
+  weekExamClash: "Exam clash on {date}: {courses}",
+  weekExamGaps: "{count} exam gaps under {spacing} days",
+  weekExamGapsOne: "1 exam gap under {spacing} days",
   /** #214's stopgap: a Catalog Exam records no Semester, so a Year-long Course's sittings are listed apart. */
   examYearLongHeading: "Year-long courses, no semester recorded",
   examYearLongWhy:
@@ -130,7 +147,7 @@ export const timetableEnglish = {
   blockedNotSaved: "Not saved. What you typed is still here.",
   /** …when the Blocked Time the form was opened on is no longer where it was in the list (#453). */
   blockedChanged:
-    "The blocked time you were editing was changed, moved or removed since you opened this form. " +
+    "The time to keep free that you were editing was changed, moved or removed since you opened this form. " +
     "Cancel, and edit it again from the list.",
 
   /**
@@ -225,7 +242,7 @@ export const timetableEnglish = {
   blockedStart: "From",
   blockedEnd: "Until",
   blockedLabel: "What for",
-  blockedWrapHint: "Until earlier than from runs past midnight, and is kept as two blocked times.",
+  blockedWrapHint: "Until earlier than from runs past midnight, and is listed as two.",
   blockedSave: "Save",
   blockedCancel: "Cancel",
 
@@ -234,7 +251,8 @@ export const timetableEnglish = {
   dialogClose: "Close",
   variantMenu: "Variant actions",
   trayNothingPicked: "Nothing picked yet",
-  trayPick: "Pick a {lessonType}",
+  /** No article before the Lesson Type, which no one article is right for: an exam, department hours (#493). */
+  trayPick: "Pick: {lessonType}",
   trayClash: "Clash",
   trayReady: "Ready",
   trayNotInCatalog: "Not in catalog",
@@ -254,12 +272,12 @@ export const timetableEnglish = {
   groupClashesWith: "{course}, {lessonType}",
   clashWithGroup: "{group} clashes with {other}.",
   weekLine: "What to look at in this week",
-  weekNeedsGroup: "{course}: pick a {lessonType}",
+  weekNeedsGroup: "{course}, pick a group: {lessonType}",
   weekNeedGroups: "{count} courses still need a group",
   weekMissingNoCatalog: "What is missing is not known without a catalog.",
   weekMissingUnknown: "What is missing is not known for a course that is not in the catalog.",
   weekAllSet: "Everything is picked and nothing clashes.",
-  blockedNewTitle: "Keep time free",
+  blockedNewTitle: "Add time to keep free",
   blockedEditTitle: "Change time to keep free",
   noFixedTime: "No fixed time",
   groupsCount: "{count} groups",
@@ -318,18 +336,31 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   yearPrevious: "השנה האקדמית הקודמת",
   yearNext: "השנה האקדמית הבאה",
 
-  examRailHeading: "תקופת הבחינות",
-  examRailLoading: "קורא את מועדי הבחינות…",
-  examRailUnread: "לא ניתן היה לקרוא את מועדי הבחינות, ולכן אף אחד מהם אינו מוצג.",
-  examRailNone: "לאף אחד מהקורסים שנבחרו אין בחינה שפורסמה.",
+  viewChoice: "שבוע או בחינות",
+  viewWeek: "שבוע",
+  viewExams: "בחינות",
+
+  examsHeading: "תקופת הבחינות",
+  examsLoading: "קורא את מועדי הבחינות…",
+  examsUnread: "לא ניתן היה לקרוא את מועדי הבחינות, ולכן אף אחד מהם אינו מוצג.",
+  examsNonePicked: "אין עדיין מועדי בחינות. בחרו קבוצה כדי לראות את הבחינות של הקורס שלה.",
+  examsNone: "לאף אחד מהקורסים שנבחרו אין בחינה שפורסמה.",
+  examMoedA: "מועד א",
+  examMoedB: "מועד ב",
+  examMoedC: "מועד ג",
+  examDaysBetween: "ימים בין בחינות",
   examSitting: "{course}, {moed}: {date} בשעה {time}",
-  examGap: "{days} ימים אחרי הקודמת",
-  examGapOne: "יום אחד אחרי הקודמת",
-  examSpacing: "פחות מ־{spacing} ימים מ־{count} בחינות אחרות.",
-  examSpacingOne: "פחות מ־{spacing} ימים מבחינה אחרת.",
-  examClash: "התנגשות בחינות ב־{date}: {first} וגם {second}.",
-  examUnknown: "ל־{count} מהקורסים שנבחרו עדיין לא פורסמו בחינות, ולכן זו אינה כל תקופת הבחינות.",
-  examUnknownOne: "לקורס אחד שנבחר עדיין לא פורסמו בחינות, ולכן זו אינה כל תקופת הבחינות.",
+  examGap: "{days} ימים אחרי הבחינה הקודמת",
+  examGapOne: "יום אחד אחרי הבחינה הקודמת",
+  examSameDay: "באותו יום עם {courses}",
+  examSpacing: "פחות מ־{spacing} ימים מ־{count} בחינות אחרות",
+  examSpacingOne: "פחות מ־{spacing} ימים מבחינה אחרת",
+  examAfterAnother: "{days} ימים אחרי אחרת",
+  examAfterAnotherOne: "יום אחד אחרי אחרת",
+  examUnpublished: "עדיין ללא בחינה שפורסמה: {courses}. זו אינה כל תקופת הבחינות.",
+  weekExamClash: "התנגשות בחינות, {date}: {courses}",
+  weekExamGaps: "{count} מרווחי בחינות מתחת ל־{spacing} ימים",
+  weekExamGapsOne: "מרווח בחינות אחד מתחת ל־{spacing} ימים",
   examYearLongHeading: "קורסים שנתיים, ללא סמסטר",
   examYearLongWhy:
     "הקטלוג אינו מציין לאיזה סמסטר שייך כל אחד מהמועדים האלה, ולכן הם מוצגים כאן ואינם נכללים " +
@@ -373,7 +404,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeldLost: "הלחיצה שלכם לא נשמרה.",
   blockedNotSaved: "לא נשמר. מה שהקלדתם עדיין כאן.",
   blockedChanged:
-    "הזמן החסום שערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
+    "הזמן שביקשתם להשאיר פנוי ושערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
   picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
   undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
@@ -445,7 +476,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   blockedStart: "משעה",
   blockedEnd: "עד שעה",
   blockedLabel: "בשביל מה",
-  blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ונשמרת כשני זמנים חסומים.",
+  blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ומופיעה ברשימה כשתי שורות.",
   blockedSave: "שמירה",
   blockedCancel: "ביטול",
 
@@ -453,7 +484,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   dialogClose: "סגירה",
   variantMenu: "פעולות על החלופה",
   trayNothingPicked: "עדיין לא נבחר דבר",
-  trayPick: "חסר: {lessonType}",
+  trayPick: "חסרה קבוצה: {lessonType}",
   trayClash: "התנגשות",
   trayReady: "מוכן",
   trayNotInCatalog: "לא בקטלוג",
@@ -473,13 +504,13 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   groupClashesWith: "{course}, {lessonType}",
   clashWithGroup: "{group} מתנגשת עם {other}.",
   weekLine: "מה דורש תשומת לב בשבוע הזה",
-  weekNeedsGroup: "{course}, חסר: {lessonType}",
+  weekNeedsGroup: "{course}, חסרה קבוצה: {lessonType}",
   weekNeedGroups: "ל־{count} קורסים עדיין חסרה קבוצה",
   weekMissingNoCatalog: "בלי קטלוג לא ידוע מה חסר.",
   weekMissingUnknown: "לא ידוע מה חסר בקורס שאינו בקטלוג.",
   weekAllSet: "הכול נבחר ואין התנגשויות.",
-  blockedNewTitle: "השארת זמן פנוי",
-  blockedEditTitle: "שינוי זמן פנוי",
+  blockedNewTitle: "הוספת זמן להשאיר פנוי",
+  blockedEditTitle: "שינוי זמן להשאיר פנוי",
   noFixedTime: "ללא שעה קבועה",
   groupsCount: "{count} קבוצות",
   groupsCountOne: "קבוצה אחת",

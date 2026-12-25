@@ -40,8 +40,8 @@ export interface ExamSitting {
   time: string;
 }
 
-/** A sitting as the exam rail draws it: in date order, carrying the gap behind it. */
-export interface RailSitting extends ExamSitting {
+/** A sitting as the Exam Timeline draws it: in date order, carrying the gap behind it. */
+export interface TimelineSitting extends ExamSitting {
   /**
    * Calendar days since the Semester's sitting before it, and `undefined` for the first — and for
    * every Year-long one, which is not on the Semester's axis at all.
@@ -64,18 +64,18 @@ export type ExamWarning =
   /**
    * One sitting with too little room around it. A Warning per sitting rather than per pair:
    * three Exams on three consecutive days is one crowded stretch, and what the student can
-   * act on is "this one has two others close to it", which is also what the rail draws.
+   * act on is "this one has two others close to it", which is also what the Exam Timeline draws.
    */
   | { kind: "exam-spacing"; sitting: ExamSitting; nearbyCount: number; nearby: ExamSitting[] };
 
 export interface ExamCheck {
-  /** Every sitting in date order, so the rail can space its marks without re-deriving them. */
-  sittings: RailSitting[];
+  /** Every sitting in date order, so the Exam Timeline can space its cards without re-deriving them. */
+  sittings: TimelineSitting[];
   warnings: ExamWarning[];
   /**
-   * How many Courses had no published Exams, so the screen can admit the picture is partial
+   * How many Courses had no published Exams, so a caller can admit the picture is partial
    * rather than implying an empty exam period. Courses and not Offerings, because an
-   * `ExamSource` names no Semester: within the one Semester a rail draws, a Course is an
+   * `ExamSource` names no Semester: within the one Semester an Exam Timeline draws, a Course is an
    * Offering, and counting entries instead would count a Course once per picked Lesson Type.
    */
   coursesWithUnknownExams: number;
@@ -115,7 +115,7 @@ function compare(a: string, b: string): number {
 }
 
 /**
- * Date first, because that is the rail's axis; the rest are tie-breakers that only make the
+ * Date first, because that is the Exam Timeline's axis; the rest are tie-breakers that only make the
  * order stable for equal dates. None of them treats any particular label specially.
  */
 function byWhenThenWhose(a: ExamSitting, b: ExamSitting): number {
@@ -158,7 +158,7 @@ function distinctSittings(offerings: readonly ExamSource[]): Array<ExamSitting &
   return [...seen.values()].sort(byWhenThenWhose);
 }
 
-/** A sitting as a Warning names it: who and when, without the rail's own fields. */
+/** A sitting as a Warning names it: who and when, without the Exam Timeline's own fields. */
 const plain = ({ courseNumber, moed, date, time }: ExamSitting): ExamSitting => ({ courseNumber, moed, date, time });
 
 /** Courses nobody has published Exams for, counted once however often one is handed in. */
@@ -172,7 +172,7 @@ function countCoursesWithUnknownExams(offerings: readonly ExamSource[]): number 
 
 /**
  * Finds the Exam Clashes and the sittings that sit uncomfortably close, and returns the exam
- * rail alongside them.
+ * period alongside them.
  *
  * A Clash is any two Exams on the same calendar day, whichever Moed each belongs to: the
  * student decides which sitting they intend to attend, and the app does not guess. Clashes
@@ -184,7 +184,7 @@ function countCoursesWithUnknownExams(offerings: readonly ExamSource[]): number 
  * the thing the student can act on. Same-day sittings are Clashes and are left out of the
  * count, so one problem still raises one Warning.
  *
- * The Clashes come first, then the spacing Warnings in rail order. Both are Warnings in the
+ * The Clashes come first, then the spacing Warnings in date order. Both are Warnings in the
  * glossary's sense: this reports, and rejects nothing.
  */
 export function checkExams(
@@ -196,7 +196,7 @@ export function checkExams(
   const days = sittings.map((sitting) => utcDayNumber(sitting.date));
 
   const clashes: ExamWarning[] = [];
-  /** Per sitting, the other sittings crowding it, filled in rail order. */
+  /** Per sitting, the other sittings crowding it, filled in date order. */
   const nearby: ExamSitting[][] = sittings.map(() => []);
 
   for (let first = 0; first < sittings.length; first++) {

@@ -94,6 +94,8 @@ export function GeneratorPane({
   const about =
     read !== undefined && shown !== undefined && sameVariant(read.answer ?? read.askedFor, shown) ? read : undefined;
   const found = about?.answer;
+  /** The list on screen is of an earlier State File, and the next one is on its way. */
+  const old = found !== undefined && about?.askedFor !== shown && found.version !== shown?.version;
   const noCatalog = found !== undefined && (found.catalogRefused !== null || found.catalogWarnings.length > 0);
 
   const show = (to: boolean): void => {
@@ -144,7 +146,7 @@ export function GeneratorPane({
           {/* there for as long as the dialog is, since a live region that arrives with its text may go unread */}
           <div role="status" ref={said} tabIndex={-1}>
             {gone !== undefined && sameVariant(gone, shown) && <p className="note mb-3">{t(language, "generatorGone")}</p>}
-            {about === undefined ? (
+            {about === undefined || old ? (
               <p className="text-ink-soft">{t(language, "generatorLoading")}</p>
             ) : found === undefined ? (
               <p>{t(language, "generatorUnread")}</p>
@@ -169,8 +171,10 @@ export function GeneratorPane({
               found={found}
               offerings={offerings}
               nameOf={nameOf}
-              // a list worked out for an earlier Tray waits for the next one
-              disabled={making || about?.askedFor !== shown}
+              // not while the next list is on its way: a re-read lands around any press, and one on a
+              // disabled button is lost with nothing said (#495). A list of an earlier Tray is refused by
+              // its revision, and that is said; of an earlier Catalog, the Groups are taken as they are now.
+              disabled={making}
               onMake={(choices) => make(choices, found.version)}
             />
           )}

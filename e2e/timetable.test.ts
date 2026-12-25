@@ -7,9 +7,9 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     const screen = timetable(page);
 
     await screen.addCourse("Invented Programming");
-    await see(screen.trayEntry("Invented Programming")).toContainText("Pick a lecture");
+    await see(screen.trayEntry("Invented Programming")).toContainText("Pick: lecture");
     await screen.addCourse("Invented Algebra");
-    await see(screen.trayEntry("Invented Algebra")).toContainText("Pick a lecture");
+    await see(screen.trayEntry("Invented Algebra")).toContainText("Pick: lecture");
 
     await screen.openCourse("Invented Programming");
     await screen.group("89-110 · Lecture · 01").click();
@@ -25,6 +25,10 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
     await screen.allCourses();
     await see(screen.trayEntry("Invented Algebra")).toContainText("Lecture 01");
     await see(screen.warning("clashes with Invented")).toBeVisible();
+
+    await screen.show("Exams");
+    await see(screen.exams).toContainText("No published exam yet: Invented Programming and Invented Algebra.");
+    await screen.show("Week");
 
     await screen.blockTime("Wednesday", "08:00", "10:00", "Work");
     await see(screen.week.getByText("Work")).toBeVisible();

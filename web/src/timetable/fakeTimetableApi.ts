@@ -56,7 +56,9 @@ export type FakeExams =
         yearLong: boolean;
       }>;
       warnings: unknown[];
-      coursesWithUnknownExams: number;
+      coursesWithoutExams: string[];
+      /** The student's own threshold; the default when not given. */
+      spacingDays?: number;
     }
   | "unreadable";
 
@@ -373,8 +375,9 @@ export function installFakeApi(options: {
       const position = url.searchParams.get("position");
       return json({
         variantName: resolve(url.searchParams.get("variant"), position === null ? undefined : Number(position)),
-        exams: s.exams ?? { sittings: [], warnings: [], coursesWithUnknownExams: 0 },
-        spacingDays: 3,
+        exams: { sittings: [], warnings: [], ...s.exams },
+        coursesWithoutExams: s.exams?.coursesWithoutExams ?? [],
+        spacingDays: s.exams?.spacingDays ?? 3,
         version: `v${fake.version}`,
         warnings: [],
         catalogWarnings: [],

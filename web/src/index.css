@@ -587,6 +587,290 @@
     color: var(--warn);
   }
 
+  /**
+   * The Exam Timeline (#485). As a list of cards by Course, which is what a phone gets; and to scale,
+   * with the days between along the top, only where the panel is wide enough for it.
+   */
+  .exam-view {
+    container: exams / inline-size;
+    outline-offset: -2px;
+  }
+
+  .exam-timeline {
+    padding: 0.25rem 0.875rem 0.875rem;
+  }
+
+  .exam-months,
+  .exam-days,
+  .exam-back {
+    display: none;
+  }
+
+  .exam-lane {
+    padding-block: 0.75rem;
+  }
+
+  .exam-lane + .exam-lane {
+    border-block-start: 1px solid var(--rule-soft);
+  }
+
+  .exam-lane > .exam-name {
+    padding-block-end: 0.5rem;
+    font-weight: 600;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .exam-lane > .exam-name:hover {
+    text-decoration: underline;
+  }
+
+  .exam-lane > .exam-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .exam-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid transparent;
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 18%, var(--paper));
+    line-height: 1.25;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* a later Moed: outlined, where the first is filled */
+  .exam-card.is-later {
+    border-color: var(--accent);
+    background: var(--paper);
+  }
+
+  .exam-card:hover {
+    background: var(--selected);
+  }
+
+  .exam-date {
+    font-weight: 650;
+  }
+
+  .exam-detail {
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+
+  .exam-words {
+    color: var(--red-pen);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  /* the open Course's line keeps its colour and the others lose theirs, as on the week */
+  .exam-lane.is-other .exam-card {
+    border-color: var(--rule);
+    background: var(--paper);
+  }
+
+  .exam-lane.is-other :is(.exam-name, .exam-date) {
+    color: var(--ink-soft);
+  }
+
+  /* red pen: two Exams on one day, whichever Course is open */
+  .exam-lane .exam-card.is-clashing {
+    border: 2px solid var(--red-pen);
+    border-inline-start-width: 4px;
+    background: repeating-linear-gradient(135deg, var(--red-pen-tint) 0 7px, var(--paper) 7px 14px);
+  }
+
+  .exam-below {
+    padding: 0.875rem;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .exam-below li {
+    padding-block-start: 0.375rem;
+  }
+
+  /**
+   * Room for the axis. The width is what keeps cards apart: here the axis is at least 32.75rem, so the
+   * 26% of it that `CARD_SPAN` in exams.ts leaves each card is more than a card's 8.25rem.
+   */
+  @container exams (min-width: 52rem) {
+    .exam-timeline {
+      --name: 10.5rem;
+      --card: 8.25rem;
+      --row: 4rem;
+      padding: 0.875rem 0 0.625rem;
+    }
+
+    :is(.exam-months, .exam-days, .exam-lane) {
+      display: grid;
+      grid-template-columns: var(--name) minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .exam-name,
+    .exam-lane > .exam-name {
+      padding: 0;
+      padding-inline: 1.125rem 0.75rem;
+    }
+
+    .exam-days {
+      align-items: start;
+    }
+
+    .exam-days > .exam-name {
+      padding-block-start: 0.4375rem;
+      color: var(--ink-soft);
+      font-size: 0.8125rem;
+    }
+
+    /* the axis ends a card short of the panel, for the last Exam's card to stand in */
+    .exam-track {
+      position: relative;
+      margin-inline-end: 8.75rem;
+    }
+
+    .exam-track > * {
+      position: absolute;
+      inset-inline-start: var(--at);
+    }
+
+    .exam-months > .exam-track {
+      grid-column: 2;
+      height: 1.625rem;
+      font-weight: 650;
+    }
+
+    .exam-days > .exam-track {
+      height: 2.125rem;
+    }
+
+    .exam-gap {
+      display: grid;
+      place-items: center;
+      width: var(--wide);
+      height: 1.375rem;
+      inset-block-start: 0.375rem;
+      border-inline: 2px solid var(--ink-soft);
+      background: linear-gradient(var(--rule), var(--rule)) center / 100% 2px no-repeat;
+      font-size: 0.875rem;
+    }
+
+    .exam-gap > span {
+      padding-inline: 0.3125rem;
+      background: var(--paper);
+    }
+
+    .exam-gap.is-tight {
+      border-color: var(--red-pen);
+      background: var(--red-pen);
+      color: var(--paper);
+      font-weight: 700;
+    }
+
+    .exam-gap.is-tight > span {
+      padding: 0;
+      background: none;
+    }
+
+    /* the 0 stands under the numbers beside it, which a gap of one day would else hide */
+    .exam-days.has-clash > .exam-track {
+      height: 3.375rem;
+    }
+
+    .exam-zero {
+      display: grid;
+      place-items: center;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin-inline-start: -0.625rem;
+      inset-block-start: 2rem;
+      z-index: 1;
+      border-radius: 50%;
+      background: var(--red-pen);
+      color: var(--paper);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+
+    .exam-lanes {
+      position: relative;
+    }
+
+    .exam-back {
+      display: block;
+      position: absolute;
+      inset-block: -0.375rem 0;
+      inset-inline: var(--name) 0;
+    }
+
+    .exam-band,
+    .exam-clash-day {
+      inset-block: 0;
+    }
+
+    .exam-band {
+      width: var(--wide);
+      border-inline: 2px solid color-mix(in srgb, var(--red-pen) 45%, var(--paper));
+      background: var(--red-pen-tint);
+    }
+
+    .exam-clash-day {
+      width: 3px;
+      margin-inline-start: -1px;
+      background: var(--red-pen);
+    }
+
+    .exam-lane {
+      position: relative;
+      min-height: 4.625rem;
+      padding-block: 0.3125rem;
+    }
+
+    .exam-lane + .exam-lane {
+      border: 0;
+    }
+
+    .exam-lane > .exam-track {
+      display: block;
+      height: calc(var(--rows) * var(--row));
+    }
+
+    .exam-lane > .exam-track::before {
+      content: "";
+      position: absolute;
+      inset-inline: 0 -8.75rem;
+      inset-block-start: calc(var(--row) / 2);
+      height: 2px;
+      background: var(--rule);
+    }
+
+    .exam-lane > .exam-track > .exam-place {
+      width: var(--card);
+      height: calc(var(--row) - 0.25rem);
+      inset-block-start: calc(var(--row) * var(--row-at));
+    }
+
+    .exam-card {
+      padding-inline: 0.5rem 0.25rem;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .exam-words {
+      display: none;
+    }
+  }
+
   .semester-opener {
     padding: 0.25rem 0.5rem;
     margin-inline-start: -0.5rem;
@@ -903,6 +1187,15 @@
     .timetable-side {
       position: static;
       max-height: none;
+    }
+
+    /* the Exams before the Courses, for the keyboard too where the browser can (#485) */
+    .timetable-main.is-exams {
+      reading-flow: grid-order;
+    }
+
+    .timetable-main.is-exams > .timetable-side {
+      order: 1;
     }
 
     .week {

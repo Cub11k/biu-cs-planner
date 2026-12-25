@@ -141,7 +141,7 @@ it("tells an Exam how many others crowd it, not which pairs are tight", () => {
   ]);
 });
 
-it("names the Exams crowding one, in rail order, and counts only those in range", () => {
+it("names the Exams crowding one, in date order, and counts only those in range", () => {
   // The middle sitting has one on either side; the outer two are four days apart and so
   // are near the middle one only. This is the case the per-Exam count exists for.
   const result = checkExams([
@@ -329,7 +329,7 @@ it("treats an unfamiliar Moed label exactly like a familiar one", () => {
   expect(result.warnings).toMatchObject([{ kind: "exam-clash", date: "2027-01-21" }]);
 });
 
-it("puts the Clashes first, then the crowded Exams in rail order", () => {
+it("puts the Clashes first, then the crowded Exams in date order", () => {
   const result = checkExams([
     offering("89-110", [{ moed: "מועד א", date: "2027-01-21" }]),
     offering("89-112", [{ moed: "מועד ב", date: "2027-01-21" }]),

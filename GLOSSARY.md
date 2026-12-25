@@ -57,9 +57,10 @@ _Avoid_: async course
 A dated sitting of an Offering, shared by all its Groups. It records no Semester, and Shoham shows nothing to record one from, so a Year-long Offering's Exams are both its exam periods' in one list; until a sitting's Semester can be known, they are shown as Year-long with no Semester recorded and left out of the Exam spacing check (#214).
 _Avoid_: test, final
 
-**Exam Rail**:
-The exam period of the Variant shown, drawn in the Timetable's side pane as a vertical line with one mark per Exam, the distance between marks proportional to the days between them: a later Moed of a Course lighter, a gap the spacing Warning names in red with the Warning in words, an Exam Clash said in words, and the picked Courses with no published Exams counted rather than left out. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#419, #184).
-_Avoid_: exam list, exam calendar
+**Exam Timeline**:
+The exam period of the Variant shown, drawn in the place of the week: one axis to scale, a line per Course and a card per Exam, the first Moed filled and a later one outlined, the days between Exams along the top. A gap the spacing Warning names is red through every line, and so is a day with an Exam Clash, which the line under the week says in words. Where there is no room for the axis, as on a phone, it is a list of the same cards by Course, and a card in an Exam Clash names the other Course. Year-long sittings are listed under it, and so are the picked Courses with no published Exams, by name. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#485, #184).
+_Avoid_: exam rail, exam list, exam calendar
+_On screen_: the button beside "Week" says "Exams".
 
 **Moed**:
 One of an Offering's Exam sittings: מועד א, ב, sometimes ג.
@@ -185,7 +186,7 @@ _In code_: a candidate's Groups are `GroupChoice`s and become Picks only when a 
 **Blocked Time**:
 A student-defined weekly period in a Semester to keep free, such as work or commute. Its `start` and `end` are written the way a Meeting's are, the end of the Day included. It lies within the one Day it names and never wraps past midnight, so a night shift is two Blocked Times rather than one: `23:00`–`00:00` on one Day and `00:00`–`01:00` on the next. A screen that takes a wrapping range from a student is what splits it into those two rows — one range typed, two stored — because a span that wraps would otherwise have to be split again by every reader of it, and a reader that forgot would silently stop blocking. The ruling and what it rejected are on issue #39.
 _Avoid_: busy time, constraint
-_On screen_: the Timetable lists them as "Time to keep free"; some of its sentences still say "blocked time".
+_On screen_: the app calls one "time to keep free" everywhere, the plain English for it there. The term is Blocked Time everywhere else, the code included.
 
 **Plan Diff**:
 A divergence between a Variant and the Plan, resolved only by an explicit "apply to Plan". One of five kinds: **add**, a Course in the Variant (added to its Tray or picked) that the Plan does not have in the Semester nor planned elsewhere in the Academic Year; **move-here**, a Course in the Variant that the Plan has planned in another Semester of the same Academic Year, applied by moving that Attempt here; **drop**, a planned Attempt of a Course the Variant does not hold; while another Semester's primary Variant in the Academic Year holds the Course and the Plan has no Attempt of it there, it has nothing to apply and says where the Course is being scheduled, so no Semester offers to drop the Attempt another Semester's primary Variant offers to move there (#363); **move**, a planned Course this year's Catalog offers only in another Semester, which has nothing to apply when that Semester already holds the Course; and **not-offered**, a planned Course this year's Catalog does not have at all, which has nothing to apply. No apply plans a Course twice in one Academic Year (#355). Only planned Attempts are compared, and a student with no planned Attempt in the Academic Year has no Plan Diffs. Courses are compared through Equivalences, and a Year-long Course is one unit: both its halves are added or dropped together, and one moved into a half brings the other half the Plan lacks. A Plan Diff is named by its kind and its Course within the Variant's Semester, and is computed on every read and never stored; applying one changes only the Plan's Attempts (#295).

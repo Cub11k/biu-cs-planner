@@ -235,6 +235,40 @@ it("removes a Blocked Time, and its hatching leaves the week", async () => {
   expect(fake.labels).toEqual(["remove-blocked-time"]);
 });
 
+/** #493: the button pressed leaves with its row, and the focus must not be left nowhere. */
+it("gives the focus to the next Blocked Time after one is removed by keyboard, and to Add after the last", async () => {
+  const mounted = await openWeek({
+    blockedTimes: [WORK, { ...WORK, day: "monday", label: "Commute" }, { ...WORK, day: "thursday", label: "Choir" }],
+  });
+  const press = async (row: number, left: number): Promise<void> => {
+    blockedAction(mounted, "remove", row).focus();
+    await userEvent.keyboard("{Enter}");
+    await until(() => expect(rows(mounted)).toHaveLength(left));
+  };
+
+  await press(1, 2);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "edit", 1)));
+  expect(document.activeElement!.textContent).toContain("Choir");
+  // the last of the list: the one before it is what is left
+  await press(1, 1);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "edit", 0)));
+  await press(0, 0);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "new")));
+});
+
+it("leaves the focus where the student took it while a Blocked Time was being removed", async () => {
+  const mounted = await openWeek({ blockedTimes: [WORK, { ...WORK, day: "monday" }] });
+  let answer: () => void = () => {};
+  fake.saveGate = new Promise((resolve) => (answer = resolve));
+  blockedAction(mounted, "remove", 0).focus();
+  await userEvent.keyboard("{Enter}");
+  mounted.querySelector<HTMLElement>("[data-add-course]")!.focus();
+  answer();
+
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  expect(document.activeElement).toBe(mounted.querySelector("[data-add-course]"));
+});
+
 it("copies every Blocked Time to the Semester chosen", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await until(() => expect(rows(mounted)).toHaveLength(1));
