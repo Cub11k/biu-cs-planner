@@ -4,7 +4,7 @@ import { see, withApp } from "./app.ts";
 /** Each screen's link in both languages, and something of its own it says in each. */
 const SCREENS = [
   { english: "Timetable", said: "Time to keep free", hebrew: "מערכת שעות", saidHebrew: "זמן להשאיר פנוי" },
-  { english: "Plan", said: "New Plan from Suggested Layout", hebrew: "תוכנית", saidHebrew: "תוכנית חדשה מהפריסה המומלצת" },
+  { english: "Plan", said: "Fill from the Suggested Layout", hebrew: "תוכנית", saidHebrew: "מילוי מהפריסה המומלצת" },
   { english: "Progress", said: "You have not chosen your program yet", hebrew: "התקדמות", saidHebrew: "עדיין לא בחרת" },
   { english: "Workspace", said: "Backups", hebrew: "סביבת עבודה", saidHebrew: "גיבויים" },
 ];

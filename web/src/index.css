@@ -36,6 +36,8 @@
 
   /* A Course that is ready, one that still needs something, and the tints they sit on (#484). */
   --ok: #1a7043;
+  /* A note beside something that differs, as a Plan Warning is: amber, and not red pen. */
+  --plan-diff: #8a4b00;
   --warn: #8a5200;
   --warn-tint: #fdf3e2;
   --red-pen-tint: #fcebea;
@@ -95,6 +97,7 @@
   --dark-selected: #22344a;
 
   --dark-ok: #63c48d;
+  --dark-plan-diff: #e3a25a;
   --dark-warn: #e5ad5c;
   --dark-warn-tint: #33291a;
   --dark-red-pen-tint: #3a2222;
@@ -150,6 +153,7 @@
     --on-accent: var(--dark-on-accent);
     --selected: var(--dark-selected);
     --ok: var(--dark-ok);
+    --plan-diff: var(--dark-plan-diff);
     --warn: var(--dark-warn);
     --warn-tint: var(--dark-warn-tint);
     --red-pen-tint: var(--dark-red-pen-tint);
@@ -196,6 +200,7 @@
   --on-accent: var(--dark-on-accent);
   --selected: var(--dark-selected);
   --ok: var(--dark-ok);
+  --plan-diff: var(--dark-plan-diff);
   --warn: var(--dark-warn);
   --warn-tint: var(--dark-warn-tint);
   --red-pen-tint: var(--dark-red-pen-tint);

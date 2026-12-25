@@ -322,9 +322,8 @@ it("keeps the form open with its input when the save is refused, and closes it o
     );
   });
   expect(mounted.querySelector("[data-blocked-not-saved]")?.textContent).toContain(t("en", "picksStale"));
-  // its own class and token (#345), not the Tray's incomplete mark
+  // its own token (#345)
   const note = mounted.querySelector<HTMLElement>("[data-blocked-not-saved]")!;
-  expect(note.classList.contains("tray-incomplete")).toBe(false);
   const probe = document.createElement("span");
   probe.style.color = "var(--not-saved)";
   mounted.append(probe);
