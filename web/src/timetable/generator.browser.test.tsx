@@ -37,6 +37,7 @@ const FOUND: Candidates = {
     { choices: choices("01"), blockedMinutes: 60, freeDays: 1, gapMinutes: 0, earliestStart: null },
   ],
   leftOut: [],
+  passedOver: false,
   stopped: null,
   version: "v0",
   warnings: [],
@@ -333,6 +334,20 @@ it.each([
   expect(fake.variants).toHaveLength(moved ? 2 : 3);
 });
 
+it.each([
+  ["en", "Intro (Semester A, Semester B): Lecture 01", "Intro (Semester A): Lecture 01"],
+  ["he", "מבוא (סמסטר א, סמסטר ב): הרצאה 01", "מבוא (סמסטר א): הרצאה 01"],
+] as const)("tells two candidates apart that differ only in their Offering, in %s", async (language, first, second) => {
+  const of = (semesters: Offering["semesters"]) => ({
+    ...FOUND.candidates[0]!,
+    choices: choices("01").map((choice) => ({ ...choice, semesters })),
+  });
+  found = { ...FOUND, candidates: [of(["fall", "spring"]), of(["fall"])] };
+  await openPane(language);
+
+  expect(listed().map((candidate) => candidate.querySelector("ul:last-of-type")!.textContent)).toEqual([first, second]);
+});
+
 it("says when a limit stopped the search, with candidates found and without", async () => {
   found = { ...FOUND, stopped: "time" };
   await openPane();
@@ -366,6 +381,7 @@ it("names the Courses left out, and why each was", async () => {
 
 it.each([
   ["every combination has a Clash", { trayCourses: 2 }, "generatorNone"],
+  ["the only ones without a Clash were passed over", { trayCourses: 2, passedOver: true }, "generatorNonePassedOver"],
   ["the Tray is empty", { trayCourses: 0 }, "generatorTrayEmpty"],
   [
     "every Course is left out",

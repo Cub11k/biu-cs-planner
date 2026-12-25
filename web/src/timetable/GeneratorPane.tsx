@@ -6,6 +6,7 @@ import { CatalogNotice } from "./CatalogPane.tsx";
 import type { Semester } from "./catalog.ts";
 import { fetchCandidates, type Candidate, type Candidates } from "./generator.ts";
 import { lessonTypeName } from "./lessonType.ts";
+import { SEMESTER_STRING } from "./SemesterTabs.tsx";
 import type { TimetableState } from "./TimetableNotices.tsx";
 
 /** What became of "make a Variant of this": made, that candidate is gone, or refused as any edit is. */
@@ -165,7 +166,8 @@ function searchSaid(language: Language, found: Candidates): string | undefined {
   if (found.stopped !== null) return t(language, none ? "generatorStoppedNone" : "generatorStopped");
   if (!none) return undefined;
   if (found.trayCourses === 0) return t(language, "generatorTrayEmpty");
-  return t(language, found.leftOut.length === found.trayCourses ? "generatorNothingToCombine" : "generatorNone");
+  if (found.leftOut.length === found.trayCourses) return t(language, "generatorNothingToCombine");
+  return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
 }
 
 function SearchSaid({ language, found }: { language: Language; found: Candidates }): React.JSX.Element | null {
@@ -216,10 +218,8 @@ function Found({
               ))}
             </ul>
             <ul className="text-xs text-ink-soft">
-              {groupsOf(language, candidate).map(([courseNumber, groups]) => (
-                <li key={courseNumber}>
-                  {t(language, "generatorCourseGroups", { course: nameOf(courseNumber), groups })}
-                </li>
+              {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
+                <li key={courseNumber}>{said}</li>
               ))}
             </ul>
             <button
@@ -251,12 +251,27 @@ const whyOf = (language: Language, candidate: Candidate): string[] => [
     : t(language, "generatorStart", { time: candidate.earliestStart }),
 ];
 
-/** The Groups chosen, said once per Course. */
-function groupsOf(language: Language, candidate: Candidate): Array<[string, string]> {
-  const byCourse = new Map<string, string[]>();
-  for (const { courseNumber, lessonType, groupNumber } of candidate.choices) {
-    const said = t(language, "generatorGroup", { lessonType: lessonTypeName(lessonType, language), number: groupNumber });
-    byCourse.set(courseNumber, [...(byCourse.get(courseNumber) ?? []), said]);
+/** The Groups chosen, said once per Course, with the Semesters of its Offering when it has several here (#471). */
+function groupsOf(language: Language, candidate: Candidate, nameOf: (courseNumber: string) => string): Array<[string, string]> {
+  const separator = t(language, "generatorSeparator");
+  const byCourse = new Map<string, Candidate["choices"]>();
+  for (const choice of candidate.choices) {
+    byCourse.set(choice.courseNumber, [...(byCourse.get(choice.courseNumber) ?? []), choice]);
   }
-  return [...byCourse].map(([courseNumber, groups]) => [courseNumber, groups.join(t(language, "generatorSeparator"))]);
+  return [...byCourse].map(([courseNumber, choices]) => {
+    const course = nameOf(courseNumber);
+    const groups = choices
+      .map(({ lessonType, groupNumber }) =>
+        t(language, "generatorGroup", { lessonType: lessonTypeName(lessonType, language), number: groupNumber }),
+      )
+      .join(separator);
+    // one Offering holds every Group a candidate has of a Course
+    const semesters = choices[0]?.semesters?.map((semester) => t(language, SEMESTER_STRING[semester])).join(separator);
+    return [
+      courseNumber,
+      semesters === undefined
+        ? t(language, "generatorCourseGroups", { course, groups })
+        : t(language, "generatorCourseGroupsOf", { course, semesters, groups }),
+    ];
+  });
 }

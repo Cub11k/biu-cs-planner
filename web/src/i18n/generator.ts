@@ -12,6 +12,10 @@ export const generatorEnglish = {
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
   generatorNothingToCombine: "No course to schedule here has groups to choose from.",
   generatorNone: "Every combination of the groups offered here has a clash, so there is no timetable to suggest.",
+  /** No candidate, and a combination passed over that may have had no Clash (#471). */
+  generatorNonePassedOver:
+    "There is no timetable to suggest. Some combinations were not suggested, because a course here is " +
+    "offered in two ways and its groups could be mistaken for the other one's. One of those may have no clash.",
   generatorStopped:
     "The search stopped at its limit before trying every combination, so there may be a better one than these.",
   generatorStoppedNone:
@@ -20,6 +24,8 @@ export const generatorEnglish = {
   generatorLeftOutNoGroups: "{course} is left out: the catalog lists no groups for it.",
   generatorOption: "Option {number}",
   generatorCourseGroups: "{course}: {groups}",
+  /** A Course with several Offerings here: the Semesters of the one these Groups are of (#471). */
+  generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
   generatorGroup: "{lessonType} {number}",
   generatorSeparator: ", ",
   generatorBlocked: "{minutes} minutes inside blocked times",
@@ -42,12 +48,16 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
   generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",
   generatorNone: "בכל צירוף של הקבוצות המוצעות כאן יש התנגשות, ולכן אין מערכת להציע.",
+  generatorNonePassedOver:
+    "אין מערכת שעות להציע. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות והקבוצות שלו " +
+    "עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שלאחד מהם אין התנגשות.",
   generatorStopped: "החיפוש נעצר במגבלה שלו לפני שנוסו כל הצירופים, ולכן ייתכן שיש מערכת טובה מאלה.",
   generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
   generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
   generatorLeftOutNoGroups: "{course} לא נכלל: בקטלוג אין לו קבוצות.",
   generatorOption: "אפשרות {number}",
   generatorCourseGroups: "{course}: {groups}",
+  generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
   generatorGroup: "{lessonType} {number}",
   generatorSeparator: ", ",
   generatorBlocked: "{minutes} דקות בתוך זמנים חסומים",

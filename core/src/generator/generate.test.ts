@@ -65,6 +65,7 @@ it("chooses one Group for every Lesson Type of every Course", () => {
       },
     ],
     leftOut: [],
+    passedOver: false,
     stopped: null,
   });
 });
@@ -98,6 +99,7 @@ describe("a Clash", () => {
     expect(run([course("89-110", only), course("89-120", only)])).toEqual({
       candidates: [],
       leftOut: [],
+      passedOver: false,
       stopped: null,
     });
   });
@@ -280,6 +282,16 @@ describe("a Course with several Offerings", () => {
     expect(numbers(run([either([both, fallOnly(group("01"), group("02"))])]))).toEqual(["01+01", "02"]);
     // and listed the other way round it is the lone lecture's own
     expect(numbers(run([either([fallOnly(group("01")), both])]))).toEqual(["01", "01+01"]);
+  });
+
+  it("says it passed one over when no other combination is free of a Clash", () => {
+    // the only week without a Clash is the lone Monday lecture, which the Tray reads as the first Offering's
+    const generated = run([
+      course("89-110", group("01", sunday)),
+      either([yearLong(group("01", sunday), tirgul("01")), fallOnly(group("01", monday))]),
+    ]);
+
+    expect(generated).toMatchObject({ candidates: [], passedOver: true, stopped: null });
   });
 
   it("tries the Offering its Picks belong to first, so a stopped search has tried it", () => {

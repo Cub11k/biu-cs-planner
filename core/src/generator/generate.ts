@@ -89,6 +89,8 @@ export type Generated = {
   /** Best first; ties stay in the order they were found, which the input alone decides. */
   candidates: Candidate[];
   leftOut: LeftOutCourse[];
+  /** Whether a combination was passed over because the Tray would read it as another Offering (#471). */
+  passedOver: boolean;
   /** The limit that stopped the search, or `null` when every combination was considered. */
   stopped: "iterations" | "time" | null;
 };
@@ -228,6 +230,7 @@ export function generateCandidates(input: GeneratorInput): Generated {
   };
 
   const candidates: Candidate[] = [];
+  let passedOver = false;
   let stopped: Generated["stopped"] = null;
   let iterations = 0;
 
@@ -246,6 +249,7 @@ export function generateCandidates(input: GeneratorInput): Generated {
         const slot = slots[filled];
         if (slot === undefined) {
           if (readAsItself(held)) visitCourse(held, index + 1);
+          else passedOver = true;
           return;
         }
         for (const group of slot) {
@@ -263,5 +267,5 @@ export function generateCandidates(input: GeneratorInput): Generated {
   // with nothing to choose there is no candidate, rather than one that chooses nothing
   if (courses.length > 0) visitCourse([], 0);
 
-  return { candidates, leftOut, stopped };
+  return { candidates, leftOut, passedOver, stopped };
 }
