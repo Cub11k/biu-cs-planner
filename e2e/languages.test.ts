@@ -6,8 +6,10 @@ const SCREENS = [
   { english: "Timetable", said: "Courses in the catalog", hebrew: "מערכת שעות", saidHebrew: "קורסים בקטלוג" },
   { english: "Plan", said: "New Plan from Suggested Layout", hebrew: "תוכנית", saidHebrew: "תוכנית חדשה מהפריסה המומלצת" },
   { english: "Progress", said: "You have not chosen your program yet", hebrew: "התקדמות", saidHebrew: "עדיין לא בחרת" },
-  { english: "Workspace", said: "Backups", hebrew: "סביבת עבודה", saidHebrew: "גיבויים" },
 ];
+
+/** The one the menu opens (#483), which is named the same way. */
+const FILES = { english: "Files and backups", said: "Catalogs", hebrew: "קבצים וגיבויים", saidHebrew: "קטלוגים" };
 
 it("opens every screen in English, left to right, and in Hebrew, right to left", () =>
   withApp(async ({ page, stateFile }) => {
@@ -20,8 +22,13 @@ it("opens every screen in English, left to right, and in Hebrew, right to left",
       await see(shell).toHaveAttribute("dir", "ltr");
     }
 
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.getByRole("link", { name: FILES.english }).click();
+    await see(page.getByRole("heading", { name: FILES.said })).toBeVisible();
+
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByRole("button", { name: "עברית" }).click();
-    await see(page.getByRole("button", { name: "English" })).toBeVisible();
+    await see(page.getByRole("button", { name: "הגדרות", exact: true })).toBeVisible();
     for (const { hebrew, saidHebrew } of SCREENS) {
       await show(hebrew);
       // opened afresh, so the language is the one saved and not the one this page still holds
@@ -31,5 +38,10 @@ it("opens every screen in English, left to right, and in Hebrew, right to left",
       const links = page.getByRole("navigation").getByRole("link");
       expect((await links.first().boundingBox())!.x).toBeGreaterThan((await links.last().boundingBox())!.x);
     }
+    await page.getByRole("button", { name: "הגדרות", exact: true }).click();
+    await page.getByRole("link", { name: FILES.hebrew }).click();
+    await page.reload();
+    await see(page.getByRole("heading", { name: FILES.saidHebrew })).toBeVisible();
+    await see(shell).toHaveAttribute("dir", "rtl");
     expect((await stateFile()).settings.language).toBe("he");
   }));

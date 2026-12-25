@@ -217,25 +217,64 @@ export function chooseCohort(
   return saved(() => client.api.cohort.$put(request));
 }
 
-/** Which lens a node's status is read in: what is completed, or what the Plan would complete. */
-export type Lens = "completed" | "projected";
+/**
+ * Where a Requirement stands, over both of the evaluation's lenses: `done` by what is completed,
+ * `planned` once the Plan holds, and otherwise `missing`, with something still to choose.
+ */
+export type Standing = "missing" | "planned" | "done";
+
+/** The order the screen lists them in: what needs the student first (#483). */
+export const STANDINGS = ["missing", "planned", "done"] as const satisfies readonly Standing[];
+
+export const standingOf = (node: Pick<EvaluatedRequirement, "completed" | "projected">): Standing =>
+  node.completed.status === "satisfied" ? "done" : node.projected.status === "satisfied" ? "planned" : "missing";
+
+/** A Program's credits: done, what the Plan would add, and what the whole degree asks for when its file says. */
+export function creditsOf({ progress }: EvaluatedProgram): {
+  done: number;
+  planned: number;
+  degree?: { needed: number; left: number };
+} {
+  const { completed, projected } = progress.totalCredits;
+  const needed = progress.degreeCredits;
+  return {
+    done: completed,
+    planned: Math.max(0, projected - completed),
+    ...(needed === undefined ? {} : { degree: { needed, left: Math.max(0, needed - projected) } }),
+  };
+}
+
+/** One attempted Course and where it can be pinned, as the engine says. */
+export type Candidate = EvaluatedProgram["candidates"][number];
+
+/** The number a Course is listed under by the Requirements it counts toward. */
+export const countedAs = (candidate: Candidate): string => candidate.countsAs ?? candidate.courseNumber;
+
+/** Every node of a tree, each before what is inside it. */
+export const everyNode = (nodes: readonly EvaluatedRequirement[]): EvaluatedRequirement[] =>
+  nodes.flatMap((node) => [node, ...everyNode(node.children)]);
 
 /**
- * What a what-if would change in one Program (#289), by Requirement id: the Requirements that would
- * become satisfied, the ones that would become missing — satisfied now and not under the what-if,
- * or a Requirement only the what-if has, such as another Track's, that it would leave to do — and
- * the ones it would no longer have at all. Each in the order its tree lists them.
+ * The attempted Courses that count toward no Requirement in either lens, by the number they count
+ * under. A `total` counts every Course and a limit takes none, so neither is a place.
+ */
+export function unplacedCourses({ progress, candidates }: EvaluatedProgram): string[] {
+  const placed = new Set(
+    everyNode(progress.requirements)
+      .filter((node) => node.kind === "course" || node.kind === "credits")
+      .flatMap((node) => [...node.completed.courses, ...node.projected.courses]),
+  );
+  return [...new Set(candidates.map(countedAs))].filter((course) => !placed.has(course));
+}
+
+/**
+ * What a what-if would change in one Program (#289), by Requirement id, were the Plan to hold: the
+ * Requirements that would become satisfied, the ones that would become missing — satisfied now and
+ * not under the what-if, or a Requirement only the what-if has, such as another Track's, that it
+ * would leave to do — and the ones it would no longer have at all. Each in the order its tree lists
+ * them.
  */
 export type WhatIfChanges = { satisfied: string[]; missing: string[]; dropped: string[] };
-
-/** Every node of a tree by id, in tree order, with its status in one lens. */
-function statuses(nodes: readonly EvaluatedRequirement[], lens: Lens, into = new Map<string, string>()) {
-  for (const node of nodes) {
-    into.set(node.id, node[lens].status);
-    statuses(node.children, lens, into);
-  }
-  return into;
-}
 
 /**
  * Pairs two evaluations of one Requirements File by Requirement id, never by position: an id is
@@ -244,14 +283,16 @@ function statuses(nodes: readonly EvaluatedRequirement[], lens: Lens, into = new
  * the other lacks. Only meaningful for one file — two files' ids name unrelated Requirements, and
  * the caller compares nothing across them.
  */
-export function whatIfChanges(real: EvaluatedProgram, whatIf: EvaluatedProgram, lens: Lens): WhatIfChanges {
-  const now = statuses(real.progress.requirements, lens);
-  const then = statuses(whatIf.progress.requirements, lens);
+export function whatIfChanges(real: EvaluatedProgram, whatIf: EvaluatedProgram): WhatIfChanges {
+  const met = ({ progress }: EvaluatedProgram): Map<string, boolean> =>
+    new Map(everyNode(progress.requirements).map((node) => [node.id, standingOf(node) !== "missing"]));
+  const now = met(real);
+  const then = met(whatIf);
   const changes: WhatIfChanges = { satisfied: [], missing: [], dropped: [] };
-  for (const [id, status] of then) {
+  for (const [id, holds] of then) {
     const held = now.get(id);
-    if (status === "satisfied" && held !== undefined && held !== "satisfied") changes.satisfied.push(id);
-    else if (status !== "satisfied" && (held === undefined || held === "satisfied")) changes.missing.push(id);
+    if (holds && held === false) changes.satisfied.push(id);
+    else if (!holds && held !== false) changes.missing.push(id);
   }
   for (const id of now.keys()) if (!then.has(id)) changes.dropped.push(id);
   return changes;

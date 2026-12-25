@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { fetchCourses, type CourseFacts } from "../plan/plan.ts";
 import { useRead } from "../plan/useRead.ts";
-import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { localized, namesFor, type Names } from "./names.ts";
+import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid } from "./ChangePanel.tsx";
+import { namesFor, type Names } from "./names.ts";
+import { ProgramView } from "./ProgramView.tsx";
 import {
   chooseCohort,
   choosePrograms,
@@ -18,52 +19,35 @@ import {
   unpinCourse,
   untickManual,
   whatIfChanges,
-  type Cohort,
-  type EngineWarning,
   type EvaluatedProgram,
-  type EvaluatedRequirement,
-  type Lens,
   type ListedRequirements,
-  type PinWarning,
   type ProgramChoice,
   type ProgramProgress,
   type ProgramsChoice,
-  type ProgramsWarning,
   type ProgressRefusal,
   type ProgressResult,
-  type SolverWarning,
-  type StateWarning,
 } from "./progress.ts";
+import { BUTTON, PRIMARY, WARNING_STRING, Warnings } from "./said.tsx";
 
 /**
- * The Progress screen (#288, `docs/design.md` "Screens"): each chosen Program's Requirement tree,
- * every node with its status in the lens the student picks — what is completed, or what the Plan
- * would complete — its numbers and the Courses counting toward it; Pinning a Course to another
- * Requirement it can count toward, unpinning it; ticking a Manual Requirement. Every edit is one
- * request, one guarded save and one undo step, and the screen shows what the server answers.
+ * The Progress screen (`docs/design.md` "Screens"): how much of the degree is left, then what of it
+ * (#483). Each chosen Program is its credits and its Requirements by where they stand
+ * (`./ProgramView.tsx`). Pinning a Course and ticking a Manual Requirement are done where each is
+ * listed; every edit is one request, one guarded save and one undo step, and the screen shows what
+ * the server answers.
  *
- * Above the trees, the student's Programs and Cohort (#331): change a Program or its Track, add or
- * remove a double major's second Program, set or clear the Cohort. Each change is the whole list or
- * the Cohort sent to the existing route (`PUT /api/programs`, `PUT /api/cohort`), one undo step, and
- * the Warning about a Program — its file missing, its Track unknown — is drawn on that Program's row,
- * beside the controls that fix it.
+ * What it is evaluated for — the Programs with their Tracks, and the Cohort (#331) — opens under
+ * "Change" (`./ChangePanel.tsx`), each change the whole list or the Cohort sent to its route.
  *
- * And "what if I switched Track" (#289): the same Programs panel drafting a list the page keeps,
- * whose Progress the server evaluates and never saves, shown instead of the real one, marked, and
- * compared with it by Requirement id. Adopting it is the set-Programs edit above; leaving it is
- * dropping the draft.
+ * "What if I switched?" (#289) is a mode of the same panel: it drafts a list the page keeps, whose
+ * Progress the server evaluates and never saves, shown instead of the real one, marked, and compared
+ * with it by Requirement id. Adopting it is the set-Programs edit; leaving it is dropping the draft.
  *
  * It reaches the domain only through the typed client (`./progress.ts`), and it invents no Pin
  * candidate: the Requirements a Course is offered are the ones the engine says it can count toward.
  */
 
 type ProgressState = { kind: "loading" } | ProgressResult;
-
-const STATUS_STRING = {
-  satisfied: "progressSatisfied",
-  partial: "progressPartial",
-  missing: "progressMissing",
-} as const satisfies Record<EvaluatedRequirement["completed"]["status"], StringKey>;
 
 /** Why the API would not serve or edit Progress, in words the student can act on. */
 const REFUSAL_STRING = {
@@ -74,60 +58,6 @@ const REFUSAL_STRING = {
   "backup-refused": "progressBackupRefused",
   "save-revision-unreadable": "saveUnconfirmed",
 } as const satisfies Record<NonNullable<ProgressRefusal>, StringKey>;
-
-/**
- * Every Warning the screen can be served, by kind. A `Map` because a newer server may send a kind
- * this build has no sentence for, and `progressWarningOther` is what is true of every one of them.
- */
-const WARNING_STRING = new Map<string, StringKey>([
-  ["track-unknown", "progressWarnTrackUnknown"],
-  ["course-unknown", "progressWarnCourseUnknown"],
-  ["credits-unknown", "progressWarnCreditsUnknown"],
-  ["assignment-requirement-unknown", "progressWarnPinIneffective"],
-  ["assignment-not-accepted", "progressWarnPinIneffective"],
-  ["assignment-double-count", "progressWarnPinIneffective"],
-  ["assignment-not-surplus", "progressWarnPinIneffective"],
-  ["pin-requirement-unknown", "progressWarnPinRequirementUnknown"],
-  ["pin-not-accepted", "progressWarnPinNotAccepted"],
-  ["pin-conflict", "progressWarnPinConflict"],
-  ["pin-not-surplus", "progressWarnPinNotSurplus"],
-  ["program-file-missing", "progressWarnFileMissing"],
-  ["program-file-unreadable", "progressWarnFileUnreadable"],
-  ["program-track-unknown", "progressWarnTrackUnknown"],
-  ["requirements-unlisted", "progressWarnUnlisted"],
-  ["pin-file-not-chosen", "progressWarnPinFileNotChosen"],
-  ["tick-file-not-chosen", "progressWarnTickFileNotChosen"],
-  // the State File's own, so a Program, Pin or tick the reader had to leave out is not lost unseen
-  ["entry-dropped", "progressWarnEntryDropped"],
-  ["cohort-unreadable", "progressWarnCohortUnreadable"],
-]);
-
-type AnyWarning = EngineWarning | SolverWarning | ProgramsWarning | PinWarning | StateWarning;
-
-/**
- * One Warning in words, its values filled in from the fields the kind carries and named as `names`
- * has them. `about` is the Program it was raised in, for a kind that carries no Requirements File.
- */
-function warningSaid(language: Language, warning: AnyWarning, names: Names, about?: string): string {
-  const fields = warning as Record<string, unknown>;
-  const text = (key: string): string => (typeof fields[key] === "string" ? (fields[key] as string) : "");
-  const file = text("requirementsFile") || about;
-  return t(language, WARNING_STRING.get(warning.kind) ?? "progressWarningOther", {
-    course: names.course(text("courseNumber")),
-    requirement: names.requirement(text("requirementId"), file),
-    file: names.program(file ?? text("program")),
-    track: text("track"),
-    at: text("at"),
-  });
-}
-
-/** Every node of a tree, in order, with its depth. */
-function walk(
-  nodes: readonly EvaluatedRequirement[],
-  level = 1,
-): Array<{ node: EvaluatedRequirement; level: number }> {
-  return nodes.flatMap((node) => [{ node, level }, ...walk(node.children, level + 1)]);
-}
 
 const readProgress = (): Promise<ProgressResult> => fetchProgress(api);
 const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);
@@ -209,7 +139,6 @@ export function ProgressScreen({
 }: ScreenProps): React.JSX.Element {
   const editing = useEditing(readProgress, workspaceChanges + stepRereads, onEdited, keepOverUnreachable);
   const progress = editing.answer;
-  const [lens, setLens] = useState<Lens>("completed");
   /** That the last edit was refused, and why; retired by the next edit or a step. */
   const [editRefused, setEditRefused] = useState<StringKey | undefined>(undefined);
   /** No edit may be sent: one is in flight, or the revision on screen is spent (#377). */
@@ -243,10 +172,15 @@ export function ProgressScreen({
   const names = namesFor(language, courses, [...realNames, ...previewNames]);
   const unchanged =
     whatIf !== undefined && progress.kind === "served" && sameChoices(whatIf, choicesOf(progress.programs));
+  /** "Change" is open. Closing it leaves a what-if, which is a mode of it. */
+  const [changing, setChanging] = useState(false);
+  const panelId = useId();
   // a what-if is of the student's Programs: once none is chosen (an undo, another tab) it is of nothing
   const noneChosen = progress.kind === "served" && progress.programs.length === 0;
   useEffect(() => {
-    if (noneChosen) setWhatIf(undefined);
+    if (!noneChosen) return;
+    setWhatIf(undefined);
+    setChanging(false);
   }, [noneChosen]);
 
   /**
@@ -264,186 +198,257 @@ export function ProgressScreen({
       else if (answer.kind === "unauthorized") setEditRefused(tokenHeld ? "tokenRetired" : "tokenMissing");
     });
     if (!sent) return;
+    const from = document.activeElement;
+    pressed.current = [from, from?.closest("details")?.querySelector("summary")].flatMap((element) =>
+      element instanceof HTMLElement ? (element.dataset.focus ?? []) : [],
+    );
     onActed();
     setEditRefused(undefined);
   };
 
-  const said = statusSaid(language, progress, tokenHeld);
+  /**
+   * The control the last edit was made with, then the row it was in, by `data-focus`. A control is
+   * disabled while the edit is out, which takes the focus off it, and the edit may have moved it: it
+   * goes back to the first of the two still there, unless the student has put it somewhere else.
+   */
+  const pressed = useRef<string[]>([]);
+  const page = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (sending || pressed.current.length === 0) return;
+    const keys = pressed.current;
+    pressed.current = [];
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    const controls = [...(page.current?.querySelectorAll<HTMLElement>("[data-focus]") ?? [])];
+    for (const key of keys) {
+      const control = controls.find((one) => one.dataset.focus === key);
+      control?.focus({ preventScroll: true });
+      if (control !== undefined && document.activeElement === control) return;
+    }
+  }, [sending]);
+
+  const choose = (programs: ProgramChoice[], then?: () => void): void =>
+    send((basedOn) => thenProgress(choosePrograms(api, programs, basedOn)), then);
+
+  // every account of what just happened, the shell's and this screen's, until the next action
+  const strip = (
+    <p
+      role="status"
+      className="mb-4 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-rule bg-hint px-3.5 py-2.5 empty:hidden"
+    >
+      {editing.kept > 0 && progress.kind === "served" && <span data-progress-stale>{t(language, "readStale")}</span>}
+      {editRefused === undefined ? null : <span>{t(language, editRefused)}</span>}
+      {progress.kind === "served" && progress.stoppedEarly && <span>{t(language, "progressStoppedEarly")}</span>}
+      {notices}
+    </p>
+  );
+
+  if (progress.kind !== "served") {
+    return (
+      <main className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+        <div className="mx-auto max-w-[760px] pt-6">
+          {strip}
+          <h1 className="text-[22px] font-semibold">{t(language, "progress")}</h1>
+          <p role="status" className="mt-2.5 max-w-prose">
+            {statusSaid(language, progress, tokenHeld)}
+          </p>
+          {/* a backup is put back there */}
+          {progress.kind === "refused" && (
+            <p className="mt-2.5">
+              <WorkspaceLink language={language} />
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  const chosen = choicesOf(progress.programs);
+  const shownReal = whatIf === undefined || unchanged;
+  // one Program is the screen's subject, its credits the title and its line under them; otherwise
+  // the line is over all of them
+  const [first] = progress.programs;
+  const single = whatIf === undefined && progress.programs.length === 1 && first?.status === "evaluated";
+  const programSaid = (program: ProgramChoice): string => {
+    const track = trackSaid(language, files, program);
+    const name = names.program(program.requirementsFile);
+    return track === undefined ? name : t(language, "progressProgramWithTrack", { program: name, track });
+  };
+
+  const cohortFields = (
+    <CohortFields
+      language={language}
+      cohort={progress.cohort}
+      disabled={sending}
+      onCohort={(cohort) => send((basedOn) => thenProgress(chooseCohort(api, cohort, basedOn)))}
+    />
+  );
+
+  const line = (
+    <>
+      <p className="mt-3 text-sm text-ink-soft">
+        <span data-chosen>
+          {t(language, "progressStarted", {
+            // a name comes inside bidi isolates, which hide from the formatter that it is Hebrew, so it
+            // writes the "and" as before a Latin word, with a hyphen
+            programs: new Intl.ListFormat(language, { type: "conjunction" })
+              .format(chosen.map(programSaid))
+              .replace(/ו-(?=[\u2066-\u2068]*[\u05d0-\u05ea])/gu, "ו"),
+            cohort: cohortSaid(language, progress.cohort),
+          })}
+        </span>{" "}
+        <button
+          type="button"
+          data-change
+          aria-expanded={changing}
+          aria-controls={changing ? panelId : undefined}
+          onClick={() => {
+            setChanging(!changing);
+            setWhatIf(undefined);
+          }}
+          className="text-ink underline underline-offset-3"
+        >
+          {t(language, changing ? "progressCloseChange" : "progressChange")}
+        </button>
+      </p>
+      {!changing ? null : whatIf === undefined ? (
+        <div id={panelId} data-change-panel className="mt-3 grid gap-3.5 rounded-xl border border-rule bg-paper p-4">
+          <ProgramsPanel
+            language={language}
+            programs={chosen}
+            files={files}
+            warnings={progress.programWarnings}
+            names={names}
+            disabled={sending}
+            onPrograms={(programs) => choose(programs)}
+          />
+          {cohortFields}
+          <button
+            type="button"
+            data-what-if="start"
+            disabled={sending}
+            onClick={() => setWhatIf(chosen)}
+            className={`justify-self-start ${BUTTON}`}
+          >
+            {t(language, "progressWhatIfStart")}
+          </button>
+        </div>
+      ) : (
+        <section
+          id={panelId}
+          data-what-if
+          aria-label={t(language, "progressWhatIfHeading")}
+          className="mt-3 grid gap-3.5 rounded-xl border-2 border-dashed border-ink-soft bg-paper p-4"
+        >
+          <p>
+            <span className="font-semibold">{t(language, "progressWhatIfHeading")}</span> {t(language, "progressWhatIfNote")}
+          </p>
+          <ProgramsPanel
+            language={language}
+            programs={whatIf}
+            files={files}
+            warnings={preview?.kind === "served" ? preview.programWarnings : []}
+            names={names}
+            disabled={sending}
+            keepOne
+            onPrograms={setWhatIf}
+          />
+          <span className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-what-if="adopt"
+              // adopting what has been shown, never a list whose Progress is still unread
+              disabled={sending || unchanged || preview?.kind !== "served"}
+              // adopting is the set-Programs edit #331 puts on screen: one save, one undo step
+              onClick={() => choose(whatIf, () => setWhatIf(undefined))}
+              className={PRIMARY}
+            >
+              {t(language, "progressWhatIfAdopt")}
+            </button>
+            <button type="button" data-what-if="leave" onClick={() => setWhatIf(undefined)} className={BUTTON}>
+              {t(language, "progressWhatIfLeave")}
+            </button>
+          </span>
+        </section>
+      )}
+    </>
+  );
 
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-rule bg-hint px-4 py-2 text-sm text-ink-soft">
-        {/* the lens: two buttons, the pressed one is the lens shown */}
-        <span role="group" aria-label={t(language, "progressLens")} className="flex items-center gap-1">
-          {(["completed", "projected"] as const).map((which) => (
-            <button
-              key={which}
-              type="button"
-              data-lens={which}
-              aria-pressed={lens === which}
-              onClick={() => setLens(which)}
-              className={
-                lens === which
-                  ? "rounded-sm border border-ink bg-paper px-3 py-1 text-sm font-semibold text-ink"
-                  : "rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft"
-              }
-            >
-              {t(language, which === "completed" ? "progressLensCompleted" : "progressLensProjected")}
-            </button>
-          ))}
-        </span>
-        {/* every account of what just happened, the shell's and this screen's */}
-        <span role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {said === undefined ? null : <span>{said}</span>}
-          {editing.kept > 0 && progress.kind === "served" && <span data-progress-stale>{t(language, "readStale")}</span>}
-          {editRefused === undefined ? null : <span>{t(language, editRefused)}</span>}
-          {progress.kind === "served" && progress.stoppedEarly && (
-            <span>{t(language, "progressStoppedEarly")}</span>
-          )}
-          {notices}
-        </span>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {progress.kind === "served" && (
+    <main ref={page} className="min-h-0 flex-1 overflow-auto px-4 pb-6">
+      <div className="mx-auto max-w-[760px] pt-6">
+        {strip}
+        <Warnings
+          language={language}
+          names={names}
+          warnings={[
+            ...progress.stateWarnings.filter((warning) => WARNING_STRING.has(warning.kind)),
+            // one about a Program is drawn on its row under "Change", beside what fixes it, once that is open
+            ...progress.programWarnings.filter((warning) => !("index" in warning) || !changing || whatIf !== undefined),
+            ...progress.solverWarnings,
+            ...progress.pinWarnings,
+          ]}
+        />
+        {noneChosen ? (
+          <div className="grid gap-6">
+            <ProgramChooser language={language} files={files} disabled={sending} onChoose={(programs) => choose(programs)} />
+            {/* the Plan reads the Cohort too, and works with no Program */}
+            {cohortFields}
+          </div>
+        ) : (
           <>
-            <Warnings
-              language={language}
-              names={names}
-              warnings={[
-                ...progress.stateWarnings.filter((warning) => WARNING_STRING.has(warning.kind)),
-                // a Warning about one Program is drawn on its row, beside what fixes it
-                ...progress.programWarnings.filter((warning) => !("index" in warning)),
-                ...progress.solverWarnings,
-                ...progress.pinWarnings,
-              ]}
-            />
-            <CohortForm
-              language={language}
-              cohort={progress.cohort}
-              disabled={sending}
-              onCohort={(cohort) => send((basedOn) => thenProgress(chooseCohort(api, cohort, basedOn)))}
-            />
-            {progress.programs.length === 0 ? (
-              <ProgramChooser
-                language={language}
-                files={files}
-                disabled={sending}
-                onChoose={(programs) => send((basedOn) => thenProgress(choosePrograms(api, programs, basedOn)))}
-              />
-            ) : whatIf === undefined ? (
+            {single ? null : (
               <>
-                <ProgramsPanel
-                  language={language}
-                  programs={choicesOf(progress.programs)}
-                  files={files}
-                  warnings={progress.programWarnings}
-                  names={names}
-                  disabled={sending}
-                  onPrograms={(programs) => send((basedOn) => thenProgress(choosePrograms(api, programs, basedOn)))}
-                />
-                <button
-                  type="button"
-                  data-what-if="start"
-                  disabled={sending}
-                  onClick={() => setWhatIf(choicesOf(progress.programs))}
-                  className="mb-6 rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft disabled:opacity-50"
-                >
-                  {t(language, "progressWhatIfStart")}
-                </button>
+                <h1 className="text-[28px] font-semibold">{t(language, "progress")}</h1>
+                {line}
               </>
-            ) : (
-              <section
-                data-what-if
-                aria-label={t(language, "progressWhatIfHeading")}
-                className="mb-6 rounded-sm border border-dashed border-ink-soft bg-hint p-3"
-              >
-                <p className="mb-2 text-sm">
-                  <span className="font-semibold">{t(language, "progressWhatIfHeading")}</span>{" "}
-                  <span className="text-ink-soft">{t(language, "progressWhatIfNote")}</span>
-                </p>
-                <ProgramsPanel
-                  language={language}
-                  programs={whatIf}
-                  files={files}
-                  warnings={preview?.kind === "served" ? preview.programWarnings : []}
-                  names={names}
-                  disabled={sending}
-                  keepOne
-                  onPrograms={setWhatIf}
-                />
-                <span className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    data-what-if="adopt"
-                    // adopting what has been shown, never a list whose Progress is still unread
-                    disabled={sending || unchanged || preview?.kind !== "served"}
-                    // adopting is the set-Programs edit #331 puts on screen: one save, one undo step
-                    onClick={() =>
-                      send(
-                        (basedOn) => thenProgress(choosePrograms(api, whatIf, basedOn)),
-                        () => setWhatIf(undefined),
-                      )
-                    }
-                    className="rounded-sm border border-ink bg-paper px-3 py-1 text-sm font-semibold text-ink disabled:opacity-50"
-                  >
-                    {t(language, "progressWhatIfAdopt")}
-                  </button>
-                  <button
-                    type="button"
-                    data-what-if="leave"
-                    onClick={() => setWhatIf(undefined)}
-                    className="rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft"
-                  >
-                    {t(language, "progressWhatIfLeave")}
-                  </button>
-                </span>
-              </section>
             )}
-            {whatIf === undefined || unchanged ? (
-              <>
-                {unchanged && <p className="mb-4 text-sm text-pencil">{t(language, "progressWhatIfSame")}</p>}
-                {progress.programs.map((program, index) =>
-                  program.status === "evaluated" ? (
-                    <ProgramTree
-                      key={`${program.requirementsFile}:${index}`}
-                      language={language}
-                      program={program}
-                      names={names}
-                      lens={lens}
-                      disabled={sending}
-                      onPin={(courseNumber, requirementId) =>
+            {unchanged && <p className="mt-4 text-ink-soft">{t(language, "progressWhatIfSame")}</p>}
+            {shownReal ? (
+              progress.programs.map((program, index) =>
+                program.status === "evaluated" ? (
+                  <ProgramView
+                    key={`${program.requirementsFile}:${index}`}
+                    language={language}
+                    program={program}
+                    others={progress.programs.filter(
+                      (other): other is EvaluatedProgram => other.status === "evaluated" && other !== program,
+                    )}
+                    names={names}
+                    heading={single ? "h1" : "h2"}
+                    title={single ? undefined : programSaid(chosen[index]!)}
+                    edits={{
+                      disabled: sending,
+                      onPin: (courseNumber, requirementId) =>
                         send((basedOn) =>
                           pinCourse(api, { courseNumber, requirementsFile: program.requirementsFile, requirementId }, basedOn),
-                        )
-                      }
-                      onUnpin={(courseNumber, requirementId) =>
+                        ),
+                      onUnpin: (courseNumber, requirementId) =>
                         send((basedOn) =>
                           unpinCourse(api, { courseNumber, requirementsFile: program.requirementsFile, requirementId }, basedOn),
-                        )
-                      }
-                      onTick={(requirementId, ticked) =>
+                        ),
+                      onTick: (requirementId, ticked) =>
                         send((basedOn) =>
                           (ticked ? tickManual : untickManual)(
                             api,
                             { requirementsFile: program.requirementsFile, requirementId },
                             basedOn,
                           ),
-                        )
-                      }
-                    />
-                  ) : (
-                    <Unevaluated key={`${program.requirementsFile}:${index}`} language={language} program={program} />
-                  ),
-                )}
-              </>
+                        ),
+                    }}
+                  >
+                    {single ? line : null}
+                  </ProgramView>
+                ) : (
+                  <Unevaluated key={`${program.requirementsFile}:${index}`} language={language} program={program} />
+                ),
+              )
             ) : (
               <WhatIfView
                 language={language}
                 real={progress.programs}
                 names={names}
                 preview={preview ?? { kind: "loading" }}
-                lens={lens}
+                programSaid={programSaid}
                 tokenHeld={tokenHeld}
               />
             )}
@@ -463,9 +468,9 @@ function Unevaluated({
   program: Exclude<ProgramProgress, { status: "evaluated" }>;
 }): React.JSX.Element {
   return (
-    <section className="mb-6">
-      <h2 className="text-base font-semibold">{program.requirementsFile}</h2>
-      <p className="text-sm text-pencil">
+    <section className="mt-7">
+      <h2 className="text-[22px] font-semibold">{program.requirementsFile}</h2>
+      <p className="mt-1 text-ink-soft">
         {t(
           language,
           program.status === "missing"
@@ -489,7 +494,7 @@ const CHANGE_STRING = {
 /**
  * The what-if's Progress (#289), shown instead of the real one and marked as a what-if all the way
  * down: its Warnings — a Pin it would leave reaching nothing among them — and for each Program what
- * would change against the real one by Requirement id, then its tree, read-only, since a Pin or a
+ * would change against the real one by Requirement id, then the Program, read-only, since a Pin or a
  * tick made in a what-if would be an edit to the real file under a view that is not of it.
  *
  * What changes is compared only against a real Program with the same Requirements File: ids are
@@ -500,25 +505,25 @@ function WhatIfView({
   real,
   names,
   preview,
-  lens,
+  programSaid,
   tokenHeld,
 }: {
   language: Language;
   real: readonly ProgramProgress[];
   names: Names;
   preview: ProgressState;
-  lens: Lens;
+  programSaid: (program: ProgramChoice) => string;
   tokenHeld: boolean;
 }): React.JSX.Element {
   if (preview.kind !== "served") {
     return (
-      <p data-what-if-view role="status" className="text-sm text-pencil">
+      <p data-what-if-view role="status" className="mt-5 text-ink-soft">
         {statusSaid(language, preview, tokenHeld)}
       </p>
     );
   }
   return (
-    <div data-what-if-view className="rounded-sm border border-dashed border-ink-soft p-3">
+    <div data-what-if-view className="mt-5 border-s-3 border-dashed border-ink-soft ps-4">
       <Warnings
         language={language}
         names={names}
@@ -532,19 +537,27 @@ function WhatIfView({
         const key = `${program.requirementsFile}:${index}`;
         if (program.status !== "evaluated") return <Unevaluated key={key} language={language} program={program} />;
         const held = real.find((chosen) => chosen.requirementsFile === program.requirementsFile);
-        const now = held?.status === "evaluated" ? held : undefined;
-        const changes = now === undefined ? undefined : whatIfChanges(now, program, lens);
+        const changes = held?.status === "evaluated" ? whatIfChanges(held, program) : undefined;
         return (
-          <div key={key}>
-            <div data-what-if-changes={program.requirementsFile} className="mb-3 text-sm">
+          <ProgramView
+            key={key}
+            language={language}
+            program={program}
+            others={[]}
+            names={names}
+            heading="h2"
+            title={programSaid(choicesOf([program])[0]!)}
+            mark={t(language, "progressWhatIfHeading")}
+          >
+            <div data-what-if-changes={program.requirementsFile} className="mt-3">
               {changes === undefined ? (
-                <p className="text-pencil">
+                <p className="text-ink-soft">
                   {t(language, held === undefined ? "progressWhatIfOtherProgram" : "progressWhatIfNotEvaluated", {
                     file: names.program(program.requirementsFile),
                   })}
                 </p>
               ) : changes.satisfied.length + changes.missing.length + changes.dropped.length === 0 ? (
-                <p className="text-pencil">{t(language, "progressWhatIfNoChange")}</p>
+                <p className="text-ink-soft">{t(language, "progressWhatIfNoChange")}</p>
               ) : (
                 (["satisfied", "missing", "dropped"] as const).map((which) =>
                   changes[which].length === 0 ? null : (
@@ -561,19 +574,7 @@ function WhatIfView({
                 )
               )}
             </div>
-            <ProgramTree
-              language={language}
-              program={program}
-              names={names}
-              lens={lens}
-              disabled
-              readOnly
-              mark={t(language, "progressWhatIfHeading")}
-              onPin={() => {}}
-              onUnpin={() => {}}
-              onTick={() => {}}
-            />
-          </div>
+          </ProgramView>
         );
       })}
     </div>
@@ -596,629 +597,6 @@ function statusSaid(language: Language, progress: ProgressState, tokenHeld: bool
     case "unreachable":
       return t(language, "apiUnreachable");
   }
-}
-
-/** Warnings, shown and never blocking anything. */
-function Warnings({
-  language,
-  warnings,
-  names,
-  about,
-}: {
-  language: Language;
-  warnings: readonly AnyWarning[];
-  names: Names;
-  /** The Requirements File of the Program they were all raised in, when they were. */
-  about?: string;
-}) {
-  if (warnings.length === 0) return null;
-  return (
-    <ul data-progress-warnings className="mb-4 list-disc space-y-1 ps-5 text-sm text-ink-soft">
-      {warnings.map((warning, index) => (
-        <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, names, about)}</li>
-      ))}
-    </ul>
-  );
-}
-
-/** The Requirements Files a Program can be chosen from: the ones this build could read. */
-const readableOf = (files: ListedRequirements[] | undefined | "loading"): ListedRequirements[] =>
-  Array.isArray(files) ? files.filter((entry) => entry.status === "read") : [];
-
-/** A Requirements File as the student picks it: its Program's name, and the file's own name. */
-function fileSaid(language: Language, entry: ListedRequirements): string {
-  return entry.status === "read"
-    ? `${localized(language, entry.program.name) ?? entry.program.id} (${entry.name})`
-    : entry.name;
-}
-
-/**
- * The screen when no Program is chosen: it says so, and offers the Requirements Files in the
- * Workspace to choose one from, with its Track. The listing is re-read when the Workspace changes,
- * so a file dropped into `requirements/` is offered without leaving the screen.
- *
- * It chooses one Program; once one is chosen, `ProgramsPanel` is where the list is changed.
- */
-function ProgramChooser({
-  language,
-  files,
-  disabled,
-  onChoose,
-}: {
-  language: Language;
-  files: ListedRequirements[] | undefined | "loading";
-  disabled: boolean;
-  onChoose: (programs: ProgramChoice[]) => void;
-}): React.JSX.Element {
-  const [file, setFile] = useState<string>("");
-  const [track, setTrack] = useState<string>("");
-
-  const readable = readableOf(files);
-  const chosen = readable.find((entry) => entry.name === file);
-
-  return (
-    <section data-program-chooser className="max-w-xl space-y-3">
-      <p>{t(language, "progressNoProgram")}</p>
-      {files === "loading" ? null : readable.length === 0 ? (
-        <p className="text-sm text-pencil">
-          {t(language, "progressNoRequirementsFiles")} <WorkspaceLink language={language} />
-        </p>
-      ) : (
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (file === "") return;
-            onChoose([track === "" ? { requirementsFile: file } : { requirementsFile: file, track }]);
-          }}
-        >
-          <label className="flex flex-col text-sm">
-            {t(language, "progressChooseProgram")}
-            <select
-              data-choose="file"
-              value={file}
-              onChange={(event) => {
-                setFile(event.target.value);
-                setTrack("");
-              }}
-              className="rounded-sm border border-rule bg-paper px-2 py-1"
-            >
-              <option value="">—</option>
-              {readable.map((entry) => (
-                <option key={entry.name} value={entry.name}>
-                  {fileSaid(language, entry)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {chosen?.status === "read" && chosen.tracks.length > 0 && (
-            <label className="flex flex-col text-sm">
-              {t(language, "progressChooseTrack")}
-              <select
-                data-choose="track"
-                value={track}
-                onChange={(event) => setTrack(event.target.value)}
-                className="rounded-sm border border-rule bg-paper px-2 py-1"
-              >
-                <option value="">{t(language, "progressNoTrack")}</option>
-                {chosen.tracks.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {localized(language, entry.name) ?? entry.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <button
-            type="submit"
-            data-choose="submit"
-            disabled={disabled || file === ""}
-            className="rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft disabled:opacity-50"
-          >
-            {t(language, "progressChoose")}
-          </button>
-        </form>
-      )}
-    </section>
-  );
-}
-
-/** The Semesters a Cohort can start in, in the order of the year. */
-const SEMESTERS = ["fall", "spring", "summer"] as const;
-const SEMESTER_STRING = {
-  fall: "semesterFall",
-  spring: "semesterSpring",
-  summer: "semesterSummer",
-} as const satisfies Record<(typeof SEMESTERS)[number], StringKey>;
-
-/** How many Academic Years back the Cohort form offers, before the one now. */
-const COHORT_YEARS_BACK = 15;
-
-/**
- * The student's Cohort (#331): what it is, and a form to set or clear it. An Academic Year is named
- * by the Gregorian year it ends in (`GLOSSARY.md`), which is not the year a student would type for
- * "the year I started", so the year is never typed as a bare number: it is chosen, and said, as the
- * span the Timetable shows (`2025-26`). The form starts from the Cohort the server holds, and
- * starts again whenever that changes.
- */
-function CohortForm({
-  language,
-  cohort,
-  disabled,
-  onCohort,
-}: {
-  language: Language;
-  cohort: Cohort;
-  disabled: boolean;
-  onCohort: (cohort: Cohort) => void;
-}): React.JSX.Element {
-  const now = academicYearOf(new Date());
-  const [year, setYear] = useState(String(cohort?.academicYear ?? now));
-  const [semester, setSemester] = useState<(typeof SEMESTERS)[number]>(cohort?.semester ?? "fall");
-  useEffect(() => {
-    setYear(String(cohort?.academicYear ?? academicYearOf(new Date())));
-    setSemester(cohort?.semester ?? "fall");
-  }, [cohort?.academicYear, cohort?.semester]);
-  // from next year back, and the one held even when it is further back than that
-  const years = Array.from({ length: COHORT_YEARS_BACK + 2 }, (_, back) => now + 1 - back);
-  if (cohort !== null && !years.includes(cohort.academicYear)) years.push(cohort.academicYear);
-  const yearSaid = (academicYear: number): string => t(language, "academicYear", academicYearSpan(academicYear));
-
-  return (
-    <form
-      data-cohort
-      aria-label={t(language, "progressCohort")}
-      className="mb-4 flex flex-wrap items-end gap-3 text-sm"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onCohort({ academicYear: Number(year), semester });
-      }}
-    >
-      <span className="self-center">
-        {t(language, "progressCohortIs")}{" "}
-        <span data-cohort-said className="font-semibold">
-          {cohort === null
-            ? t(language, "progressCohortNone")
-            : t(language, "progressCohortSaid", {
-                year: yearSaid(cohort.academicYear),
-                semester: t(language, SEMESTER_STRING[cohort.semester]),
-              })}
-        </span>
-      </span>
-      <label className="flex flex-col">
-        {t(language, "progressCohortYear")}
-        <select
-          data-cohort-year
-          value={year}
-          onChange={(event) => setYear(event.target.value)}
-          className="rounded-sm border border-rule bg-paper px-2 py-1"
-        >
-          {years.map((academicYear) => (
-            <option key={academicYear} value={String(academicYear)}>
-              {yearSaid(academicYear)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex flex-col">
-        {t(language, "progressCohortSemester")}
-        <select
-          data-cohort-semester
-          value={semester}
-          onChange={(event) => setSemester(event.target.value as (typeof SEMESTERS)[number])}
-          className="rounded-sm border border-rule bg-paper px-2 py-1"
-        >
-          {SEMESTERS.map((which) => (
-            <option key={which} value={which}>
-              {t(language, SEMESTER_STRING[which])}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="submit"
-        data-cohort-set
-        disabled={disabled}
-        className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-      >
-        {t(language, "progressCohortSet")}
-      </button>
-      {cohort === null ? null : (
-        <button
-          type="button"
-          data-cohort-clear
-          disabled={disabled}
-          onClick={() => onCohort(null)}
-          className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-        >
-          {t(language, "progressCohortClear")}
-        </button>
-      )}
-    </form>
-  );
-}
-
-/** A double major is two Programs; the panel offers no third. */
-const MOST_PROGRAMS = 2;
-
-/**
- * The student's Programs, one row each (#331): its Requirements File and its Track, each a select
- * whose change is the whole list sent again with that one entry changed, and a remove. Below the
- * rows, while there is room for one, a second Program to add.
- *
- * **What the student holds is always shown, even when it cannot be offered.** A file the Workspace
- * no longer holds, or a Track its file does not define, stays the select's value as an option that
- * says so, rather than the select falling back to the first offer and showing a choice nobody made.
- * The Warning about the row is drawn in it, beside the select that fixes it and the remove.
- *
- * `onPrograms` is the only thing a row does, so the same panel drafts a what-if (#289) when its
- * caller keeps the list instead of saving it.
- */
-function ProgramsPanel({
-  language,
-  programs,
-  files,
-  warnings,
-  names,
-  disabled,
-  keepOne = false,
-  onPrograms,
-}: {
-  language: Language;
-  programs: ProgramChoice[];
-  files: ListedRequirements[] | undefined | "loading";
-  warnings: readonly ProgramsWarning[];
-  names: Names;
-  disabled: boolean;
-  /** A what-if is of some Programs: its last one is changed, never removed. */
-  keepOne?: boolean;
-  onPrograms: (programs: ProgramChoice[]) => void;
-}): React.JSX.Element {
-  const [adding, setAdding] = useState("");
-  const readable = readableOf(files);
-  const replaced = (index: number, program: ProgramChoice): ProgramChoice[] =>
-    programs.map((held, at) => (at === index ? program : held));
-
-  return (
-    <section data-programs className="mb-6 max-w-3xl space-y-2 text-sm">
-      <h2 className="text-base font-semibold">{t(language, "progressProgramsHeading")}</h2>
-      <ul className="space-y-2">
-        {programs.map((program, index) => {
-          const listed = readable.find((entry) => entry.name === program.requirementsFile);
-          const tracks = listed?.status === "read" ? listed.tracks : [];
-          const trackHeld = program.track !== undefined && !tracks.some((track) => track.id === program.track);
-          const mine = warnings.filter((warning) => "index" in warning && warning.index === index);
-          return (
-            <li key={index} data-program-row={index} className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col">
-                {t(language, "progressChooseProgram")}
-                <select
-                  data-program-file={index}
-                  value={program.requirementsFile}
-                  disabled={disabled}
-                  // another file is another rule set: its Tracks are not this one's
-                  onChange={(event) => onPrograms(replaced(index, { requirementsFile: event.target.value }))}
-                  className="rounded-sm border border-rule bg-paper px-2 py-1"
-                >
-                  {listed === undefined && (
-                    <option value={program.requirementsFile}>
-                      {t(language, "progressFileNotOffered", { file: program.requirementsFile })}
-                    </option>
-                  )}
-                  {readable.map((entry) => (
-                    <option key={entry.name} value={entry.name}>
-                      {fileSaid(language, entry)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {listed !== undefined && (tracks.length > 0 || trackHeld) && (
-                <label className="flex flex-col">
-                  {t(language, "progressChooseTrack")}
-                  <select
-                    data-program-track={index}
-                    value={program.track ?? ""}
-                    disabled={disabled}
-                    onChange={(event) =>
-                      onPrograms(
-                        replaced(
-                          index,
-                          event.target.value === ""
-                            ? { requirementsFile: program.requirementsFile }
-                            : { requirementsFile: program.requirementsFile, track: event.target.value },
-                        ),
-                      )
-                    }
-                    className="rounded-sm border border-rule bg-paper px-2 py-1"
-                  >
-                    <option value="">{t(language, "progressNoTrack")}</option>
-                    {trackHeld && (
-                      <option value={program.track}>
-                        {t(language, "progressTrackNotOffered", { track: program.track ?? "" })}
-                      </option>
-                    )}
-                    {tracks.map((track) => (
-                      <option key={track.id} value={track.id}>
-                        {localized(language, track.name) ?? track.id}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <button
-                type="button"
-                data-program-remove={index}
-                disabled={disabled || (keepOne && programs.length === 1)}
-                onClick={() => onPrograms(programs.filter((_, at) => at !== index))}
-                className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-              >
-                {t(language, "progressRemoveProgram")}
-              </button>
-              {mine.length === 0 ? null : (
-                <ul data-program-warnings={index} className="basis-full list-disc ps-5 text-ink-soft">
-                  {mine.map((warning, at) => (
-                    <li key={`${warning.kind}:${at}`}>{warningSaid(language, warning, names)}</li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {programs.length < MOST_PROGRAMS && readable.length > 0 && (
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (adding === "") return;
-            onPrograms([...programs, { requirementsFile: adding }]);
-            setAdding("");
-          }}
-        >
-          <label className="flex flex-col">
-            {t(language, "progressAddProgram")}
-            <select
-              data-program-add
-              value={adding}
-              onChange={(event) => setAdding(event.target.value)}
-              className="rounded-sm border border-rule bg-paper px-2 py-1"
-            >
-              <option value="">—</option>
-              {readable.map((entry) => (
-                <option key={entry.name} value={entry.name}>
-                  {fileSaid(language, entry)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="submit"
-            data-program-add-submit
-            disabled={disabled || adding === ""}
-            className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-          >
-            {t(language, "progressAdd")}
-          </button>
-        </form>
-      )}
-    </section>
-  );
-}
-
-/** The numbers a node shows in one lens: credits of needed, k of N, or a cap's use. */
-function numbersSaid(language: Language, evaluation: EvaluatedRequirement["completed"]): string | undefined {
-  if (evaluation.credits !== undefined) {
-    return t(language, "progressCredits", { counted: evaluation.credits.counted, needed: evaluation.credits.needed });
-  }
-  if (evaluation.met !== undefined) {
-    return t(language, "progressMet", { count: evaluation.met.count, needed: evaluation.met.needed });
-  }
-  if (evaluation.capped !== undefined) {
-    return t(language, "progressCapped", { counted: evaluation.capped.counted, max: evaluation.capped.max });
-  }
-  return undefined;
-}
-
-/**
- * One Program: its tree, navigable as a tree (`role="tree"`, one tab stop, arrow keys move between
- * nodes), and below it the student's Courses, each with where it can be pinned.
- */
-function ProgramTree({
-  language,
-  program,
-  names,
-  lens,
-  disabled,
-  readOnly = false,
-  mark,
-  onPin,
-  onUnpin,
-  onTick,
-}: {
-  language: Language;
-  program: EvaluatedProgram;
-  names: Names;
-  lens: Lens;
-  disabled: boolean;
-  /** A what-if's tree (#289): shown, and nothing on it edits, so the Courses' Pin controls go. */
-  readOnly?: boolean;
-  /** What marks the heading as not the student's real Progress, when it is not. */
-  mark?: string;
-  onPin: (courseNumber: string, requirementId: string) => void;
-  onUnpin: (courseNumber: string, requirementId: string) => void;
-  onTick: (requirementId: string, ticked: boolean) => void;
-}): React.JSX.Element {
-  const rows = walk(program.progress.requirements);
-  const [focused, setFocused] = useState(0);
-  const items = useRef<(HTMLLIElement | null)[]>([]);
-  const pinned = (courseNumber: string, requirementId: string): boolean =>
-    program.pins.some((pin) => pin.courseNumber === courseNumber && pin.requirementId === requirementId);
-  const title = localized(language, program.program.name) ?? program.program.id;
-
-  const move = (to: number): void => {
-    const next = Math.max(0, Math.min(rows.length - 1, to));
-    setFocused(next);
-    items.current[next]?.focus();
-  };
-
-  return (
-    <section data-program={program.requirementsFile} className="mb-8">
-      <h2 className="text-base font-semibold">
-        {mark === undefined ? null : (
-          <span data-what-if-mark className="me-2 rounded-xs border border-dashed border-ink-soft px-1 text-sm font-normal">
-            {mark}
-          </span>
-        )}
-        {title}
-        <span className="ms-2 text-sm font-normal text-pencil">
-          {t(language, STATUS_STRING[program.progress.status[lens]])} ·{" "}
-          {t(language, "progressTotalCredits", { credits: program.progress.totalCredits[lens] })}
-        </span>
-      </h2>
-      <Warnings language={language} warnings={program.progress.warnings} names={names} about={program.requirementsFile} />
-      <ul
-        role="tree"
-        aria-label={title}
-        className="mt-2 space-y-1"
-        onKeyDown={(event) => {
-          if (event.target instanceof HTMLInputElement) return;
-          if (event.key === "ArrowDown") move(focused + 1);
-          else if (event.key === "ArrowUp") move(focused - 1);
-          else if (event.key === "Home") move(0);
-          else if (event.key === "End") move(rows.length - 1);
-          else return;
-          event.preventDefault();
-        }}
-      >
-        {rows.map(({ node, level }, index) => {
-          const evaluation = node[lens];
-          const numbers = numbersSaid(language, evaluation);
-          const title = names.requirement(node.id, program.requirementsFile);
-          // a Requirement titled by its Course does not say that Course again, unless to mark it pinned
-          const listed =
-            node.children.length > 0
-              ? []
-              : evaluation.courses.filter((course) => pinned(course, node.id) || names.course(course) !== title);
-          return (
-            <li
-              key={node.id}
-              ref={(element) => {
-                items.current[index] = element;
-              }}
-              role="treeitem"
-              aria-level={level}
-              aria-selected={focused === index}
-              tabIndex={focused === index ? 0 : -1}
-              onFocus={() => setFocused(index)}
-              data-requirement={node.id}
-              data-status={evaluation.status}
-              style={{ paddingInlineStart: `${(level - 1) * 1.25}rem` }}
-              className="rounded-xs py-1"
-            >
-              <span className="flex flex-wrap items-baseline gap-x-2">
-                <span
-                  data-status-badge
-                  className={
-                    evaluation.status === "satisfied"
-                      ? "font-semibold text-ink"
-                      : evaluation.status === "partial"
-                        ? "text-ink-soft"
-                        : "text-pencil"
-                  }
-                >
-                  {t(language, STATUS_STRING[evaluation.status])}
-                </span>
-                <span data-requirement-title>{title}</span>
-                {numbers === undefined ? null : <span className="text-sm text-pencil">{numbers}</span>}
-              </span>
-              {node.kind === "manual" && (
-                <span className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-ink-soft">{localized(language, node.text)}</span>
-                  <label className="flex items-center gap-1">
-                    <input
-                      type="checkbox"
-                      data-tick={node.id}
-                      checked={node.ticked === true}
-                      disabled={disabled}
-                      onChange={(event) => onTick(node.id, event.target.checked)}
-                    />
-                    {t(language, "progressTicked")}
-                  </label>
-                </span>
-              )}
-              {listed.length > 0 && (
-                <span className="mt-1 flex flex-wrap gap-1 text-sm">
-                  {listed.map((course) => (
-                    <span
-                      key={course}
-                      data-course={course}
-                      data-pinned={pinned(course, node.id) ? "true" : undefined}
-                      className="rounded-xs border border-rule bg-paper px-2"
-                    >
-                      {names.course(course)}
-                      {pinned(course, node.id) ? ` · ${t(language, "progressPinned")}` : ""}
-                    </span>
-                  ))}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-
-      {readOnly ? null : (
-        <>
-          <h3 className="mt-4 text-sm font-semibold">{t(language, "progressCoursesHeading")}</h3>
-          <ul className="mt-1 space-y-1 text-sm">
-            {program.candidates.map(({ courseNumber, requirementIds }) => {
-              const pin = program.pins.find((held) => held.courseNumber === courseNumber);
-              return (
-                <li key={courseNumber} data-candidates={courseNumber} className="flex flex-wrap items-center gap-2">
-                  <span>{names.course(courseNumber)}</span>
-                  {requirementIds.length === 0 ? (
-                    <span className="text-pencil">{t(language, "progressNowhereToPin")}</span>
-                  ) : (
-                    <label className="flex items-center gap-1">
-                      {t(language, "progressPinTo")}
-                      <select
-                        data-pin-course={courseNumber}
-                        value={pin?.requirementId ?? ""}
-                        disabled={disabled}
-                        onChange={(event) => {
-                          // "decided for you" is the Pin taken away, so the solver decides again
-                          if (event.target.value !== "") onPin(courseNumber, event.target.value);
-                          else if (pin !== undefined) onUnpin(courseNumber, pin.requirementId);
-                        }}
-                        className="rounded-sm border border-rule bg-paper px-2 py-0.5"
-                      >
-                        <option value="">{t(language, "progressSolverDecides")}</option>
-                        {requirementIds.map((id) => (
-                          <option key={id} value={id}>
-                            {names.requirement(id, program.requirementsFile)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {pin !== undefined && (
-                    <button
-                      type="button"
-                      data-unpin={courseNumber}
-                      disabled={disabled}
-                      onClick={() => onUnpin(courseNumber, pin.requirementId)}
-                      className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-                    >
-                      {t(language, "progressUnpin")}
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </section>
-  );
 }
 
 /** The Progress screen's entry in the registry: after the Timetable, at `/progress`. */

@@ -1,8 +1,8 @@
 /// <reference types="@vitest/browser-playwright" />
 /**
- * The Progress screen as a student meets it (#288): the Requirement tree with each node's status
- * and numbers, the lens toggle, Pinning and unpinning a Course, ticking a Manual Requirement, the
- * state with no Program chosen, Warnings, and the tree navigable from the keyboard. A browser,
+ * The Progress screen as a student meets it (#288, #483): the credits, the Requirements by where they
+ * stand and what is inside each, Pinning and unpinning a Course, ticking a Manual Requirement, the
+ * state with no Program chosen, Warnings, "Change" and its what-if, and the keyboard. A browser,
  * because what is under test is a click, a key, a request and a re-render.
  *
  * The API is a fake `fetch` that keeps the Pins and ticks it was sent and answers with Progress
@@ -53,6 +53,12 @@ let stateWarnings: unknown[];
 let introUnnamed: boolean;
 /** While set, both files are of one Program, as two Cohorts' files are. */
 let sameNames: boolean;
+/** The credits each Program's file asks for, in order; one with none is left out (#483). */
+let degreeCredits: (number | undefined)[];
+/** While set, the file has a Requirement of three Courses: one done, one not chosen, one planned. */
+let nested: boolean;
+/** While set, the Attempt of 89-110 was made under its old number. */
+let renumbered: boolean;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -102,6 +108,28 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       projected: evaluation(ticked ? "satisfied" : "missing", []),
       children: [],
     },
+    ...(nested
+      ? [
+          {
+            id: "core",
+            kind: "allOf",
+            name: { he: "ליבה", en: "Core" },
+            completed: evaluation("partial", ["89-201"], { met: { count: 1, needed: 3 } }),
+            projected: evaluation("partial", ["89-201", "89-203"], { met: { count: 2, needed: 3 } }),
+            children: [
+              ["first", ["89-201"], ["89-201"]] as const,
+              ["second", [], []] as const,
+              ["third", [], ["89-203"]] as const,
+            ].map(([id, completed, projected]) => ({
+              id,
+              kind: "course",
+              completed: evaluation(completed.length > 0 ? "satisfied" : "missing", [...completed]),
+              projected: evaluation(projected.length > 0 ? "satisfied" : "missing", [...projected]),
+              children: [],
+            })),
+          },
+        ]
+      : []),
     ...(track === "ai"
       ? [
           {
@@ -117,7 +145,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
   ];
   return {
     cohort,
-    programs: of.map(({ requirementsFile, track }) => {
+    programs: of.map(({ requirementsFile, track }, index) => {
       const named = { requirementsFile, ...(track === undefined ? {} : { track }) };
       if (!KNOWN_FILES.includes(requirementsFile) || (real && unreadableInReal.includes(requirementsFile))) {
         return { ...named, status: "missing" };
@@ -130,11 +158,12 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
           requirements: tree(track),
           status: { completed: "partial", projected: ticked ? "satisfied" : "partial" },
           totalCredits: { completed: 5, projected: 11 },
+          ...(degreeCredits[index] === undefined ? {} : { degreeCredits: degreeCredits[index] }),
           warnings: [{ kind: "course-unknown", courseNumber: "10-001" }],
         },
         pins,
         candidates: [
-          { courseNumber: "89-110", requirementIds: ["intro", "electives"] },
+          { requirementIds: ["intro", "electives"], ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
           { courseNumber: "89-320", requirementIds: ["electives"] },
           { courseNumber: "10-001", requirementIds: [] },
         ],
@@ -185,6 +214,9 @@ beforeEach(() => {
   stateWarnings = [];
   introUnnamed = false;
   sameNames = false;
+  degreeCredits = [];
+  nested = false;
+  renumbered = false;
   ROOT.lang = "en";
   ROOT.dir = "ltr";
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -320,14 +352,33 @@ async function mount(language: Language = "en", workspaceChanges = 0): Promise<H
   return host;
 }
 
-const treeItem = (mounted: HTMLElement, id: string): HTMLElement => {
-  const found = mounted.querySelector<HTMLElement>(`[role="treeitem"][data-requirement="${id}"]`);
-  if (found === null) throw new Error(`the tree has no node ${id}`);
+const requirement = (mounted: HTMLElement, id: string): HTMLElement => {
+  const found = mounted.querySelector<HTMLElement>(`[data-requirement="${id}"]`);
+  if (found === null) throw new Error(`the screen has no Requirement ${id}`);
   return found;
 };
 
+/** Opens the row of a top-level Requirement, as a click on it does. */
+async function openRow(mounted: HTMLElement, id: string): Promise<HTMLElement> {
+  requirement(mounted, id).querySelector("summary")!.click();
+  await vi.waitFor(() => expect(requirement(mounted, id).hasAttribute("open")).toBe(true));
+  return requirement(mounted, id);
+}
+
+const panel = (mounted: HTMLElement): HTMLElement | null => mounted.querySelector<HTMLElement>("[data-change-panel]");
+
+/** Opens "Change", which holds the Programs, the Cohort and the what-if. */
+async function openChange(mounted: HTMLElement): Promise<HTMLElement> {
+  mounted.querySelector<HTMLButtonElement>("button[data-change]")!.click();
+  return vi.waitFor(() => {
+    const opened = panel(mounted);
+    if (opened === null) throw new Error("Change did not open");
+    return opened;
+  });
+}
+
 async function served(mounted: HTMLElement): Promise<void> {
-  await vi.waitFor(() => treeItem(mounted, "intro"));
+  await vi.waitFor(() => requirement(mounted, "intro"));
 }
 
 /** A name as a sentence holds it: isolated from the direction around it. */
@@ -335,42 +386,85 @@ const isolated = (name: string): string => `\u2068${name}\u2069`;
 
 const lastSent = (pathname: string) => [...sent].reverse().find((request) => request.pathname === pathname);
 
-it("draws each Requirement with its status and numbers, in the completed lens first", async () => {
+/** The Requirements in a section, by id, in the order drawn. */
+const inSection = (mounted: HTMLElement, section: string): (string | undefined)[] =>
+  [...mounted.querySelectorAll<HTMLElement>(`[data-section="${section}"] details[data-requirement]`)].map(
+    (row) => row.dataset.requirement,
+  );
+
+const sections = (mounted: HTMLElement): (string | undefined)[] =>
+  [...mounted.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.dataset.section);
+
+it("says the credits first, then the Requirements by where they stand, then the Courses that count toward none", async () => {
+  degreeCredits = [20];
   const mounted = await mount();
   await served(mounted);
 
-  expect(treeItem(mounted, "intro").dataset.status).toBe("satisfied");
-  expect(treeItem(mounted, "intro").textContent).toContain(t("en", "progressSatisfied"));
-  expect(treeItem(mounted, "intro").textContent).toContain("89-110");
-  expect(treeItem(mounted, "electives").dataset.status).toBe("missing");
-  expect(treeItem(mounted, "electives").textContent).toContain(
-    t("en", "progressCredits", { counted: 0, needed: 6 }),
-  );
-  expect(mounted.textContent).toContain("Computer Science");
-  expect(mounted.textContent).toContain(t("en", "progressTotalCredits", { credits: 5 }));
+  expect(mounted.querySelector("h1[data-credits]")!.textContent).toBe(t("en", "progressDone", { done: 5, total: 20 }));
+  expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAhead", { planned: 6, left: 9 }));
+  expect(sections(mounted)).toEqual(["missing", "planned", "done", "nowhere"]);
+  expect(inSection(mounted, "missing")).toEqual(["hebrew"]);
+  expect(inSection(mounted, "planned")).toEqual(["electives"]);
+  expect(inSection(mounted, "done")).toEqual(["intro"]);
+  const nowhere = mounted.querySelector<HTMLElement>('[data-section="nowhere"]')!;
+  expect(nowhere.textContent).toContain(t("en", "progressNowhere"));
+  expect([...nowhere.querySelectorAll<HTMLElement>("[data-course]")].map((one) => one.dataset.course)).toEqual(["10-001"]);
+  expect(mounted.querySelector("[data-chosen]")!.textContent).toContain("Computer Science");
 });
 
-it("toggles to the lens of the Plan holding, and back", async () => {
+/** The two parts of a Program's bar, as shares of it. */
+const shares = (program: Element): string[] =>
+  [...program.querySelectorAll<HTMLElement>("[data-credits-bar] i")].map((part) => part.style.width);
+
+it("draws one bar per Program of a double major, never one for both, and none for a Program with no total", async () => {
+  programs = [{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }];
+  degreeCredits = [20, 50];
   const mounted = await mount();
   await served(mounted);
-  const projected = mounted.querySelector<HTMLButtonElement>('button[data-lens="projected"]')!;
-  expect(projected.getAttribute("aria-pressed")).toBe("false");
+  const drawn = () => [...mounted.querySelectorAll("[data-program]")];
+  expect(drawn().map((program) => program.getAttribute("data-program"))).toEqual(["cs-2027", "math-2027"]);
+  expect(drawn().map(shares)).toEqual([
+    ["25%", "30%"],
+    ["10%", "12%"],
+  ]);
+  // done and planned read apart, and the bar has a height and a width to be seen in
+  const [done, planned] = [...drawn()[0]!.querySelectorAll("[data-credits-bar] i")];
+  expect(getComputedStyle(done!).backgroundColor).not.toBe(getComputedStyle(planned!).backgroundColor);
+  expect(done!.getBoundingClientRect().height).toBeGreaterThan(5);
+  expect(done!.getBoundingClientRect().width).toBeGreaterThan(20);
 
-  projected.click();
+  degreeCredits = [20, undefined];
+  await mount("en", 1);
+  await vi.waitFor(() => expect(mounted.querySelectorAll("[data-credits-bar]")).toHaveLength(1));
+  const math = drawn()[1]!;
+  expect(math.querySelector("[data-credits-bar]")).toBeNull();
+  expect(math.querySelector("[data-credits]")!.textContent).toBe(t("en", "progressDoneNoTotal", { done: 5 }));
+  expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAheadNoTotal", { planned: 6 }));
+});
 
-  await vi.waitFor(() => {
-    if (treeItem(mounted, "electives").dataset.status !== "satisfied") throw new Error("the lens did not change");
-  });
-  expect(projected.getAttribute("aria-pressed")).toBe("true");
-  expect(treeItem(mounted, "electives").textContent).toContain(
-    t("en", "progressCredits", { counted: 6, needed: 6 }),
+it("opens a Requirement to what is inside it, in the file's order, with what is left said", async () => {
+  nested = true;
+  const mounted = await mount();
+  await served(mounted);
+  const core = requirement(mounted, "core");
+  expect(core.querySelector("[data-standing-said]")!.textContent).toBe(t("en", "progressLeftCoursesOne", { left: 1 }));
+  const child = core.querySelector<HTMLElement>('[data-requirement="first"]')!;
+  expect(child.checkVisibility()).toBe(false);
+
+  await openRow(mounted, "core");
+
+  expect(child.checkVisibility()).toBe(true);
+  // by the file, and not by where each stands
+  expect([...core.querySelectorAll<HTMLElement>("[data-requirement]")].map((one) => [one.dataset.requirement, one.dataset.standing])).toEqual([
+    ["first", "done"],
+    ["second", "missing"],
+    ["third", "planned"],
+  ]);
+  expect(core.querySelector("[data-numbers]")!.textContent).toBe(
+    t("en", "progressMorePlanned", { said: t("en", "progressMet", { count: 1, needed: 3 }), planned: 1 }),
   );
-  expect(mounted.textContent).toContain(t("en", "progressTotalCredits", { credits: 11 }));
-
-  mounted.querySelector<HTMLButtonElement>('button[data-lens="completed"]')!.click();
-  await vi.waitFor(() => {
-    if (treeItem(mounted, "electives").dataset.status !== "missing") throw new Error("the lens did not change back");
-  });
+  expect(child.textContent).toContain(t("en", "progressCourseDone"));
+  expect(core.querySelector('[data-requirement="third"]')!.textContent).toContain(t("en", "progressCoursePlanned"));
 });
 
 it("pins a Course to another Requirement it can count toward, and marks it pinned", async () => {
@@ -384,43 +478,28 @@ it("pins a Course to another Requirement it can count toward, and marks it pinne
   select.dispatchEvent(new Event("change", { bubbles: true }));
 
   await vi.waitFor(() => {
-    const chip = treeItem(mounted, "electives").querySelector('[data-course="89-110"]');
-    if (chip?.getAttribute("data-pinned") !== "true") throw new Error("the Pin was not drawn");
+    const pin = requirement(mounted, "electives").querySelector('[data-course="89-110"] select');
+    if (pin?.getAttribute("data-pinned") !== "true") throw new Error("the Pin was not drawn");
   });
   expect(lastSent("/api/progress/pins")).toEqual({
     method: "POST",
     pathname: "/api/progress/pins",
     body: { courseNumber: "89-110", requirementsFile: "cs-2027", requirementId: "electives", basedOn: "v1" },
   });
-  expect(treeItem(mounted, "electives").textContent).toContain(t("en", "progressPinned"));
-});
-
-it("removes a Pin, so the solver decides again", async () => {
-  pins = [{ courseNumber: "89-110", requirementId: "electives" }];
-  const mounted = await mount();
-  await served(mounted);
-
-  mounted.querySelector<HTMLButtonElement>('button[data-unpin="89-110"]')!.click();
-
-  await vi.waitFor(() => {
-    if (mounted.querySelector('button[data-unpin="89-110"]') !== null) throw new Error("still pinned");
-  });
-  expect(lastSent("/api/progress/pins")).toMatchObject({
-    method: "DELETE",
-    body: { courseNumber: "89-110", requirementsFile: "cs-2027", requirementId: "electives" },
-  });
-  expect(treeItem(mounted, "intro").textContent).toContain("89-110");
+  expect(mounted.querySelector<HTMLSelectElement>('select[data-pin-course="89-110"]')!.value).toBe("electives");
+  // a Course with one place to count in and no Pin has nothing to decide
+  expect(mounted.querySelector('select[data-pin-course="89-320"]')).toBeNull();
 });
 
 it("ticks a Manual Requirement, showing its own text, and unticks it", async () => {
   const mounted = await mount();
   await served(mounted);
-  expect(treeItem(mounted, "hebrew").textContent).toContain("Pass the expression exam");
+  expect(requirement(mounted, "hebrew").textContent).toContain("Pass the expression exam");
   const box = (): HTMLInputElement => mounted.querySelector<HTMLInputElement>('input[data-tick="hebrew"]')!;
 
   box().click();
   await vi.waitFor(() => {
-    if (!box().checked || treeItem(mounted, "hebrew").dataset.status !== "satisfied") {
+    if (!box().checked || requirement(mounted, "hebrew").dataset.standing !== "done") {
       throw new Error("the tick was not drawn");
     }
   });
@@ -475,7 +554,9 @@ it("shows both Programs of a double major", async () => {
   await served(mounted);
 
   expect(mounted.querySelectorAll("[data-program]")).toHaveLength(2);
-  expect(mounted.querySelectorAll('[role="tree"]')).toHaveLength(2);
+  // each under its own name, and a Course the other Program could take can be pinned in either
+  expect(mounted.querySelector('[data-program="math-2027"]')!.textContent).toContain("Mathematics");
+  expect(mounted.querySelectorAll('select[data-pin-course="89-320"]')).toHaveLength(2);
 });
 
 it("shows the Warnings and a solver that stopped early, and blocks nothing", async () => {
@@ -529,7 +610,7 @@ it("reads the screen again when a tick may have been saved and its revision coul
     }
   });
   await vi.waitFor(() => {
-    if (!box().checked || treeItem(mounted, "hebrew").dataset.status !== "satisfied") {
+    if (!box().checked || requirement(mounted, "hebrew").dataset.standing !== "done") {
       throw new Error("the screen did not read the landed tick again");
     }
   });
@@ -551,7 +632,8 @@ function holdReads(): () => void {
   };
 }
 
-const said = (mounted: HTMLElement): string => mounted.querySelector('[role="status"]')?.textContent ?? "";
+const said = (mounted: HTMLElement): string =>
+  [...mounted.querySelectorAll('[role="status"]')].map((region) => region.textContent).join(" ");
 const realReads = () => sent.filter((request) => request.pathname === "/api/progress").length;
 
 /**
@@ -625,36 +707,50 @@ it("releases the controls when the re-read after a spent revision is not served"
   expect(lastSent("/api/progress/ticks")).toMatchObject({ method: "POST", body: { basedOn: "v2" } });
 });
 
-it("moves between the nodes of the tree with the arrow keys", async () => {
+it("opens a Requirement and pins from the keyboard, and keeps the place after the save", async () => {
   const mounted = await mount();
   await served(mounted);
-  const first = treeItem(mounted, "intro");
-  // one tab stop for the whole tree, on the first node
-  expect(first.tabIndex).toBe(0);
-  expect(treeItem(mounted, "electives").tabIndex).toBe(-1);
-  first.focus();
+  const summary = requirement(mounted, "hebrew").querySelector("summary")!;
+  summary.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(requirement(mounted, "hebrew").hasAttribute("open")).toBe(true));
+  await userEvent.tab();
+  const box = () => mounted.querySelector<HTMLInputElement>('input[data-tick="hebrew"]')!;
+  expect(document.activeElement).toBe(box());
 
-  await userEvent.keyboard("{ArrowDown}");
-  expect(document.activeElement).toBe(treeItem(mounted, "electives"));
-  await userEvent.keyboard("{End}");
-  expect(document.activeElement).toBe(treeItem(mounted, "hebrew"));
-  await userEvent.keyboard("{Home}");
-  expect(document.activeElement).toBe(treeItem(mounted, "intro"));
-  expect(treeItem(mounted, "intro").getAttribute("aria-level")).toBe("1");
+  await userEvent.keyboard(" ");
+
+  // ticked, it is in another section, still open and still under the focus
+  await vi.waitFor(() => expect(inSection(mounted, "done")).toContain("hebrew"));
+  await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+  expect(box().checkVisibility()).toBe(true);
+});
+
+it("puts the focus on the row a Course was pinned away from", async () => {
+  const mounted = await mount();
+  await served(mounted);
+  await openRow(mounted, "intro");
+  const select = mounted.querySelector<HTMLSelectElement>('select[data-pin-course="89-110"]')!;
+  select.focus();
+
+  choose(select, "electives");
+
+  await vi.waitFor(() => expect(requirement(mounted, "electives").querySelector('[data-course="89-110"]')).not.toBeNull());
+  await vi.waitFor(() => expect(document.activeElement).toBe(requirement(mounted, "intro").querySelector("summary")));
 });
 
 it("speaks Hebrew right to left, with the Requirement names from the file in Hebrew", async () => {
+  degreeCredits = [20];
   const mounted = await mount("he");
   await served(mounted);
 
   expect(mounted.firstElementChild?.getAttribute("dir")).toBe("rtl");
-  expect(treeItem(mounted, "intro").textContent).toContain("מבוא");
-  expect(treeItem(mounted, "intro").textContent).toContain(t("he", "progressSatisfied"));
+  expect(requirement(mounted, "intro").textContent).toContain("מבוא");
+  expect(mounted.querySelector('[data-section="done"]')!.textContent).toContain(t("he", "progressAllDone"));
   expect(mounted.textContent).toContain("מדעי המחשב");
-  const lens = mounted.querySelector<HTMLButtonElement>('button[data-lens="completed"]')!;
-  const projected = mounted.querySelector<HTMLButtonElement>('button[data-lens="projected"]')!;
-  // the first lens sits at the start, which is the right in Hebrew
-  expect(lens.getBoundingClientRect().left).toBeGreaterThan(projected.getBoundingClientRect().left);
+  // the bar fills from the start, which is the right in Hebrew
+  const [done, planned] = [...mounted.querySelectorAll("[data-credits-bar] i")];
+  expect(done!.getBoundingClientRect().left).toBeGreaterThan(planned!.getBoundingClientRect().left);
 });
 
 it("reads Progress again when the Workspace changes, from another tab or an editor", async () => {
@@ -666,7 +762,7 @@ it("reads Progress again when the Workspace changes, from another tab or an edit
   await mount("en", 1);
 
   await vi.waitFor(() => {
-    if (treeItem(mounted, "hebrew").dataset.status !== "satisfied") throw new Error("not read again");
+    if (requirement(mounted, "hebrew").dataset.standing !== "done") throw new Error("not read again");
   });
   expect(sent.filter((request) => request.pathname === "/api/progress").length).toBe(reads + 1);
 });
@@ -728,8 +824,9 @@ it("puts the Pin back in the solver's hands when \"decided for you\" is chosen",
   select.dispatchEvent(new Event("change", { bubbles: true }));
 
   await vi.waitFor(() => {
-    if (mounted.querySelector('button[data-unpin="89-110"]') !== null) throw new Error("still pinned");
+    if (mounted.querySelector("select[data-pinned]") !== null) throw new Error("still pinned");
   });
+  expect(requirement(mounted, "intro").textContent).toContain("89-110");
   expect(lastSent("/api/progress/pins")).toMatchObject({
     method: "DELETE",
     body: { courseNumber: "89-110", requirementsFile: "cs-2027", requirementId: "electives" },
@@ -790,6 +887,7 @@ async function readAfter(pathname: string): Promise<void> {
 it("changes a Program's Track, sending the whole list to the Programs route", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openChange(mounted);
   const track = await found<HTMLSelectElement>(mounted, 'select[data-program-track="0"]');
   expect([...track.options].map((option) => option.value)).toEqual(["", "ai"]);
 
@@ -812,6 +910,7 @@ it("changes a Program's file, and the Track of the old file goes with it", async
   programs = [{ requirementsFile: "cs-2027", track: "ai" }];
   const mounted = await mount();
   await served(mounted);
+  await openChange(mounted);
   const file = await found<HTMLSelectElement>(mounted, 'select[data-program-file="0"]');
   expect(file.value).toBe("cs-2027");
   // only Requirements Files this build could read are offered
@@ -829,6 +928,7 @@ it("changes a Program's file, and the Track of the old file goes with it", async
 it("adds a double major's second Program, and removes it", async () => {
   const mounted = await mount();
   await served(mounted);
+  await openChange(mounted);
 
   choose(await found<HTMLSelectElement>(mounted, "select[data-program-add]"), "math-2027");
   (await found<HTMLButtonElement>(mounted, "button[data-program-add-submit]")).click();
@@ -856,58 +956,60 @@ it("adds a double major's second Program, and removes it", async () => {
   });
 });
 
-it("sets the Cohort, says it, and clears it", async () => {
+it("sets the Cohort with each choice, says it, and clears it", async () => {
   const mounted = await mount();
   await served(mounted);
-  expect((await found(mounted, "[data-cohort-said]")).textContent).toBe(t("en", "progressCohortNone"));
-  expect(mounted.querySelector("button[data-cohort-clear]")).toBeNull();
+  const cohortSaid = () => mounted.querySelector("[data-chosen]")!.textContent;
+  expect(cohortSaid()).toContain(t("en", "progressCohortNone"));
+  await openChange(mounted);
 
-  const year = await found<HTMLSelectElement>(mounted, "select[data-cohort-year]");
+  const year = () => mounted.querySelector<HTMLSelectElement>("select[data-cohort-year]")!;
+  const semester = () => mounted.querySelector<HTMLSelectElement>("select[data-cohort-semester]")!;
   // the Academic Year is offered as the span it is, never as a bare year to guess the meaning of
-  expect(year.querySelector('option[value="2026"]')?.textContent).toBe(
-    t("en", "academicYear", { first: "2025", second: "26" }),
-  );
-  choose(year, "2026");
-  choose(await found<HTMLSelectElement>(mounted, "select[data-cohort-semester]"), "spring");
-  (await found<HTMLButtonElement>(mounted, "button[data-cohort-set]")).click();
-
-  await readAfter("/api/cohort");
+  expect(year().querySelector('option[value="2026"]')?.textContent).toBe(t("en", "academicYear", { first: "2025", second: "26" }));
+  // a Semester of no year is no Cohort
+  expect(semester().disabled).toBe(true);
+  choose(year(), "2026");
+  await vi.waitFor(() => expect(semester().disabled).toBe(false));
   expect(lastSent("/api/cohort")).toEqual({
     method: "PUT",
     pathname: "/api/cohort",
-    body: { cohort: { academicYear: 2026, semester: "spring" }, basedOn: "v1" },
+    body: { cohort: { academicYear: 2026, semester: "fall" }, basedOn: "v1" },
   });
-  await vi.waitFor(() => {
-    const said = mounted.querySelector("[data-cohort-said]")?.textContent;
-    if (
-      said !==
+
+  choose(semester(), "spring");
+  await vi.waitFor(() =>
+    expect(cohortSaid()).toContain(
       t("en", "progressCohortSaid", {
         year: t("en", "academicYear", { first: "2025", second: "26" }),
         semester: t("en", "semesterSpring"),
-      })
-    ) {
-      throw new Error(`the Cohort said ${said}`);
-    }
-  });
+      }),
+    ),
+  );
+  expect(lastSent("/api/cohort")?.body).toEqual({ cohort: { academicYear: 2026, semester: "spring" }, basedOn: "v2" });
 
-  const clear = await found<HTMLButtonElement>(mounted, "button[data-cohort-clear]");
-  await vi.waitFor(() => {
-    if (clear.disabled) throw new Error("still sending");
-  });
-  clear.click();
+  await vi.waitFor(() => expect(year().disabled).toBe(false));
+  choose(year(), "");
+  await vi.waitFor(() => expect(cohortSaid()).toContain(t("en", "progressCohortNone")));
+  expect(lastSent("/api/cohort")?.body).toEqual({ cohort: null, basedOn: "v3" });
+});
 
-  await vi.waitFor(() => {
-    if (lastSent("/api/cohort")?.body === undefined || (lastSent("/api/cohort")!.body as { cohort: unknown }).cohort !== null) {
-      throw new Error("not cleared");
-    }
-  });
-  expect(lastSent("/api/cohort")?.body).toEqual({ cohort: null, basedOn: "v2" });
+it("offers the Cohort before any Program is chosen, since the Plan reads it too", async () => {
+  programs = [];
+  const mounted = await mount();
+  choose(await found<HTMLSelectElement>(mounted, "select[data-cohort-year]"), "2026");
+  await vi.waitFor(() => expect(lastSent("/api/cohort")?.body).toMatchObject({ cohort: { academicYear: 2026, semester: "fall" } }));
 });
 
 it("draws a missing file's Warning on its row, which offers another file and the remove", async () => {
   programs = [{ requirementsFile: "gone-2026" }];
   programWarnings = [{ kind: "program-file-missing", index: 0, requirementsFile: "gone-2026" }];
   const mounted = await mount();
+  const warned = () => mounted.querySelector("[data-progress-warnings]")?.textContent ?? "";
+  // said above while "Change" is closed, and the file is named where its Program would have been
+  await vi.waitFor(() => expect(warned()).toContain(t("en", "progressWarnFileMissing", { file: "gone-2026" })));
+  expect(mounted.querySelector("h2")!.textContent).toBe("gone-2026");
+  await openChange(mounted);
 
   const row = await found<HTMLElement>(mounted, '[data-program-row="0"]');
   await vi.waitFor(() => {
@@ -921,7 +1023,7 @@ it("draws a missing file's Warning on its row, which offers another file and the
   expect(file.selectedOptions[0]?.textContent).toBe(t("en", "progressFileNotOffered", { file: "gone-2026" }));
   expect(row.querySelector('button[data-program-remove="0"]')).not.toBeNull();
   // and the Warning is said once, there, not again in the list above
-  expect(mounted.querySelector("[data-progress-warnings]")?.textContent ?? "").not.toContain("gone-2026");
+  expect(warned()).not.toContain("gone-2026");
 
   choose(file, "cs-2027");
 
@@ -934,6 +1036,7 @@ it("draws an unknown Track's Warning on its row, which offers the Tracks the fil
   programWarnings = [{ kind: "program-track-unknown", index: 0, requirementsFile: "cs-2027", track: "robotics" }];
   const mounted = await mount();
   await served(mounted);
+  await openChange(mounted);
 
   const row = await found<HTMLElement>(mounted, '[data-program-row="0"]');
   expect(row.querySelector('[data-program-warnings="0"]')?.textContent).toContain(
@@ -957,8 +1060,9 @@ it("says the Programs and the Cohort in Hebrew, right to left", async () => {
   const mounted = await mount("he");
   await served(mounted);
 
-  expect(mounted.querySelector("[data-programs]")?.textContent).toContain(t("he", "progressProgramsHeading"));
-  expect(mounted.querySelector("[data-cohort-said]")?.textContent).toBe(
+  await openChange(mounted);
+  expect(mounted.querySelector("[data-programs]")?.textContent).toContain(t("he", "progressChooseProgram"));
+  expect(mounted.querySelector("[data-chosen]")?.textContent).toContain(
     t("he", "progressCohortSaid", {
       year: t("he", "academicYear", { first: "2025", second: "26" }),
       semester: t("he", "semesterFall"),
@@ -976,6 +1080,7 @@ it("says the Programs and the Cohort in Hebrew, right to left", async () => {
 const writes = () => sent.filter((request) => request.method !== "GET");
 
 async function startWhatIf(mounted: HTMLElement): Promise<HTMLElement> {
+  await openChange(mounted);
   (await found<HTMLButtonElement>(mounted, 'button[data-what-if="start"]')).click();
   return found<HTMLElement>(mounted, "section[data-what-if]");
 }
@@ -983,7 +1088,7 @@ async function startWhatIf(mounted: HTMLElement): Promise<HTMLElement> {
 async function previewShown(mounted: HTMLElement): Promise<HTMLElement> {
   return vi.waitFor(() => {
     const view = mounted.querySelector<HTMLElement>("[data-what-if-view]");
-    if (view === null || view.querySelector('[role="tree"]') === null) throw new Error("no preview drawn");
+    if (view === null || view.querySelector("[data-program]") === null) throw new Error("no preview drawn");
     return view;
   });
 }
@@ -1006,33 +1111,32 @@ it("previews another Track, marked as a what-if, with what would change, and wri
   const view = await previewShown(mounted);
   expect(previews).toEqual([[{ requirementsFile: "cs-2027", track: "ai" }]]);
   expect(view.querySelector("[data-what-if-mark]")?.textContent).toBe(t("en", "progressWhatIfHeading"));
-  expect(changed(view, "satisfied")).toEqual(["electives"]);
+  // with the Plan holding, the electives are met either way: only the AI core is new
+  expect(changed(view, "satisfied")).toEqual([]);
   expect(changed(view, "missing")).toEqual(["ai-core"]);
   expect(changed(view, "dropped")).toEqual([]);
-  expect(view.textContent).toContain(t("en", "progressWhatIfSatisfied"));
-  expect(view.querySelector('[role="treeitem"][data-requirement="ai-core"]')).not.toBeNull();
-  // nothing in a what-if edits: no Pin control, and the tick is shown and not offered
-  expect(view.querySelector("select[data-pin-course]")).toBeNull();
-  expect(view.querySelector<HTMLInputElement>('input[data-tick="hebrew"]')!.disabled).toBe(true);
-  // the real tree is not on screen beside it, so the two cannot be mistaken for each other
-  expect(mounted.querySelectorAll('[role="tree"]')).toHaveLength(1);
+  expect(view.textContent).toContain(t("en", "progressWhatIfMissing"));
+  expect(view.querySelector('[data-requirement="ai-core"]')).not.toBeNull();
+  // nothing in a what-if edits: no Pin control and no tick
+  expect(view.querySelector("select, input")).toBeNull();
+  expect(view.querySelector('[data-requirement="hebrew"]')!.textContent).toContain("Pass the expression exam");
+  // the real one is not on screen beside it, so the two cannot be mistaken for each other
+  expect(mounted.querySelectorAll("[data-program]")).toHaveLength(1);
   expect(writes()).toEqual([]);
 });
 
-it("compares in the lens shown", async () => {
+it("closes the what-if with Change, back to the real Progress", async () => {
   const mounted = await mount();
   await served(mounted);
   choose((await startWhatIf(mounted)).querySelector<HTMLSelectElement>('select[data-program-track="0"]')!, "ai");
   await previewShown(mounted);
 
-  mounted.querySelector<HTMLButtonElement>('button[data-lens="projected"]')!.click();
+  mounted.querySelector<HTMLButtonElement>("button[data-change]")!.click();
 
-  // with the Plan holding, the electives are met either way: only the AI core is new
-  await vi.waitFor(() => {
-    const view = mounted.querySelector<HTMLElement>("[data-what-if-view]")!;
-    if (changed(view, "satisfied").length !== 0) throw new Error("still compared in the completed lens");
-    expect(changed(view, "missing")).toEqual(["ai-core"]);
-  });
+  await vi.waitFor(() => expect(mounted.querySelector("[data-what-if-view]")).toBeNull());
+  expect(mounted.querySelector("section[data-what-if]")).toBeNull();
+  expect(panel(mounted)).toBeNull();
+  expect(writes()).toEqual([]);
 });
 
 it("adopts the previewed Track with one set-Programs edit, and shows the real Progress again", async () => {
@@ -1057,7 +1161,7 @@ it("adopts the previewed Track with one set-Programs edit, and shows the real Pr
   expect(mounted.querySelector("[data-what-if-view]")).toBeNull();
   expect(mounted.querySelector("[data-what-if-mark]")).toBeNull();
   expect(mounted.querySelector<HTMLSelectElement>('select[data-program-track="0"]')!.value).toBe("ai");
-  expect(treeItem(mounted, "ai-core")).not.toBeNull();
+  expect(requirement(mounted, "ai-core")).not.toBeNull();
 });
 
 it("stays in the what-if when adopting it is refused, and says why", async () => {
@@ -1089,7 +1193,7 @@ it("leaves the what-if, back to the real Progress, having written nothing", asyn
     if (mounted.querySelector("[data-what-if-view]") !== null) throw new Error("the preview stayed");
   });
   expect(mounted.querySelector("section[data-what-if]")).toBeNull();
-  expect(mounted.querySelector('[role="treeitem"][data-requirement="ai-core"]')).toBeNull();
+  expect(mounted.querySelector('[data-requirement="ai-core"]')).toBeNull();
   expect(mounted.querySelector("select[data-pin-course]")).not.toBeNull();
   expect(writes()).toEqual([]);
 });
@@ -1125,7 +1229,7 @@ it("marks the what-if in Hebrew, right to left", async () => {
 
   const view = await previewShown(mounted);
   expect(view.querySelector("[data-what-if-mark]")?.textContent).toBe(t("he", "progressWhatIfHeading"));
-  expect(view.textContent).toContain(t("he", "progressWhatIfSatisfied"));
+  expect(view.textContent).toContain(t("he", "progressWhatIfMissing"));
   const adopt = mounted.querySelector<HTMLElement>('button[data-what-if="adopt"]')!;
   const leave = mounted.querySelector<HTMLElement>('button[data-what-if="leave"]')!;
   // adopting comes first, which is the right in Hebrew
@@ -1153,6 +1257,7 @@ it("offers a Cohort held further back than the form's years, as what it is", asy
   cohort = { academicYear: 1999, semester: "summer" };
   const mounted = await mount();
   await served(mounted);
+  await openChange(mounted);
 
   const year = await found<HTMLSelectElement>(mounted, "select[data-cohort-year]");
   expect(year.value).toBe("1999");
@@ -1179,7 +1284,7 @@ it("says a what-if of a Program held but not evaluated has nothing to compare wi
   unreadableInReal = ["math-2027"];
   programs = [{ requirementsFile: "math-2027" }];
   const mounted = await mount();
-  await found(mounted, '[data-program-row="0"]');
+  await found(mounted, "button[data-change]");
   const whatIf = await startWhatIf(mounted);
 
   choose(whatIf.querySelector<HTMLSelectElement>("select[data-program-add]")!, "cs-2027");
@@ -1210,7 +1315,7 @@ it("keeps Progress as last read when the server is down, says so once, and recov
   await vi.waitFor(() => {
     if (mounted.querySelector("[data-progress-stale]") === null) throw new Error("Progress was not labelled stale");
   });
-  expect(treeItem(mounted, "intro").dataset.status).toBe("satisfied");
+  expect(requirement(mounted, "intro").dataset.standing).toBe("done");
   expect(said(mounted).split(t("en", "apiUnreachable"))).toHaveLength(2);
   expect(said(mounted)).toContain(t("en", "readStale"));
   // the revision is still the spent one (#397): nothing is sent on it
@@ -1282,30 +1387,50 @@ it.each([
   introUnnamed = true;
   const mounted = await mount(language);
   await served(mounted);
-  const titled = () => treeItem(mounted, "intro").querySelector("[data-requirement-title]")!.textContent;
+  const titled = () => requirement(mounted, "intro").querySelector("[data-requirement-title]")!.textContent;
   await vi.waitFor(() => expect(titled()).toBe(isolated(course)));
-  // said once: the title is the Course
-  expect(treeItem(mounted, "intro").querySelector("[data-course]")).toBeNull();
-
-  const row = mounted.querySelector<HTMLElement>('[data-candidates="89-110"]')!;
-  expect(row.firstElementChild!.textContent).toBe(isolated(course));
-  expect([...row.querySelector("select")!.options].map((option) => option.textContent)).toEqual([
+  const select = () => mounted.querySelector<HTMLSelectElement>('select[data-pin-course="89-110"]')!;
+  expect(select().getAttribute("aria-label")).toBe(`${t(language, "progressPinTo")}: ${isolated(course)}`);
+  expect([...select().options].map((option) => option.textContent)).toEqual([
     t(language, "progressSolverDecides"),
     isolated(course),
     isolated(electives),
   ]);
-  expect(mounted.querySelector('[data-candidates="10-001"]')!.firstElementChild!.textContent).toBe("10-001");
+  expect(mounted.querySelector('[data-section="nowhere"] [data-course]')!.textContent).toBe("10-001");
 
-  choose(row.querySelector("select")!, "electives");
+  choose(select(), "electives");
   await vi.waitFor(() =>
-    expect(treeItem(mounted, "electives").querySelector('[data-course="89-110"]')?.textContent).toBe(
-      `${isolated(course)} · ${t(language, "progressPinned")}`,
-    ),
+    expect(requirement(mounted, "electives").querySelector('[data-course="89-110"]')?.textContent).toContain(isolated(course)),
   );
-  choose(row.querySelector("select")!, "intro");
+  await vi.waitFor(() => expect(select().disabled).toBe(false));
+  choose(select(), "intro");
   await vi.waitFor(() =>
-    expect(treeItem(mounted, "intro").querySelector('[data-course="89-110"]')?.getAttribute("data-pinned")).toBe("true"),
+    expect(requirement(mounted, "intro").querySelector('[data-course="89-110"] select')?.getAttribute("data-pinned")).toBe("true"),
   );
+});
+
+it("lists a renumbered Course where it counts, and pins it by the number its Attempt has", async () => {
+  renumbered = true;
+  const mounted = await mount();
+  await served(mounted);
+  // counted as 89-110, so it is not among the Courses that count toward nothing
+  expect([...mounted.querySelectorAll<HTMLElement>('[data-section="nowhere"] [data-course]')].map((one) => one.dataset.course)).toEqual(["10-001"]);
+
+  choose(requirement(mounted, "intro").querySelector("select")!, "electives");
+
+  await vi.waitFor(() => expect(lastSent("/api/progress/pins")?.body).toMatchObject({ courseNumber: "89-109", requirementId: "electives" }));
+});
+
+it("still says a Pin its Requirement cannot take, and takes it away", async () => {
+  pins = [{ courseNumber: "10-001", requirementId: "intro" }];
+  const mounted = await mount();
+  await served(mounted);
+  const select = mounted.querySelector<HTMLSelectElement>('[data-section="nowhere"] select')!;
+  expect(select.value).toBe("intro");
+
+  choose(select, "");
+
+  await vi.waitFor(() => expect(lastSent("/api/progress/pins")).toMatchObject({ method: "DELETE", body: { courseNumber: "10-001" } }));
 });
 
 it("names the Requirements a what-if would change", async () => {

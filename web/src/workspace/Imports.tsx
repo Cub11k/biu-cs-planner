@@ -111,7 +111,7 @@ export function CatalogImport({
           value={year}
           disabled={disabled}
           onChange={(event) => setPicked(Number(event.target.value))}
-          className="rounded-sm border border-rule bg-paper px-2 py-1 disabled:opacity-50"
+          className="rounded-lg border border-rule bg-paper px-2.5 py-1.5 disabled:opacity-50"
         >
           {[...years]
             .sort((a, b) => b - a)
@@ -192,7 +192,7 @@ export function RequirementsImport({
         {(entry) =>
           entry.status === "read" ? (
             <>
-              {programSaid(language, entry.program)} <bdi className="text-pencil">{entry.name}</bdi>
+              {programSaid(language, entry.program)} <bdi className="text-ink-soft">{entry.name}</bdi>
             </>
           ) : (
             <>
@@ -258,11 +258,11 @@ function ImportSection({
   const warningsId = useId();
   const warnings = imported === undefined ? [] : importWarningsSaid(language, imported);
   return (
-    <section data-import={name} aria-labelledby={headingId} className="mb-6 max-w-prose text-sm">
-      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="mb-1 text-base font-semibold text-ink">
+    <section data-import={name} aria-labelledby={headingId} className="mt-6">
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="font-semibold">
         {t(language, heading)}
       </h2>
-      <p className="mb-3 text-pencil">{t(language, about)}</p>
+      <p className="mb-2 text-sm text-ink-soft">{t(language, about)}</p>
       {children}
       {warnings.length === 0 ? null : (
         <div className="mt-3 text-ink-soft">
@@ -306,11 +306,11 @@ function HeldList<T>({
 }): React.JSX.Element | null {
   if (held === undefined || held.kind === "unauthorized" || held.kind === "unreachable") return null;
   if (held.kind !== "served") return <p className="text-ink-soft">{t(language, unlisted)}</p>;
-  if (held.held.length === 0) return <p className="text-pencil">{t(language, none)}</p>;
+  if (held.held.length === 0) return <p className="text-ink-soft">{t(language, none)}</p>;
   return (
-    <ul data-held className="divide-y divide-rule rounded-sm border border-rule bg-paper text-ink">
+    <ul data-held className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">
       {(newestFirst ? held.held.toReversed() : held.held).map((one) => (
-        <li key={keyOf(one)} data-held-one={keyOf(one)} className="px-3 py-2">
+        <li key={keyOf(one)} data-held-one={keyOf(one)} className="px-3 py-2.5">
           {children(one)}
         </li>
       ))}
@@ -358,7 +358,7 @@ function ImportForm({
         if (file !== undefined && !disabled) onSubmit(file);
       }}
     >
-      <label className="relative cursor-pointer rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
+      <label className="relative cursor-pointer rounded-lg border border-rule bg-paper px-3 py-1.5 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ink">
         {t(language, choose)}
         <input
           type="file"
@@ -380,7 +380,7 @@ function ImportForm({
           className="sr-only"
         />
       </label>
-      <span id={fileId} data-chosen-file className="text-pencil">
+      <span id={fileId} data-chosen-file className="text-ink-soft">
         {file === undefined ? t(language, "workspaceNoFile") : <bdi>{file.name}</bdi>}
       </span>
       {children}
@@ -390,7 +390,7 @@ function ImportForm({
         data-import-submit
         disabled={disabled || file === undefined}
         aria-describedby={notReady ? offId : undefined}
-        className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
+        className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
       >
         {t(language, submit)}
       </button>
@@ -422,14 +422,14 @@ function ReplaceQuestion({
 }): React.JSX.Element {
   const askId = useId();
   const costId = useId();
-  const button = "rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50";
+  const button = "rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40";
   return (
     <div
       role="alertdialog"
       aria-labelledby={askId}
       aria-describedby={costId}
       data-replace-ask
-      className="mt-3 rounded-sm border border-rule bg-hint p-3 text-ink"
+      className="mt-3 rounded-lg border border-rule bg-hint p-3"
       onKeyDown={(event) => {
         if (event.key === "Escape") onKeep();
       }}

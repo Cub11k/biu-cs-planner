@@ -7,8 +7,12 @@ import type { Locator, Page } from "playwright";
 
 export type Screen = "Timetable" | "Plan" | "Progress" | "Workspace";
 
-export const open = (page: Page, screen: Screen): Promise<void> =>
-  page.getByRole("navigation").getByRole("link", { name: screen, exact: true }).click();
+export const open = async (page: Page, screen: Screen): Promise<void> => {
+  // the Workspace screen is in the menu, by what it holds (#483)
+  if (screen !== "Workspace") return page.getByRole("navigation").getByRole("link", { name: screen, exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("link", { name: "Files and backups", exact: true }).click();
+};
 
 export const timetable = (page: Page) => {
   const tray = page.getByRole("region", { name: "To schedule" });
@@ -41,18 +45,23 @@ export const timetable = (page: Page) => {
 
 export const progress = (page: Page) => ({
   setCohort: async (year: string, semester: string) => {
-    await page.getByLabel("Academic year started").selectOption(year);
+    await page.getByLabel("Year started").selectOption(year);
     await page.getByLabel("Semester started").selectOption(semester);
-    await page.getByRole("button", { name: "Set cohort" }).click();
   },
-  cohort: page.getByRole("form", { name: "Cohort" }),
+  /** The line that says what Progress is for, which "Change" opens from. */
+  chosen: page.getByText("Started: "),
   /** `program` as the list says it: the Program's name and its Requirements File. */
   chooseProgram: async (program: string) => {
     await page.getByRole("combobox", { name: "Program" }).selectOption(program);
     await page.getByRole("button", { name: "Choose", exact: true }).click();
   },
-  requirement: (name: string): Locator => page.getByRole("treeitem").filter({ hasText: name }),
-  showIfPlanHolds: () => page.getByRole("button", { name: "If my Plan holds" }).click(),
+  /** A top-level Requirement, in the section that says where it stands. */
+  requirement: (standing: "Still to choose" | "On track if your Plan holds" | "Done", name: string): Locator =>
+    page
+      .locator("section[data-section]")
+      .filter({ has: page.getByRole("heading", { name: standing, exact: true }) })
+      .locator("details")
+      .filter({ hasText: name }),
 });
 
 export const plan = (page: Page) => {

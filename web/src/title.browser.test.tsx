@@ -79,8 +79,8 @@ function mount(): HTMLElement {
 }
 
 const languageSwitch = (mounted: HTMLElement): HTMLButtonElement => {
-  const found = mounted.querySelector<HTMLButtonElement>("button[data-language]");
-  if (found === null) throw new Error("the header has no language switch");
+  const found = mounted.querySelector<HTMLButtonElement>('button[data-language][aria-pressed="false"]');
+  if (found === null) throw new Error("the menu is not open on the languages");
   return found;
 };
 
@@ -92,6 +92,7 @@ it("names the document in the language on screen, and switches back with it", as
     expect(document.title).toBe(t("en", "appName"));
   });
 
+  mounted.querySelector<HTMLButtonElement>("button[data-menu]")!.click();
   await vi.waitFor(() => {
     if (languageSwitch(mounted).disabled) throw new Error("the settings have not been read yet");
   });

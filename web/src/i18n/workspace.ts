@@ -13,7 +13,8 @@
  * saved — here the first is a folder and the second is a restore.
  */
 export const workspaceEnglish = {
-  workspace: "Workspace",
+  workspace: "Files and backups",
+  workspaceAbout: "Everything is kept in one folder on this computer.",
   workspaceStatusLoading: "Reading the workspace folder…",
   /** The Workspace Layout is not all there; `{folders}` are its folder names on disk, which are not translated. */
   workspaceMissing: "This folder is not a workspace yet. Missing: {folders}.",
@@ -136,6 +137,8 @@ export const workspaceEnglish = {
     "Each time your work is saved, a copy of what the save replaced is kept. Restoring one puts it back; your settings stay as they are, and Undo takes the restore back.",
   workspaceBackupsLoading: "Reading your backups…",
   workspaceBackupsNone: "No backups yet.",
+  workspaceToday: "Today",
+  workspaceYesterday: "Yesterday",
   /** `GET /api/backups`'s `workspace-refused`: `.backups/` is there and cannot be listed. */
   workspaceBackupsUnreadable: "The backups folder could not be read, so no backups can be listed.",
   workspaceBackupsAnswerUnreadable: "The answer about your backups could not be read.",
@@ -194,7 +197,8 @@ export const workspaceEnglish = {
 } as const;
 
 export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
-  workspace: "סביבת עבודה",
+  workspace: "קבצים וגיבויים",
+  workspaceAbout: "הכול נשמר בתיקייה אחת במחשב הזה.",
   workspaceStatusLoading: "קורא את תיקיית סביבת העבודה…",
   workspaceMissing: "התיקייה הזו אינה עדיין סביבת עבודה. חסרות: {folders}.",
   workspaceNotAFolder: "אלה קבצים במקום שבו סביבת העבודה צריכה תיקיות: {folders}. העבירו אותם או שנו את שמם קודם.",
@@ -300,6 +304,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
     "בכל פעם שהעבודה שלך נשמרת, נשמר עותק של מה שהשמירה החליפה. שחזור של עותק מחזיר אותו; ההגדרות שלך נשארות כפי שהן, ו״ביטול״ מבטל את השחזור.",
   workspaceBackupsLoading: "קורא את הגיבויים שלך…",
   workspaceBackupsNone: "אין עדיין גיבויים.",
+  workspaceToday: "היום",
+  workspaceYesterday: "אתמול",
   workspaceBackupsUnreadable: "לא ניתן היה לקרוא את תיקיית הגיבויים, ולכן אי אפשר להציג גיבויים.",
   workspaceBackupsAnswerUnreadable: "לא ניתן היה לקרוא את התשובה על הגיבויים שלך.",
   workspaceStateFileUnreadable: "לא ניתן היה לפתוח את הקובץ שבו העבודה שלך שמורה, ולכן אי אפשר לשחזר אליו גיבוי.",
