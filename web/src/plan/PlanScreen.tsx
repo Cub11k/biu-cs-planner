@@ -4,7 +4,8 @@ import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../Ap
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { LANGUAGES, t, type Language, type StringKey } from "../i18n/strings.ts";
 import { localized, namesFor, type Names } from "../progress/names.ts";
-import { academicYearOf, academicYearSpan, semesterOf } from "../timetable/calendar.ts";
+import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
+import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import { columnCredits, gradeOf, planYears, retakeSemester } from "./columns.ts";
 import {
   addAttempt,
@@ -33,22 +34,22 @@ import {
 import { useRead } from "./useRead.ts";
 
 /**
- * The Plan screen (#292, `docs/design.md` "Screens"): the student's Attempts laid out across
+ * The Plan screen (#292, #482, `docs/design.md` "Screens"): the student's Attempts laid out across
  * Semesters (ADR-0009), a column per Semester grouped by Academic Year, from their Cohort onward.
- * Summer is collapsed unless it holds an Attempt or the student opens it. Each Attempt is a card —
- * its Course's number, name and credits, its status and grade — that drags to another column, or
- * moves by its own "Move to" for a student without a pointer. A card's status and grade are changed
- * on it, a failed one offers a retake, and any one can be removed; a Course is added to a Semester
- * by number or name. And New Plan from Suggested Layout (#293), offered always: it only adds the
- * Courses the student does not have, so running it on a filled Plan is harmless, and its summary
- * says what it did. A double major chooses which Program's layout it follows, the first by default
- * (#352).
+ * Summer is collapsed unless it holds an Attempt or the student opens it. Each Attempt is a card:
+ * its Course, and its grade, its status or its Warning mark when it has one. It drags to another
+ * column, and pressing it opens the one editor at the card, over the columns rather than among them:
+ * the Warnings in words, the status, the grade, "Move to" for a student without a pointer, a retake
+ * and remove. A Course is added at the column it goes to, by number or name. And New Plan from
+ * Suggested Layout (#293), offered always: it only adds the Courses the student does not have, so
+ * running it on a filled Plan is harmless, and its summary says what it did. A double major chooses
+ * which Program's layout it follows, the first by default (#352).
  *
  * **Every change is one request, one guarded save and one undo step**, and the screen shows the
  * Plan the server answers with — never one it worked out itself. That includes a column's credit
  * total, which is the server's too (#352): the number the credit-load check judges, so a column and
  * its Warning cannot disagree (`columnCredits`). **Warnings are drawn where they
- * point** — on the card of the Attempt, on the column of the Semester, above the columns for a
+ * point** — marked on the card of the Attempt and said in its editor, on the column of the Semester, above the columns for a
  * Program — and none blocks a drag or an edit (CLAUDE.md).
  *
  * It reaches the domain only through the typed client (`./plan.ts`): the Plan, the Cohort the
@@ -87,22 +88,20 @@ const STATUS_STRING = {
 const STATUSES = Object.keys(STATUS_STRING) as Status[];
 
 /** Each status's hue, from the tokens the dark scheme redefines: written out so Tailwind sees them. */
-const STATUS_STRIPE = {
-  planned: "border-s-status-planned",
-  registered: "border-s-status-registered",
-  passed: "border-s-status-passed",
-  failed: "border-s-status-failed",
-  exempt: "border-s-status-exempt",
-  credited: "border-s-status-credited",
+const STATUS_MARK = {
+  planned: "border-status-planned",
+  registered: "border-status-registered bg-status-registered",
+  passed: "border-status-passed bg-status-passed",
+  failed: "border-status-failed bg-status-failed",
+  exempt: "border-status-exempt bg-status-exempt",
+  credited: "border-status-credited bg-status-credited",
 } as const satisfies Record<Status, string>;
-const STATUS_TEXT = {
-  planned: "text-status-planned",
-  registered: "text-status-registered",
-  passed: "text-status-passed",
-  failed: "text-status-failed",
-  exempt: "text-status-exempt",
-  credited: "text-status-credited",
-} as const satisfies Record<Status, string>;
+
+/** A Warning's amber, the token a Plan Diff has: a note in the margin, and never the red pen of a Clash. */
+const NOTE = "bg-[color-mix(in_srgb,var(--plan-diff)_12%,var(--paper))] text-[var(--plan-diff)]";
+const BUTTON = "rounded-lg border border-rule bg-paper px-3 py-1.5 text-ink disabled:opacity-50";
+const FIELD = "min-w-0 rounded-lg border border-rule bg-paper px-2 py-1.5 text-ink";
+const LINK = "rounded-sm text-ink-soft underline underline-offset-2 disabled:opacity-50";
 
 const SEMESTER_STRING = {
   fall: "semesterFall",
@@ -116,10 +115,13 @@ const STATE_WARNING_STRING = new Map<string, StringKey>([
   ["cohort-unreadable", "progressWarnCohortUnreadable"],
 ]);
 
-/** A sentence the screen owes the student, kept as its key so a language switch re-says it. */
-type Said = { key: StringKey; values?: Record<string, string | number> };
-
 type AnyWarning = AttemptWarning | PlanWarning;
+
+/** One Warning in words, and apart from them the Courses it assumes are passed, which can be many. */
+type WarningWords = { said: string; assumes: string[] };
+
+/** The most Courses a Warning's assumption lists in full; past it the first two stand for the rest (#474). */
+const ASSUMED_IN_FULL = 3;
 
 const keyOf = (at: SemesterAt): string => `${at.academicYear}-${at.semester}`;
 
@@ -143,66 +145,101 @@ const GRADE_WORDS = {
 };
 
 /** One Warning in words, its values filled from the fields its kind carries and named as `names` has them. */
-function warningSaid(
+function warningWords(
   language: Language,
   warning: AnyWarning,
   attempts: ReadonlyMap<string, Attempt>,
   names: Names,
-): string {
-  const list = (courseNumbers: readonly string[]): string =>
-    courseNumbers.map(names.course).join(t(language, "progressListSeparator"));
-  const assuming = (reliesOn: readonly string[]): string => {
-    const courses = reliesOn.flatMap((id) => {
+): WarningWords {
+  const list = (courseNumbers: readonly string[]): string => listed(language, courseNumbers.map(names.course));
+  const assumes = (reliesOn: readonly string[]): string[] =>
+    reliesOn.flatMap((id) => {
       const attempt = attempts.get(id);
-      return attempt === undefined ? [] : [attempt.courseNumber];
+      return attempt === undefined ? [] : [names.course(attempt.courseNumber)];
     });
-    return courses.length === 0 ? "" : ` ${t(language, "planWarnAssuming", { courses: list(courses) })}`;
-  };
+  const only = (said: string): WarningWords => ({ said, assumes: [] });
   switch (warning.kind) {
     case "prerequisite-unmet":
-      return t(language, "planWarnPrerequisite", { courses: list(warning.missing) }) + assuming(warning.reliesOn);
+      return {
+        said: t(language, "planWarnPrerequisite", { courses: list(warning.missing) }),
+        assumes: assumes(warning.reliesOn),
+      };
     case "prerequisite-grade-below":
-      return (
-        t(language, "planWarnPrerequisiteGrade", {
+      return {
+        said: t(language, "planWarnPrerequisiteGrade", {
           course: names.course(warning.prerequisite),
           grade: warning.grade,
           minGrade: warning.minGrade,
-        }) + assuming(warning.reliesOn)
-      );
+        }),
+        assumes: assumes(warning.reliesOn),
+      };
     case "prerequisite-manual":
-      return t(language, "planWarnPrerequisiteManual", { text: localized(language, warning.text) ?? "" });
+      return only(t(language, "planWarnPrerequisiteManual", { text: localized(language, warning.text) ?? "" }));
     case "offering-pattern":
-      return t(language, "planWarnOfferingPattern");
+      return only(t(language, "planWarnOfferingPattern"));
     case "year-long-split":
-      return t(language, "planWarnYearLongSplit");
+      return only(t(language, "planWarnYearLongSplit"));
     case "credit-load":
-      return t(language, "planWarnCreditLoad", { credits: warning.credits, limit: warning.limit });
+      return only(t(language, "planWarnCreditLoad", { credits: warning.credits, limit: warning.limit }));
     case "requirements-missing":
-      return t(language, "planWarnRequirementsMissing", {
-        program: names.program(warning.target.requirementsFile),
-        requirements: warning.requirementIds
-          .map((id) => names.requirement(id, warning.target.requirementsFile))
-          .join(t(language, "progressRequirementSeparator")),
-      });
+      return only(
+        t(language, "planWarnRequirementsMissing", {
+          program: names.program(warning.target.requirementsFile),
+          requirements: warning.requirementIds
+            .map((id) => names.requirement(id, warning.target.requirementsFile))
+            .join(t(language, "progressRequirementSeparator")),
+        }),
+      );
     case "deadline-missed":
-      return (
-        t(language, "planWarnDeadline", {
+      return {
+        said: t(language, "planWarnDeadline", {
           name: localized(language, warning.name) ?? t(language, "planWarnDeadlineUnnamed"),
           courses: list(warning.missing),
-        }) + assuming(warning.reliesOn)
-      );
+        }),
+        assumes: assumes(warning.reliesOn),
+      };
     case "attempt-duplicate":
-      return t(language, "planWarnDuplicate", { course: names.course(warning.courseNumber) });
+      return only(t(language, "planWarnDuplicate", { course: names.course(warning.courseNumber) }));
     case "grade-out-of-range":
-      return t(language, "planWarnGradeRange", { value: warning.value });
+      return only(t(language, "planWarnGradeRange", { value: warning.value }));
     case "grade-not-completed":
-      return t(language, "planWarnGradeNotCompleted");
+      return only(t(language, "planWarnGradeNotCompleted"));
     case "attempt-before-cohort":
-      return t(language, "planWarnBeforeCohort");
+      return only(t(language, "planWarnBeforeCohort"));
     default:
       // a kind a newer server sends that this build has no sentence for
-      return t(language, "planWarnOther");
+      return only(t(language, "planWarnOther"));
   }
+}
+
+const listed = (language: Language, items: readonly string[]): string =>
+  items.join(t(language, "progressListSeparator"));
+
+/** What a Warning assumes, in one sentence: every Course, or the first two and how many more. */
+function assumingSaid(language: Language, assumes: readonly string[]): string {
+  if (assumes.length <= ASSUMED_IN_FULL) return t(language, "planWarnAssuming", { courses: listed(language, assumes) });
+  return t(language, "planWarnAssumingMore", {
+    courses: listed(language, assumes.slice(0, 2)),
+    count: assumes.length - 2,
+  });
+}
+
+/** One Warning as it is read: its sentence, and what it assumes, folded when that is long (#474). */
+function WarningSaid({ language, words }: { language: Language; words: WarningWords }): React.JSX.Element {
+  const { said, assumes } = words;
+  return (
+    <>
+      {said}
+      {assumes.length === 0 ? null : assumes.length <= ASSUMED_IN_FULL ? (
+        ` ${assumingSaid(language, assumes)}`
+      ) : (
+        <details data-warning-assumes>
+          <summary className="cursor-pointer">{assumingSaid(language, assumes)}</summary>
+          {listed(language, assumes.slice(2))}
+        </details>
+      )}
+    </>
+  );
 }
 
 const readPlan = (): Promise<PlanResult> => fetchPlan(api);
@@ -236,16 +273,19 @@ export function PlanScreen({
   const courseList = useRead(changes, readCourses, []);
   const courses = new Map(courseList.map((course) => [course.courseNumber, course]));
 
-  /** That the last edit did nothing, or was not a thing to send; retired by the next one or a step. */
-  const [refused, setRefused] = useState<Said | undefined>(undefined);
+  /** That the last edit did nothing, kept as its key so a language switch re-says it; retired by the next act or a step. */
+  const [refused, setRefused] = useState<StringKey | undefined>(undefined);
   /** New Plan from Suggested Layout's account of what it just did (#293). */
   const [summary, setSummary] = useState<LayoutSummary | undefined>(undefined);
   /** The empty Summers the student opened, by Academic Year: page state, never stored. */
   const [openSummers, setOpenSummers] = useState<ReadonlySet<number>>(new Set());
   const [extraYears, setExtraYears] = useState(0);
-  /** The cards whose controls are open (#463), by Attempt: page state, kept here so a moved card stays open. */
-  const [openCards, setOpenCards] = useState<ReadonlySet<string>>(new Set());
-  /** Where to put focus back once the edit in flight is answered: the card's control, else its column. */
+  /**
+   * The one thing open over the columns (#482): a card's editor by its Attempt, or a column's add form
+   * by `addAt`. Page state, kept here so that a moved card stays open.
+   */
+  const [open, setOpen] = useState<string | undefined>(undefined);
+  /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column. */
   const editedWith = useRef<string[] | undefined>(undefined);
 
   useEffect(() => {
@@ -275,41 +315,46 @@ export function PlanScreen({
     }
   }, [sending]);
 
-  /** One edit on the Plan on screen; the hook takes its answer, and this says what the student is owed. */
-  const send = (edit: (basedOn: string | undefined) => Promise<PlanResult>): void => {
-    const sent = editing.send(edit, (answer) => {
-      switch (answer.kind) {
-        case "served":
-          if (answer.summary !== undefined) setSummary(answer.summary);
-          return;
-        case "unavailable":
-          setRefused({ key: UNAVAILABLE_STRING[answer.reason] });
-          return;
-        case "refused":
-          setRefused({ key: answer.reason === undefined ? "planNotDone" : REFUSAL_STRING[answer.reason] });
-          return;
-        case "no-view":
-          setRefused({ key: "editSavedRereading" });
-          return;
-        case "unreadable-answer":
-          setRefused({ key: "planAnswerUnreadable" });
-          return;
-        case "unauthorized":
-          setRefused({ key: tokenHeld ? "tokenRetired" : "tokenMissing" });
-          return;
-        case "unreachable":
-          setRefused({ key: "apiUnreachable" });
-          return;
-      }
-    });
-    if (!sent) return;
-    editedWith.current = focusedOnCard();
+  /** The student acted, which retires every account of what happened before. */
+  const acted = (): void => {
     onActed();
     setRefused(undefined);
     setSummary(undefined);
   };
 
-  const said = statusSaid(language, plan, tokenHeld);
+  /** One edit on the Plan on screen; the hook takes its answer, and this says what the student is owed. */
+  const send = (edit: (basedOn: string | undefined) => Promise<PlanResult>, onSaved?: () => void): void => {
+    const sent = editing.send(edit, (answer) => {
+      if (answer.kind === "served" || answer.kind === "no-view") onSaved?.();
+      switch (answer.kind) {
+        case "served":
+          if (answer.summary !== undefined) setSummary(answer.summary);
+          return;
+        case "unavailable":
+          setRefused(UNAVAILABLE_STRING[answer.reason]);
+          return;
+        case "refused":
+          setRefused(answer.reason === undefined ? "planNotDone" : REFUSAL_STRING[answer.reason]);
+          return;
+        case "no-view":
+          setRefused("editSavedRereading");
+          return;
+        case "unreadable-answer":
+          setRefused("planAnswerUnreadable");
+          return;
+        case "unauthorized":
+          setRefused(tokenHeld ? "tokenRetired" : "tokenMissing");
+          return;
+        case "unreachable":
+          setRefused("apiUnreachable");
+          return;
+      }
+    });
+    if (!sent) return;
+    editedWith.current = focusedOn(open);
+    acted();
+  };
+
   const served = plan.kind === "served" ? plan : undefined;
   const attempts = served?.attempts ?? [];
   const names = namesFor(language, courseList, served?.programNames ?? []);
@@ -339,229 +384,262 @@ export function PlanScreen({
       (warning.target.kind === "attempt" && !byId.has(warning.target.id)) ||
       (warning.target.kind === "semester" && !shownKeys.has(keyOf(warning.target))),
   );
-  const now = { academicYear: academicYearOf(today), semester: semesterOf(today) };
-  const addDefault = shown.some((at) => keyOf(at) === keyOf(now)) ? now : shown[0]!;
-
   const move = (id: string, to: SemesterAt): void => {
     const attempt = byId.get(id);
     if (attempt === undefined || keyOf(attempt) === keyOf(to)) return;
     send((basedOn) => moveAttempt(api, id, to, basedOn));
   };
 
+  const wordsOf = (warning: AnyWarning): WarningWords => warningWords(language, warning, byId, names);
+  /** Shuts what is open, and gives the focus back to what opened it. */
+  const close = (): void => {
+    document.querySelector<HTMLElement>(`[data-plan-opens="${CSS.escape(open ?? "")}"]`)?.focus();
+    setOpen(undefined);
+  };
+  const toggle = (id: string): void => setOpen(open === id ? undefined : id);
+
   return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-rule bg-hint px-4 py-2 text-sm text-ink-soft">
-        <AddCourse
-          language={language}
-          courses={courseList}
-          semesters={shown}
-          initial={addDefault}
-          disabled={served === undefined || sending}
-          onAdd={(courseNumber, at) =>
-            send((basedOn) => addAttempt(api, { courseNumber, ...at, status: "planned" }, basedOn))
-          }
-        />
-        {programs.length < 2 ? null : (
-          <label className="flex items-center gap-2">
-            <span>{t(language, "planLayoutProgram")}</span>
-            <select
-              data-plan-layout-program
-              value={layoutFrom}
-              disabled={served === undefined || sending}
-              onChange={(event) => setLayoutProgram(event.target.value)}
-              className="rounded-sm border border-rule bg-paper px-2 py-1 text-ink"
-            >
-              {programs.map((program) => (
-                <option key={program} value={program}>
-                  {/* the Program's own name, and its file name when no readable file gives one (#361) */}
-                  {localized(language, choices?.names?.[program]) ?? program}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <button
-          type="button"
-          data-plan-layout
-          disabled={served === undefined || sending}
-          onClick={() =>
-            // one Program needs no naming: the route follows the first when none is named
-            send((basedOn) => planFromSuggestedLayout(api, basedOn, programs.length < 2 ? undefined : layoutFrom))
-          }
-          className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-        >
-          {t(language, "planLayoutAction")}
-        </button>
-        {/* every account of what just happened, the shell's and this screen's */}
-        <span role="status" className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1">
-          {said === undefined ? null : <span>{said}</span>}
-          {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
-          {refused === undefined ? null : <span data-plan-refused>{t(language, refused.key, refused.values)}</span>}
-          {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}
-          {notices}
-        </span>
+    // its own scroller with a kept gutter, so an editor that reaches past the end moves no column
+    <main
+      className="min-h-0 flex-[1_1_0px] overflow-y-auto px-4 pb-6 [scrollbar-gutter:stable]"
+      onClick={(event) => {
+        if (!(event.target as Element).closest("[data-plan-popover], [data-plan-opens]")) setOpen(undefined);
+      }}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+        <h1 className="text-[1.375rem] font-semibold">{t(language, "plan")}</h1>
+        <p className="text-sm text-ink-soft">{t(language, "planHint")}</p>
+        <div className="ms-auto flex flex-wrap items-center gap-2 text-sm">
+          {programs.length < 2 ? null : (
+            <label className="flex items-center gap-2 text-ink-soft">
+              <span>{t(language, "planLayoutProgram")}</span>
+              <select
+                data-plan-layout-program
+                value={layoutFrom}
+                disabled={served === undefined || sending}
+                onChange={(event) => setLayoutProgram(event.target.value)}
+                className={FIELD}
+              >
+                {programs.map((program) => (
+                  <option key={program} value={program}>
+                    {/* the Program's own name, and its file name when no readable file gives one (#361) */}
+                    {localized(language, choices?.names?.[program]) ?? program}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button
+            type="button"
+            data-plan-layout
+            disabled={served === undefined || sending}
+            onClick={() =>
+              // one Program needs no naming: the route follows the first when none is named
+              send((basedOn) => planFromSuggestedLayout(api, basedOn, programs.length < 2 ? undefined : layoutFrom))
+            }
+            className={BUTTON}
+          >
+            {t(language, "planLayoutAction")}
+          </button>
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {served !== undefined && (
-          <>
-            <ul data-plan-warnings className="mb-3 list-disc space-y-1 ps-5 text-sm text-ink-soft empty:hidden">
-              {served.programWarnings.some((warning) => warning.kind === "requirements-unlisted") ? (
-                <li data-plan-unlisted>{t(language, "planWarnUnlisted")}</li>
-              ) : null}
-              {served.stateWarnings
-                .filter((warning: StateWarning) => STATE_WARNING_STRING.has(warning.kind))
-                .map((warning, index) => (
-                  <li key={`state:${index}`}>
-                    {t(language, STATE_WARNING_STRING.get(warning.kind)!, {
-                      at: typeof (warning as { at?: unknown }).at === "string" ? (warning as { at: string }).at : "",
-                    })}
-                  </li>
-                ))}
-              {above.map((warning, index) => (
-                <li key={`plan:${index}`}>{warningSaid(language, warning, byId, names)}</li>
-              ))}
-            </ul>
-            {cohort === null && <p className="mb-3 text-sm text-pencil">{t(language, "planNoCohort")}</p>}
-            {attempts.length === 0 && <p className="mb-3 text-sm text-pencil">{t(language, "planEmpty")}</p>}
+      {/* every account of what just happened, the shell's and this screen's; the region stays, so it is heard */}
+      <div role="status">
+        <div data-plan-strip className={`mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
+          {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
+          {refused === undefined ? null : <span data-plan-refused>{t(language, refused)}</span>}
+          {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}
+          {notices}
+        </div>
+      </div>
 
-            <div className="flex items-start gap-4 overflow-x-auto pb-2">
-              {years.map(({ academicYear, semesters }) => (
+      {plan.kind !== "served" && (
+        <div role="status" data-plan-unread className="grid justify-items-start gap-2 px-2 py-7">
+          <p>{unreadSaid(language, plan, tokenHeld)}</p>
+          {plan.kind === "refused" && <WorkspaceLink language={language} />}
+        </div>
+      )}
+      {served !== undefined && (
+        <>
+          <ul data-plan-warnings className={`mb-3 space-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
+            {served.programWarnings.some((warning) => warning.kind === "requirements-unlisted") ? (
+              <li data-plan-unlisted>{t(language, "planWarnUnlisted")}</li>
+            ) : null}
+            {served.stateWarnings
+              .filter((warning: StateWarning) => STATE_WARNING_STRING.has(warning.kind))
+              .map((warning, index) => (
+                <li key={`state:${index}`}>
+                  {t(language, STATE_WARNING_STRING.get(warning.kind)!, {
+                    at: typeof (warning as { at?: unknown }).at === "string" ? (warning as { at: string }).at : "",
+                  })}
+                </li>
+              ))}
+            {above.map((warning, index) => (
+              <li key={`plan:${index}`}>
+                <WarningSaid language={language} words={wordsOf(warning)} />
+              </li>
+            ))}
+          </ul>
+          {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+          {attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
+
+          <div className="grid items-start gap-4 min-[1100px]:grid-cols-3">
+            {years.map(({ academicYear, semesters }) => {
+              const summer: SemesterAt = { academicYear, semester: "summer" };
+              // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
+              const collapsible =
+                !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) && onColumn(summer).length === 0;
+              const summerOpen = openSummers.has(academicYear);
+              return (
                 <section
                   key={academicYear}
                   data-year={academicYear}
                   aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
-                  className="shrink-0 rounded-sm border border-rule bg-paper p-2"
                 >
-                  <h2 className="mb-2 text-sm font-semibold">
-                    {t(language, "academicYear", academicYearSpan(academicYear))}
-                  </h2>
-                  <div className="flex items-start gap-2">
-                    {semesters.map((semester) => {
-                      const at = { academicYear, semester };
-                      const held = attempts.filter((attempt) => keyOf(attempt) === keyOf(at));
-                      // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
-                      const collapsible = semester === "summer" && held.length === 0 && onColumn(at).length === 0;
-                      if (collapsible && !openSummers.has(academicYear)) {
+                  <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
+                    <h2 className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</h2>
+                    {!collapsible ? null : (
+                      <button
+                        type="button"
+                        data-summer-toggle={academicYear}
+                        aria-expanded={summerOpen}
+                        aria-label={t(language, summerOpen ? "planSummerHideOf" : "planSummerShowOf", {
+                          semester: semesterSaid(language, summer),
+                        })}
+                        onClick={() => {
+                          const next = new Set(openSummers);
+                          if (!next.delete(academicYear)) next.add(academicYear);
+                          setOpenSummers(next);
+                        }}
+                        className={`text-sm ${LINK}`}
+                      >
+                        {t(language, summerOpen ? "planSummerHide" : "planSummerShow")}
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid gap-2.5 md:grid-cols-2">
+                    {semesters
+                      .filter((semester) => semester !== "summer" || !collapsible || summerOpen)
+                      .map((semester, index) => {
+                        const at = { academicYear, semester };
+                        const adding = addAt(at);
+                        // what opens in the second of two columns grows back over the first, so it stays on screen
+                        const atEnd = index % 2 === 1;
                         return (
-                          <button
+                          <Column
                             key={semester}
-                            type="button"
-                            data-summer-toggle={academicYear}
-                            aria-expanded={false}
-                            aria-label={t(language, "planSummerShowOf", { semester: semesterSaid(language, at) })}
-                            onClick={() => setOpenSummers(new Set([...openSummers, academicYear]))}
-                            className="self-stretch rounded-sm border border-dashed border-rule px-1 text-xs text-pencil [writing-mode:vertical-rl]"
+                            language={language}
+                            at={at}
+                            total={columnCredits(served.semesterCredits, at)}
+                            warnings={onColumn(at).map(wordsOf)}
+                            onDrop={(id) => move(id, at)}
                           >
-                            {t(language, "semesterSummer")}
-                          </button>
+                            {attempts
+                              .filter((attempt) => keyOf(attempt) === keyOf(at))
+                              .map((attempt) => (
+                                <Card
+                                  key={attempt.id}
+                                  language={language}
+                                  attempt={attempt}
+                                  course={courses.get(attempt.courseNumber)}
+                                  name={names.course(attempt.courseNumber)}
+                                  warnings={onCard(attempt.id).map(wordsOf)}
+                                  open={open === attempt.id}
+                                  atEnd={atEnd}
+                                  onToggle={() => toggle(attempt.id)}
+                                  onClose={close}
+                                  semesters={shown}
+                                  disabled={sending}
+                                  onStatus={(status) => send((basedOn) => updateAttempt(api, attempt.id, { status }, basedOn))}
+                                  onGrade={(grade) => send((basedOn) => updateAttempt(api, attempt.id, { grade }, basedOn))}
+                                  onNotAGrade={acted}
+                                  onMove={(to) => move(attempt.id, to)}
+                                  onRetake={() =>
+                                    send((basedOn) =>
+                                      addAttempt(
+                                        api,
+                                        { courseNumber: attempt.courseNumber, ...retakeSemester(attempt), status: "planned" },
+                                        basedOn,
+                                      ),
+                                    )
+                                  }
+                                  onRemove={() =>
+                                    send((basedOn) => removeAttempt(api, attempt.id, basedOn), () => setOpen(undefined))
+                                  }
+                                />
+                              ))}
+                            <div className="relative">
+                              <button
+                                type="button"
+                                data-plan-opens={adding}
+                                aria-expanded={open === adding}
+                                aria-label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
+                                onClick={() => toggle(adding)}
+                                className="w-full rounded-lg p-2 text-start text-ink-soft hover:bg-hint aria-expanded:bg-hint"
+                              >
+                                {t(language, "planAddCourse")}
+                              </button>
+                              {open === adding && (
+                                <Popover
+                                  language={language}
+                                  label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
+                                  atEnd={atEnd}
+                                  onClose={close}
+                                >
+                                  <AddCourse
+                                    language={language}
+                                    label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
+                                    courses={courseList}
+                                    disabled={sending}
+                                    onAdd={(courseNumber) =>
+                                      send(
+                                        (basedOn) => addAttempt(api, { courseNumber, ...at, status: "planned" }, basedOn),
+                                        () => setOpen(undefined),
+                                      )
+                                    }
+                                  />
+                                </Popover>
+                              )}
+                            </div>
+                          </Column>
                         );
-                      }
-                      return (
-                        <Column
-                          key={semester}
-                          language={language}
-                          at={at}
-                          total={columnCredits(served.semesterCredits, at)}
-                          warnings={onColumn(at)}
-                          byId={byId}
-                          names={names}
-                          onCollapse={
-                            collapsible
-                              ? () => setOpenSummers(new Set([...openSummers].filter((year) => year !== academicYear)))
-                              : undefined
-                          }
-                          onDrop={(id) => move(id, at)}
-                        >
-                          {held.map((attempt) => (
-                            <Card
-                              key={attempt.id}
-                              language={language}
-                              attempt={attempt}
-                              course={courses.get(attempt.courseNumber)}
-                              warnings={onCard(attempt.id)}
-                              byId={byId}
-                              names={names}
-                              open={openCards.has(attempt.id)}
-                              onOpen={(open) =>
-                                setOpenCards((held) => {
-                                  const next = new Set(held);
-                                  if (open) next.add(attempt.id);
-                                  else next.delete(attempt.id);
-                                  return next;
-                                })
-                              }
-                              semesters={shown}
-                              disabled={sending}
-                              onStatus={(status) => send((basedOn) => updateAttempt(api, attempt.id, { status }, basedOn))}
-                              onGrade={(text) => {
-                                const grade = gradeOf(text, GRADE_WORDS);
-                                if (grade === undefined) {
-                                  onActed();
-                                  setSummary(undefined);
-                                  setRefused({
-                                    key: "planGradeNotAGrade",
-                                    values: {
-                                      text,
-                                      pass: t(language, "planGradePass"),
-                                      fail: t(language, "planGradeFail"),
-                                    },
-                                  });
-                                  return;
-                                }
-                                send((basedOn) => updateAttempt(api, attempt.id, { grade }, basedOn));
-                              }}
-                              onMove={(to) => move(attempt.id, to)}
-                              onRetake={() =>
-                                send((basedOn) =>
-                                  addAttempt(
-                                    api,
-                                    { courseNumber: attempt.courseNumber, ...retakeSemester(attempt), status: "planned" },
-                                    basedOn,
-                                  ),
-                                )
-                              }
-                              onRemove={() => send((basedOn) => removeAttempt(api, attempt.id, basedOn))}
-                            />
-                          ))}
-                        </Column>
-                      );
-                    })}
+                      })}
                   </div>
                 </section>
-              ))}
-              <button
-                type="button"
-                data-plan-add-year
-                onClick={() => setExtraYears((count) => count + 1)}
-                className="shrink-0 self-center rounded-sm border border-dashed border-rule bg-paper px-3 py-1 text-sm text-ink-soft"
-              >
-                {t(language, "planAddYear")}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            data-plan-add-year
+            onClick={() => setExtraYears((count) => count + 1)}
+            className={`mt-4 text-sm ${BUTTON}`}
+          >
+            {t(language, "planAddYear")}
+          </button>
+        </>
+      )}
     </main>
   );
 }
 
-/** What the screen says about the read itself, and nothing once it is served. */
-function statusSaid(language: Language, plan: PlanState, tokenHeld: boolean): string | undefined {
+/** What is said where the columns would be, while there are none. */
+function unreadSaid(language: Language, plan: Exclude<PlanState, { kind: "served" }>, tokenHeld: boolean): string {
   switch (plan.kind) {
     case "loading":
       return t(language, "planLoading");
-    case "served":
-    case "unavailable":
-      return undefined;
     case "refused":
       return t(language, plan.reason === undefined ? "planFileUnreadable" : REFUSAL_STRING[plan.reason]);
     case "unauthorized":
       return unauthorizedSaid(language, tokenHeld);
-    case "unreadable-answer":
-      return t(language, "planAnswerUnreadable");
     case "unreachable":
       return t(language, "apiUnreachable");
+    // the other two answer an edit alone, and a read answered with one is not a Plan
+    case "unreadable-answer":
+    case "unavailable":
+    case "no-view":
+      return t(language, "planAnswerUnreadable");
   }
 }
 
@@ -602,15 +680,15 @@ function SummarySaid({
 /** The media type a dragged card carries: an Attempt's id, and nothing a drop elsewhere would read. */
 const DRAGGED = "application/x-biu-attempt";
 
+/** What `open` holds while a column's add form is: no Attempt's id reads like it. */
+const addAt = (at: SemesterAt): string => `add:${keyOf(at)}`;
+
 /** One Semester: its name, its credit total, its Warnings, and the cards dropped on it. */
 function Column({
   language,
   at,
   total,
   warnings,
-  byId,
-  names,
-  onCollapse,
   onDrop,
   children,
 }: {
@@ -618,12 +696,7 @@ function Column({
   at: SemesterAt;
   /** What the column adds up to, as the Plan answer serves it. */
   total: { credits: number; unknown: number };
-  warnings: readonly AnyWarning[];
-  /** Every Attempt by id, so a deadline's "assuming you pass" can name the Courses it relies on. */
-  byId: ReadonlyMap<string, Attempt>;
-  names: Names;
-  /** How an empty Summer the student opened is closed again; absent for every other column. */
-  onCollapse: (() => void) | undefined;
+  warnings: readonly WarningWords[];
   onDrop: (id: string) => void;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -649,30 +722,21 @@ function Column({
         event.preventDefault();
         onDrop(id);
       }}
-      className={`flex min-h-40 w-56 flex-col gap-2 rounded-sm border p-2 ${over ? "border-ink bg-hint" : "border-rule-soft bg-desk"}`}
+      className={`min-w-0 rounded-lg border bg-paper p-1.5 text-sm ${over ? "border-ink" : "border-rule"}`}
     >
-      <header className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <h3 className="text-sm font-semibold">{t(language, SEMESTER_STRING[at.semester])}</h3>
-        <span data-column-credits className="text-xs text-pencil">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5 text-ink-soft">
+        <h3 className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</h3>
+        <span data-column-credits>
           {t(language, "planColumnCredits", { credits })}
           {unknown === 0 ? "" : `${t(language, "planColumnJoin")}${t(language, "planColumnUnknown", { count: unknown })}`}
         </span>
-        {onCollapse === undefined ? null : (
-          <button
-            type="button"
-            data-summer-toggle={at.academicYear}
-            aria-expanded
-            onClick={onCollapse}
-            className="text-xs text-ink-soft underline"
-          >
-            {t(language, "planSummerHide")}
-          </button>
-        )}
       </header>
       {warnings.length === 0 ? null : (
-        <ul data-column-warnings className="list-disc space-y-1 ps-4 text-xs text-ink-soft">
-          {warnings.map((warning, index) => (
-            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId, names)}</li>
+        <ul data-column-warnings className={`mx-1 mb-1 space-y-1 rounded-lg px-2.5 py-2 ${NOTE}`}>
+          {warnings.map((words, index) => (
+            <li key={index}>
+              <WarningSaid language={language} words={words} />
+            </li>
           ))}
         </ul>
       )}
@@ -681,199 +745,331 @@ function Column({
   );
 }
 
-/** The card control that has the focus, and its column, as selectors: `undefined` when none has it. */
-function focusedOnCard(): string[] | undefined {
+/**
+ * Where the focus is, as selectors to find it by after an edit: the control, what opened it, its
+ * column, and the Summer's button when its only card is gone and it collapsed.
+ */
+function focusedOn(open: string | undefined): string[] | undefined {
   const control = document.activeElement;
-  const name = control?.getAttributeNames().find((attribute) => attribute.startsWith("data-attempt-"));
+  const name = control?.getAttributeNames().find((attribute) => /^data-(attempt|plan)-/.test(attribute));
   if (control === null || name === undefined) return undefined;
   const column = control.closest<HTMLElement>("section[data-semester]")?.dataset.semester ?? "";
   return [
     `[${name}="${CSS.escape(control.getAttribute(name)!)}"]`,
+    `[data-plan-opens="${CSS.escape(open ?? "")}"]`,
     `section[data-semester="${column}"]`,
-    // a Summer whose only card is gone is collapsed to its button
     `[data-summer-toggle="${column.split("-")[0]}"]`,
   ];
 }
 
 /**
- * One Attempt: what it is and its Warnings, always, and every edit that can be made to it behind one
- * button (#463), so that a Semester fits on screen.
+ * What opens at a card or a column: over the columns, so none of them moves, and at the bottom of a
+ * phone's screen. It follows what opened it in the page, so Tab goes into it, and Escape shuts it.
+ */
+function Popover({
+  language,
+  label,
+  atEnd,
+  onClose,
+  children,
+}: {
+  language: Language;
+  label: string;
+  /** Lined up with the end of what opened it rather than the start. */
+  atEnd: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // in braces: a newer browser answers with a promise, which React would call as the clean-up
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, []);
+  const shut = useRef(onClose);
+  shut.current = onClose;
+  // on the document, because the focus is on nothing while the edit it was made with is saved
+  useEffect(() => {
+    const pressed = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") shut.current();
+    };
+    document.addEventListener("keydown", pressed);
+    return () => document.removeEventListener("keydown", pressed);
+  }, []);
+  return (
+    <div
+      ref={box}
+      role="group"
+      aria-label={label}
+      data-plan-popover
+      className={`absolute top-full z-20 mt-1 w-82 scroll-m-4 rounded-xl border border-rule bg-paper p-3.5 shadow-lg max-md:fixed max-md:inset-x-2 max-md:top-auto max-md:bottom-2 max-md:max-h-[75dvh] max-md:w-auto max-md:overflow-y-auto ${atEnd ? "end-0" : "start-0"}`}
+    >
+      <button
+        type="button"
+        data-plan-close
+        aria-label={t(language, "planClose")}
+        onClick={onClose}
+        className="float-end ms-2 size-8 rounded-lg text-lg leading-none text-ink-soft hover:bg-hint"
+      >
+        <span aria-hidden>×</span>
+      </button>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * One Attempt (#482): its Course, and its grade, its status or its Warning mark when it has one.
+ * Pressing it opens its editor. A mark stands for the status by hue, so the word is always there for
+ * a screen reader, and shown unless the card says as much without it: planned, or passed with a grade.
  */
 function Card({
   language,
   attempt,
   course,
+  name,
   warnings,
-  byId,
-  names,
   open,
-  onOpen,
-  semesters,
-  disabled,
-  onStatus,
-  onGrade,
-  onMove,
-  onRetake,
-  onRemove,
+  atEnd,
+  onToggle,
+  onClose,
+  ...edits
 }: {
   language: Language;
   attempt: Attempt;
   course: CourseFacts | undefined;
-  warnings: readonly AnyWarning[];
-  byId: ReadonlyMap<string, Attempt>;
-  names: Names;
-  /** Whether its controls are shown. */
+  /** Its number and name together. */
+  name: string;
+  warnings: readonly WarningWords[];
   open: boolean;
-  onOpen: (open: boolean) => void;
-  semesters: readonly SemesterAt[];
-  disabled: boolean;
-  onStatus: (status: Status) => void;
-  onGrade: (text: string) => void;
-  onMove: (to: SemesterAt) => void;
-  onRetake: () => void;
-  onRemove: () => void;
-}): React.JSX.Element {
-  const ids = useId();
+  atEnd: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+} & EditorProps): React.JSX.Element {
   // reset when the grade the file holds says something else, not on every re-read's new object, so a
   // re-read prompted by another tab does not wipe a grade half typed on this card
   const held = gradeSaid(language, attempt.grade);
   const [grade, setGrade] = useState(held);
   useEffect(() => setGrade(held), [held]);
-  const name = localized(language, course?.name);
-  const here = keyOf(attempt);
+  const title = localized(language, course?.name);
+  const plain = attempt.status === "planned" || (attempt.status === "passed" && attempt.grade !== undefined);
   return (
-    <article
-      data-attempt={attempt.id}
-      data-status={attempt.status}
-      aria-labelledby={`${ids}-title`}
-      draggable={!disabled}
-      onDragStart={(event) => {
-        event.dataTransfer.setData(DRAGGED, attempt.id);
-        event.dataTransfer.effectAllowed = "move";
-      }}
-      className={`rounded-sm border border-rule border-s-4 bg-paper p-2 text-sm ${STATUS_STRIPE[attempt.status]}`}
-    >
-      <h4 id={`${ids}-title`} className="flex flex-wrap items-baseline gap-x-2">
-        <span className="font-mono text-xs">{attempt.courseNumber}</span>
-        {name === undefined ? null : <span data-course-name className="font-semibold">{name}</span>}
-      </h4>
-      <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-pencil">
-        <span data-card-credits>
-          {course?.credits === undefined
-            ? t(language, "planCardNoCredits")
-            : t(language, "planCardCredits", { credits: course.credits })}
+    <article data-attempt={attempt.id} data-status={attempt.status} aria-label={name} className="relative">
+      <button
+        type="button"
+        data-plan-opens={attempt.id}
+        aria-expanded={open}
+        draggable={!edits.disabled}
+        onDragStart={(event) => {
+          event.dataTransfer.setData(DRAGGED, attempt.id);
+          event.dataTransfer.effectAllowed = "move";
+        }}
+        onClick={onToggle}
+        className="block w-full rounded-lg text-start hover:bg-hint aria-expanded:bg-hint"
+      >
+        {/* the padding is in here because Firefox drags a button by its content alone */}
+        <span className="flex items-baseline gap-2 p-2 leading-tight">
+          <span
+            aria-hidden
+            data-status-mark
+            title={t(language, STATUS_STRING[attempt.status])}
+            className={`size-2.5 shrink-0 rounded-full border-2 ${STATUS_MARK[attempt.status]}`}
+          />
+          <span className="min-w-0 flex-1 wrap-anywhere">
+            {title === undefined ? <bdi>{attempt.courseNumber}</bdi> : <span data-course-name>{title}</span>}
+            {warnings.length === 0 ? null : (
+              <>
+                {" "}
+                <span
+                  role="img"
+                  data-card-warned
+                  aria-label={t(language, "planCardWarned", {
+                    warnings: warnings
+                      .map(({ said, assumes }) =>
+                        assumes.length === 0 ? said : `${said} ${assumingSaid(language, assumes)}`,
+                      )
+                      .join(" "),
+                  })}
+                  className={`inline-block rounded-full px-2 text-xs leading-5 font-semibold ${NOTE}`}
+                >
+                  !
+                </span>
+              </>
+            )}
+            <span data-status-badge className={plain ? "sr-only" : "block text-xs text-ink-soft"}>
+              {t(language, STATUS_STRING[attempt.status])}
+            </span>
+          </span>
+          {attempt.grade === undefined ? null : (
+            <span data-card-grade className="text-ink-soft">
+              {held}
+            </span>
+          )}
         </span>
-        <span data-status-badge className={`font-semibold ${STATUS_TEXT[attempt.status]}`}>
-          {t(language, STATUS_STRING[attempt.status])}
-        </span>
-        {attempt.grade === undefined ? null : <span data-card-grade>{gradeSaid(language, attempt.grade)}</span>}
-        <button
-          type="button"
-          data-attempt-edit={attempt.id}
-          aria-expanded={open}
-          aria-controls={open ? `${ids}-controls` : undefined}
-          aria-label={t(language, "planCardEditOf", { course: names.course(attempt.courseNumber) })}
-          onClick={() => onOpen(!open)}
-          className="ms-auto rounded-sm border border-rule bg-paper px-2 text-ink-soft"
-        >
-          {t(language, "planCardEdit")} <span aria-hidden>{open ? "▴" : "▾"}</span>
-        </button>
-      </p>
-      {warnings.length === 0 ? null : (
-        <ul data-card-warnings className="mt-1 list-disc space-y-1 ps-4 text-xs text-ink-soft">
-          {warnings.map((warning, index) => (
-            <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, byId, names)}</li>
-          ))}
-        </ul>
-      )}
+      </button>
       {open && (
-        <div id={`${ids}-controls`} className="mt-2 flex flex-wrap items-end gap-2 text-xs">
-          <label className="flex flex-col">
-            {t(language, "planStatus")}
-            <select
-              data-attempt-status={attempt.id}
-              value={attempt.status}
-              disabled={disabled}
-              onChange={(event) => onStatus(event.target.value as Status)}
-              className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-            >
-              {STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {t(language, STATUS_STRING[status])}
-                </option>
+        <Popover language={language} label={name} atEnd={atEnd} onClose={onClose}>
+          <p className="font-semibold">{title ?? <bdi>{attempt.courseNumber}</bdi>}</p>
+          <p className="text-ink-soft">
+            <bdi>{attempt.courseNumber}</bdi>
+            {t(language, "progressListSeparator")}
+            <span data-card-credits>
+              {course?.credits === undefined
+                ? t(language, "planCardNoCredits")
+                : t(language, "planCardCredits", { credits: course.credits })}
+            </span>
+          </p>
+          {warnings.length === 0 ? null : (
+            <ul data-card-warnings className="mt-3 space-y-2">
+              {warnings.map((words, index) => (
+                <li key={index} className={`rounded-lg px-2.5 py-2 ${NOTE}`}>
+                  <WarningSaid language={language} words={words} />
+                </li>
               ))}
-            </select>
-          </label>
-          <form
-            className="flex items-end gap-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              onGrade(grade);
+            </ul>
+          )}
+          <Editor language={language} attempt={attempt} grade={grade} onType={setGrade} {...edits} />
+        </Popover>
+      )}
+    </article>
+  );
+}
+
+type EditorProps = {
+  semesters: readonly SemesterAt[];
+  disabled: boolean;
+  onStatus: (status: Status) => void;
+  onGrade: (grade: Grade | null) => void;
+  /** Something typed as a grade was not one, and nothing was sent. */
+  onNotAGrade: () => void;
+  onMove: (to: SemesterAt) => void;
+  onRetake: () => void;
+  onRemove: () => void;
+};
+
+/** Every edit that can be made to one Attempt. */
+function Editor({
+  language,
+  attempt,
+  grade,
+  onType,
+  semesters,
+  disabled,
+  onStatus,
+  onGrade,
+  onNotAGrade,
+  onMove,
+  onRetake,
+  onRemove,
+}: EditorProps & {
+  language: Language;
+  attempt: Attempt;
+  /** The grade as typed. */
+  grade: string;
+  onType: (text: string) => void;
+}): React.JSX.Element {
+  const ids = useId();
+  /** What was last set as a grade and is not one. */
+  const [notAGrade, setNotAGrade] = useState<string | undefined>(undefined);
+  const hasResult = attempt.status === "passed" || attempt.status === "failed";
+  return (
+    <div className="mt-3 grid gap-3">
+      <div role="group" aria-label={t(language, "planStatus")} className="grid grid-cols-2 gap-1.5">
+        {STATUSES.map((status) => (
+          <button
+            key={status}
+            type="button"
+            data-attempt-status={status}
+            aria-pressed={attempt.status === status}
+            disabled={disabled}
+            onClick={() => {
+              if (status !== attempt.status) onStatus(status);
             }}
+            className="flex items-center gap-2 rounded-lg border border-rule px-2.5 py-1.5 text-start hover:bg-hint disabled:opacity-50 aria-pressed:border-ink aria-pressed:bg-hint aria-pressed:font-semibold"
           >
-            <label className="flex flex-col">
+            <span aria-hidden className={`size-2.5 shrink-0 rounded-full border-2 ${STATUS_MARK[status]}`} />
+            {t(language, STATUS_STRING[status])}
+          </button>
+        ))}
+      </div>
+      {/* and on any Attempt holding a grade, or the Warning about one with no result could not be cleared */}
+      {(hasResult || attempt.grade !== undefined) && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const typed = gradeOf(grade, GRADE_WORDS);
+            setNotAGrade(typed === undefined ? grade : undefined);
+            if (typed === undefined) onNotAGrade();
+            else onGrade(typed);
+          }}
+        >
+          <div className="grid grid-cols-[5rem_1fr] items-center">
+            <label htmlFor={`${ids}-grade`} className="text-ink-soft">
               {t(language, "planGrade")}
+            </label>
+            <span className="flex gap-2">
               <input
+                id={`${ids}-grade`}
                 data-attempt-grade={attempt.id}
                 value={grade}
                 disabled={disabled}
-                size={5}
-                onChange={(event) => setGrade(event.target.value)}
-                className="rounded-sm border border-rule bg-paper px-1 py-0.5"
+                aria-invalid={notAGrade !== undefined}
+                aria-describedby={notAGrade === undefined ? undefined : `${ids}-not`}
+                onChange={(event) => onType(event.target.value)}
+                className={`w-20 ${FIELD}`}
               />
-            </label>
-            <button
-              type="submit"
-              data-attempt-grade-set={attempt.id}
-              disabled={disabled}
-              className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-            >
-              {t(language, "planGradeSet")}
-            </button>
-          </form>
-          {/* the keyboard's drag: every column a card could be dropped on, this one selected */}
-          <label className="flex flex-col">
-            {t(language, "planMoveTo")}
-            <select
-              data-attempt-move={attempt.id}
-              value={here}
-              disabled={disabled}
-              onChange={(event) => {
-                const to = semesters.find((at) => keyOf(at) === event.target.value);
-                if (to !== undefined) onMove(to);
-              }}
-              className="rounded-sm border border-rule bg-paper px-1 py-0.5"
-            >
-              {semesters.map((at) => (
-                <option key={keyOf(at)} value={keyOf(at)}>
-                  {semesterSaid(language, at)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {attempt.status !== "failed" ? null : (
-            <button
-              type="button"
-              data-attempt-retake={attempt.id}
-              disabled={disabled}
-              onClick={onRetake}
-              className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-            >
-              {t(language, "planRetake")}
-            </button>
+              <button type="submit" data-attempt-grade-set={attempt.id} disabled={disabled} className={BUTTON}>
+                {t(language, "planGradeSet")}
+              </button>
+            </span>
+          </div>
+          {notAGrade === undefined ? null : (
+            <p id={`${ids}-not`} role="alert" data-attempt-not-a-grade className="mt-2 text-[var(--not-saved)]">
+              {t(language, "planGradeNotAGrade", {
+                text: notAGrade,
+                pass: t(language, "planGradePass"),
+                fail: t(language, "planGradeFail"),
+              })}
+            </p>
           )}
-          <button
-            type="button"
-            data-attempt-remove={attempt.id}
-            disabled={disabled}
-            onClick={onRemove}
-            className="rounded-sm border border-rule bg-paper px-2 py-0.5 text-ink-soft disabled:opacity-50"
-          >
-            {t(language, "planRemove")}
-          </button>
-        </div>
+        </form>
       )}
-    </article>
+      {/* the keyboard's drag: every column a card could be dropped on, this one selected */}
+      <label className="grid grid-cols-[5rem_1fr] items-center">
+        <span className="text-ink-soft">{t(language, "planMoveTo")}</span>
+        <select
+          data-attempt-move={attempt.id}
+          value={keyOf(attempt)}
+          disabled={disabled}
+          onChange={(event) => {
+            const to = semesters.find((at) => keyOf(at) === event.target.value);
+            if (to !== undefined) onMove(to);
+          }}
+          className={FIELD}
+        >
+          {semesters.map((at) => (
+            <option key={keyOf(at)} value={keyOf(at)}>
+              {semesterSaid(language, at)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex justify-between gap-2 border-t border-rule-soft pt-3">
+        {hasResult && (
+          <button type="button" data-attempt-retake={attempt.id} disabled={disabled} onClick={onRetake} className={LINK}>
+            {t(language, "planRetake")}
+          </button>
+        )}
+        <button
+          type="button"
+          data-attempt-remove={attempt.id}
+          disabled={disabled}
+          onClick={onRemove}
+          className={`ms-auto ${LINK}`}
+        >
+          {t(language, "planRemove")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -881,27 +1077,26 @@ function Card({
  * Adding a Course to a Semester, by its number or its name: what is typed is matched against the
  * Courses the Workspace knows — a number, a name in either language, or an offered entry — and
  * anything else is taken as the course number it was typed as, since a Course no file knows yet is
- * still a Course the student may plan.
+ * still a Course the student may plan. What was typed stays until it is added.
  */
 function AddCourse({
   language,
+  label,
   courses,
-  semesters,
-  initial,
   disabled,
   onAdd,
 }: {
   language: Language;
+  label: string;
   courses: readonly CourseFacts[];
-  semesters: readonly SemesterAt[];
-  initial: SemesterAt;
   disabled: boolean;
-  onAdd: (courseNumber: string, at: SemesterAt) => void;
+  onAdd: (courseNumber: string) => void;
 }): React.JSX.Element {
   const ids = useId();
   const [text, setText] = useState("");
-  const [where, setWhere] = useState<string | undefined>(undefined);
-  const chosen = semesters.find((at) => keyOf(at) === where) ?? initial;
+  const input = useRef<HTMLInputElement>(null);
+  // opened to be typed in; `Popover` has already scrolled it into view
+  useEffect(() => input.current?.focus({ preventScroll: true }), []);
   const offered = (course: CourseFacts): string => {
     const name = localized(language, course.name);
     return name === undefined ? course.courseNumber : `${course.courseNumber} ${name}`;
@@ -920,54 +1115,35 @@ function AddCourse({
   return (
     <form
       data-plan-add
-      className="flex flex-wrap items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         const typed = text.trim();
-        if (typed === "") return;
-        onAdd(resolve(typed), chosen);
-        setText("");
+        if (typed !== "") onAdd(resolve(typed));
       }}
     >
-      <label className="flex flex-col">
-        {t(language, "planAddCourse")}
+      <label htmlFor={`${ids}-course`} className="font-semibold">
+        {label}
+      </label>
+      <div className="mt-3 flex gap-2">
         <input
+          id={`${ids}-course`}
+          ref={input}
           data-plan-add-course
           list={`${ids}-courses`}
           value={text}
           placeholder={t(language, "planAddCourseHint")}
           onChange={(event) => setText(event.target.value)}
-          className="w-64 rounded-sm border border-rule bg-paper px-2 py-1"
+          className={`flex-1 ${FIELD}`}
         />
         <datalist id={`${ids}-courses`}>
           {courses.map((course) => (
             <option key={course.courseNumber} value={offered(course)} />
           ))}
         </datalist>
-      </label>
-      <label className="flex flex-col">
-        {t(language, "planAddTo")}
-        <select
-          data-plan-add-semester
-          value={keyOf(chosen)}
-          onChange={(event) => setWhere(event.target.value)}
-          className="rounded-sm border border-rule bg-paper px-2 py-1"
-        >
-          {semesters.map((at) => (
-            <option key={keyOf(at)} value={keyOf(at)}>
-              {semesterSaid(language, at)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="submit"
-        data-plan-add-submit
-        disabled={disabled || text.trim() === ""}
-        className="rounded-sm border border-rule bg-paper px-3 py-1 text-ink-soft disabled:opacity-50"
-      >
-        {t(language, "planAddSubmit")}
-      </button>
+        <button type="submit" data-plan-add-submit disabled={disabled || text.trim() === ""} className={BUTTON}>
+          {t(language, "planAddSubmit")}
+        </button>
+      </div>
     </form>
   );
 }
