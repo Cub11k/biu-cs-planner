@@ -95,6 +95,7 @@ export const workspaceEnglish = {
   workspaceReplace: "Replace it",
   workspaceReplaceKeep: "Keep the one there",
 
+  /** Each is said by the preview too, before anything is written (#478), so none says the import is done. */
   importWarnUnknown: "Something was noticed that this version of the page has no words for.",
   importWarnHoursDoNotDivide: "{course}, group {group}: its hours do not match its days, so some of its meetings may be missing.",
   importWarnMeetingUnreadable: "{course}, group {group}: a meeting's day or time could not be read, so it is missing.",
@@ -103,7 +104,7 @@ export const workspaceEnglish = {
   importWarnMeetingsOverlap: "{course}, group {group} ({lesson}; {semesters}): two of its own meetings overlap: {first}, and {second}.",
   importWarnMeetingNoTime: "{course}, group {group} ({lesson}; {semesters}): a meeting does not end after it starts: {meeting}.",
   importWarnGroupSuperseded: "{course}, group {group} ({lesson}; {semesters}) is not in this crawl any more, so the import removes it.",
-  importWarnUnusualNumber: "{course} is an unusual course number. It was imported as it is.",
+  importWarnUnusualNumber: "{course} is an unusual course number. The import keeps it as it is.",
   importWarnNumberUnreadable: "“{code}” could not be read as a course number.",
   importWarnDetailKey: "Course details under “{key}” could not be matched to a course.",
   importWarnDetailWithoutOffering: "There are details for {course} ({semesters}), which the catalog does not hold, so they were left out.",
@@ -238,7 +239,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
   workspaceCatalogPreviewed:
-    "עדיין לא יובא דבר. עם הקובץ הזה יהיו בקטלוג לשנת {year} {offerings} היצעי קורסים ו-{groups} קבוצות.",
+    "עדיין לא יובא דבר. עם הקובץ הזה יהיו {offerings} היצעי קורסים ו-{groups} קבוצות בקטלוג לשנת {year}.",
   workspaceCatalogPreviewWarnings: "מה עלה בקובץ הזה ({count})",
   workspaceCatalogDecline: "לא לייבא אותו",
   workspacePreviewAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לגבי הקובץ הזה. דבר לא יובא.",
@@ -276,7 +277,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importWarnMeetingsOverlap: "{course}, קבוצה {group} ({lesson}; {semesters}): שניים מהמפגשים שלה חופפים: {first}, וגם {second}.",
   importWarnMeetingNoTime: "{course}, קבוצה {group} ({lesson}; {semesters}): מפגש אינו מסתיים אחרי שהוא מתחיל: {meeting}.",
   importWarnGroupSuperseded: "{course}, קבוצה {group} ({lesson}; {semesters}) אינה מופיעה עוד בזחילה הזו, ולכן הייבוא מסיר אותה.",
-  importWarnUnusualNumber: "{course} הוא מספר קורס חריג. הוא יובא כפי שהוא.",
+  importWarnUnusualNumber: "{course} הוא מספר קורס חריג. הייבוא משאיר אותו כפי שהוא.",
   importWarnNumberUnreadable: "לא ניתן היה לקרוא את ״{code}״ כמספר קורס.",
   importWarnDetailKey: "לא ניתן היה להתאים לקורס את הפרטים שתחת ״{key}״.",
   importWarnDetailWithoutOffering: "יש פרטים על {course} ({semesters}), שאינו בקטלוג, ולכן הם הושמטו.",
