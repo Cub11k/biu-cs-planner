@@ -254,6 +254,12 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
     ...shared(staged, basedOn),
     requirementId: "hebrew",
   }),
+  // #458: the staged tick names no Course yet, so naming one is a save
+  "PUT /api/progress/ticks/courses": (staged, basedOn) => ({
+    ...shared(staged, basedOn),
+    requirementId: "hebrew",
+    courseNumbers: [LECTURE.courseNumber],
+  }),
   "POST /api/timetable/:year/:semester/variants/primary": (staged, basedOn) => ({
     ...shared(staged, basedOn),
     variant: "B",

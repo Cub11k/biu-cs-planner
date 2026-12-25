@@ -14,6 +14,7 @@ import {
   choosePrograms,
   fetchProgress,
   fetchRequirementsFiles,
+  nameTickCourses,
   pinCourse,
   tickManual,
   unpinCourse,
@@ -464,6 +465,15 @@ export function ProgressScreen({
                           (ticked ? tickManual : untickManual)(
                             api,
                             { requirementsFile: program.requirementsFile, requirementId },
+                            basedOn,
+                          ),
+                        ),
+                      onTickCourses: (requirementId, courseNumbers) =>
+                        send((basedOn) =>
+                          nameTickCourses(
+                            api,
+                            { requirementsFile: program.requirementsFile, requirementId },
+                            courseNumbers,
                             basedOn,
                           ),
                         ),

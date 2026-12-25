@@ -96,7 +96,7 @@ A Requirement that must hold before a Course is taken, possibly allowing concurr
 _Avoid_: dependency
 
 **Manual Requirement**:
-A Requirement the engine cannot evaluate and the student ticks off, such as lecturer approval or Hebrew expression. The ticks are kept in the State File, referenced the way a Pin references its Requirement.
+A Requirement the engine cannot evaluate and the student ticks off, such as lecturer approval or Hebrew expression. The ticks are kept in the State File, referenced the way a Pin references its Requirement. A tick may name the Courses it rests on, which are only shown: naming one is never checked, adds no credits, and does not stop the Course counting toward its other Requirements (ruled on #458).
 _Avoid_: custom rule
 
 **Equivalence**:

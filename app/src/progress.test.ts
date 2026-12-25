@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { EditHistory, StateEdit } from "./edit.ts";
 import { choosePrograms } from "./programs.ts";
 import {
+  nameTickCoursesOf,
   pinCourseTo,
   readProgress,
   tickManualRequirement,
@@ -296,6 +297,43 @@ it("ticks a Manual Requirement in one Program, and unticks it, one undo step eac
   );
   expect(node(unticked.programs[0], "hebrew")).toMatchObject({ ticked: false });
   expect(history.edits.map((edit) => edit.label)).toEqual(["tick-manual", "untick-manual"]);
+});
+
+/**
+ * #458: the Courses a tick names are only shown. 89-110 counts toward `intro` and 89-999 has no
+ * Attempt at all, and naming them moves no status, no Assignment, no credits and no Warning.
+ */
+it("names Courses on a tick as one undo step, and evaluates everything as before", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }]);
+  const history = collecting();
+  const hebrew = { requirementsFile: "cs-2027", requirementId: "hebrew" };
+  const ticked = served(
+    await tickManualRequirement(workspace, hebrew, { ...ALICE, basedOn: await versionOf(workspace) }),
+  );
+  expect(evaluated(ticked.programs[0]).tickCourses).toEqual([]);
+  const name = async (courseNumbers: string[]) =>
+    served(
+      await nameTickCoursesOf(workspace, hebrew, courseNumbers, {
+        ...ALICE,
+        basedOn: await versionOf(workspace),
+        history,
+      }),
+    );
+
+  const named = await name(["89-110", "89-999"]);
+
+  expect(evaluated(named.programs[0]).tickCourses).toEqual([
+    { requirementId: "hebrew", courseNumbers: ["89-110", "89-999"] },
+  ]);
+  const [cs, ...rest] = named.programs;
+  expect({ ...named, programs: [{ ...evaluated(cs), tickCourses: [] }, ...rest] }).toEqual(ticked);
+  expect(node(cs, "hebrew").completed.courses).toEqual([]);
+  expect(served(await readProgress(workspace, ALICE))).toEqual(named);
+
+  // the same list again is nothing to save, and an empty one is a plain tick again
+  await name(["89-110", "89-999"]);
+  expect(await name([])).toEqual(ticked);
+  expect(history.edits.map((edit) => edit.label)).toEqual(["name-tick-courses", "name-tick-courses"]);
 });
 
 it("refuses a Pin based on a revision the file no longer holds", async () => {

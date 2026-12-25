@@ -5,6 +5,7 @@ import {
   choosePrograms,
   fetchProgress,
   fetchRequirementsFiles,
+  nameTickCourses,
   pinCourse,
   tickManual,
   unpinCourse,
@@ -76,18 +77,21 @@ it("sends each edit to its route with the revision it was based on", async () =>
   await unpinCourse(api, pin, "v2");
   await tickManual(api, tick, "v3");
   await untickManual(api, tick, "v4");
+  await nameTickCourses(api, tick, ["89-110"], "v5");
 
   expect(sent.map((request) => `${request.method} ${new URL(request.url).pathname}`)).toEqual([
     "POST /api/progress/pins",
     "DELETE /api/progress/pins",
     "POST /api/progress/ticks",
     "DELETE /api/progress/ticks",
+    "PUT /api/progress/ticks/courses",
   ]);
   expect(await Promise.all(sent.map((request) => request.json()))).toEqual([
     { ...pin, basedOn: "v1" },
     { ...pin, basedOn: "v2" },
     { ...tick, basedOn: "v3" },
     { ...tick, basedOn: "v4" },
+    { ...tick, courseNumbers: ["89-110"], basedOn: "v5" },
   ]);
 });
 

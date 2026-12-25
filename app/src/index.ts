@@ -12,6 +12,7 @@ export {
 } from "./requirements.ts";
 // Progress, Pins and ticked Manual Requirements (#288).
 export {
+  nameTickCoursesOf,
   pinCourseTo,
   readProgress,
   tickManualRequirement,
@@ -20,6 +21,7 @@ export {
   type PinCandidates,
   type ProgramPin,
   type ProgramProgress,
+  type ProgramTickCourses,
   type ProgressEditOptions,
   type ProgressReadOptions,
   type ProgressResult,
