@@ -105,7 +105,7 @@ export type PlanDiffsPanelProps = {
 export function PlanDiffsPanel({ language, planDiffs, nameOf, onApply }: PlanDiffsPanelProps): React.JSX.Element {
   return (
     <section aria-labelledby="plan-diffs-heading" data-plan-diffs="">
-      <h2 id="plan-diffs-heading" className="side-heading">
+      <h2 id="plan-diffs-heading" tabIndex={-1} className="side-heading">
         {t(language, "planDiffsHeading")}
       </h2>
       <ul className="card-list">

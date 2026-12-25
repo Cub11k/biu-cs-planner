@@ -4,6 +4,7 @@ import type { Day, Semester } from "./catalog.ts";
 import type { BlockedRange } from "./blockedTimes.ts";
 import type { BlockedTime, BlockedTimeWarning } from "./picks.ts";
 import { Dialog } from "./Dialog.tsx";
+import { focusWhenLost } from "./focus.ts";
 import { Menu } from "./Menu.tsx";
 import { SEMESTER_STRING, SEMESTERS } from "./SemesterMenu.tsx";
 import { WEEK_DAYS } from "./week.ts";
@@ -77,6 +78,18 @@ export function BlockedTimesEditor({
     section.current?.querySelector<HTMLElement>(`[data-blocked-row="${edited.current}"] button`)?.focus();
     edited.current = undefined;
   }, [editing]);
+  /** The row whose removal was pressed, and how many there were: its button leaves with it (#493). */
+  const removed = useRef<{ index: number; of: number } | undefined>(undefined);
+  useEffect(() => {
+    if (removed.current === undefined || blockedTimes === undefined || blockedTimes.length >= removed.current.of) return;
+    const next = Math.min(removed.current.index, blockedTimes.length - 1);
+    removed.current = undefined;
+    focusWhenLost(
+      // the button that opens the row and names it, and not the one that would remove it too
+      section.current?.querySelector<HTMLElement>(`[data-blocked-row="${next}"] [data-blocked-action="edit"]`),
+      section.current?.querySelector<HTMLElement>('[data-blocked-action="new"]'),
+    );
+  }, [blockedTimes]);
 
   const open = (index?: number): void => {
     const held = index === undefined ? undefined : blockedTimes?.[index];
@@ -189,7 +202,10 @@ export function BlockedTimesEditor({
                 data-blocked-action="remove"
                 aria-label={t(language, "blockedRemove", { what: saidOf(blocked) })}
                 disabled={edits === undefined}
-                onClick={() => edits?.remove(index)}
+                onClick={() => {
+                  removed.current = { index, of: blockedTimes.length };
+                  edits?.remove(index);
+                }}
                 className="icon-button"
               >
                 <span aria-hidden="true">✕</span>

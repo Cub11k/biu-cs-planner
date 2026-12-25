@@ -39,8 +39,9 @@ import { CoursePicker } from "./CoursePicker.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { REFUSAL_STRING, staleSaid, TimetableNotices, WeekUnread, type TimetableState } from "./TimetableNotices.tsx";
 import { addToTray, removeFromTray } from "./tray.ts";
-import { PlanDiffsPanel } from "./PlanDiffsPanel.tsx";
+import { PlanDiffsPanel, planDiffKey } from "./PlanDiffsPanel.tsx";
 import { applyPlanDiff, isActionable, type ActionablePlanDiff } from "./planDiffs.ts";
+import { focusWhenLost } from "./focus.ts";
 import { RegistrationConfirm } from "./RegistrationConfirm.tsx";
 import {
   fetchRegistration,
@@ -1138,6 +1139,22 @@ function SemesterTimetable({
         }
       : undefined;
 
+  const planDiffs = timetable.kind === "served" ? timetable.planDiffs : [];
+  /** The Plan Diff whose apply was pressed, and where it was listed: its button leaves with it (#493). */
+  const applied = useRef<{ key: string; index: number } | undefined>(undefined);
+  useEffect(() => {
+    if (applied.current === undefined || timetable.kind !== "served") return;
+    const { key, index } = applied.current;
+    if (timetable.planDiffs.some((diff) => planDiffKey(diff) === key)) return;
+    applied.current = undefined;
+    const rows = side.current?.querySelectorAll("[data-plan-diff-entry]");
+    focusWhenLost(
+      rows?.[Math.min(index, rows.length - 1)]?.querySelector<HTMLElement>("button"),
+      side.current?.querySelector<HTMLElement>("#plan-diffs-heading"),
+      side.current?.querySelector<HTMLElement>(ADD_COURSE),
+    );
+  }, [timetable]);
+
   /**
    * "Apply to Plan" for one Plan Diff (#296; ADR-0008), from the list under the Courses. One
    * request and one undo step; the answer is the Timetable afterwards, so the entry
@@ -1147,6 +1164,7 @@ function SemesterTimetable({
   const onApplyPlanDiff =
     timetable.kind === "served"
       ? (diff: ActionablePlanDiff): void => {
+          applied.current = { key: planDiffKey(diff), index: planDiffs.indexOf(diff) };
           void sendEdit(async (query, basedOn) => {
             const answer = await applyPlanDiff(api, query, diff, basedOn);
             if (answer.kind !== "plan-diff-stale") return answer;
@@ -1156,7 +1174,6 @@ function SemesterTimetable({
           });
         }
       : undefined;
-  const planDiffs = timetable.kind === "served" ? timetable.planDiffs : [];
 
   /**
    * The exam rail's read (#419), and which Variant it is about. Asked again for every Timetable
