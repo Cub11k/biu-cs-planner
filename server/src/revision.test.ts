@@ -245,6 +245,7 @@ const SHARED_QUERY = "semester=fall";
 /** The routes `shared` does not fit, each with the body it takes. Keyed as `Route.key` is. */
 const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
   "POST /api/catalog/:year/import": () => CRAWL,
+  "POST /api/catalog/:year/preview": () => CRAWL,
   // the Pin, the tick and the Variant `stage` made, so these three move the file too
   "DELETE /api/progress/pins": (staged, basedOn) => ({
     ...shared(staged, basedOn),

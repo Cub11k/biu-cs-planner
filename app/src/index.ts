@@ -1,5 +1,5 @@
 export { createWorkspace, workspaceStatus } from "./setup.ts";
-export { importCrawl, type ImportResult } from "./catalog.ts";
+export { importCrawl, previewCrawl, type ImportPreview, type ImportResult } from "./catalog.ts";
 // Requirements Files in the Workspace, and the student's Cohort and Programs (#287).
 export {
   importRequirementsFile,

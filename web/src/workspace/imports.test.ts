@@ -7,6 +7,7 @@ import {
   fetchRequirements,
   importCatalog,
   importRequirements,
+  previewCatalog,
   readJsonFile,
   requirementsName,
   statedYear,
@@ -32,6 +33,14 @@ it("imports a crawl into the year asked for, and reads the summary and the Warni
 
   expect(await importCatalog(api, 2027, { rows: [] })).toEqual({ kind: "imported", offerings: 2, groups: 5, warnings });
   expect(`${sent[0]!.method} ${new URL(sent[0]!.url).pathname}`).toBe("POST /api/catalog/2027/import");
+  expect(await sent[0]!.json()).toEqual({ rows: [] });
+});
+
+it("previews a crawl for the year asked for, on the route that writes nothing", async () => {
+  const { sent, api } = client(() => Response.json({ summary: { offerings: 2, groups: 5, meetings: 9, exams: 0 }, warnings: [] }));
+
+  expect(await previewCatalog(api, 2027, { rows: [] })).toEqual({ kind: "previewed", offerings: 2, groups: 5, warnings: [] });
+  expect(`${sent[0]!.method} ${new URL(sent[0]!.url).pathname}`).toBe("POST /api/catalog/2027/preview");
   expect(await sent[0]!.json()).toEqual({ rows: [] });
 });
 
@@ -74,6 +83,7 @@ it("builds the requests the shared table says the page sends", async () => {
 
   await createWorkspace(api);
   await importCatalog(api, 2027, requests.importCatalog!.body);
+  await previewCatalog(api, 2027, requests.previewCatalog!.body);
   await importRequirements(api, "cs-2027", requests.importRequirements!.body.file);
 
   const built = await Promise.all(
@@ -84,7 +94,12 @@ it("builds the requests the shared table says the page sends", async () => {
       body: await request.text().then((text) => (text === "" ? undefined : JSON.parse(text))),
     })),
   );
-  expect(built).toEqual([requests.createWorkspace, requests.importCatalog, requests.importRequirements]);
+  expect(built).toEqual([
+    requests.createWorkspace,
+    requests.importCatalog,
+    requests.previewCatalog,
+    requests.importRequirements,
+  ]);
 });
 
 it("calls a served answer without the parts it draws unreadable, and a list it was refused refused", async () => {
