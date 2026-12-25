@@ -79,6 +79,8 @@ let unconfirmedChange: boolean;
 let unreadableRead: { status: number } | undefined;
 /** Holds the settings GET open, so a test can look at the switch before an answer exists. */
 let settingsHeld: Promise<void> | undefined;
+/** While set, the folder is not a Workspace, until it is created (#483). */
+let notWorkspace: boolean;
 /** The Workspace's change count, which moving is how the page hears the folder changed. */
 let changeCount: number;
 /** Every request the fake was sent. */
@@ -161,6 +163,7 @@ beforeEach(() => {
   unreadableRead = undefined;
   settingsHeld = undefined;
   changeCount = 0;
+  notWorkspace = false;
   sent = [];
   // The baseline every assertion below is measured against. A student's browser may open on
   // anything, and a test that did not set this could pass with the flip never happening.
@@ -185,6 +188,11 @@ beforeEach(() => {
       return json(settings());
     }
     if (pathname === "/api/workspace/changes") return json({ changeCount });
+    if (pathname === "/api/workspace") {
+      if (method === "POST") notWorkspace = false;
+      const missing = notWorkspace ? ["catalogs", "requirements", "backups"] : [];
+      return json({ ready: !notWorkspace, missing, notAFolder: [], created: [] });
+    }
     if (pathname === "/api/history") return json({ canUndo: false, canRedo: false });
     if (pathname.startsWith("/api/timetable")) {
       // A Pick is a write like any other, so it moves the revision — which is the whole point of
@@ -232,11 +240,20 @@ function mount(): HTMLElement {
   return host;
 }
 
-/** The language switch in the header, found by an attribute rather than by its wording. */
+/** The language not shown, as the open menu offers it: found by an attribute rather than by its wording. */
 function switchFor(mounted: HTMLElement): HTMLButtonElement {
-  const found = mounted.querySelector<HTMLButtonElement>("button[data-language]");
-  if (found === null) throw new Error("the header has no language switch");
+  const found = mounted.querySelector<HTMLButtonElement>('button[data-language][aria-pressed="false"]');
+  if (found === null) throw new Error("the menu is not open on the languages");
   return found;
+}
+
+/** Opens the menu the languages are in, once the page has drawn it. */
+async function openMenu(mounted: HTMLElement): Promise<void> {
+  await vi.waitFor(() => {
+    const menu = mounted.querySelector<HTMLButtonElement>("button[data-menu]");
+    if (menu?.getAttribute("aria-expanded") === "false") menu.click();
+    switchFor(mounted);
+  });
 }
 
 /** Everything the live region is saying, which is where every account of a change appears. */
@@ -248,6 +265,7 @@ const said = (mounted: HTMLElement): string =>
  * `readSettings` — that is the `app` use case, and a helper that waits is not one that reads.
  */
 async function settingsReady(mounted: HTMLElement): Promise<void> {
+  await openMenu(mounted);
   await vi.waitFor(() => {
     if (switchFor(mounted).disabled) throw new Error("the settings have not been read yet");
   });
@@ -348,7 +366,7 @@ it("says something true when the change is refused, and not the Pick's sentence"
   expect(said(mounted)).not.toContain(t("en", "picksStale"));
   // and the language did not change, because the change did not happen
   expect([ROOT.lang, ROOT.dir]).toEqual(["en", "ltr"]);
-  expect(switchFor(mounted).textContent).toBe(t("en", "otherLanguage"));
+  expect(switchFor(mounted).textContent).toBe(t("en", "languageHebrew"));
 });
 
 /**
@@ -409,6 +427,7 @@ it("offers no switch until the settings have been read", async () => {
   settingsHeld = held;
 
   const mounted = mount();
+  await openMenu(mounted);
 
   await vi.waitFor(() => {
     expect(switchFor(mounted).disabled).toBe(true);
@@ -429,7 +448,7 @@ it.each(["en", "he"] as const)("says the other language's name in %s", async (fr
   const mounted = mount();
 
   await settingsReady(mounted);
-  expect(switchFor(mounted).textContent).toBe(t(from, "otherLanguage"));
+  expect(switchFor(mounted).textContent).toBe(t(from, from === "en" ? "languageHebrew" : "languageEnglish"));
 });
 
 /**
@@ -442,6 +461,7 @@ it("says the preferences could not be read, rather than showing defaults in sile
   refuseRead = "state-file-unreadable";
 
   const mounted = mount();
+  await openMenu(mounted);
 
   await vi.waitFor(() => {
     expect(said(mounted)).toContain(t("en", "settingsUnread"));
@@ -580,6 +600,7 @@ it("says something true when the preferences are answered with a body it cannot 
   unreadableRead = { status: 500 };
 
   const mounted = mount();
+  await openMenu(mounted);
 
   await vi.waitFor(() => {
     expect(said(mounted)).toContain(t("en", "settingsReadAnswerUnreadable"));
@@ -848,4 +869,26 @@ it("stores the choice a student makes over a guess, and keeps it across a reload
 
   expect([ROOT.lang, ROOT.dir]).toEqual(["en", "ltr"]);
   expect(changesSent()).toHaveLength(1);
+});
+
+/** A folder just made a Workspace is asked about again, so the other screens open without a reload (#483). */
+it("asks for the set up on every screen until the folder is a Workspace, then shows them", async () => {
+  notWorkspace = true;
+  const mounted = mount();
+  const setUp = await vi.waitFor(() => {
+    const found = mounted.querySelector<HTMLAnchorElement>("[data-set-up] a");
+    if (found === null) throw new Error("the page does not ask for the set up");
+    return found;
+  });
+  try {
+    setUp.click();
+    await vi.waitFor(() => mounted.querySelector<HTMLButtonElement>("button[data-workspace-create]")!.click());
+    await vi.waitFor(() => expect(mounted.querySelector("[data-workspace-created]")).not.toBeNull());
+    mounted.querySelector<HTMLAnchorElement>('nav a[data-screen="/"]')!.click();
+
+    await vi.waitFor(() => expect(mounted.querySelector('nav a[data-screen="/"]')!.getAttribute("aria-current")).toBe("page"));
+    await vi.waitFor(() => expect(mounted.querySelector("[data-set-up], [data-not-ready]")).toBeNull());
+  } finally {
+    history.replaceState(null, "", "/");
+  }
 });

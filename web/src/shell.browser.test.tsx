@@ -2,8 +2,8 @@
 /**
  * The app shell as a student meets it (#294): a navigation bar over the screens that are built,
  * the Timetable first and landed on, the open screen in the URL's path so a reload and the back
- * button return to it, and the header's controls — undo, the scheme, the language — on every
- * screen. A browser, because what is under test is a click, the URL, `popstate`, a re-render and
+ * button return to it, and the header's controls — undo, and the menu that holds the
+ * language, the scheme and the Workspace screen (#483) — on every screen. A browser, because what is under test is a click, the URL, `popstate`, a re-render and
  * a mirrored row.
  *
  * The second screen here is the test's own, handed to the shell as the registry hands it the real
@@ -17,8 +17,9 @@
 import { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import "./index.css";
-import { AppShell, type ScreenDefinition, type ScreenProps } from "./AppShell.tsx";
+import { AppShell, type AppShellProps, type ScreenDefinition, type ScreenProps } from "./AppShell.tsx";
 import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY } from "./scheme.ts";
 import { claimLaunchToken, TOKEN_STORAGE_KEY } from "./token.ts";
@@ -157,7 +158,12 @@ const OTHER: ScreenDefinition = {
 const SCREENS: readonly ScreenDefinition[] = [TIMETABLE_SCREEN, OTHER];
 
 async function mount(
-  options: { language?: Language; onLanguage?: (language: Language) => void; screens?: readonly ScreenDefinition[] } = {},
+  options: {
+    language?: Language;
+    onLanguage?: (language: Language) => void;
+    screens?: readonly ScreenDefinition[];
+    workspaceStatus?: AppShellProps["workspaceStatus"];
+  } = {},
 ): Promise<HTMLElement> {
   if (host === undefined) {
     host = document.createElement("div");
@@ -171,6 +177,7 @@ async function mount(
       language={options.language ?? "en"}
       onLanguage={options.onLanguage ?? (() => {})}
       today={TODAY}
+      workspaceStatus={options.workspaceStatus}
     />,
   );
   const mounted = host;
@@ -339,16 +346,141 @@ it("offers the language switch and the scheme control on every screen", async ()
   const chosen: Language[] = [];
   const mounted = await mount({ onLanguage: (language) => chosen.push(language) });
 
-  mounted.querySelector<HTMLButtonElement>("button[data-language]")?.click();
+  await openMenu(mounted);
+  mounted.querySelector<HTMLButtonElement>('button[data-language="he"]')!.click();
+  expect(chosen).toEqual(["he"]);
+  // the one in use is pressed, and pressing it again asks for nothing
+  expect(mounted.querySelector('button[data-language="en"]')!.getAttribute("aria-pressed")).toBe("true");
+  mounted.querySelector<HTMLButtonElement>('button[data-language="en"]')!.click();
   expect(chosen).toEqual(["he"]);
 
-  const scheme = mounted.querySelector<HTMLSelectElement>("header select");
-  expect(scheme).not.toBeNull();
-  scheme!.value = "dark";
-  scheme!.dispatchEvent(new Event("change", { bubbles: true }));
+  mounted.querySelector<HTMLButtonElement>('button[data-scheme="dark"]')!.click();
   await vi.waitFor(() => {
     if (ROOT.getAttribute(SCHEME_ATTRIBUTE) !== "dark") throw new Error("the scheme did not apply");
   });
+});
+
+const menuButton = (mounted: HTMLElement): HTMLButtonElement => mounted.querySelector<HTMLButtonElement>("button[data-menu]")!;
+const menuPanel = (mounted: HTMLElement): HTMLElement | null => mounted.querySelector<HTMLElement>("[data-menu-panel]");
+
+async function openMenu(mounted: HTMLElement): Promise<HTMLElement> {
+  menuButton(mounted).click();
+  return vi.waitFor(() => {
+    const panel = menuPanel(mounted);
+    if (panel === null) throw new Error("the menu did not open");
+    return panel;
+  });
+}
+
+const closed = (mounted: HTMLElement): Promise<void> => vi.waitFor(() => expect(menuPanel(mounted)).toBeNull());
+
+/** A screen the navigation leaves out and the menu holds (#483), as the Workspace screen is. */
+const FILES: ScreenDefinition = {
+  path: "/files",
+  label: "workspace",
+  inMenu: true,
+  render: () => <main data-files-screen>files</main>,
+};
+
+it("opens a screen the navigation leaves out from the menu, and says there that it is open", async () => {
+  history.replaceState(null, "", "/");
+  const mounted = await mount({ screens: [...SCREENS, FILES] });
+  expect([...nav(mounted).querySelectorAll("a")].map((one) => one.getAttribute("href"))).toEqual(["/", "/other"]);
+  // undo and redo stay beside the menu, never in it
+  const panel = await openMenu(mounted);
+  expect(panel.querySelector("[data-history]")).toBeNull();
+  const files = panel.querySelector<HTMLAnchorElement>('a[data-screen="/files"]')!;
+  expect(files.textContent).toBe(t("en", "workspace"));
+  expect(files.hasAttribute("aria-current")).toBe(false);
+
+  files.click();
+
+  await vi.waitFor(() => expect(mounted.querySelector("[data-files-screen]")).not.toBeNull());
+  expect(location.pathname).toBe("/files");
+  await closed(mounted);
+  expect(document.activeElement).toBe(menuButton(mounted));
+  expect(nav(mounted).querySelector("[aria-current]")).toBeNull();
+  expect((await openMenu(mounted)).querySelector('a[data-screen="/files"]')!.getAttribute("aria-current")).toBe("page");
+});
+
+it("closes the menu on Escape, with the focus back on its button, and on a press or a focus elsewhere", async () => {
+  history.replaceState(null, "", "/");
+  const mounted = await mount();
+  const button = menuButton(mounted);
+  expect(button.getAttribute("aria-label")).toBe(t("en", "menu"));
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+
+  button.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+  await userEvent.tab();
+  expect(document.activeElement).toBe(mounted.querySelector('button[data-language="en"]'));
+  await userEvent.keyboard("{Escape}");
+  await closed(mounted);
+  expect(document.activeElement).toBe(button);
+
+  // with the focus on nothing, as a language being saved leaves it
+  const languages = await openMenu(mounted);
+  languages.querySelector("button")!.focus();
+  languages.querySelector("button")!.blur();
+  await userEvent.keyboard("{Escape}");
+  await closed(mounted);
+  expect(document.activeElement).toBe(button);
+
+  await openMenu(mounted);
+  nav(mounted).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  await closed(mounted);
+
+  const panel = await openMenu(mounted);
+  panel.querySelector<HTMLButtonElement>("button")!.focus();
+  link(mounted, "/other").focus();
+  await closed(mounted);
+});
+
+it.each(["en", "he"] as const)("opens the menu inside the page, at its end side, in %s", async (language) => {
+  history.replaceState(null, "", "/");
+  const mounted = await mount({ language });
+  const panel = (await openMenu(mounted)).getBoundingClientRect();
+  const button = menuButton(mounted).getBoundingClientRect();
+  expect(panel.top).toBeGreaterThanOrEqual(button.bottom);
+  expect(panel.left).toBeGreaterThanOrEqual(0);
+  expect(panel.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  if (language === "en") expect(panel.right).toBeCloseTo(button.right, 0);
+  else expect(panel.left).toBeCloseTo(button.left, 0);
+});
+
+/** #483: a folder that is not a Workspace yet is said on every screen, with the way to set it up. */
+const unready = (...missing: ("catalogs" | "requirements" | "backups")[]) => ({ ready: false, missing, notAFolder: [] });
+
+it.each(["en", "he"] as const)("asks for the folder to be set up in place of a screen, when nothing of a Workspace is there, in %s", async (language) => {
+  history.replaceState(null, "", "/other");
+  const mounted = await mount({
+    language,
+    screens: [...SCREENS, FILES],
+    workspaceStatus: unready("catalogs", "requirements", "backups"),
+  });
+  const setUp = mounted.querySelector<HTMLElement>("[data-set-up]")!;
+  expect(setUp.textContent).toContain(t(language, "setUpNote"));
+  expect(onOther(mounted)).toBe(false);
+
+  setUp.querySelector("a")!.click();
+
+  await vi.waitFor(() => expect(mounted.querySelector("[data-files-screen]")).not.toBeNull());
+  // the screen it is set up on says so itself
+  expect(mounted.querySelector("[data-set-up], [data-not-ready]")).toBeNull();
+});
+
+it("keeps the screen, under a line that links to the set up, when part of a Workspace is there", async () => {
+  history.replaceState(null, "", "/other");
+  const mounted = await mount({ screens: [...SCREENS, FILES], workspaceStatus: unready("backups") });
+  expect(onOther(mounted)).toBe(true);
+  const line = mounted.querySelector<HTMLElement>("[data-not-ready]")!;
+  expect(line.textContent).toContain(t("en", "workspaceNotReady"));
+
+  line.querySelector("a")!.click();
+
+  await vi.waitFor(() => expect(location.pathname).toBe("/files"));
+  expect(mounted.querySelector("[data-not-ready]")).toBeNull();
 });
 
 it("is a navigation landmark named in the student's language", async () => {

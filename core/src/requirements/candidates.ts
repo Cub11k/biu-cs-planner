@@ -21,3 +21,8 @@ export function requirementsAccepting(
     (leaf) => program.nodes[leaf]!.requirement!.id,
   );
 }
+
+/** The course number the file's Equivalences read this one as, which is what the evaluation lists it under. */
+export function equivalentCourse(file: RequirementsFile, courseNumber: string): string {
+  return compileProgram(file).canonical(courseNumber);
+}

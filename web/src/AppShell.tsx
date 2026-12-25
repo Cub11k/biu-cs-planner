@@ -9,8 +9,9 @@ import {
 } from "./history.ts";
 import { DIRECTION, t, type Language, type StringKey } from "./i18n/strings.ts";
 import { screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
-import { SchemeControl } from "./SchemeControl.tsx";
+import { SettingsMenu } from "./SettingsMenu.tsx";
 import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
+import type { WorkspaceStatus } from "./workspace/workspace.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
   SettingsNotice,
@@ -25,7 +26,7 @@ import type {
  * `docs/design.md` lists five screens, and until this the root component handed the language and
  * the Workspace watcher straight to the Timetable, so the shared things — the language switch, the
  * scheme control, undo and redo, the token notice — lived inside one screen. They live here now,
- * in one header over whichever screen is open, and behave as they did: undo is still one stack per
+ * in one header over whichever screen is open, the two preferences under one menu (#483): undo is still one stack per
  * State File (ADR-0013), asked of the server, and a press is still based on the revision the open
  * screen is showing.
  *
@@ -120,6 +121,11 @@ export type ScreenDefinition = {
   path: string;
   /** Its name in the navigation, as a key into the translation files. */
   label: StringKey;
+  /**
+   * It opens from the menu and not from the navigation (#483): the Workspace screen, which is rarely
+   * needed. It is also where a folder that is not a Workspace yet is set up, so the shell links there.
+   */
+  inMenu?: true;
   /** A line beside the navigation that only this screen has, such as the Semester it shows. */
   subtitle?: (language: Language, today: Date) => string;
   render: (props: ScreenProps) => React.JSX.Element;
@@ -147,6 +153,8 @@ export type AppShellProps = {
   today?: Date;
   /** The Workspace change count, asked for once by `App` (`./changes.ts`). */
   workspaceChanges?: number;
+  /** Whether the folder is a Workspace, asked for once by `App`; `undefined` until it is known. */
+  workspaceStatus?: WorkspaceStatus | undefined;
   /** The window whose path is the open screen; a test may hand a stand-in. */
   browser?: LocationBrowser;
 };
@@ -268,6 +276,7 @@ export function AppShell({
   tokenHeld = false,
   today = new Date(),
   workspaceChanges = 0,
+  workspaceStatus,
   browser,
 }: AppShellProps): React.JSX.Element {
   const [path, go] = useLocationPath(browser);
@@ -413,94 +422,136 @@ export function AppShell({
     </>
   );
 
+  const inNavigation = screens.filter((screen) => screen.inMenu !== true);
+  const inMenu = screens.filter((screen) => screen.inMenu === true);
+  const link = (screen: ScreenDefinition, className: string, label: StringKey = screen.label): React.JSX.Element => (
+    <ScreenLink key={screen.path} screen={screen} open={screen === open} go={go} className={className}>
+      {t(language, label)}
+    </ScreenLink>
+  );
+  // where an unready folder is set up, unless that is the screen already open, which says so itself
+  const setUp = workspaceStatus?.ready === false && open?.inMenu !== true ? inMenu[0] : undefined;
+  // with part of the Workspace Layout there the folder may hold work to show, so only one with none is replaced
+  const nothingYet = (["catalogs", "requirements", "backups"] as const).every((part) =>
+    workspaceStatus?.missing.includes(part),
+  );
+
   return (
     <div dir={DIRECTION[language]} className="flex min-h-dvh flex-col">
       <header
         data-language-of={language}
-        className="flex items-center gap-4 border-b border-rule bg-paper px-4 py-2"
+        className="flex min-h-13 items-stretch gap-1 border-b border-rule bg-paper px-1.5 sm:px-4"
       >
         {/*
           The screens, as a navigation landmark with the open one marked `aria-current="page"`, so
           a screen reader announces where the student is. Left out when there is one screen: a
           navigation with nowhere else to go is a dead end of its own.
         */}
-        {screens.length > 1 && (
-          <nav aria-label={t(language, "navScreens")} className="flex items-center gap-1">
-            {screens.map((screen) => (
-              <a
-                key={screen.path}
-                href={screen.path}
-                data-screen={screen.path}
-                aria-current={screen === open ? "page" : undefined}
-                onClick={(event) => {
-                  // an ordinary link, so a middle click or a modified one opens a new tab as usual
-                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  event.preventDefault();
-                  go(screen.path);
-                }}
-                className={
-                  screen === open
-                    ? "rounded-sm border border-ink bg-hint px-3 py-1 text-sm font-semibold text-ink"
-                    : "rounded-sm border border-transparent px-3 py-1 text-sm text-ink-soft"
-                }
-              >
-                {t(language, screen.label)}
-              </a>
-            ))}
+        {inNavigation.length > 1 && (
+          <nav aria-label={t(language, "navScreens")} className="flex">
+            {inNavigation.map((screen) =>
+              link(
+                screen,
+                `flex items-center border-y-2 border-t-transparent px-2 whitespace-nowrap sm:px-3.5 ${
+                  screen === open ? "border-b-ink font-semibold text-ink" : "border-b-transparent text-ink-soft"
+                }`,
+              ),
+            )}
           </nav>
         )}
         {open !== undefined && screens.length <= 1 && (
-          <h1 className="text-lg font-semibold">{t(language, open.label)}</h1>
+          <h1 className="self-center text-lg font-semibold">{t(language, open.label)}</h1>
         )}
         {open?.subtitle === undefined ? null : (
-          <span className="text-sm text-pencil">{open.subtitle(language, today)}</span>
+          <span className="self-center text-sm text-ink-soft">{open.subtitle(language, today)}</span>
         )}
         {/*
-          Undo and redo, before the two preferences: they act on the document, where the scheme
-          and the language are about the page. Availability is `GET /api/history`'s answer,
-          conjoined with what only the open screen knows: that there is a revision to step from.
+          Undo and redo, beside the menu and never in it: they act on the document. Availability is
+          `GET /api/history`'s answer, conjoined with what only the open screen knows: that there is a
+          revision to step from.
         */}
-        <HistoryControls
-          language={language}
-          canUndo={stepFrom !== undefined && history.available?.canUndo === true}
-          canRedo={stepFrom !== undefined && history.available?.canRedo === true}
-          onUndo={() => stepFrom?.("undo")}
-          onRedo={() => stepFrom?.("redo")}
-        />
-        {/* `ms-auto` on the scheme control puts the pair at the end side in either direction */}
-        <SchemeControl language={language} />
-        {/*
-          The language switch, which writes the choice into the State File (#115, ADR-0014).
-          `disabled` and not `aria-disabled`: a switch that cannot be honoured is not a thing to tab
-          to and be refused by.
-        */}
-        <button
-          type="button"
-          data-language={language}
-          disabled={onLanguage === undefined}
-          onClick={() => onLanguage?.(language === "en" ? "he" : "en")}
-          className="rounded-sm border border-rule bg-paper px-3 py-1 text-sm text-ink-soft disabled:opacity-50"
-        >
-          {t(language, "otherLanguage")}
-        </button>
+        <span className="ms-auto flex items-center gap-1">
+          <HistoryControls
+            language={language}
+            canUndo={stepFrom !== undefined && history.available?.canUndo === true}
+            canRedo={stepFrom !== undefined && history.available?.canRedo === true}
+            onUndo={() => stepFrom?.("undo")}
+            onRedo={() => stepFrom?.("redo")}
+          />
+          <SettingsMenu language={language} onLanguage={onLanguage}>
+            {inMenu.map((screen) =>
+              link(screen, `block rounded-md px-2.5 py-2 hover:bg-hint ${screen === open ? "font-semibold" : ""}`),
+            )}
+          </SettingsMenu>
+        </span>
       </header>
 
-      {open?.render({
-        language,
-        tokenHeld,
-        today,
-        workspaceChanges,
-        stepRereads,
-        steps,
-        steppedOn,
-        onEdited: edited,
-        onActed: acted,
-        onUnsent: unsent,
-        onRevision,
-        notices,
-        fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
-      })}
+      {setUp !== undefined && nothingYet ? (
+        <main data-set-up className="flex flex-col items-start gap-2.5 px-6 py-7">
+          <p role="status" className="text-sm text-ink-soft empty:hidden">
+            {notices}
+          </p>
+          <h1 className="text-xl font-semibold">{t(language, "setUpHeading")}</h1>
+          <p className="max-w-prose">{t(language, "setUpNote")}</p>
+          {link(setUp, "rounded-lg border border-ink bg-ink px-3 py-1.5 font-semibold text-paper", "setUp")}
+        </main>
+      ) : (
+        <>
+          {setUp === undefined ? null : (
+            <p data-not-ready className="flex flex-wrap gap-x-3 border-b border-rule bg-hint px-4 py-2 text-sm">
+              {t(language, "workspaceNotReady")} {link(setUp, "underline", "openWorkspaceScreen")}
+            </p>
+          )}
+          {open?.render({
+            language,
+            tokenHeld,
+            today,
+            workspaceChanges,
+            stepRereads,
+            steps,
+            steppedOn,
+            onEdited: edited,
+            onActed: acted,
+            onUnsent: unsent,
+            onRevision,
+            notices,
+            fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
+          })}
+        </>
+      )}
     </div>
+  );
+}
+
+/** A link to a screen. It moves without loading the page again, and says when that screen is open. */
+function ScreenLink({
+  screen,
+  open,
+  go,
+  className,
+  children,
+}: {
+  screen: ScreenDefinition;
+  open: boolean;
+  go: (path: string) => void;
+  className: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <a
+      href={screen.path}
+      data-screen={screen.path}
+      aria-current={open ? "page" : undefined}
+      onClick={(event) => {
+        // an ordinary link, so a middle click or a modified one opens a new tab as usual
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        go(screen.path);
+      }}
+      className={className}
+    >
+      {children}
+    </a>
   );
 }
 

@@ -9,6 +9,9 @@ import {
   tickManual,
   unpinCourse,
   untickManual,
+  creditsOf,
+  standingOf,
+  unplacedCourses,
   whatIfChanges,
   type EvaluatedProgram,
 } from "./progress.ts";
@@ -208,14 +211,56 @@ it("pairs a what-if's Requirements with the real ones by id, never by position",
     ["intro", "missing", "satisfied"],
   ]);
 
-  expect(whatIfChanges(real, whatIf, "completed")).toEqual({
-    satisfied: ["electives"],
-    missing: ["ai", "intro"],
-    dropped: ["robotics"],
+  // a nested Requirement only the what-if has, already met, is neither gained nor lost, and
+  // `electives`, which the Plan would meet, is met on both sides
+  expect(whatIfChanges(real, whatIf)).toEqual({ satisfied: [], missing: ["ai"], dropped: ["robotics"] });
+  expect(whatIfChanges(whatIf, real)).toEqual({ satisfied: [], missing: [], dropped: ["ai", "ml"] });
+  expect(whatIfChanges(program([["core", "partial", "partial"]]), program([["core", "missing", "satisfied"]]))).toEqual({
+    satisfied: ["core"],
+    missing: [],
+    dropped: [],
   });
-  // a nested Requirement only the what-if has, already met, is neither gained nor lost
-  expect(whatIfChanges(real, whatIf, "projected")).toEqual({ satisfied: [], missing: ["ai"], dropped: ["robotics"] });
-  expect(whatIfChanges(real, real, "completed")).toEqual({ satisfied: [], missing: [], dropped: [] });
+  expect(whatIfChanges(real, real)).toEqual({ satisfied: [], missing: [], dropped: [] });
+});
+
+it("reads a Requirement's standing over both lenses, what is completed first (#483)", () => {
+  const standing = (completed: string, projected: string) => standingOf(program([["one", completed, projected]]).progress.requirements[0]!);
+  expect(standing("satisfied", "satisfied")).toBe("done");
+  expect(standing("partial", "satisfied")).toBe("planned");
+  expect(standing("missing", "partial")).toBe("missing");
+});
+
+it("says what a degree still asks for, never below nothing, and leaves it out when the file has no total (#483)", () => {
+  const credits = (completed: number, projected: number, degreeCredits?: number) =>
+    creditsOf({ progress: { totalCredits: { completed, projected }, degreeCredits } } as unknown as EvaluatedProgram);
+  expect(credits(40, 60, 100)).toEqual({ done: 40, planned: 20, degree: { needed: 100, left: 40 } });
+  expect(credits(90, 110, 100)).toEqual({ done: 90, planned: 20, degree: { needed: 100, left: 0 } });
+  expect(credits(40, 60)).toEqual({ done: 40, planned: 20 });
+});
+
+it("finds the Courses no Requirement counts, by the number they count under and past a total (#483)", () => {
+  const node = (kind: string, completed: string[], projected: string[], children: unknown[] = []) => ({
+    id: kind,
+    kind,
+    completed: { courses: completed },
+    projected: { courses: projected },
+    children,
+  });
+  const evaluated = {
+    progress: {
+      requirements: [
+        node("allOf", ["89-110"], ["89-110"], [node("course", ["89-110"], ["89-110"])]),
+        node("credits", [], ["89-320"]),
+        node("total", ["10-001", "89-110"], ["10-001", "89-110", "89-320"]),
+      ],
+    },
+    candidates: [
+      { courseNumber: "10-001", requirementIds: [] },
+      { courseNumber: "89-109", requirementIds: ["course"], countsAs: "89-110" },
+      { courseNumber: "89-320", requirementIds: ["credits"] },
+    ],
+  } as unknown as EvaluatedProgram;
+  expect(unplacedCourses(evaluated)).toEqual(["10-001"]);
 });
 
 /** The screen loops over the Programs and the chooser over the files, so neither may be missing (#382). */
