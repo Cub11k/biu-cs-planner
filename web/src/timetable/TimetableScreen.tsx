@@ -1462,7 +1462,7 @@ function SemesterTimetable({
 
   return (
     <>
-      <div className="flex flex-1 flex-wrap items-center gap-2">
+      <div className="contents">
         <VariantTabs
           language={language}
           variants={served?.variants ?? []}
