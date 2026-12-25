@@ -108,7 +108,7 @@ export {
 } from "./state/blocked.ts";
 export type { BlockedRange, BlockedTimeWarning } from "./state/blocked.ts";
 export { effectiveFile, programWarnings, setCohort, setPrograms } from "./state/programs.ts";
-export { pinCourse, tickManual, unpinCourse, untickManual } from "./state/pins.ts";
+export { nameTickCourses, pinCourse, tickManual, unpinCourse, untickManual } from "./state/pins.ts";
 export {
   addAttempt,
   attemptWarnings,

@@ -1,6 +1,7 @@
 import {
   effectiveFile,
   evaluateProgress,
+  nameTickCourses,
   pinCourse,
   requirementsAccepting,
   setPrograms,
@@ -32,8 +33,8 @@ import type { Workspace } from "./workspace.ts";
 /**
  * Progress (#288): the student's Attempts evaluated against each chosen Program's Requirements,
  * recomputed from the State File and the Requirements Files on every read — nothing is cached in
- * the State File — and the four edits the Progress screen makes: Pin a Course to a Requirement,
- * unpin it, tick a Manual Requirement, untick it. Each edit is `core`'s pure function plus a label
+ * the State File — and the five edits the Progress screen makes: Pin a Course to a Requirement,
+ * unpin it, tick a Manual Requirement, name the Courses its tick rests on, untick it. Each edit is `core`'s pure function plus a label
  * through `editAndAnswer`, one guarded save and one undo step (ADR-0013), and answers with Progress
  * as it stands afterwards.
  *
@@ -51,6 +52,9 @@ import type { Workspace } from "./workspace.ts";
 /** A Pin as the screen marks it: the Course and the Requirement, in this Program. */
 export type ProgramPin = { courseNumber: string; requirementId: string };
 
+/** The Courses the student named on one ticked Manual Requirement of this Program (#458). */
+export type ProgramTickCourses = { requirementId: string; courseNumbers: string[] };
+
 /** One attempted Course and the Requirements of this Program it can count toward, by id. */
 export type PinCandidates = { courseNumber: string; requirementIds: string[] };
 
@@ -64,6 +68,8 @@ export type ProgramProgress =
       progress: Progress;
       /** This Program's Pins, which the screen marks as the student's choice. */
       pins: ProgramPin[];
+      /** What this Program's ticks rest on: only the ticks that name a Course. Shown, never checked. */
+      tickCourses: ProgramTickCourses[];
       /** Where each attempted Course could be pinned, as the engine computes it. */
       candidates: PinCandidates[];
     }
@@ -224,6 +230,11 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
       pins: state.pins
         .filter(mine)
         .map((pin) => ({ courseNumber: pin.courseNumber, requirementId: pin.requirementId })),
+      tickCourses: state.manualTicks
+        .filter(mine)
+        .flatMap(({ requirementId, courseNumbers }) =>
+          courseNumbers === undefined ? [] : [{ requirementId, courseNumbers }],
+        ),
       candidates: attempted.map((courseNumber) => ({
         courseNumber,
         requirementIds: requirementsAccepting(file, track, courseNumber),
@@ -323,6 +334,22 @@ export async function tickManualRequirement(
     workspace,
     options.stateFile ?? DEFAULT_STATE_FILE,
     { label: "tick-manual", apply: (state) => tickManual(state, tick) },
+    options,
+    progressAnswer(options),
+  );
+}
+
+/** Names the Courses a ticked Manual Requirement rests on, as a whole list; an empty one clears them (#458). */
+export async function nameTickCoursesOf(
+  workspace: Workspace,
+  tick: RequirementRef,
+  courseNumbers: readonly string[],
+  options: ProgressEditOptions,
+): Promise<ProgressResult> {
+  return editAndAnswer(
+    workspace,
+    options.stateFile ?? DEFAULT_STATE_FILE,
+    { label: "name-tick-courses", apply: (state) => nameTickCourses(state, tick, courseNumbers) },
     options,
     progressAnswer(options),
   );

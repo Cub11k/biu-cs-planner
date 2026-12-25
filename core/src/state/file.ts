@@ -18,6 +18,7 @@ import {
   type Attempt,
   type BlockedTime,
   type GroupPick,
+  type ManualTick,
   type Settings,
   type State,
   type StudentCohort,
@@ -434,6 +435,23 @@ function readCohort(raw: unknown, warnings: StateFileWarning[]): StudentCohort |
   return undefined;
 }
 
+/**
+ * One ticked Manual Requirement. The Courses it names are read apart from it (#458), because losing
+ * the tick over one of them would leave its Requirement unsatisfied.
+ */
+function readTick(raw: unknown, at: string, warnings: StateFileWarning[]): ManualTick | undefined {
+  const head = manualTickSchema.omit({ courseNumbers: true }).safeParse(raw);
+  if (!head.success) {
+    warnings.push(dropped(at, head.error));
+    return undefined;
+  }
+  const source = raw as Record<string, unknown>;
+  const courseNumbers = [
+    ...new Set(readEach(z.string(), source.courseNumbers, `${at}.courseNumbers`, warnings)),
+  ];
+  return courseNumbers.length === 0 ? head.data : { ...head.data, courseNumbers };
+}
+
 function readState(raw: Record<string, unknown>, warnings: StateFileWarning[]): State {
   const timetables = readList(raw.timetables, "timetables", warnings, (entry, at) =>
     readTimetable(entry, at, warnings),
@@ -449,7 +467,9 @@ function readState(raw: Record<string, unknown>, warnings: StateFileWarning[]): 
     pins: readEach(pinSchema, raw.pins, "pins", warnings),
     ...(cohort === undefined ? {} : { cohort }),
     programs: readEach(programSchema, raw.programs, "programs", warnings),
-    manualTicks: readEach(manualTickSchema, raw.manualTicks, "manualTicks", warnings),
+    manualTicks: readList(raw.manualTicks, "manualTicks", warnings, (entry, at) =>
+      readTick(entry, at, warnings),
+    ),
     settings: readSettings(raw.settings, warnings),
   };
 }
