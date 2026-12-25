@@ -89,6 +89,11 @@ export interface Progress {
    * everything (`docs/design.md`, "Assignment"), so neither a cap nor an exclusive reduces them.
    */
   totalCredits: Lenses<number>;
+  /**
+   * The credits the whole degree asks for (#483): the `min` of the top-level `total` that names no
+   * Pool, the largest when a Track adds one of its own. Absent when the file has none.
+   */
+  degreeCredits?: number;
   warnings: ProgressWarning[];
 }
 
@@ -256,7 +261,13 @@ export function evaluateProgress(input: ProgressInput): Progress {
     totalCredits[lens] = counted.reduce((sum, course) => sum + (program.credits(course) ?? 0), 0);
   }
 
+  const degreeTotals = program.nodes[0]!.children.flatMap((index) => {
+    const requirement = program.nodes[index]!.requirement;
+    return requirement?.kind === "total" && requirement.pool === undefined ? [requirement.min] : [];
+  });
+
   return {
+    ...(degreeTotals.length === 0 ? {} : { degreeCredits: Math.max(...degreeTotals) }),
     requirements: program.nodes[0]!.children.map((index) =>
       evaluatedTree(program, outcomes, ticked, index),
     ),

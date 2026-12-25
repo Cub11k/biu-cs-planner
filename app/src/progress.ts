@@ -1,5 +1,6 @@
 import {
   effectiveFile,
+  equivalentCourse,
   evaluateProgress,
   nameTickCourses,
   pinCourse,
@@ -56,7 +57,12 @@ export type ProgramPin = { courseNumber: string; requirementId: string };
 export type ProgramTickCourses = { requirementId: string; courseNumbers: string[] };
 
 /** One attempted Course and the Requirements of this Program it can count toward, by id. */
-export type PinCandidates = { courseNumber: string; requirementIds: string[] };
+export type PinCandidates = {
+  courseNumber: string;
+  requirementIds: string[];
+  /** The number its Requirements list it under, when an Equivalence reads it as another (#483). */
+  countsAs?: string;
+};
 
 /** One chosen Program, evaluated, or the reason it could not be. */
 export type ProgramProgress =
@@ -235,10 +241,14 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
         .flatMap(({ requirementId, courseNumbers }) =>
           courseNumbers === undefined ? [] : [{ requirementId, courseNumbers }],
         ),
-      candidates: attempted.map((courseNumber) => ({
-        courseNumber,
-        requirementIds: requirementsAccepting(file, track, courseNumber),
-      })),
+      candidates: attempted.map((courseNumber) => {
+        const countsAs = equivalentCourse(file, courseNumber);
+        return {
+          courseNumber,
+          requirementIds: requirementsAccepting(file, track, courseNumber),
+          ...(countsAs === courseNumber ? {} : { countsAs }),
+        };
+      }),
     };
   };
   const programs = placed.map((slot) => (typeof slot === "number" ? evaluated(slot) : slot));

@@ -509,3 +509,26 @@ it("says which file a double major's refused Pin is in, though the other file ha
     },
   ]);
 });
+
+it("says which number a renumbered Course counts under, and serves the degree's credits (#483)", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }], [attempt("89-109"), attempt("89-320")]);
+  workspace.seed(
+    { kind: "requirements", name: "cs-2027" },
+    {
+      ...CS,
+      equivalences: [{ from: "89-109", to: "89-110" }],
+      requirements: [...CS.requirements, { id: "overall", kind: "total", min: 120 }],
+    },
+  );
+
+  const [cs] = served(await readProgress(workspace, ALICE)).programs;
+
+  if (cs?.status !== "evaluated") throw new Error("not evaluated");
+  expect(cs.candidates).toEqual([
+    { courseNumber: "89-109", requirementIds: ["intro", "electives"], countsAs: "89-110" },
+    { courseNumber: "89-320", requirementIds: ["electives"] },
+  ]);
+  // the two together meet the electives, so that is where the solver puts them
+  expect(cs.progress.requirements[1]!.completed.courses).toEqual(["89-110", "89-320"]);
+  expect(cs.progress.degreeCredits).toBe(120);
+});

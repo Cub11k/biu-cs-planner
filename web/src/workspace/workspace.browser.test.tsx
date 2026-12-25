@@ -187,6 +187,32 @@ it("lists the backups newest first, restores one on the revision on screen, and 
  * offers Restore on the revision the listing serves, says the replaced file is kept with the
  * backups, and offers no undo.
  */
+it.each(["en", "he"] as const)("groups the backups by day, each named by its time, in %s", async (language) => {
+  const at = (daysAgo: number, hour: number): number => {
+    const day = new Date();
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysAgo, hour, 5, 9).getTime();
+  };
+  snapshots = [at(0, 11), at(0, 9), at(1, 23), at(40, 8)];
+  const mounted = mount({ language });
+  await restoreButton(mounted, at(0, 11));
+
+  const days = [...mounted.querySelectorAll("[data-backup-day]")];
+  expect(days.map((day) => day.querySelector("h3")!.textContent)).toEqual([
+    t(language, "workspaceToday"),
+    t(language, "workspaceYesterday"),
+    new Date(at(40, 8)).toLocaleDateString(language, { dateStyle: "medium" }),
+  ]);
+  expect(days.map((day) => [...day.querySelectorAll<HTMLElement>("[data-backup]")].map((row) => Number(row.dataset.backup)))).toEqual([
+    [at(0, 11), at(0, 9)],
+    [at(1, 23)],
+    [at(40, 8)],
+  ]);
+  const time = days[1]!.querySelector("time")!;
+  expect(time.textContent).toBe(new Date(at(1, 23)).toLocaleTimeString(language, { timeStyle: "medium" }));
+  // read alone, the button still says which day
+  expect(days[1]!.querySelector("button")!.getAttribute("aria-label")).toContain(new Date(at(1, 23)).toLocaleDateString(language, { dateStyle: "medium" }));
+});
+
 it("restores over a State File that cannot be read, on the revision the listing serves", async () => {
   fileUnreadable = true;
   const mounted = mount();

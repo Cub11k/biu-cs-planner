@@ -8,10 +8,11 @@ import { SCREENS } from "./screens.tsx";
  * builds it, never as a placeholder.
  */
 it("lists the built screens, the Timetable first and at the root", () => {
-  expect(SCREENS.map((screen) => [screen.path, screen.label])).toEqual([
-    ["/", "timetable"],
-    ["/plan", "plan"],
-    ["/progress", "progress"],
-    ["/workspace", "workspace"],
+  expect(SCREENS.map((screen) => [screen.path, screen.label, screen.inMenu])).toEqual([
+    ["/", "timetable", undefined],
+    ["/plan", "plan", undefined],
+    ["/progress", "progress", undefined],
+    // opened from the menu, and not from the navigation (#483)
+    ["/workspace", "workspace", true],
   ]);
 });

@@ -503,8 +503,8 @@ it("names the edit in Hebrew too, rather than showing an English sentence", asyn
   // No English account of the undo at all — not the whole sentence, and not its English stem
   // around a Hebrew name either, which is the half-translated way this could go wrong.
   expect(mounted.textContent).not.toContain(stem(t("en", "undoneEdit")));
-  expect(buttonFor(mounted, "undo").textContent).toBe(t("he", "undo"));
-  expect(buttonFor(mounted, "redo").textContent).toBe(t("he", "redo"));
+  expect(buttonFor(mounted, "undo").getAttribute("aria-label")).toBe(t("he", "undo"));
+  expect(buttonFor(mounted, "redo").getAttribute("aria-label")).toBe(t("he", "redo"));
 });
 
 it("says a label it has no name for is an edit, rather than printing the key", async () => {

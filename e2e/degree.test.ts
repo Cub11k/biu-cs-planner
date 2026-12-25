@@ -10,27 +10,24 @@ it("plans the degree: Cohort, Program, a Plan from the Suggested Layout, a Cours
 
     await open(page, "Progress");
     await degree.setCohort("2026-27", "Semester A");
-    await see(degree.cohort).toContainText("Cohort: Semester A, 2026-27");
     await degree.chooseProgram(`Invented Program (${REQUIREMENTS_NAME})`);
-    await see(degree.requirement("First requirement")).toContainText("Missing");
+    await see(degree.chosen).toContainText("Semester A, 2026-27");
+    await see(degree.requirement("Still to choose", "First requirement")).toBeVisible();
 
     await open(page, "Plan");
     await semesters.fromSuggestedLayout();
     await see(semesters.semester("Semester A 2026-27").getByRole("article", { name: "Invented Programming" })).toBeVisible();
     await see(semesters.semester("Semester B 2026-27").getByRole("article", { name: "Invented Structures" })).toBeVisible();
     await semesters.setStatus("Invented Programming", "Passed");
-    // the badge and not the list of statuses, which always holds the word
     await see(semesters.card("Invented Programming").locator("[data-status-badge]")).toHaveText("Passed");
 
     await open(page, "Progress");
-    await see(degree.requirement("First requirement")).toContainText("Satisfied");
-    await see(degree.requirement("Second requirement")).toContainText("Missing");
-    await degree.showIfPlanHolds();
-    await see(degree.requirement("Second requirement")).toContainText("Satisfied");
+    await see(degree.requirement("Done", "First requirement")).toBeVisible();
+    await see(degree.requirement("On track if your Plan holds", "Second requirement")).toBeVisible();
 
     await page.reload();
-    await see(degree.requirement("First requirement")).toContainText("Satisfied");
-    await see(degree.requirement("Second requirement")).toContainText("Missing");
+    await see(degree.requirement("Done", "First requirement")).toBeVisible();
+    await see(degree.requirement("On track if your Plan holds", "Second requirement")).toBeVisible();
     const saved = await stateFile();
     expect(saved.cohort).toEqual({ academicYear: 2027, semester: "fall" });
     expect(saved.programs).toEqual([{ requirementsFile: REQUIREMENTS_NAME }]);
