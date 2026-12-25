@@ -22,6 +22,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ENTRY_DOCUMENT from "../index.html?raw";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
 
 /** `ui.ts`'s policy for a stamp hashed to `hash`, less `frame-ancestors`. */
@@ -139,12 +140,7 @@ it("still positions the Timetable's tiles, which React styles through the CSSOM"
   root = createRoot(host);
   root.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} />);
 
-  const chooser = await vi.waitFor(() => {
-    const found = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes(OFFERING.courseNumber));
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(host, OFFERING.courseNumber);
   const [sunday, tuesday] = await vi.waitFor(() => {
     const tiles = [...host.querySelectorAll<HTMLElement>(".day-column .tile")];
     if (tiles.length !== 2) throw new Error("choosing the Course did not put both Meetings on the week");

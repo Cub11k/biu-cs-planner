@@ -24,6 +24,7 @@ import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY, applyScheme } from "./scheme.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 import type { GroupPick } from "./timetable/picks.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
 
@@ -318,14 +319,7 @@ async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   root = createRoot(mounted);
   render(language, 0);
 
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   await vi.waitFor(() => {
     if (mounted.querySelector(".day-column .tile") === null) {
       throw new Error("choosing the Course put no Meeting on the week");

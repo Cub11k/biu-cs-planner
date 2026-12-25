@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { openCourse, showCourses } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakeExams } from "./fakeTimetableApi.ts";
 import type { GroupPick } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -229,11 +230,14 @@ it("follows a Pick without a reload", async () => {
 
   // the server's exam period once Logic is no longer picked
   fake.exams = { sittings: [sitting("89-110", "מועד א", "2027-01-21", undefined)], warnings: [], coursesWithUnknownExams: 0 };
-  // a click on Logic's ink removes its Pick
+  // its Course opened, a click on Logic's ink removes its Pick
+  await openCourse(mounted, "89-112");
   const logic = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile.is-picked")].find((tile) =>
     tile.textContent?.includes("Logic"),
   )!;
   logic.click();
+  await until(() => expect(fake.labels).toEqual(["remove-pick"]));
+  await showCourses(mounted);
 
   await until(() => expect(marks(mounted)).toHaveLength(1));
   expect(fake.labels).toEqual(["remove-pick"]);

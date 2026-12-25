@@ -23,6 +23,7 @@ import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY } from "./scheme.ts";
 import { claimLaunchToken, TOKEN_STORAGE_KEY } from "./token.ts";
 import { TIMETABLE_SCREEN } from "./timetable/TimetableScreen.tsx";
+import { openCourse } from "./timetable/driving.ts";
 
 const ROOT = document.documentElement;
 const TODAY = new Date(2026, 9, 15);
@@ -413,14 +414,7 @@ it("retires the Timetable's account of a refused click when undo is pressed", as
   serveCatalog = true;
   history.replaceState(null, "", "/");
   const mounted = await mount({ screens: [TIMETABLE_SCREEN] });
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, "89-110");
   const tile = await vi.waitFor(() => {
     const found = mounted.querySelector<HTMLElement>(".day-column .tile");
     if (found === null) throw new Error("choosing the Course put no Meeting on the week");
@@ -452,20 +446,15 @@ it.each([
   ["another screen", (mounted: HTMLElement) => link(mounted, "/other").click(), onOther],
   [
     "another Semester",
-    (mounted: HTMLElement) => mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click(),
+    (mounted: HTMLElement) => mounted.querySelector<HTMLButtonElement>('[data-semester="spring"]')!.click(),
     (mounted: HTMLElement) =>
-      mounted.querySelector('[role="tab"][data-semester="spring"]')?.getAttribute("aria-selected") === "true",
+      mounted.querySelector('[data-semester="spring"]')?.getAttribute("aria-current") === "true",
   ],
 ] as const)("says a held click was not saved when it is left for %s", async (_where, leave, arrived) => {
   serveCatalog = true;
   history.replaceState(null, "", "/");
   const mounted = await mount();
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((one) => one.textContent?.includes("89-110"));
-    if (found === undefined) throw new Error("no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, "89-110");
   const tile = await vi.waitFor(() => {
     const found = mounted.querySelector<HTMLElement>(".day-column .tile:not(.is-unread)");
     if (found === null) throw new Error("the week was never read");

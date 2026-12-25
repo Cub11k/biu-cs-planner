@@ -16,6 +16,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { openCourse, openMenu } from "./driving.ts";
 import {
   installFakeApi,
   type FakeApi,
@@ -69,6 +70,11 @@ afterEach(() => {
   fake.restore();
 });
 
+const render = (language: Language, workspaceChanges: number) =>
+  root!.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={workspaceChanges} />,
+  );
+
 async function openWeek(
   setUp: { blockedTimes?: FakeBlockedTime[]; variants?: FakeVariant[] } = {},
   language: Language = "en",
@@ -78,9 +84,7 @@ async function openWeek(
   host = mounted;
   document.body.append(mounted);
   root = createRoot(mounted);
-  root.render(
-    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={0} />,
-  );
+  render(language, 0);
   await vi.waitFor(() => {
     if (mounted.querySelector('button[data-blocked-action="new"]:not([disabled])') === null) {
       throw new Error("the Blocked Time editor is not ready");
@@ -96,8 +100,8 @@ const blocks = (mounted: HTMLElement): HTMLElement[] => [
 ];
 
 const rows = (mounted: HTMLElement): string[] =>
-  [...mounted.querySelectorAll<HTMLElement>(".blocked-row")].map((row) =>
-    (row.querySelector("span")?.textContent ?? "").trim(),
+  [...mounted.querySelectorAll<HTMLElement>('[data-blocked-row] [data-blocked-action="edit"]')].map((row) =>
+    (row.textContent ?? "").trim(),
   );
 
 const dayHeads = (mounted: HTMLElement): string[] =>
@@ -112,14 +116,7 @@ const tile = (mounted: HTMLElement, groupNumber: string): HTMLElement => {
 };
 
 const chooseCourse = async (mounted: HTMLElement): Promise<void> => {
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("aside button")].find((button) =>
-      button.textContent?.includes("89-110"),
-    );
-    if (found === undefined) throw new Error("no Course to choose");
-    return found as HTMLButtonElement;
-  });
-  chooser.click();
+  await openCourse(mounted, "89-110");
   await until(() => tile(mounted, "01"));
 };
 
@@ -130,8 +127,8 @@ const blockedAction = (mounted: HTMLElement, which: string, row?: number): HTMLB
 
 const field = (mounted: HTMLElement, label: string): Promise<HTMLInputElement | HTMLSelectElement> =>
   vi.waitFor(() => {
-    const labelled = [...mounted.querySelectorAll("label")].find((l) => l.textContent === label);
-    const found = labelled === undefined ? null : document.getElementById(labelled.htmlFor);
+    const labelled = [...mounted.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label));
+    const found = labelled?.control ?? null;
     if (found === null) throw new Error(`no field labelled ${label}`);
     return found as HTMLInputElement | HTMLSelectElement;
   });
@@ -158,16 +155,18 @@ it("hatches a pencil option that overlaps a Blocked Time, and only that one", as
   expect(getComputedStyle(tile(mounted, "01")).backgroundImage).toContain("repeating-linear-gradient");
 });
 
-it("draws a Pick over a Blocked Time in red pen and names the Blocked Time in the Clashes strip", async () => {
+it("draws a Pick over a Blocked Time in red pen and names the Blocked Time in the line under the week", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await chooseCourse(mounted);
 
   tile(mounted, "01").click();
 
   await until(() => expect(tile(mounted, "01").classList.contains("is-clashing")).toBe(true));
+  // never hatched as well: that is for an option, and red pen for a Clash that is real
+  expect(tile(mounted, "01").classList.contains("is-hatched")).toBe(false);
   // recorded all the same: a Clash is a Warning and never stops a Pick
   expect(tile(mounted, "01").classList.contains("is-picked")).toBe(true);
-  expect(mounted.querySelector('[role="status"]')?.textContent).toContain(
+  expect(mounted.querySelector("[data-clash]")?.textContent).toBe(
     t("en", "clashWithBlocked", {
       group: "Introduction to Computer Science Lecture 01",
       label: "work",
@@ -227,8 +226,10 @@ it("copies every Blocked Time to the Semester chosen", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await until(() => expect(rows(mounted)).toHaveLength(1));
 
-  await userEvent.selectOptions(await field(mounted, t("en", "blockedCopyTarget")), "summer");
-  blockedAction(mounted, "copy").click();
+  const menu = await openMenu(mounted, "copy-blocked");
+  // the two others, and not the one they are in
+  expect([...menu.querySelectorAll<HTMLElement>("[data-copy-to]")].map((to) => to.dataset.copyTo)).toEqual(["spring", "summer"]);
+  menu.querySelector<HTMLButtonElement>('[data-copy-to="summer"]')!.click();
 
   await until(() => expect(fake.copied.get("2027/summer")).toEqual([{ ...WORK, semester: "summer" }]));
 });
@@ -265,12 +266,21 @@ it("says a Blocked Time that keeps no time free does so, beside its row", async 
   expect(blocks(mounted)).toHaveLength(0);
 });
 
-it("explains hatching in the legend, in both languages", async () => {
+it("says beside a Group what it would Clash with, in Hebrew, and offers no copy of nothing", async () => {
   const mounted = await openWeek({}, "he");
-
-  expect(mounted.querySelector(".legend-swatch.is-hatched")).not.toBeNull();
-  expect(mounted.textContent).toContain(t("he", "legendHatched"));
   expect(mounted.textContent).toContain(t("he", "blockedHeading"));
+  expect(mounted.querySelector('[data-menu="copy-blocked"]')).toBeNull();
+
+  fake.blockedTimes = [WORK];
+  fake.version += 1;
+  render("he", 1);
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  const panel = await openCourse(mounted, "89-110");
+  const beside = (number: string) =>
+    [...panel.querySelectorAll<HTMLElement>("[data-group]")].find((group) => group.dataset.group?.endsWith(`|${number}`))
+      ?.querySelector("[data-clashes-with]")?.textContent;
+  expect(beside("01")).toBe(t("he", "groupClashes", { what: "work" }));
+  expect(beside("02")).toBeUndefined();
 });
 
 it("names an unlabelled Blocked Time on the week as the editor does", async () => {

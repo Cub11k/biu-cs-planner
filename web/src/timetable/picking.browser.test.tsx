@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import type { Offering } from "./catalog.ts";
+import { chooseSemester, openCourse } from "./driving.ts";
 import type { GroupPick } from "./picks.ts";
 import { t } from "../i18n/strings.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -445,14 +446,7 @@ async function openWeek(options: { strict?: boolean } = {}): Promise<HTMLElement
   root = createRoot(mounted);
   renderScreen(0, options.strict);
 
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   await vi.waitFor(() => {
     if (mounted.querySelector(".day-column .tile") === null) {
       throw new Error("choosing the Course put no Meeting on the week");
@@ -541,7 +535,7 @@ it("replaces the Pick when another Group of the same Lesson Type is clicked", as
 /**
  * The Clash, drawn. `core` finds it, the API sends it and `week.ts` turns it into keys — all
  * three have their own tests — and this is the join none of them can see: that the keys
- * reach the right tiles, and that the count reaches the hint line.
+ * reach the right tiles, and that the Clash is named in the line under the week.
  */
 it("draws a Pick that Clashes in red pen, and still keeps it", async () => {
   const mounted = await openWeek();
@@ -564,7 +558,13 @@ it("draws a Pick that Clashes in red pen, and still keeps it", async () => {
   expect(tileFor(mounted, "01").classList.contains("is-picked")).toBe(true);
   expect(tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")).toBe(true);
   expect(mounted.textContent).toContain(t("en", "picksCount", { count: 2 }));
-  expect(mounted.textContent).toContain(t("en", "clashesCountOne"));
+  const named = [...mounted.querySelectorAll("[data-clash]")].map((clash) => clash.textContent);
+  expect(named).toEqual([
+    t("en", "clashWithGroup", {
+      group: "Introduction to Computer Science Lecture 01",
+      other: "Introduction to Computer Science Tirgul 03",
+    }),
+  ]);
 });
 
 /**
@@ -1435,7 +1435,7 @@ it("drops a held click when the screen is asked about another week, and says so"
   await waitForText(mounted, STILL_LOADING);
 
   // the same mounted screen, now showing the Spring Semester (#418)
-  mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click();
+  await chooseSemester(mounted, "spring");
   release();
 
   await waitForText(mounted, NOT_SAVED);
@@ -1839,7 +1839,7 @@ it("says a click refused after the student left its Semester was not saved", asy
   await vi.waitFor(() => {
     if (saves().length !== 1) throw new Error("the click was never sent");
   });
-  mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click();
+  await chooseSemester(mounted, "spring");
   await vi.waitFor(() => {
     if (!sent.some((request) => request.pathname.includes("/spring"))) throw new Error("never left");
   });
@@ -1864,7 +1864,7 @@ it("says a click held behind one answered with no view after the student left wa
   await vi.waitFor(() => {
     if (saves().length !== 2) throw new Error("the first held click was never sent");
   });
-  mounted.querySelector<HTMLButtonElement>('[role="tab"][data-semester="spring"]')!.click();
+  await chooseSemester(mounted, "spring");
   await vi.waitFor(() => {
     if (!sent.some((request) => request.pathname.includes("/spring"))) throw new Error("never left");
   });

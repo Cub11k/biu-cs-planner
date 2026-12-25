@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { chooseSemester } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
 import type { Candidates } from "./generator.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -125,6 +126,8 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
   root = createRoot(host);
   render(language, 0);
   await vi.waitFor(() => expect(toggle().disabled).toBe(false));
+  // as a press does: a scripted click alone moves no focus, and the focus is what the dialog gives back
+  toggle().focus();
   toggle().click();
   await vi.waitFor(() => {
     expect(pane()).not.toBeNull();
@@ -149,6 +152,8 @@ const listed = () => [...host.querySelectorAll<HTMLElement>('[data-generator="ca
 const why = (candidate: HTMLElement) =>
   [...candidate.querySelectorAll('[data-generator="why"] li')].map((line) => line.textContent);
 const make = (index: number) => listed()[index]!.querySelector<HTMLButtonElement>('[data-generator="make"]')!;
+/** The dialog is modal, so a student leaves it before anything else on the screen can be pressed. */
+const close = () => pane()!.querySelector<HTMLElement>("[data-dialog-close]")!.click();
 const tab = (name: string) => host.querySelector<HTMLElement>(`[role="tab"][data-variant="${name}"]`)!;
 const generated = () => fake.sent.filter(({ pathname }) => pathname.endsWith("/generated")).map(({ body }) => body);
 /** The Timetable reads sent. */
@@ -158,7 +163,7 @@ const said = () => host.querySelector('[data-generator="said"]')?.textContent;
 it("lists the candidates best first, each with its four numbers in words", async () => {
   await openPane();
 
-  expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  expect(pane()!.matches("dialog:modal")).toBe(true);
   expect(listed().map(why)).toEqual([
     [
       "0 minutes inside blocked times",
@@ -217,10 +222,14 @@ it("says a candidate is gone, and stays open over the list worked out again", as
     expect(listed()).toHaveLength(1);
   });
   await vi.waitFor(() => expect(make(0).disabled).toBe(false));
-  expect(document.activeElement).toBe(toggle());
+  // the button pressed went with its candidate, and the focus is on what says so
+  expect(document.activeElement).toBe(pane()!.querySelector('[role="status"]'));
 
   // and it is said of that Variant's candidate only
+  close();
   tab("B").click();
+  await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
+  toggle().click();
   await vi.waitFor(() => {
     expect(pane()!.textContent).toContain(t("en", "generatorHeading", { name: "B" }));
     expect(listed()).toHaveLength(1);
@@ -236,6 +245,7 @@ it("leaves the student on the tab they moved to while a candidate was being refu
   make(0).click();
   await vi.waitFor(() => expect(generated()).toHaveLength(1));
 
+  close();
   tab("B").click();
   await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
   const reads = fake.sent.length;
@@ -243,8 +253,8 @@ it("leaves the student on the tab they moved to while a candidate was being refu
 
   // the re-read the refusal asks for is about B
   await vi.waitFor(() => expect(fake.sent.length).toBeGreaterThan(reads));
-  await vi.waitFor(() => expect(make(0).disabled).toBe(false));
-  expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("B");
+  await vi.waitFor(() => expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("B"));
+  await vi.waitFor(() => expect(toggle().disabled).toBe(false));
   expect(tab("B").getAttribute("aria-selected")).toBe("true");
 });
 
@@ -264,7 +274,7 @@ it("sends the revision a candidate was worked out from, not the one on screen", 
   await openPane();
   // the list is read again, and the file moves on without this page hearing of it
   fake.version += 1;
-  toggle().click();
+  close();
   await vi.waitFor(() => expect(pane()).toBeNull());
   toggle().click();
   await vi.waitFor(() => expect(listed()).toHaveLength(2));
@@ -278,7 +288,10 @@ it("sends the revision a candidate was worked out from, not the one on screen", 
 it("does not show another Variant's candidates under the name of the one shown", async () => {
   await openPane();
   answersAbout = "A";
+  close();
   tab("B").click();
+  await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
+  toggle().click();
 
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "generatorHeading", { name: "B" })));
   // the answer about A has arrived, and been drawn if it was going to be
@@ -354,7 +367,7 @@ it("says when a limit stopped the search, with candidates found and without", as
   expect(said()).toBe(t("en", "generatorStopped"));
   expect(listed()).toHaveLength(2);
 
-  toggle().click();
+  close();
   await vi.waitFor(() => expect(pane()).toBeNull());
   found = { ...FOUND, stopped: "iterations", candidates: [] };
   toggle().click();
@@ -428,15 +441,16 @@ it("is in Hebrew and runs right to left", async () => {
     "30 דקות חלון בין מפגשים",
     "ההתחלה המוקדמת ביותר 10:00",
   ]);
-  // the first candidate is on the right, and the second to its left
-  const [first, second] = listed().map((candidate) => candidate.getBoundingClientRect());
-  expect(second!.right).toBeLessThanOrEqual(first!.left);
+  // the small drawing of the week is on the right, and why it ranks there to its left
+  const drawn = listed()[0]!.querySelector(".small-week")!.getBoundingClientRect();
+  const words = listed()[0]!.querySelector('[data-generator="why"]')!.getBoundingClientRect();
+  expect(words.right).toBeLessThanOrEqual(drawn.left);
 });
 
 /** #455: a candidate found gone is said where the student now is, when its pane is not there to say it. */
 it.each([
-  ["left for another Semester", () => host.querySelector<HTMLElement>('[role="tab"][data-semester="spring"]')!.click()],
-  ["closed the pane", () => toggle().click()],
+  ["left for another Semester", () => chooseSemester(host, "spring")],
+  ["closed the pane", () => {}],
   ["went to another tab", () => tab("B").click()],
 ] as const)("says a candidate was not made to a student who %s", async (_what, leave) => {
   await openPane();
@@ -446,7 +460,8 @@ it.each([
   make(0).click();
   await vi.waitFor(() => expect(generated()).toHaveLength(1));
 
-  leave();
+  close();
+  await leave();
   // the pane over A, which would say it, is not on screen any more
   await vi.waitFor(() => expect(tab("A")?.getAttribute("aria-selected") === "true" && pane() !== null).toBe(false));
   expect(host.textContent).not.toContain(t("en", "picksHeldLost"));

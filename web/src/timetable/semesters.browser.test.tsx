@@ -15,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { chooseSemester, openCourse, openMenu, shownSemester } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
 import type { GroupPick, PlanDiff } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
@@ -115,10 +116,6 @@ function reload(): void {
 
 const until = (check: () => void) => vi.waitFor(check);
 
-const semesterTab = (mounted: HTMLElement, semester: string): HTMLButtonElement =>
-  mounted.querySelector<HTMLButtonElement>(`[role="tab"][data-semester="${semester}"]`)!;
-const selectedSemester = (mounted: HTMLElement): string | undefined =>
-  mounted.querySelector<HTMLElement>('[role="tab"][data-semester][aria-selected="true"]')?.dataset.semester;
 const selectedVariant = (mounted: HTMLElement): string | undefined =>
   mounted.querySelector<HTMLElement>('[role="tab"][data-variant][aria-selected="true"]')?.dataset.variant;
 const variantNames = (mounted: HTMLElement): string[] =>
@@ -137,7 +134,7 @@ it("opens on today's Semester and Academic Year when the URL names none", async 
   const mounted = mount();
 
   await until(() => expect(selectedVariant(mounted)).toBe("A"));
-  expect(selectedSemester(mounted)).toBe("fall");
+  expect(shownSemester(mounted)).toBe("fall");
   expect(yearShown(mounted)).toBe(t("en", "academicYear", { first: "2026", second: "27" }));
   expect(reads("/api/timetable/2027/fall").length).toBeGreaterThan(0);
   expect(fake.sent.some((request) => request.pathname.includes("/spring"))).toBe(false);
@@ -151,10 +148,10 @@ it("shows another Semester's week, Tray, Blocked Times, Variants and Plan Diffs,
   await until(() => expect(selectedVariant(mounted)).toBe("B"));
   expect(blockedLabels(mounted).join()).toContain("Fall job");
 
-  semesterTab(mounted, "spring").click();
+  await chooseSemester(mounted, "spring");
 
   await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
-  expect(selectedSemester(mounted)).toBe("spring");
+  expect(shownSemester(mounted)).toBe("spring");
   expect(variantNames(mounted)).toEqual(["B", "Spring plan"]);
   expect(trayCourses(mounted)).toEqual(["89-120"]);
   expect(inkedDays(mounted)).toBe(1);
@@ -177,7 +174,7 @@ it("steps the Academic Year, and says a year with no Catalog has none", async ()
   const next = t("en", "academicYear", { first: "2027", second: "28" });
   await until(() => expect(yearShown(mounted)).toBe(next));
   await until(() => expect(mounted.textContent).toContain(t("en", "catalogMissing", { year: next })));
-  expect(selectedSemester(mounted)).toBe("fall");
+  expect(shownSemester(mounted)).toBe("fall");
   expect(reads("/api/timetable/2028/fall").length).toBeGreaterThan(0);
 
   mounted.querySelector<HTMLButtonElement>('[data-year-step="previous"]')!.click();
@@ -187,7 +184,7 @@ it("steps the Academic Year, and says a year with no Catalog has none", async ()
 it("keeps the Academic Year, the Semester and the Variant across a reload", async () => {
   const mounted = mount();
   await until(() => expect(selectedVariant(mounted)).toBe("A"));
-  semesterTab(mounted, "spring").click();
+  await chooseSemester(mounted, "spring");
   await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
   mounted.querySelector<HTMLButtonElement>('[role="tab"][data-variant="B"]')!.click();
   await until(() => expect(url().get("variant")).toBe("B"));
@@ -198,7 +195,7 @@ it("keeps the Academic Year, the Semester and the Variant across a reload", asyn
   reload();
 
   await until(() => expect(selectedVariant(mounted)).toBe("B"));
-  expect(selectedSemester(mounted)).toBe("spring");
+  expect(shownSemester(mounted)).toBe("spring");
   // the first read after the reload asked for Spring's B, not for Fall and then switching
   const after = fake.sent.slice(before).filter((r) => r.method === "GET" && r.pathname.startsWith("/api/timetable"));
   expect(after.some((r) => r.pathname.includes("/fall"))).toBe(false);
@@ -211,7 +208,7 @@ it("ignores a Variant the URL stored with another Semester", async () => {
   const mounted = mount();
   await until(() => expect(selectedVariant(mounted)).toBe("B"));
 
-  semesterTab(mounted, "spring").click();
+  await chooseSemester(mounted, "spring");
 
   // Spring has a B too, and it is not the one the URL meant: Spring opens on its primary
   await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
@@ -223,7 +220,7 @@ it("opens a bookmark from before the Semester was kept on its Variant in today's
   const mounted = mount();
 
   await until(() => expect(selectedVariant(mounted)).toBe("B"));
-  expect(selectedSemester(mounted)).toBe("fall");
+  expect(shownSemester(mounted)).toBe("fall");
   expect(reads("/api/timetable/2027/fall").at(0)?.search).toBe("?variant=B&position=1");
 });
 
@@ -240,10 +237,11 @@ it("keeps an edit in flight to the Semester it was made on when the tab changes"
     release = resolve;
   });
 
+  await openCourse(mounted, "89-110");
   // a click on ink removes Fall's Pick, and its save waits at the server
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
   await until(() => expect(fake.sent.some((r) => r.method === "DELETE")).toBe(true));
-  semesterTab(mounted, "spring").click();
+  await chooseSemester(mounted, "spring");
   await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
   release();
 
@@ -253,7 +251,7 @@ it("keeps an edit in flight to the Semester it was made on when the tab changes"
   expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([]);
   // Spring's own week is still the one drawn, with its Pick in ink
   await new Promise((resolve) => setTimeout(resolve, 100));
-  expect(selectedSemester(mounted)).toBe("spring");
+  expect(shownSemester(mounted)).toBe("spring");
   expect(selectedVariant(mounted)).toBe("Spring plan");
   expect(trayCourses(mounted)).toEqual(["89-120"]);
   expect(inkedDays(mounted)).toBe(1);
@@ -275,10 +273,11 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
   const edit = t("en", "editRemovePick");
   const semesters = t("en", "semesterIn", { semester: fall });
 
-  // Fall's Pick removed on Fall's tab
+  // Fall's Pick removed while Fall is shown
+  await openCourse(mounted, "89-110");
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
   await until(() => expect(inkedDays(mounted)).toBe(0));
-  semesterTab(mounted, "spring").click();
+  await chooseSemester(mounted, "spring");
   await until(() => expect(selectedVariant(mounted)).toBe("Spring plan"));
 
   await until(() => expect(button("undo").disabled).toBe(false));
@@ -286,7 +285,7 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
 
   await until(() => expect(mounted.textContent).toContain(t("en", "undoneEditIn", { edit, semesters })));
   expect(fake.variants.find((v) => v.name === "A")?.picks).toEqual([pickOf(FALL_COURSE)]);
-  expect(selectedSemester(mounted)).toBe("spring");
+  expect(shownSemester(mounted)).toBe("spring");
   expect(inkedDays(mounted)).toBe(1);
 
   await until(() => expect(button("redo").disabled).toBe(false));
@@ -296,6 +295,7 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
 
   // an edit in the Semester shown is on screen already, so its undo names no Semester
   await until(() => expect(button("undo").disabled).toBe(false));
+  await openCourse(mounted, "89-120");
   mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.click();
   await until(() => expect(inkedDays(mounted)).toBe(0));
   await until(() => expect(button("undo").disabled).toBe(false));
@@ -305,33 +305,48 @@ it("names the Semester an undo or redo changed when it is not the Semester shown
   expect(mounted.textContent).not.toContain(fall);
 });
 
-it("draws the tabs in Hebrew, right to left, with the arrows following the reading direction", async () => {
+it("names the Semester and its year on the menu, which lists the three and marks the one shown, in Hebrew", async () => {
   const mounted = mount("he");
   await until(() => expect(selectedVariant(mounted)).toBe("A"));
+  const opener = mounted.querySelector<HTMLButtonElement>('[data-menu="semester"]')!;
+  expect(opener.textContent).toContain(
+    t("he", "semesterShown", {
+      semester: t("he", "semesterFall"),
+      year: t("he", "academicYear", { first: "2026", second: "27" }),
+    }),
+  );
 
-  const list = mounted.querySelector<HTMLElement>('[role="tablist"][aria-label]')!;
-  expect(list.getAttribute("aria-label")).toBe(t("he", "semesterTabs"));
-  expect(semesterTab(mounted, "fall").textContent).toBe(t("he", "semesterFall"));
-  expect(getComputedStyle(list).direction).toBe("rtl");
-  const fall = semesterTab(mounted, "fall").getBoundingClientRect();
-  const spring = semesterTab(mounted, "spring").getBoundingClientRect();
-  expect(spring.right).toBeLessThanOrEqual(fall.left);
-  expect(mounted.querySelector('[data-year-step="next"]')?.getAttribute("aria-label")).toBe(t("he", "yearNext"));
-
-  // in Hebrew the next tab is to the left
-  semesterTab(mounted, "fall").focus();
-  await userEvent.keyboard("{ArrowLeft}");
-  expect(document.activeElement).toBe(semesterTab(mounted, "spring"));
-  await userEvent.keyboard("{Enter}");
-  await until(() => expect(selectedSemester(mounted)).toBe("spring"));
+  const menu = await openMenu(mounted, "semester");
+  expect([...menu.querySelectorAll("[data-semester]")].map((item) => item.textContent)).toEqual([
+    t("he", "semesterFall"),
+    t("he", "semesterSpring"),
+    t("he", "semesterSummer"),
+  ]);
+  expect(shownSemester(mounted)).toBe("fall");
+  expect(menu.querySelector('[data-year-step="next"]')?.getAttribute("aria-label")).toBe(t("he", "yearNext"));
+  // hung from its button's start edge, which is the right one in Hebrew
+  expect(getComputedStyle(menu).direction).toBe("rtl");
+  expect(Math.abs(menu.getBoundingClientRect().right - opener.getBoundingClientRect().right)).toBeLessThan(2);
 });
 
-it("labels everything under the tabs as the panel of the Semester shown", async () => {
+it("is reached and left from the keyboard, with the focus back on the button that says what is shown", async () => {
   const mounted = mount();
   await until(() => expect(selectedVariant(mounted)).toBe("A"));
+  const opener = mounted.querySelector<HTMLButtonElement>('[data-menu="semester"]')!;
+  const menu = opener.nextElementSibling!;
 
-  const panel = mounted.querySelector<HTMLElement>('[role="tabpanel"]')!;
-  expect(panel.contains(mounted.querySelector(".day-column"))).toBe(true);
-  expect(semesterTab(mounted, "spring").getAttribute("aria-controls")).toBe(panel.id);
-  expect(panel.getAttribute("aria-labelledby")).toBe(semesterTab(mounted, "fall").id);
+  opener.focus();
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(menu.matches(":popover-open")).toBe(true));
+  await userEvent.keyboard("{Escape}");
+  await until(() => expect(menu.matches(":popover-open")).toBe(false));
+
+  await userEvent.keyboard("{Enter}");
+  await userEvent.tab();
+  await userEvent.tab();
+  expect(document.activeElement).toBe(menu.querySelector('[data-semester="spring"]'));
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(shownSemester(mounted)).toBe("spring"));
+  expect(menu.matches(":popover-open")).toBe(false);
+  expect(document.activeElement).toBe(opener);
 });

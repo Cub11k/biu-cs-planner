@@ -31,6 +31,7 @@ import "../index.css";
 import { LANGUAGES, t, type Language, type StringKey } from "../i18n/strings.ts";
 import type { SettingsNotice } from "../settings.ts";
 import type { Offering } from "./catalog.ts";
+import { catalogRow } from "./driving.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 /** October 2026: the Fall Semester of Academic Year 2027, which is what the fixture is. */
@@ -266,10 +267,8 @@ it.each(TOKEN_STATES)(
   async ({ tokenHeld, said, notSaid }) => {
     timetableRefused = true;
     const mounted = mount({ tokenHeld });
-    // the Catalog is served, so the sidebar lists the Catalog's Courses and says no refusal
-    await vi.waitFor(() => {
-      expect(sidebar(mounted)).toContain(OFFERING.courseNumber);
-    });
+    // the Catalog is served, so the search lists its Courses and says no refusal
+    (await catalogRow(mounted, OFFERING.courseNumber)).closest("dialog")!.querySelector<HTMLElement>("[data-dialog-close]")!.click();
 
     await vi.waitFor(() => {
       expect(hintLine(mounted)).toContain(t("en", said));

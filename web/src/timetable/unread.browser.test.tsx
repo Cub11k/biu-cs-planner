@@ -15,6 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { catalogRow, openCourse } from "./driving.ts";
 import type { GroupPick } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
@@ -119,17 +120,10 @@ function mount(): HTMLElement {
 }
 
 /** The Course's row in the list, once the Catalog has served it. */
-const courseRow = (mounted: HTMLElement): Promise<HTMLButtonElement> =>
-  vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll<HTMLButtonElement>("aside button[aria-pressed]")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course");
-    return found;
-  });
+const courseRow = (mounted: HTMLElement): Promise<HTMLElement> => catalogRow(mounted, OFFERING.courseNumber);
 
 const unreadLine = (mounted: HTMLElement): string | null | undefined =>
-  mounted.querySelector("[data-picks-unread]")?.textContent;
+  (mounted.querySelector("dialog") ?? mounted).querySelector("[data-picks-unread]")?.textContent;
 
 it("says once above the Course list that the Picks are unread while the read is in flight, and not after", async () => {
   const [held, release] = hold();
@@ -152,11 +146,16 @@ it("keeps saying the Picks are unread when the read was refused, which does not 
   refuse = "state-file-unreadable";
   const mounted = mount();
 
-  await courseRow(mounted);
   await vi.waitFor(() => {
     if (!(mounted.textContent ?? "").includes(t("en", "picksUnreadable"))) throw new Error("the refusal was never said");
   });
+  // in place of the Courses, and again above the search that would say what is picked of each
   expect(unreadLine(mounted)).toBe(t("en", "catalogPicksUnread"));
+  await courseRow(mounted);
+  expect(mounted.querySelector("dialog [data-picks-unread]")).not.toBeNull();
+  // and the reason stands where the week would have been drawn
+  expect(mounted.querySelector("[data-week-unread]")?.textContent).toContain(t("en", "picksUnreadable"));
+  expect(mounted.querySelector("[data-week-unread] [data-workspace-link]")).not.toBeNull();
 });
 
 /**
@@ -171,7 +170,7 @@ it("draws no Group as a Pick from an answer that is not served, so the Clashes' 
   refuse = "state-file-unreadable";
   const mounted = mount();
 
-  (await courseRow(mounted)).click();
+  await openCourse(mounted, OFFERING.courseNumber);
   const tiles = await vi.waitFor(() => {
     const found = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")];
     if (found.length === 0) throw new Error("choosing the Course put no Group on the week");

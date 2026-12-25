@@ -22,6 +22,7 @@ import { App } from "./App.tsx";
 import { t } from "./i18n/strings.ts";
 import type { Offering } from "./timetable/catalog.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
+import { showCourses } from "./timetable/driving.ts";
 
 /** October 2026: the Fall Semester of Academic Year 2027, which is what the fixture is. */
 const TODAY = new Date(2026, 9, 15);
@@ -120,6 +121,7 @@ async function show(workspaceChanges: number): Promise<HTMLElement> {
     />,
   );
   const mounted = host;
+  await addDialog(mounted);
   // a Course, not any button: the header's language switch is there before the Catalog is,
   // so waiting for `button` would be waiting for nothing at all
   await vi.waitFor(() => {
@@ -130,12 +132,14 @@ async function show(workspaceChanges: number): Promise<HTMLElement> {
   return mounted;
 }
 
+/** Opens "Add a course", which is where the Catalog's Courses are listed. */
+async function addDialog(mounted: HTMLElement): Promise<void> {
+  if (mounted.querySelector("[data-add-dialog]") === null) (await showCourses(mounted)).click();
+}
+
 /** The Courses the picker is actually offering, named exactly and in the order shown. */
 const courseNumbers = (mounted: HTMLElement): string[] =>
-  [...mounted.querySelectorAll("button")].flatMap((button) => {
-    const text = button.textContent ?? "";
-    return [BEFORE.courseNumber, AFTER.courseNumber].filter((number) => text.includes(number));
-  });
+  [...mounted.querySelectorAll<HTMLElement>("[data-catalog-course]")].map((row) => row.dataset.catalogCourse!);
 
 it("reads the Catalog again when the Workspace changed, and shows what it found", async () => {
   const mounted = await show(0);
@@ -185,6 +189,7 @@ it("reloads the whole app when the server's change count moves", async () => {
   document.body.append(mounted);
   root = createRoot(mounted);
   root.render(<App />);
+  await addDialog(mounted);
 
   await vi.waitFor(() => {
     if (courseNumbers(mounted).length === 0) throw new Error("the Catalog served no Course");
@@ -255,6 +260,7 @@ it("says it is loading on the first read, when there is nothing to keep", async 
   document.body.append(mounted);
   root = createRoot(mounted);
   root.render(<TimetableScreen language="en" onLanguage={() => {}} today={TODAY} />);
+  await addDialog(mounted);
 
   await vi.waitFor(() => {
     if (!(mounted.textContent ?? "").includes(t("en", "catalogLoading"))) {

@@ -12,7 +12,6 @@ export function Menu({
   openerClass,
   disabled = false,
   end = false,
-  onClosed,
   children,
 }: {
   /** `data-menu` on the button, for a test to find it by. */
@@ -24,7 +23,6 @@ export function Menu({
   disabled?: boolean;
   /** Under the button's end edge, for one near the end side of its pane. */
   end?: boolean;
-  onClosed?: () => void;
   children: (close: () => void) => ReactNode;
 }): React.JSX.Element {
   const id = useId();
@@ -42,15 +40,7 @@ export function Menu({
       >
         {opener}
       </button>
-      <div
-        ref={panel}
-        id={id}
-        popover="auto"
-        className="menu-panel"
-        onToggle={(event) => {
-          if (event.newState === "closed") onClosed?.();
-        }}
-      >
+      <div ref={panel} id={id} popover="auto" className="menu-panel">
         {children(() => panel.current?.hidePopover())}
       </div>
     </div>
