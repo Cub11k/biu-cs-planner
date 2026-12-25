@@ -1,6 +1,7 @@
 import {
   importRawCrawl,
   parseCatalogFile,
+  type Catalog,
   type CatalogFileWarning,
   type ImportSummary,
   type RawCrawl,
@@ -24,11 +25,44 @@ export type ImportResult =
       fileWarnings?: CatalogFileWarning[];
     };
 
+type ImportRefused = Extract<ImportResult, { stored: false }>;
+
+/** What importing a Raw Crawl would leave in the Workspace now, with nothing written (#478). */
+export type ImportPreview = { summary: ImportSummary; warnings: Warning[] } | ImportRefused;
+
+export async function previewCrawl(
+  workspace: Workspace,
+  crawl: RawCrawl,
+  options: { academicYear: number },
+): Promise<ImportPreview> {
+  const merged = await mergeCrawl(workspace, crawl, options);
+  if ("reason" in merged) return merged;
+  return { summary: merged.summary, warnings: merged.warnings };
+}
+
 export async function importCrawl(
   workspace: Workspace,
   crawl: RawCrawl,
   options: { academicYear: number },
 ): Promise<ImportResult> {
+  const merged = await mergeCrawl(workspace, crawl, options);
+  if ("reason" in merged) return merged;
+
+  try {
+    await workspace.write({ kind: "catalog", academicYear: options.academicYear }, merged.catalog);
+  } catch (error) {
+    if (error instanceof WorkspaceRefusedError) return { stored: false, reason: "workspace-refused" };
+    throw error;
+  }
+  return { stored: true, summary: merged.summary, warnings: merged.warnings };
+}
+
+/** The crawl merged into the Catalog as it stands now, or why it cannot be. It only reads. */
+async function mergeCrawl(
+  workspace: Workspace,
+  crawl: RawCrawl,
+  options: { academicYear: number },
+): Promise<{ catalog: Catalog; summary: ImportSummary; warnings: Warning[] } | ImportRefused> {
   const status = await workspace.status();
   if (!status.ready) return { stored: false, reason: "workspace-not-ready" };
 
@@ -56,16 +90,8 @@ export async function importCrawl(
     into = parsed.catalog;
   }
 
-  const { catalog, warnings, summary } = importRawCrawl(crawl, {
+  return importRawCrawl(crawl, {
     academicYear: options.academicYear,
     ...(into ? { into } : {}),
   });
-
-  try {
-    await workspace.write(ref, catalog);
-  } catch (error) {
-    if (error instanceof WorkspaceRefusedError) return { stored: false, reason: "workspace-refused" };
-    throw error;
-  }
-  return { stored: true, summary, warnings };
 }

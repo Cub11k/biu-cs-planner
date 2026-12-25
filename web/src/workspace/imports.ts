@@ -11,6 +11,7 @@ import type { ApiClient } from "../changes.ts";
 
 type CatalogsRoute = ApiClient["api"]["catalogs"]["$get"];
 type CatalogImportRoute = ApiClient["api"]["catalog"][":year"]["import"]["$post"];
+type CatalogPreviewRoute = ApiClient["api"]["catalog"][":year"]["preview"]["$post"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
 type RequirementsImportRoute = ApiClient["api"]["requirements"]["import"]["$post"];
 
@@ -44,15 +45,19 @@ export type RequirementsImportRefusal =
   /** What `requirements/` holds could not be had first, so whether a file would be replaced is not known. */
   | "not-listed";
 
-export type CatalogImport =
-  /** `offerings` and `groups` are what the year's Catalog holds now, every part merged. */
-  | { kind: "imported"; offerings: number; groups: number; warnings: CatalogImportWarning[] }
+type CatalogAnswered<Kind> =
+  /** `offerings` and `groups` are of the year's whole Catalog, every part merged. */
+  | { kind: Kind; offerings: number; groups: number; warnings: CatalogImportWarning[] }
   | {
       kind: "refused";
       reason: CatalogImportRefusal | undefined;
       warnings: (StoredCatalogWarning | CatalogImportWarning)[];
     }
   | Transport;
+
+export type CatalogImport = CatalogAnswered<"imported">;
+/** What an import would leave, with nothing written (#478). */
+export type CatalogPreview = CatalogAnswered<"previewed">;
 
 export type RequirementsImport =
   | {
@@ -95,16 +100,30 @@ type Refused<Reason, W> = { reason?: Reason; error?: Reason; warnings?: W[] };
 
 /** Imports one Raw Crawl into an Academic Year's Catalog, merging it into what is there. */
 export function importCatalog(client: ApiClient, academicYear: number, crawl: unknown): Promise<CatalogImport> {
+  return sendCrawl("imported", client.api.catalog[":year"].import.$post, academicYear, crawl);
+}
+
+/** Asks what importing one Raw Crawl would leave in an Academic Year's Catalog. Writes nothing. */
+export function previewCatalog(client: ApiClient, academicYear: number, crawl: unknown): Promise<CatalogPreview> {
+  return sendCrawl("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawl);
+}
+
+function sendCrawl<Kind extends string>(
+  kind: Kind,
+  post: CatalogImportRoute | CatalogPreviewRoute,
+  academicYear: number,
+  crawl: unknown,
+): Promise<CatalogAnswered<Kind>> {
   const request = { param: { year: String(academicYear) }, json: crawl } as InferRequestType<CatalogImportRoute>;
-  return askApi<CatalogImport, Refused<CatalogImportRefusal, StoredCatalogWarning>, ServedCatalog>(
-    () => client.api.catalog[":year"].import.$post(request),
+  return askApi<CatalogAnswered<Kind>, Refused<CatalogImportRefusal, StoredCatalogWarning>, ServedCatalog>(
+    () => post(request),
     {
       refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
       served: ({ summary, warnings }) => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
         return warnings.some((warning) => warning.kind === "academic-year-mismatch")
           ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
-          : { kind: "imported", offerings: summary.offerings, groups: summary.groups, warnings };
+          : { kind, offerings: summary.offerings, groups: summary.groups, warnings };
       },
     },
   );

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
-import { importCrawl } from "./catalog.ts";
+import { importCrawl, previewCrawl } from "./catalog.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 const CRAWL = {
@@ -121,4 +121,47 @@ it("refuses an import when the stored Catalog cannot be read at all, and writes 
   expect(result.stored === false && result.reason).toBe("workspace-refused");
   // and nothing was merged into nothing and written over it
   expect(workspace.written()).toEqual([]);
+});
+
+/** #478: the student reads this and then says whether to import, so it must write nothing. */
+it("previews what an import would leave, merged into the Catalog that is there, and writes nothing", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const other = { rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] };
+  await importCrawl(workspace, other, { academicYear: 2027 });
+  const before = await workspace.read({ kind: "catalog", academicYear: 2027 });
+  const written = workspace.written().length;
+
+  const preview = await previewCrawl(workspace, CRAWL, { academicYear: 2027 });
+
+  expect(preview).toEqual({
+    summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
+    warnings: [{ kind: "provenance-missing" }],
+  });
+  expect(workspace.written()).toHaveLength(written);
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
+});
+
+it("imports into the Catalog as it stands then, not as it stood at the preview, and counts what is really there", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ summary: { offerings: 1 } });
+
+  // another crawl of the year lands between the preview and the confirmation
+  await importCrawl(workspace, { rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] }, { academicYear: 2027 });
+
+  expect(await importCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toMatchObject({
+    offerings: expect.arrayContaining([
+      expect.objectContaining({ courseNumber: "88-101" }),
+      expect.objectContaining({ courseNumber: "89-110" }),
+    ]),
+  });
+});
+
+it("refuses a preview for every reason its import would be refused before writing", async () => {
+  expect(await previewCrawl(memoryWorkspace(), CRAWL, { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-not-ready" });
+
+  const workspace = memoryWorkspace({ created: true });
+  expect(await previewCrawl(cannotBeRead(workspace), CRAWL, { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-refused" });
+  workspace.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });
+  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ stored: false, reason: "stored-catalog-unreadable" });
 });

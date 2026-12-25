@@ -25,3 +25,22 @@ it("restores a backup: the Timetable goes back to what it held before the last e
     await see(trayEntry("Invented Algebra")).toHaveCount(0);
     expect((await stateFile()).timetables).toMatchObject([{ variants: [{ tray: ["89-110"] }] }]);
   }));
+
+it("shows what a crawl would leave in the Catalog, writes it only once confirmed", () =>
+  withApp(async ({ page }) => {
+    const row = { code: "89130", name: "גרפים מומצאים", group: "01", teachers: "", kind: "הרצאה", semester: "סמסטר א'", day: "ד'", hours: "10:00 - 12:00" };
+    const crawl = { meta: { label: "2027-invented" }, rows: [row] };
+    const { chooseCrawl, importCatalog, declineCatalog } = workspace(page);
+    await open(page, "Workspace");
+
+    await chooseCrawl("crawl.json", crawl);
+    await see(page.getByText("the catalog for 2026-27 would hold 4 offerings and 7 groups")).toBeVisible();
+    await declineCatalog.click();
+    await see(page.getByText("would hold")).toHaveCount(0);
+
+    // the same counts again, so declining stored nothing
+    await chooseCrawl("crawl.json", { ...crawl, rows: [{ ...row, code: "89131" }] });
+    await see(page.getByText("would hold 4 offerings and 7 groups")).toBeVisible();
+    await importCatalog.click();
+    await see(page.getByText("The catalog for 2026-27 now holds 4 offerings and 7 groups.")).toBeVisible();
+  }));

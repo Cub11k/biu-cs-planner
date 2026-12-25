@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -77,4 +77,63 @@ it("refuses a JSON object with no part of a Raw Crawl in it, and stores nothing"
 
   // a part that carries only details is one
   expect((await post("/api/catalog/2027/import", { details: {} })).status).toBe(200);
+});
+
+/** Every entry under the Workspace, with a file's bytes and when each was last written. */
+async function onDisk(): Promise<Record<string, unknown>> {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  return Object.fromEntries(
+    await Promise.all(
+      entries.map(async (entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [path, [(await stat(path)).mtimeMs, entry.isFile() ? await readFile(path, "utf8") : "folder"]];
+      }),
+    ),
+  );
+}
+
+it("previews an import without writing a Catalog, a backup or a folder, and the import then answers the same", async () => {
+  // not a Workspace yet: refused as the import is, and not made into one
+  const early = await post("/api/catalog/2027/preview", CRAWL);
+  expect(early.status).toBe(409);
+  expect(await early.json()).toEqual({ reason: "workspace-not-ready" });
+  expect(await readdir(root)).toEqual([]);
+
+  await post("/api/workspace", {});
+  await post("/api/catalog/2027/import", { rows: [{ ...CRAWL.rows[0]!, code: "88101" }] });
+  const before = await onDisk();
+
+  const preview = await post("/api/catalog/2027/preview", CRAWL);
+  // and into a year with no Catalog yet, which an import would have created
+  expect((await post("/api/catalog/2026/preview", CRAWL)).status).toBe(200);
+
+  expect(preview.status).toBe(200);
+  const previewed = await preview.json();
+  expect(previewed).toEqual({
+    summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
+    warnings: [{ kind: "provenance-missing" }],
+  });
+  expect(await onDisk()).toEqual(before);
+  expect(await (await post("/api/catalog/2027/import", CRAWL)).json()).toEqual(previewed);
+});
+
+it("refuses a preview of what the import refuses, and names no path", async () => {
+  await post("/api/workspace", {});
+  await writeFile(join(root, "catalogs", "2027.json"), "not a Catalog");
+
+  const unread = await post("/api/catalog/2027/preview", CRAWL);
+  expect(unread.status).toBe(409);
+  const body = await unread.text();
+  expect(JSON.parse(body)).toMatchObject({ reason: "stored-catalog-unreadable" });
+  expect(body).not.toContain(root);
+
+  for (const [year, sent, error] of [
+    ["7", CRAWL, "bad-year"],
+    ["2026", {}, "not-a-raw-crawl"],
+    ["2026", JSON.parse('{"rows":[],"__proto__":{}}'), "unsafe-keys"],
+  ] as const) {
+    const refused = await post(`/api/catalog/${year}/preview`, sent);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error });
+  }
 });

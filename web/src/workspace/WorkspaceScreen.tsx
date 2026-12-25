@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { useEditing } from "../editing.ts";
@@ -107,7 +107,7 @@ export function WorkspaceScreen({
   notices,
   fileWarnings,
 }: ScreenProps): React.JSX.Element {
-  /** Re-reads this screen asks for itself: after a restore, a stale listing, a create or an import. */
+  /** Re-reads this screen asks for itself: after a restore, a stale listing, a create, an import or a refused preview. */
   const [asked, setAsked] = useState(0);
   const editing = useEditing(readBackups, workspaceChanges + stepRereads + asked, onEdited);
   const backups: BackupsState = editing.answer;
@@ -142,7 +142,10 @@ export function WorkspaceScreen({
   /** One act at a time, so the account on screen is of the last one. */
   const busy = sending || creating || importing;
 
+  /** Counts the acts and steps, so a preview refused after a later one does not take that one's account away. */
+  const acts = useRef(0);
   const retireAccounts = (): void => {
+    acts.current += 1;
     setRestored([]);
     setCreated(undefined);
     setImported(undefined);
@@ -230,6 +233,18 @@ export function WorkspaceScreen({
     });
   };
 
+  /** A preview writes nothing, so no act waits for one; it says only a refusal, and returns nothing otherwise. */
+  const runPreview = (work: () => Promise<Imported | undefined>): void => {
+    onActed();
+    retireAccounts();
+    const mine = acts.current;
+    void work().then((refused) => {
+      if (refused === undefined || acts.current !== mine) return;
+      setImported(refused);
+      setAsked((count) => count + 1);
+    });
+  };
+
   const said = backupsSaid(language, backups, tokenHeld);
   const served = backups.kind === "served" ? backups : undefined;
   const folder = status?.kind === "served" ? status.status : undefined;
@@ -292,9 +307,10 @@ export function WorkspaceScreen({
 
         <CatalogImport
           {...importProps}
+          onPreview={runPreview}
           held={catalogs}
           today={today}
-          imported={imported?.of === "catalog" ? imported : undefined}
+          imported={imported?.of === "requirements" ? undefined : imported}
         />
         <RequirementsImport
           {...importProps}

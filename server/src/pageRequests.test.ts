@@ -52,6 +52,11 @@ it.each([["a folder that is not there yet", false], ["an empty folder", true]])(
 it("imports a Catalog and a Requirements File, and says when one is replaced", async () => {
   await send("createWorkspace");
 
+  const preview = await send("previewCatalog");
+  expect(preview.status).toBe(200);
+  expect(await preview.json()).toMatchObject({ summary: { offerings: 1, groups: 1 } });
+  expect(await readdir(join(root, "catalogs"))).toEqual([]);
+
   const catalog = await send("importCatalog");
   expect(catalog.status).toBe(200);
   expect(await catalog.json()).toMatchObject({ summary: { offerings: 1, groups: 1 } });
