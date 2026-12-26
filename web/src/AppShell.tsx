@@ -439,9 +439,10 @@ export function AppShell({
 
   return (
     <div dir={DIRECTION[language]} className="flex min-h-dvh flex-col">
+      {/* what does not fit beside the screens goes under them, since how wide their names are is the font's to say (#507) */}
       <header
         data-language-of={language}
-        className="flex min-h-13 items-stretch gap-1 border-b border-rule bg-paper px-1.5 sm:px-4"
+        className="flex min-h-13 flex-wrap items-stretch gap-1 border-b border-rule bg-paper px-1.5 sm:px-4"
       >
         {/*
           The screens, as a navigation landmark with the open one marked `aria-current="page"`, so
@@ -449,11 +450,11 @@ export function AppShell({
           navigation with nowhere else to go is a dead end of its own.
         */}
         {inNavigation.length > 1 && (
-          <nav aria-label={t(language, "navScreens")} className="flex">
+          <nav aria-label={t(language, "navScreens")} className="flex flex-wrap">
             {inNavigation.map((screen) =>
               link(
                 screen,
-                `flex items-center border-y-2 border-t-transparent px-1.5 text-sm whitespace-nowrap sm:px-3.5 sm:text-base ${
+                `flex min-h-11 items-center border-y-2 border-t-transparent px-1 text-sm whitespace-nowrap sm:px-3.5 sm:text-base ${
                   screen === open ? "border-b-ink font-semibold text-ink" : "border-b-transparent text-ink-soft"
                 }`,
               ),
