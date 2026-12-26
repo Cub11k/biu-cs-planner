@@ -16,7 +16,8 @@ import type { Offering } from "../catalog/schema.ts";
  *
  * The counters the crawl's meta block also carries (reported_total, captured, pages_walked,
  * rows_per_page and the detail counts) are dropped, because a trimmed file would state them
- * falsely. Every field the Importer reads is exactly as the crawl wrote it.
+ * falsely. The lecturers' names and the row ids are invented, as `fixture.test.ts` says. Every
+ * other field the Importer reads is exactly as the crawl wrote it.
  *
  * Expected values below were read off the Shoham data and the department's yedion by hand,
  * not produced by the Importer.
@@ -72,7 +73,7 @@ it("gives every Offering the English name its per-Group records carry", () => {
 });
 
 it("gives each of 89-110's three Lesson Types the hours of its own detail record", () => {
-  // Three separate lids: 808655 reads 3.00, 822335 reads 2.00, 821467 reads 0.00. The older
+  // Three separate lids: 900101 reads 3.00, 900111 reads 2.00, 900105 reads 0.00. The older
   // crawl could only reach the lecture's, which left this Offering unable to state credits.
   expect(find("89-110").groups.map((g) => [g.number, g.lessonType, g.weeklyHours])).toEqual([
     ["01", "הרצאה", 3],
@@ -102,7 +103,7 @@ it("carries hours and an English name onto a Year-long Offering", () => {
   ]);
   // both Groups are Untimed, and both are taught by the same two lecturers
   expect(offering.groups[0]!.meetings).toEqual([]);
-  expect(offering.groups[0]!.lecturers).toEqual(["ד\"ר אריאל רוט", "ד\"ר הדר פרנקל"]);
+  expect(offering.groups[0]!.lecturers).toEqual(["ד\"ר ראובן בדיוני", "ד\"ר שמעונה דמיונית"]);
 });
 
 it("still reads Meetings and Exams the way it always did", () => {

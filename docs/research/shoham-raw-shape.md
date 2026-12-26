@@ -18,6 +18,8 @@ Unlike [`biu-sources.md`](biu-sources.md), which was researched from Wayback sna
 explicitly "likely, not confirmed", **everything here was read off real output**. Where the two
 disagree, this file wins.
 
+The lecturers' names and row ids (`lid`) in the examples are invented; their form is Shoham's.
+
 ## Two sources, not one
 
 Shoham gives up its Catalog through two different pages, carrying different things:
@@ -42,7 +44,7 @@ Nine string fields, exactly as the page renders them:
 ```
 { code: "89132", name: "חשבון אינפיניטסימלי 1", group: "01",
   teachers: "פרופ' X\nד\"ר Y", kind: "הרצאה", semester: "סמסטר א'",
-  day: "ג',ד'", hours: "13:00 - 15:00\n09:00 - 11:00", lid: "820744" }
+  day: "ג',ד'", hours: "13:00 - 15:00\n09:00 - 11:00", lid: "900104" }
 ```
 
 - **`code`** — the course number without its hyphen. `89110` is 89-110, `891195` is 89-1195. Both
@@ -160,12 +162,12 @@ same detail page, kept **per Group** and keyed by that Group's own `lid` rather 
 (course, Semester):
 
 ```
-"808655": { points: "3.00", code: "89110-01", hours: "סמסטר א' - 3.00",
+"900101": { points: "3.00", code: "89110-01", hours: "סמסטר א' - 3.00",
             terms: [ { type: "מועד א'", date: "21/01/2027", hour: "16:00" }, … ],
             title: "מבוא למדעי המחשב", name_en: "Intro to Computers",
-            kind: "הרצאה", teachers: "פרופ' נועה אגמון", day: "ג'",
+            kind: "הרצאה", teachers: "פרופ' אלמונית בדויה", day: "ג'",
             session_hours: "15:00 - 18:00", department: …, faculty: …,
-            remark: "", clusters: …, syllabus: "CourseSylabusView.aspx?lid=808655" }
+            remark: "", clusters: …, syllabus: "CourseSylabusView.aspx?lid=900101" }
 ```
 
 The key is what makes it worth having. A `details` record says only which Group it *happened* to

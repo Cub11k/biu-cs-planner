@@ -9,12 +9,12 @@ const CRAWL = {
       code: "89110",
       name: "מבוא למדעי המחשב",
       group: "01",
-      teachers: "פרופ' נועה אגמון",
+      teachers: "פרופ' אלמונית בדויה",
       kind: "הרצאה",
       semester: "סמסטר א'",
       day: "ג'",
       hours: "15:00 - 18:00",
-      lid: "808655",
+      lid: "900101",
     },
   ],
   details: {},
@@ -56,7 +56,7 @@ it("merges into the Catalog already stored for that year", async () => {
   const tirgul = {
     rows: [
       CRAWL.rows[0]!,
-      { ...CRAWL.rows[0]!, group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "822335" },
+      { ...CRAWL.rows[0]!, group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "900111" },
     ],
   };
   const result = await importCrawl(workspace, [tirgul], { academicYear: 2027 });
