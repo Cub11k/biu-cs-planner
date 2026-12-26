@@ -448,3 +448,48 @@ export function importRawCrawl(
     changes: offeringChanges(options.into?.offerings ?? [], catalog.offerings),
   };
 }
+
+/**
+ * Several parts of one Academic Year as one import (ADR-0010): merged one after another, by
+ * `importRawCrawl`, into one result. The changes compare the Catalog before the first part with the
+ * one after the last, so a Group one part takes out and a later one brings back is no change, and
+ * no Warning says it is gone.
+ */
+export function importRawCrawls(
+  crawls: readonly RawCrawl[],
+  options: { academicYear: number; into?: Catalog },
+): ReturnType<typeof importRawCrawl> {
+  const [first = {}, ...rest] = inMergeOrder(crawls);
+  let merged = importRawCrawl(first, options);
+  // the Catalog of another year, handed back as it was: every other part would be refused alike
+  if (merged.catalog === options.into) return merged;
+
+  const warnings = [...merged.warnings];
+  for (const crawl of rest) {
+    merged = importRawCrawl(crawl, { ...options, into: merged.catalog });
+    warnings.push(...merged.warnings);
+  }
+
+  const held = (gone: Extract<Warning, { kind: "group-superseded" }>): boolean =>
+    merged.catalog.offerings
+      .find((o) => offeringKey(o.courseNumber, o.semesters) === offeringKey(gone.courseNumber, gone.semesters))
+      ?.groups.some((g) => g.number === gone.group && g.lessonType === gone.lessonType) ?? false;
+  return {
+    ...merged,
+    warnings: warnings.filter((warning) => warning.kind !== "group-superseded" || !held(warning)),
+    changes: offeringChanges(options.into?.offerings ?? [], merged.catalog.offerings),
+  };
+}
+
+/**
+ * The order parts chosen together are merged in, whatever order they were chosen in: the newest
+ * crawl last, because the later part wins, and one that does not say when it was made before those
+ * that do, as older crawls do not. Parts with no rows go after those with rows, because their details
+ * are left out where the Catalog does not hold the Offering yet.
+ */
+function inMergeOrder(crawls: readonly RawCrawl[]): RawCrawl[] {
+  const carriesNoRows = (crawl: RawCrawl): number => (crawl.rows?.length ? 0 : 1);
+  const crawledAt = (crawl: RawCrawl): number =>
+    Date.parse((provenanceFromMeta(crawl.meta) ?? crawl.provenance)?.crawledAt ?? "") || 0;
+  return [...crawls].sort((a, b) => carriesNoRows(a) - carriesNoRows(b) || crawledAt(a) - crawledAt(b));
+}

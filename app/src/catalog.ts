@@ -1,5 +1,5 @@
 import {
-  importRawCrawl,
+  importRawCrawls,
   parseCatalogFile,
   type Catalog,
   type CatalogFileWarning,
@@ -11,7 +11,8 @@ import {
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 /**
- * Importing a Raw Crawl: `core` turns it into a Catalog, and the Workspace stores it.
+ * Importing one Raw Crawl or several: `core` turns them into one Catalog, and the Workspace stores
+ * it in one write, so either every part is in it or none is (ADR-0010).
  *
  * Two things are refused rather than done quietly. A folder that is not a Workspace yet
  * is not silently made into one — the student is offered the Workspace Layout first. And a stored
@@ -36,15 +37,15 @@ type Merged = {
 
 type ImportRefused = Extract<ImportResult, { stored: false }>;
 
-/** What importing a Raw Crawl would leave in the Workspace now, with nothing written (#478). */
+/** What importing the Raw Crawls would leave in the Workspace now, with nothing written (#478). */
 export type ImportPreview = Merged | ImportRefused;
 
 export async function previewCrawl(
   workspace: Workspace,
-  crawl: RawCrawl,
+  crawls: readonly RawCrawl[],
   options: { academicYear: number },
 ): Promise<ImportPreview> {
-  const merged = await mergeCrawl(workspace, crawl, options);
+  const merged = await mergeCrawls(workspace, crawls, options);
   if ("reason" in merged) return merged;
   const { catalog: _unwritten, ...preview } = merged;
   return preview;
@@ -52,10 +53,10 @@ export async function previewCrawl(
 
 export async function importCrawl(
   workspace: Workspace,
-  crawl: RawCrawl,
+  crawls: readonly RawCrawl[],
   options: { academicYear: number },
 ): Promise<ImportResult> {
-  const merged = await mergeCrawl(workspace, crawl, options);
+  const merged = await mergeCrawls(workspace, crawls, options);
   if ("reason" in merged) return merged;
 
   const { catalog, ...said } = merged;
@@ -68,10 +69,10 @@ export async function importCrawl(
   return { stored: true, ...said };
 }
 
-/** The crawl merged into the Catalog as it stands now, or why it cannot be. It only reads. */
-async function mergeCrawl(
+/** The crawls merged into the Catalog as it stands now, or why they cannot be. It only reads. */
+async function mergeCrawls(
   workspace: Workspace,
-  crawl: RawCrawl,
+  crawls: readonly RawCrawl[],
   options: { academicYear: number },
 ): Promise<({ catalog: Catalog } & Merged) | ImportRefused> {
   const status = await workspace.status();
@@ -101,7 +102,7 @@ async function mergeCrawl(
     into = parsed.catalog;
   }
 
-  const { changes, ...merged } = importRawCrawl(crawl, {
+  const { changes, ...merged } = importRawCrawls(crawls, {
     academicYear: options.academicYear,
     ...(into ? { into } : {}),
   });

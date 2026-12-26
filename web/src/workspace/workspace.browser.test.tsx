@@ -16,6 +16,7 @@ import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import type { SettingsWarning } from "../settings.ts";
+import { nameSaid } from "./importSaid.ts";
 import { WORKSPACE_SCREEN } from "./WorkspaceScreen.tsx";
 
 const realFetch = globalThis.fetch;
@@ -407,19 +408,19 @@ const section = (mounted: HTMLElement, name: "catalogs" | "requirements"): HTMLE
   return found;
 };
 
-/** Chooses a file as the browser's own dialog hands one over, once the control is on. */
-async function choose(mounted: HTMLElement, name: "catalogs" | "requirements", file: File): Promise<void> {
+/** Chooses files as the browser's own dialog hands them over, once the control is on. */
+async function choose(mounted: HTMLElement, name: "catalogs" | "requirements", ...files: File[]): Promise<void> {
   const input = await vi.waitFor(() => {
     const found = section(mounted, name).querySelector<HTMLInputElement>("input[type=file]")!;
     if (found.disabled) throw new Error("the import stayed off");
     return found;
   });
   const chosen = new DataTransfer();
-  chosen.items.add(file);
+  for (const file of files) chosen.items.add(file);
   input.files = chosen.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   await vi.waitFor(() => {
-    if (section(mounted, name).querySelector("[data-chosen-file]")!.textContent !== file.name) throw new Error("the file was not taken");
+    if (section(mounted, name).querySelector("[data-chosen-file]")!.textContent !== files.map((file) => file.name).join(", ")) throw new Error("the file was not taken");
   });
 }
 
@@ -469,12 +470,12 @@ it("imports a crawl for the current Academic Year or the one it states, says wha
   await pressImport(mounted, "catalogs");
 
   await vi.waitFor(() => {
-    if (!said(mounted).includes(t("en", "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520 })))
+    if (!said(mounted).includes(t("en", "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520, files: nameSaid("biu-2026.json") })))
       throw new Error(`the import was not said: ${said(mounted)}`);
     if (held(mounted, "catalogs").join() !== "2026") throw new Error("the Catalog was not listed");
   });
   expect(imports()).toEqual([
-    { method: "POST", pathname: "/api/catalog/2026/import", body: { meta: { label: "2026-cs" }, rows: [] } },
+    { method: "POST", pathname: "/api/catalog/2026/import", body: [{ meta: { label: "2026-cs" }, rows: [] }] },
   ]);
   expect(section(mounted, "catalogs").querySelector("[data-import-warnings]")!.textContent).toBe(
     t("en", "importWarnProvenanceMissing"),
@@ -512,7 +513,7 @@ it.each(["en", "he"] as const)("says what a chosen crawl would leave before anyt
   submit(mounted, "catalogs").focus();
   await userEvent.keyboard("{Enter}");
   await vi.waitFor(() => {
-    if (!said(mounted).includes(t(language, "workspaceCatalogImported", { year: "2026-27", offerings: 185, groups: 520 })))
+    if (!said(mounted).includes(t(language, "workspaceCatalogImported", { year: "2026-27", offerings: 185, groups: 520, files: nameSaid("part.json") })))
       throw new Error(`the import was not said: ${said(mounted)}`);
   });
   expect(imports()).toHaveLength(1);
@@ -552,6 +553,37 @@ it.each(["en", "he"] as const)("lists what a newer crawl changes by Course, the 
   expect(imports()).toEqual([]);
 });
 
+it("previews several crawls together, imports them in one press and one request, and names them", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  await choose(mounted, "catalogs", jsonFile("cs.json", { rows: [] }), jsonFile("maths.json", { meta: { label: "2026-maths" }, rows: [] }));
+  await previews(mounted, "2025-26", 2026);
+  await pressImport(mounted, "catalogs");
+  await saysSo(mounted, "workspaceCatalogImported");
+  for (const name of ["cs.json", "maths.json"]) expect(said(mounted)).toContain(name);
+  const body = [{ rows: [] }, { meta: { label: "2026-maths" }, rows: [] }];
+  expect(sent.filter((request) => /\/(import|preview)$/.test(request.pathname))).toEqual([
+    { method: "POST", pathname: "/api/catalog/2026/preview", body },
+    { method: "POST", pathname: "/api/catalog/2026/import", body },
+  ]);
+});
+
+it("sends nothing of files that state different years, or beside one that is not JSON, and names them", async () => {
+  const mounted = mount({ today: new Date(2026, 11, 24) });
+  const cs = jsonFile("cs.json", { meta: { label: "2027-cs" }, rows: [] });
+  await choose(mounted, "catalogs", cs, jsonFile("maths.json", { meta: { label: "2026-maths" }, rows: [] }));
+  await saysSo(mounted, "workspaceCatalogYearsDiffer");
+  expect(said(mounted)).toMatch(/cs\.json.*2026-27.*maths\.json.*2025-26/);
+  // nor for a year picked over them
+  await userEvent.selectOptions(section(mounted, "catalogs").querySelector<HTMLSelectElement>("[data-import-year]")!, "2025");
+  await saysSo(mounted, "workspaceCatalogYearsDiffer");
+
+  await choose(mounted, "catalogs", cs, new File(["not json"], "broken.json"));
+  await saysSo(mounted, "workspaceImportNotJson");
+  expect(said(mounted)).toContain("broken.json");
+  expect(previewSaid(mounted)).toBe("");
+  expect(sent.filter((request) => /\/(import|preview)$/.test(request.pathname))).toEqual([]);
+});
+
 it("previews again for another year, drops an answer that comes late, and imports the crawl and year previewed", async () => {
   const mounted = mount({ today: new Date(2026, 11, 24) });
   let answerLate = (): void => {};
@@ -570,7 +602,7 @@ it("previews again for another year, drops an answer that comes late, and import
   await vi.waitFor(() => {
     if (imports().length === 0) throw new Error("nothing was imported");
   });
-  expect(imports()).toEqual([{ method: "POST", pathname: "/api/catalog/2025/import", body: { rows: [], details: {} } }]);
+  expect(imports()).toEqual([{ method: "POST", pathname: "/api/catalog/2025/import", body: [{ rows: [], details: {} }] }]);
 });
 
 it("takes the first crawl's preview away as another is chosen, so it cannot be confirmed any more", async () => {
@@ -589,7 +621,7 @@ it("takes the first crawl's preview away as another is chosen, so it cannot be c
     if (imports().length === 0) throw new Error("nothing was imported");
   });
   expect(imports()).toEqual([
-    { method: "POST", pathname: "/api/catalog/2026/import", body: { meta: { label: "2026-cs" }, rows: [] } },
+    { method: "POST", pathname: "/api/catalog/2026/import", body: [{ meta: { label: "2026-cs" }, rows: [] }] },
   ]);
 });
 

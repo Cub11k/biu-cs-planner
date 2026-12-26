@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { createApiClient } from "../api.ts";
 import { createWorkspace } from "./workspace.ts";
 import {
+  crawlsIn,
   fetchCatalogs,
   fetchRequirements,
   importCatalog,
@@ -31,25 +32,25 @@ it("imports a crawl into the year asked for, and reads the summary and the Warni
     Response.json({ summary: { offerings: 2, groups: 5, meetings: 9, exams: 0 }, warnings }),
   );
 
-  expect(await importCatalog(api, 2027, { rows: [] })).toEqual({ kind: "imported", offerings: 2, groups: 5, warnings });
+  expect(await importCatalog(api, 2027, [{ rows: [] }])).toEqual({ kind: "imported", offerings: 2, groups: 5, warnings });
   expect(`${sent[0]!.method} ${new URL(sent[0]!.url).pathname}`).toBe("POST /api/catalog/2027/import");
-  expect(await sent[0]!.json()).toEqual({ rows: [] });
+  expect(await sent[0]!.json()).toEqual([{ rows: [] }]);
 });
 
 it("previews a crawl for the year asked for, on the route that writes nothing", async () => {
   const { sent, api } = client(() => Response.json({ summary: { offerings: 2, groups: 5, meetings: 9, exams: 0 }, warnings: [] }));
 
-  expect(await previewCatalog(api, 2027, { rows: [] })).toEqual({ kind: "previewed", offerings: 2, groups: 5, warnings: [] });
+  expect(await previewCatalog(api, 2027, [{ rows: [] }])).toEqual({ kind: "previewed", offerings: 2, groups: 5, warnings: [] });
   expect(`${sent[0]!.method} ${new URL(sent[0]!.url).pathname}`).toBe("POST /api/catalog/2027/preview");
-  expect(await sent[0]!.json()).toEqual({ rows: [] });
+  expect(await sent[0]!.json()).toEqual([{ rows: [] }]);
 });
 
 it("reads what an import would change, and calls an answer whose changes are no list unreadable", async () => {
   const summary = { offerings: 2, groups: 5, meetings: 9, exams: 0 };
   const served = client(() => Response.json({ summary, warnings: [], changes: [] }));
-  expect(await previewCatalog(served.api, 2027, {})).toMatchObject({ kind: "previewed", changes: [] });
+  expect(await previewCatalog(served.api, 2027, [{}])).toMatchObject({ kind: "previewed", changes: [] });
   const wrong = client(() => Response.json({ summary, warnings: [], changes: {} }));
-  expect(await previewCatalog(wrong.api, 2027, {})).toEqual({ kind: "unreadable-answer" });
+  expect(await previewCatalog(wrong.api, 2027, [{}])).toEqual({ kind: "unreadable-answer" });
 });
 
 it("imports a Requirements File under its name, and reads its Program", async () => {
@@ -68,10 +69,10 @@ it("imports a Requirements File under its name, and reads its Program", async ()
 it("reads a refusal by the use case's reason or the route's error, with its Warnings", async () => {
   const warnings = [{ kind: "file-unreadable" }];
   const stored = client(() => Response.json({ reason: "stored-catalog-unreadable", warnings }, { status: 409 }));
-  expect(await importCatalog(stored.api, 2027, {})).toEqual({ kind: "refused", reason: "stored-catalog-unreadable", warnings });
+  expect(await importCatalog(stored.api, 2027, [{}])).toEqual({ kind: "refused", reason: "stored-catalog-unreadable", warnings });
 
   const body = client(() => Response.json({ error: "body-too-large" }, { status: 413 }));
-  expect(await importCatalog(body.api, 2027, {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
+  expect(await importCatalog(body.api, 2027, [{}])).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
   expect(await importRequirements(body.api, "cs", {})).toEqual({ kind: "refused", reason: "body-too-large", warnings: [] });
 });
 
@@ -79,14 +80,14 @@ it("reads a refusal by the use case's reason or the route's error, with its Warn
 it("reads an import that left another year's stored Catalog as it was as refused", async () => {
   const warnings = [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }];
   const { api } = client(() => Response.json({ summary: { offerings: 4, groups: 9, meetings: 0, exams: 0 }, warnings }));
-  expect(await importCatalog(api, 2027, {})).toEqual({ kind: "refused", reason: "stored-catalog-other-year", warnings });
+  expect(await importCatalog(api, 2027, [{}])).toEqual({ kind: "refused", reason: "stored-catalog-other-year", warnings });
 });
 
 /** The table `server/src/pageRequests.test.ts` sends through the real guard (#456). */
 it("builds the requests the shared table says the page sends", async () => {
   const { requests } = JSON.parse(
     readFileSync(new URL("../../../fixtures/page-requests.json", import.meta.url), "utf8"),
-  ) as { requests: Record<string, { method: string; path: string; contentType: string; body: { file?: unknown } }> };
+  ) as { requests: Record<string, { method: string; path: string; contentType: string; body: { file?: unknown } & unknown[] }> };
   const { sent, api } = client(() => Response.json({}));
 
   await createWorkspace(api);
@@ -112,7 +113,7 @@ it("builds the requests the shared table says the page sends", async () => {
 
 it("calls a served answer without the parts it draws unreadable, and a list it was refused refused", async () => {
   const empty = client(() => Response.json({}));
-  expect(await importCatalog(empty.api, 2027, {})).toEqual({ kind: "unreadable-answer" });
+  expect(await importCatalog(empty.api, 2027, [{}])).toEqual({ kind: "unreadable-answer" });
   expect(await importRequirements(empty.api, "cs", {})).toEqual({ kind: "unreadable-answer" });
   expect(await fetchCatalogs(empty.api)).toEqual({ kind: "unreadable-answer" });
   expect(await fetchRequirements(empty.api)).toEqual({ kind: "unreadable-answer" });
@@ -137,6 +138,20 @@ it("reads the Academic Year off a crawl's label, and none where there is none", 
   for (const other of [{ meta: { label: "cs-2027" } }, { meta: { label: "20271-cs" } }, { meta: { label: 2027 } }, {}, null, []]) {
     expect(statedYear(other)).toBeUndefined();
   }
+});
+
+it("takes the crawls chosen together, and refuses them all for one that cannot be read or for two years", () => {
+  const read = (label?: string) => ({ ok: true, value: { meta: { label } } }) as const;
+  expect(crawlsIn([read("2027-cs"), read()])).toEqual({ crawls: [read("2027-cs").value, read().value] });
+  expect(crawlsIn([read("2027-cs"), { ok: false, reason: "body-not-json" }, { ok: false, reason: "file-not-readable" }])).toEqual({
+    refused: { kind: "refused", reason: "body-not-json", crawl: 1, warnings: [] },
+  });
+  expect(crawlsIn([read("2027-cs"), read(), read("2026-cs")])).toMatchObject({ refused: { reason: "academic-years-differ" } });
+});
+
+it("keeps which of the crawls sent a refusal is about", async () => {
+  const { api } = client(() => Response.json({ error: "not-a-raw-crawl", crawl: 1 }, { status: 400 }));
+  expect(await previewCatalog(api, 2027, [{}, {}])).toEqual({ kind: "refused", reason: "not-a-raw-crawl", crawl: 1, warnings: [] });
 });
 
 it("finds the file an import would replace, whatever the case or Unicode form of its name", () => {

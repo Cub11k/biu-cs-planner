@@ -11,21 +11,21 @@
       "method": "POST",
       "path": "/api/catalog/2027/import",
       "contentType": "application/json",
-      "body": {
+      "body": [{
         "rows": [
           { "code": "99101", "name": "קורס לדוגמה", "group": "01", "teachers": "", "kind": "הרצאה", "semester": "סמסטר א'", "day": "ג'", "hours": "15:00 - 18:00" }
         ]
-      }
+      }]
     },
     "previewCatalog": {
       "method": "POST",
       "path": "/api/catalog/2027/preview",
       "contentType": "application/json",
-      "body": {
+      "body": [{
         "rows": [
           { "code": "99101", "name": "קורס לדוגמה", "group": "01", "teachers": "", "kind": "הרצאה", "semester": "סמסטר א'", "day": "ג'", "hours": "15:00 - 18:00" }
         ]
-      }
+      }]
     },
     "importRequirements": {
       "method": "POST",

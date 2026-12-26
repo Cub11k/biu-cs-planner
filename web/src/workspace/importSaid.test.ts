@@ -115,22 +115,45 @@ it("says an import refused for a stored Catalog of another year was not made, an
   const imported: Imported = {
     of: "catalog",
     academicYear: 2027,
+    files: [],
     answer: {
       kind: "refused",
       reason: "stored-catalog-other-year",
       warnings: [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }],
     },
   };
-  expect(importSaid("en", imported, true)).toBe("The file was not imported.");
+  expect(importSaid("en", imported, true)).toBe("Nothing was imported.");
   expect(importWarningsSaid("en", imported)[0]).toContain("2025-26");
 });
 
 it("never says a preview that got no answer may have imported the file", () => {
   for (const language of LANGUAGES) {
     for (const kind of ["unreachable", "unreadable-answer"] as const) {
-      const preview = importSaid(language, { of: "catalog-preview", academicYear: 2027, answer: { kind } }, true);
-      expect(preview).not.toBe(importSaid(language, { of: "catalog", academicYear: 2027, answer: { kind } }, true));
+      const preview = importSaid(language, { of: "catalog-preview", academicYear: 2027, files: [], answer: { kind } }, true);
+      expect(preview).not.toBe(importSaid(language, { of: "catalog", academicYear: 2027, files: [], answer: { kind } }, true));
       expect(preview).not.toContain(t(language, "workspaceImportUnconfirmed"));
     }
+  }
+});
+
+it.each(LANGUAGES)("says by name which files were imported, which was refused, and that several go in together, in %s", (language) => {
+  const files = [{ name: "cs.json", year: 2027 }, { name: "maths.json", year: 2026 }, { name: "old.json", year: undefined }];
+  const said = (answer: Extract<Imported, { of: "catalog" }>["answer"], some = files): string =>
+    importSaid(language, { of: "catalog", academicYear: 2027, files: some, answer }, true).replace(/[\u2066-\u2069]/g, "");
+
+  const imported = said({ kind: "imported", offerings: 1, groups: 1, warnings: [] });
+  for (const { name } of files) expect(imported).toContain(name);
+
+  expect(said({ kind: "refused", reason: "not-a-raw-crawl", crawl: 1, warnings: [] })).toBe(
+    `maths.json: ${t(language, "workspaceCatalogNotACrawl")}`,
+  );
+  const years = said({ kind: "refused", reason: "academic-years-differ", warnings: [] });
+  expect(years).toMatch(/cs\.json \(2026-27\).*maths\.json \(2025-26\)/);
+  expect(years).not.toContain("old.json");
+
+  // the write is one, so what is not known is not known of all of them
+  for (const kind of ["unreachable", "unreadable-answer"] as const) {
+    for (const { name } of files) expect(said({ kind })).toContain(name);
+    expect(said({ kind }, files.slice(0, 1))).not.toContain("cs.json");
   }
 });

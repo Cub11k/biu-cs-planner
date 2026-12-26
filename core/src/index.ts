@@ -1,4 +1,4 @@
-export { importRawCrawl } from "./shoham/import.ts";
+export { importRawCrawl, importRawCrawls } from "./shoham/import.ts";
 export type {
   GroupChange,
   GroupMove,

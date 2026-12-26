@@ -27,6 +27,9 @@ type Unrouted = "body-too-large" | "file-not-readable";
 /** The stored Catalog says it is another year's, which `importRawCrawl` leaves as it is, on a 200. */
 type OtherYear = "stored-catalog-other-year";
 
+/** Files chosen together state different Academic Years, and an import is of one: nothing is sent. */
+type YearsDiffer = "academic-years-differ";
+
 type CatalogAnswer = InferResponseType<CatalogImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
@@ -35,7 +38,7 @@ export type CatalogImportWarning = ServedCatalog["warnings"][number];
 export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
-export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear;
+export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer;
 
 type RequirementsAnswer = InferResponseType<RequirementsImportRoute>;
 type ServedRequirements = Extract<RequirementsAnswer, { listed: unknown }>;
@@ -47,6 +50,14 @@ export type RequirementsImportRefusal =
   /** What `requirements/` holds could not be had first, so whether a file would be replaced is not known. */
   | "not-listed";
 
+type CatalogRefused = {
+  kind: "refused";
+  reason: CatalogImportRefusal | undefined;
+  /** Which of the files sent it is about, by its place among them, when it is about one. */
+  crawl?: number;
+  warnings: (StoredCatalogWarning | CatalogImportWarning)[];
+};
+
 type CatalogAnswered<Kind> =
   | {
       kind: Kind;
@@ -57,11 +68,7 @@ type CatalogAnswered<Kind> =
       /** Absent when the year had no Catalog to change (#496). */
       changes?: CatalogChanges;
     }
-  | {
-      kind: "refused";
-      reason: CatalogImportRefusal | undefined;
-      warnings: (StoredCatalogWarning | CatalogImportWarning)[];
-    }
+  | CatalogRefused
   | Transport;
 
 export type CatalogImport = CatalogAnswered<"imported">;
@@ -105,29 +112,34 @@ export function fetchRequirements(client: ApiClient): Promise<Held<ListedRequire
 }
 
 /** A refusal's body: a use case's `reason`, or a route's `error` for a body it would not take. */
-type Refused<Reason, W> = { reason?: Reason; error?: Reason; warnings?: W[] };
+type Refused<Reason, W> = { reason?: Reason; error?: Reason; crawl?: number; warnings?: W[] };
 
-/** Imports one Raw Crawl into an Academic Year's Catalog, merging it into what is there. */
-export function importCatalog(client: ApiClient, academicYear: number, crawl: unknown): Promise<CatalogImport> {
-  return sendCrawl("imported", client.api.catalog[":year"].import.$post, academicYear, crawl);
+/** Imports Raw Crawls into an Academic Year's Catalog, merging them into what is there: all of them or none. */
+export function importCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogImport> {
+  return sendCrawls("imported", client.api.catalog[":year"].import.$post, academicYear, crawls);
 }
 
-/** Asks what importing one Raw Crawl would leave in an Academic Year's Catalog. Writes nothing. */
-export function previewCatalog(client: ApiClient, academicYear: number, crawl: unknown): Promise<CatalogPreview> {
-  return sendCrawl("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawl);
+/** Asks what importing Raw Crawls would leave in an Academic Year's Catalog. Writes nothing. */
+export function previewCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogPreview> {
+  return sendCrawls("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
 }
 
-function sendCrawl<Kind extends string>(
+function sendCrawls<Kind extends string>(
   kind: Kind,
   post: CatalogImportRoute | CatalogPreviewRoute,
   academicYear: number,
-  crawl: unknown,
+  crawls: unknown[],
 ): Promise<CatalogAnswered<Kind>> {
-  const request = { param: { year: String(academicYear) }, json: crawl } as InferRequestType<CatalogImportRoute>;
+  const request = { param: { year: String(academicYear) }, json: crawls } as InferRequestType<CatalogImportRoute>;
   return askApi<CatalogAnswered<Kind>, Refused<CatalogImportRefusal, StoredCatalogWarning>, ServedCatalog>(
     () => post(request),
     {
-      refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
+      refused: ({ reason, error, crawl, warnings }) => ({
+        kind: "refused",
+        reason: reason ?? error,
+        ...(crawl === undefined ? {} : { crawl }),
+        warnings: warnings ?? [],
+      }),
       served: ({ summary, warnings, changes }) => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
         if (changes !== undefined && !Array.isArray(changes)) return undefined;
@@ -181,6 +193,17 @@ export function statedYear(crawl: unknown): number | undefined {
   const label = (crawl as { meta?: { label?: unknown } } | null)?.meta?.label;
   const year = typeof label === "string" ? LABEL_YEAR.exec(label)?.[1] : undefined;
   return year === undefined ? undefined : Number(year);
+}
+
+/** The Raw Crawls in the files chosen together, or why they cannot be imported as one. */
+export function crawlsIn(reads: readonly JsonFile[]): { crawls: unknown[] } | { refused: CatalogRefused } {
+  const crawls: unknown[] = [];
+  for (const [crawl, read] of reads.entries()) {
+    if (!read.ok) return { refused: { kind: "refused", reason: read.reason, crawl, warnings: [] } };
+    crawls.push(read.value);
+  }
+  const years = new Set(crawls.map(statedYear).filter((year) => year !== undefined));
+  return years.size > 1 ? { refused: { kind: "refused", reason: "academic-years-differ", warnings: [] } } : { crawls };
 }
 
 /** The name a file is imported under: its own, without the `.json`. */

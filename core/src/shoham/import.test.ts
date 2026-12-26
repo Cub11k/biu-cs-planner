@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { importRawCrawl } from "./import.ts";
+import { importRawCrawl, importRawCrawls } from "./import.ts";
 import type { Catalog, Offering } from "../catalog/schema.ts";
 
 // The Academic Year is not in a Raw Crawl: Shoham's search form takes it, but no
@@ -1695,4 +1695,55 @@ it("supersedes nothing of a Course whose Semester cell it could not read", () =>
     ["03", "תרגיל"],
   ]);
   expect(exceptProvenance(warnings).filter((w) => w.kind === "group-superseded")).toEqual([]);
+});
+
+/** Several parts chosen together are one import (ADR-0010, #496). */
+const crawledOn = (day: string, crawl: Parameters<typeof importRawCrawl>[0]) => ({ ...crawl, meta: { scraped_at: `2026-${day}T10:00:00.000Z` } });
+const inYear = { academicYear: YEAR_2027 };
+
+it("merges the parts chosen together into one result, and compares it with the Catalog there was", () => {
+  const into = importRawCrawl({ rows: [row(), row({ group: "02" })] }, inYear).catalog;
+  // September's crawl lost Group 02 and moved 01; December's has 02 again and puts 01 back
+  const september = crawledOn("09-13", { rows: [row({ day: "ד'" })] });
+  const december = crawledOn("12-23", { rows: [row(), row({ group: "02" }), row({ group: "03" })] });
+
+  const { catalog, summary, changes, warnings } = importRawCrawls([september, december], { ...inYear, into });
+
+  expect(summary).toMatchObject({ offerings: 1, groups: 3 });
+  expect(catalog.sources).toHaveLength(2);
+  expect(changes).toMatchObject([{ courseNumber: "89-110", added: [{ number: "03" }], removed: [], moved: [] }]);
+  expect(changes).toHaveLength(1);
+  // the Group is there, so nothing says the import removes it
+  expect(warnings).toEqual([]);
+});
+
+it("keeps the Warnings of every part, and one for a Group the result does not hold", () => {
+  const { warnings } = importRawCrawls(
+    [crawledOn("09-13", { rows: [row(), row({ group: "02" })] }), crawledOn("12-23", { rows: [row()] }), { rows: [row({ code: "89112" })] }],
+    inYear,
+  );
+  expect(warnings.map((w) => [w.kind, "group" in w ? w.group : undefined])).toEqual([
+    ["provenance-missing", undefined],
+    ["group-superseded", "02"],
+  ]);
+});
+
+it("merges the newest crawl last, and one with no rows after those with them, however they were chosen", () => {
+  const older = crawledOn("09-13", { rows: [row({ day: "ד'" })] });
+  const newer = crawledOn("12-23", { rows: [row()] });
+  const undated = { rows: [row({ day: "ה'" })] };
+  const details = { details: { "89110|סמסטר א'": { terms: [{ type: "מועד א", date: "01/02/2027", hour: "09:00" }] } } };
+
+  for (const chosen of [[details, newer, undated, older], [older, details, newer, undated]]) {
+    const [offering] = importRawCrawls(chosen, inYear).catalog.offerings;
+    expect(offering!.groups[0]!.meetings).toMatchObject([{ day: "tuesday" }]);
+    expect(offering!.exams).toMatchObject({ known: true });
+  }
+});
+
+it("leaves the Catalog of another year as it is, and says so once for all the parts", () => {
+  const into = importRawCrawl({ rows: [row()] }, { academicYear: 2026 }).catalog;
+  const result = importRawCrawls([{ rows: [row()] }, { rows: [row()] }], { ...inYear, into });
+  expect(result.catalog).toBe(into);
+  expect(result.warnings).toEqual([{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }]);
 });
