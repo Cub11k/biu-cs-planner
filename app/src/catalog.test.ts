@@ -23,7 +23,7 @@ const CRAWL = {
 it("imports a Raw Crawl and stores a Catalog that reads back", async () => {
   const workspace = memoryWorkspace({ created: true });
 
-  const result = await importCrawl(workspace, CRAWL, { academicYear: 2027 });
+  const result = await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
 
   expect(result.stored).toBe(true);
   expect(result.stored && result.summary).toEqual({ offerings: 1, groups: 1, meetings: 1, exams: 0 });
@@ -39,7 +39,7 @@ it("imports a Raw Crawl and stores a Catalog that reads back", async () => {
 it("refuses to import into a folder that is not a Workspace yet, and writes nothing", async () => {
   const workspace = memoryWorkspace();
 
-  const result = await importCrawl(workspace, CRAWL, { academicYear: 2027 });
+  const result = await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
 
   expect(result.stored).toBe(false);
   expect(result.stored === false && result.reason).toBe("workspace-not-ready");
@@ -48,7 +48,7 @@ it("refuses to import into a folder that is not a Workspace yet, and writes noth
 
 it("merges into the Catalog already stored for that year", async () => {
   const workspace = memoryWorkspace({ created: true });
-  await importCrawl(workspace, CRAWL, { academicYear: 2027 });
+  await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
 
   // The part re-carries the lecture beside the tirgul it brings. A part speaks for the
   // Offerings it carries rows for (ADR-0011), so one naming the tirgul alone would be saying
@@ -59,7 +59,7 @@ it("merges into the Catalog already stored for that year", async () => {
       { ...CRAWL.rows[0]!, group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "822335" },
     ],
   };
-  const result = await importCrawl(workspace, tirgul, { academicYear: 2027 });
+  const result = await importCrawl(workspace, [tirgul], { academicYear: 2027 });
 
   expect(result.stored).toBe(true);
   // one Offering, now with both Groups: the second import did not replace the first
@@ -75,7 +75,7 @@ it("refuses to overwrite a stored Catalog it cannot read, rather than losing it"
   const workspace = memoryWorkspace({ created: true });
   workspace.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });
 
-  const result = await importCrawl(workspace, CRAWL, { academicYear: 2027 });
+  const result = await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
 
   expect(result.stored).toBe(false);
   expect(result.stored === false && result.reason).toBe("stored-catalog-unreadable");
@@ -115,7 +115,7 @@ const cannotBeRead = (workspace: MemoryWorkspace): Workspace => ({
 it("refuses an import when the stored Catalog cannot be read at all, and writes nothing", async () => {
   const workspace = memoryWorkspace({ created: true });
 
-  const result = await importCrawl(cannotBeRead(workspace), CRAWL, { academicYear: 2027 });
+  const result = await importCrawl(cannotBeRead(workspace), [CRAWL], { academicYear: 2027 });
 
   expect(result.stored).toBe(false);
   expect(result.stored === false && result.reason).toBe("workspace-refused");
@@ -127,28 +127,36 @@ it("refuses an import when the stored Catalog cannot be read at all, and writes 
 it("previews what an import would leave, merged into the Catalog that is there, and writes nothing", async () => {
   const workspace = memoryWorkspace({ created: true });
   const other = { rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] };
-  await importCrawl(workspace, other, { academicYear: 2027 });
+  await importCrawl(workspace, [other], { academicYear: 2027 });
   const before = await workspace.read({ kind: "catalog", academicYear: 2027 });
   const written = workspace.written().length;
 
-  const preview = await previewCrawl(workspace, CRAWL, { academicYear: 2027 });
+  const preview = await previewCrawl(workspace, [CRAWL], { academicYear: 2027 });
 
   expect(preview).toEqual({
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
     warnings: [{ kind: "provenance-missing" }],
+    changes: [expect.objectContaining({ courseNumber: "89-110", added: [expect.objectContaining({ number: "01" })] })],
   });
   expect(workspace.written()).toHaveLength(written);
   expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
 });
 
+it("says no changes of a year's first Catalog, where every Group would be one", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  expect(await previewCrawl(workspace, [CRAWL], { academicYear: 2027 })).not.toHaveProperty("changes");
+  await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
+  expect(await previewCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ changes: [] });
+});
+
 it("imports into the Catalog as it stands then, not as it stood at the preview, and counts what is really there", async () => {
   const workspace = memoryWorkspace({ created: true });
-  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ summary: { offerings: 1 } });
+  expect(await previewCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ summary: { offerings: 1 } });
 
   // another crawl of the year lands between the preview and the confirmation
-  await importCrawl(workspace, { rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] }, { academicYear: 2027 });
+  await importCrawl(workspace, [{ rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] }], { academicYear: 2027 });
 
-  expect(await importCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
   expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toMatchObject({
     offerings: expect.arrayContaining([
       expect.objectContaining({ courseNumber: "88-101" }),
@@ -158,10 +166,25 @@ it("imports into the Catalog as it stands then, not as it stood at the preview, 
 });
 
 it("refuses a preview for every reason its import would be refused before writing", async () => {
-  expect(await previewCrawl(memoryWorkspace(), CRAWL, { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-not-ready" });
+  expect(await previewCrawl(memoryWorkspace(), [CRAWL], { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-not-ready" });
 
   const workspace = memoryWorkspace({ created: true });
-  expect(await previewCrawl(cannotBeRead(workspace), CRAWL, { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-refused" });
+  expect(await previewCrawl(cannotBeRead(workspace), [CRAWL], { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-refused" });
   workspace.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });
-  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ stored: false, reason: "stored-catalog-unreadable" });
+  expect(await previewCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: false, reason: "stored-catalog-unreadable" });
+});
+
+it("writes several crawls once, so a write that is refused leaves none of them", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const maths = { rows: [{ ...CRAWL.rows[0]!, code: "88101", lid: "1" }] };
+  const refused: Workspace = {
+    ...workspace,
+    write: () =>
+      Promise.reject(new WorkspaceRefusedError({ reason: "unwritable", subject: { kind: "catalog", academicYear: 2027 } }, "refused")),
+  };
+  expect(await importCrawl(refused, [CRAWL, maths], { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-refused" });
+  expect(workspace.written()).toEqual([]);
+
+  expect(await importCrawl(workspace, [CRAWL, maths], { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
+  expect(workspace.written()).toHaveLength(1);
 });

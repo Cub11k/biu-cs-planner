@@ -9,6 +9,7 @@ import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
 import type {
+  CatalogChanges,
   CatalogImport,
   CatalogImportRefusal,
   CatalogImportWarning,
@@ -20,10 +21,13 @@ import type {
   StoredCatalogWarning,
 } from "./imports.ts";
 
+/** A file a Catalog import was made of, and the Academic Year it states, when it states one. */
+export type CrawlFile = { name: string; year: number | undefined };
+
 /** An import or a preview of one that was answered, and what it was of. */
 export type Imported =
-  | { of: "catalog-preview"; academicYear: number; answer: CatalogPreview }
-  | { of: "catalog"; academicYear: number; answer: CatalogImport }
+  | { of: "catalog-preview"; academicYear: number; files: CrawlFile[]; answer: CatalogPreview }
+  | { of: "catalog"; academicYear: number; files: CrawlFile[]; answer: CatalogImport }
   | { of: "requirements"; name: string; answer: RequirementsImport };
 
 const CATALOG_REFUSAL_STRING = {
@@ -37,6 +41,7 @@ const CATALOG_REFUSAL_STRING = {
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
   "stored-catalog-other-year": "workspaceImportNotDone",
+  "academic-years-differ": "workspaceCatalogYearsDiffer",
 } as const satisfies Record<CatalogImportRefusal, StringKey>;
 
 const REQUIREMENTS_REFUSAL_STRING = {
@@ -127,21 +132,40 @@ export function importSaid(language: Language, imported: Imported, tokenHeld: bo
     case "unauthorized":
       return unauthorizedSaid(language, tokenHeld);
     case "unreadable-answer":
-      return t(language, imported.of === "catalog-preview" ? "workspacePreviewAnswerUnreadable" : "workspaceImportAnswerUnreadable");
+      return imported.of === "catalog-preview"
+        ? t(language, "workspacePreviewAnswerUnreadable")
+        : `${t(language, "workspaceImportAnswerUnreadable")}${togetherSaid(language, imported)}`;
     // the connection may have failed after an import was written, and a preview writes nothing
     case "unreachable":
-      return `${t(language, "apiUnreachable")}. ${t(language, imported.of === "catalog-preview" ? "workspaceImportNotDone" : "workspaceImportUnconfirmed")}`;
+      return `${t(language, "apiUnreachable")}. ${
+        imported.of === "catalog-preview"
+          ? t(language, "workspaceImportNotDone")
+          : `${t(language, "workspaceImportUnconfirmed")}${togetherSaid(language, imported)}`
+      }`;
   }
 }
 
-function catalogSaid(language: Language, { academicYear, answer }: Exclude<Imported, { of: "requirements" }>): string {
+/** Of several files that may have gone in: they are written at once, so it is all of them or none. */
+function togetherSaid(language: Language, imported: Imported): string {
+  if (imported.of !== "catalog" || imported.files.length < 2) return "";
+  return ` ${t(language, "workspaceCatalogTogether", { files: listSaid(language, imported.files.map(({ name }) => nameSaid(name))) })}`;
+}
+
+function catalogSaid(language: Language, { academicYear, files, answer }: Exclude<Imported, { of: "requirements" }>): string {
   const year = yearSaid(language, academicYear);
   if (answer.kind === "refused") {
-    return t(language, keyOf(CATALOG_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), { year });
+    const about = answer.crawl === undefined ? undefined : files[answer.crawl];
+    const stated = files.flatMap((file) => (file.year === undefined ? [] : [`${nameSaid(file.name)} (${yearSaid(language, file.year)})`]));
+    const said = t(language, keyOf(CATALOG_REFUSAL_STRING, answer.reason, "workspaceImportNotDone"), {
+      year,
+      files: listSaid(language, stated),
+    });
+    return about === undefined ? said : `${nameSaid(about.name)}: ${said}`;
   }
   if (answer.kind !== "imported" && answer.kind !== "previewed") return "";
   const key = answer.kind === "previewed" ? "workspaceCatalogPreviewed" : "workspaceCatalogImported";
-  return t(language, key, { year, offerings: answer.offerings, groups: answer.groups });
+  const names = listSaid(language, files.map(({ name }) => nameSaid(name)));
+  return t(language, key, { year, offerings: answer.offerings, groups: answer.groups, files: names });
 }
 
 function requirementsSaid(language: Language, { name, answer }: Extract<Imported, { of: "requirements" }>): string {
@@ -166,19 +190,67 @@ export function importWarningsSaid(language: Language, imported: Imported): stri
 
 type AnyMeeting = Extract<CatalogImportWarning, { meeting: unknown }>["meeting"];
 
-const meetingSaid = (language: Language, { semester, day, start, end }: AnyMeeting): string =>
-  `${t(language, SEMESTER_STRING[semester])}, ${t(language, day)} ${ltr(`${start}–${end}`)}`;
+const hoursSaid = (language: Language, { day, start, end }: AnyMeeting): string => `${t(language, day)} ${ltr(`${start}–${end}`)}`;
+
+const meetingSaid = (language: Language, meeting: AnyMeeting): string =>
+  `${t(language, SEMESTER_STRING[meeting.semester])}, ${hoursSaid(language, meeting)}`;
+
+const listSaid = (language: Language, said: string[]): string =>
+  new Intl.ListFormat(language, { type: "conjunction" }).format(said);
+
+const semestersSaid = (language: Language, semesters: AnyMeeting["semester"][]): string =>
+  listSaid(language, semesters.map((semester) => t(language, SEMESTER_STRING[semester])));
+
+/** One Course an import changes, and a sentence for each of its Groups that is removed, moved or added. */
+export type CourseChanges = { courseNumber: string; name: string; groups: string[] };
+
+/** The Courses an import changes, those that lose or move a Group first: a new one costs nobody a Pick. */
+export function courseChanges(language: Language, changes: CatalogChanges): CourseChanges[] {
+  const loses = ({ removed, moved }: CatalogChanges[number]): boolean => removed.length + moved.length > 0;
+  const courses = new Map<string, CourseChanges>();
+  for (const change of [...changes.filter(loses), ...changes.filter((change) => !loses(change))]) {
+    const { courseNumber, nameHebrew, nameEnglish } = change;
+    const name = localized(language, { he: nameHebrew, en: nameEnglish }) ?? "";
+    const course = courses.get(courseNumber) ?? { courseNumber, name, groups: [] };
+    course.groups.push(...groupChangesSaid(language, change));
+    courses.set(courseNumber, course);
+  }
+  return [...courses.values()];
+}
+
+function groupChangesSaid(language: Language, { semesters, added, removed, moved }: CatalogChanges[number]): string[] {
+  const group = ({ number, lessonType }: { number: string; lessonType: string }) => ({
+    group: number,
+    lesson: lessonTypeName(lessonType, language),
+    semesters: semesters.length === 0 ? t(language, "importChangeNoSemester") : semestersSaid(language, semesters),
+  });
+  const times = (meetings: AnyMeeting[]): string => {
+    if (meetings.length === 0) return t(language, "importChangeNoMeetings");
+    const hours = [...new Set(meetings.map((meeting) => hoursSaid(language, meeting)))];
+    // a Year-long Group says the Semester of each time only when it does not meet alike in both
+    const alike = hours.length * semesters.length === meetings.length;
+    return listSaid(language, alike ? hours : meetings.map((meeting) => meetingSaid(language, meeting)));
+  };
+  return [
+    ...removed.map((one) => t(language, "importChangeRemoved", { ...group(one), times: times(one.meetings) })),
+    ...moved.map((one) => t(language, "importChangeMoved", { ...group(one), before: times(one.before), after: times(one.after) })),
+    ...added.map((one) => t(language, "importChangeAdded", { ...group(one), times: times(one.meetings) })),
+  ];
+}
+
+/** How many Groups an import adds, removes and moves, in one sentence. */
+export function changesCounted(language: Language, changes: CatalogChanges): string {
+  if (changes.length === 0) return t(language, "importChangesNone");
+  const count = (of: "added" | "removed" | "moved"): number => changes.reduce((sum, change) => sum + change[of].length, 0);
+  return t(language, "importChangesCounted", { added: count("added"), removed: count("removed"), moved: count("moved") });
+}
 
 export function catalogWarningSaid(language: Language, warning: CatalogImportWarning | StoredCatalogWarning): string {
   const values: Record<string, string> = {};
   if ("courseNumber" in warning) values.course = ltr(warning.courseNumber);
   if ("group" in warning) values.group = warning.group;
   if ("lessonType" in warning) values.lesson = lessonTypeName(warning.lessonType, language);
-  if ("semesters" in warning) {
-    values.semesters = new Intl.ListFormat(language, { type: "conjunction" }).format(
-      warning.semesters.map((semester) => t(language, SEMESTER_STRING[semester])),
-    );
-  }
+  if ("semesters" in warning) values.semesters = semestersSaid(language, warning.semesters);
   if ("cell" in warning) values.cell = ltr(warning.cell);
   if ("code" in warning) values.code = ltr(warning.code);
   if ("key" in warning) values.key = ltr(warning.key);

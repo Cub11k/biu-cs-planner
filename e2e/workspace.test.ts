@@ -26,21 +26,27 @@ it("restores a backup: the Timetable goes back to what it held before the last e
     expect((await stateFile()).timetables).toMatchObject([{ variants: [{ tray: ["89-110"] }] }]);
   }));
 
-it("shows what a crawl would leave in the Catalog, writes it only once confirmed", () =>
+it("shows what crawls would leave in the Catalog and change in it, writes them only once confirmed", () =>
   withApp(async ({ page }) => {
     const row = { code: "89130", name: "גרפים מומצאים", group: "01", teachers: "", kind: "הרצאה", semester: "סמסטר א'", day: "ד'", hours: "10:00 - 12:00" };
     const crawl = { meta: { label: "2027-invented" }, rows: [row] };
-    const { chooseCrawl, importCatalog, declineCatalog } = workspace(page);
+    const { chooseCrawls, importCatalog, declineCatalog } = workspace(page);
     await open(page, "Workspace");
 
-    await chooseCrawl("crawl.json", crawl);
+    await chooseCrawls({ "crawl.json": crawl });
     await see(page.getByText("the catalog for 2026-27 would hold 4 offerings and 7 groups")).toBeVisible();
     await declineCatalog.click();
     await see(page.getByText("would hold")).toHaveCount(0);
 
     // the same counts again, so declining stored nothing
-    await chooseCrawl("crawl.json", { ...crawl, rows: [{ ...row, code: "89131" }] });
+    await chooseCrawls({ "crawl.json": { ...crawl, rows: [{ ...row, code: "89131" }] } });
     await see(page.getByText("would hold 4 offerings and 7 groups")).toBeVisible();
+
+    // two at once, one of which moves a Group and leaves two out
+    const moved = { ...row, code: "89110", name: "תכנות מומצא" };
+    await chooseCrawls({ "graphs.json": crawl, "programming.json": { meta: { label: "2027-programming" }, rows: [moved] } });
+    await see(page.getByText("Groups added: 1. Removed: 2. Moved to other times: 1.")).toBeVisible();
+    await see(page.getByText("Moved: group 01 (Lecture; Semester A)")).toBeVisible();
     await importCatalog.click();
-    await see(page.getByText("The catalog for 2026-27 now holds 4 offerings and 7 groups.")).toBeVisible();
+    await see(page.getByText("The catalog for 2026-27 now holds 4 offerings and 5 groups.")).toBeVisible();
   }));

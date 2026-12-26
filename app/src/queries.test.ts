@@ -27,13 +27,15 @@ async function workspaceWithCatalog() {
   const workspace = memoryWorkspace({ created: true });
   await importCrawl(
     workspace,
-    {
-      rows: [
-        row(),
-        row({ code: "89133", name: "חשבון 2", semester: "סמסטר ב'" }),
-        row({ code: "89385", name: "סדנה", semester: "סמסטר א'\nסמסטר ב'", day: "", hours: "" }),
-      ],
-    },
+    [
+      {
+        rows: [
+          row(),
+          row({ code: "89133", name: "חשבון 2", semester: "סמסטר ב'" }),
+          row({ code: "89385", name: "סדנה", semester: "סמסטר א'\nסמסטר ב'", day: "", hours: "" }),
+        ],
+      },
+    ],
     { academicYear: 2027 },
   );
   return workspace;
@@ -147,8 +149,8 @@ it("lists the Academic Years it holds a Catalog for, oldest first, and none befo
   const workspace = memoryWorkspace({ created: true });
   expect(await listCatalogs(workspace)).toEqual({ kind: "served", catalogs: [] });
 
-  await importCrawl(workspace, { rows: [row()] }, { academicYear: 2027 });
-  await importCrawl(workspace, { rows: [row()] }, { academicYear: 2026 });
+  await importCrawl(workspace, [{ rows: [row()] }], { academicYear: 2027 });
+  await importCrawl(workspace, [{ rows: [row()] }], { academicYear: 2026 });
   expect(await listCatalogs(workspace)).toEqual({
     kind: "served",
     catalogs: [{ academicYear: 2026 }, { academicYear: 2027 }],

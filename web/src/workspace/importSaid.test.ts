@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LANGUAGES, t } from "../i18n/strings.ts";
-import type { CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
-import { catalogWarningSaid, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
+import type { CatalogChanges, CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
+import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
 
 const MEETING = { semester: "fall", day: "monday", start: "10:00", end: "12:00" } as const;
 const GROUP = { courseNumber: "89-110", semesters: ["fall"], group: "01", lessonType: "הרצאה" } as const;
@@ -78,26 +78,88 @@ it("names what a Warning is about", () => {
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
 });
 
+it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
+  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false } satisfies Partial<CatalogChanges[number]>;
+  const later = { ...MEETING, day: "tuesday" } as const;
+  const lecture = { number: "01", lessonType: "הרצאה" };
+  const changes: CatalogChanges = [
+    { ...change, courseNumber: "89-200", nameHebrew: "חדש", added: [{ ...lecture, meetings: [] }] },
+    { ...change, courseNumber: "89-201", nameHebrew: "חדש", semesters: [], added: [{ ...lecture, meetings: [] }] },
+    { ...change, courseNumber: "89-110", nameHebrew: "מבוא", nameEnglish: "Intro", moved: [{ ...lecture, before: [MEETING], after: [later] }] },
+    {
+      ...change,
+      courseNumber: "89-110",
+      nameHebrew: "מבוא",
+      nameEnglish: "Intro",
+      semesters: ["fall", "spring"],
+      removed: [
+        { ...lecture, number: "02", meetings: [MEETING, { ...MEETING, semester: "spring" }] },
+        { ...lecture, number: "03", meetings: [MEETING, { ...later, semester: "spring" }] },
+      ],
+    },
+  ];
+  const plain = (said: string): string => said.replace(/[\u2066-\u2069]/g, "");
+
+  const courses = courseChanges("en", changes);
+  expect(courses.map(({ courseNumber, name }) => [courseNumber, name])).toEqual([["89-110", "Intro"], ["89-200", "חדש"], ["89-201", "חדש"]]);
+  expect(courses.flatMap(({ groups }) => groups.map(plain))).toEqual([
+    "Moved: group 01 (Lecture; Semester A): was Monday 10:00–12:00, now Tuesday 10:00–12:00",
+    "Removed: group 02 (Lecture; Semester A and Semester B): Monday 10:00–12:00",
+    "Removed: group 03 (Lecture; Semester A and Semester B): Semester A, Monday 10:00–12:00 and Semester B, Tuesday 10:00–12:00",
+    "Added: group 01 (Lecture; Semester A): no meetings",
+    "Added: group 01 (Lecture; semester not known): no meetings",
+  ]);
+  expect(changesCounted("en", changes)).toBe("Groups added: 2. Removed: 2. Moved to other times: 1.");
+  for (const language of LANGUAGES) {
+    expect(changesCounted(language, changes)).not.toMatch(/[{}]/);
+    for (const said of courseChanges(language, changes).flatMap(({ groups }) => groups)) expect(said).not.toMatch(/[{}]/);
+    expect(changesCounted(language, [])).toBe(t(language, "importChangesNone"));
+  }
+});
+
 it("says an import refused for a stored Catalog of another year was not made, and why", () => {
   const imported: Imported = {
     of: "catalog",
     academicYear: 2027,
+    files: [],
     answer: {
       kind: "refused",
       reason: "stored-catalog-other-year",
       warnings: [{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }],
     },
   };
-  expect(importSaid("en", imported, true)).toBe("The file was not imported.");
+  expect(importSaid("en", imported, true)).toBe("Nothing was imported.");
   expect(importWarningsSaid("en", imported)[0]).toContain("2025-26");
 });
 
 it("never says a preview that got no answer may have imported the file", () => {
   for (const language of LANGUAGES) {
     for (const kind of ["unreachable", "unreadable-answer"] as const) {
-      const preview = importSaid(language, { of: "catalog-preview", academicYear: 2027, answer: { kind } }, true);
-      expect(preview).not.toBe(importSaid(language, { of: "catalog", academicYear: 2027, answer: { kind } }, true));
+      const preview = importSaid(language, { of: "catalog-preview", academicYear: 2027, files: [], answer: { kind } }, true);
+      expect(preview).not.toBe(importSaid(language, { of: "catalog", academicYear: 2027, files: [], answer: { kind } }, true));
       expect(preview).not.toContain(t(language, "workspaceImportUnconfirmed"));
     }
+  }
+});
+
+it.each(LANGUAGES)("says by name which files were imported, which was refused, and that several go in together, in %s", (language) => {
+  const files = [{ name: "cs.json", year: 2027 }, { name: "maths.json", year: 2026 }, { name: "old.json", year: undefined }];
+  const said = (answer: Extract<Imported, { of: "catalog" }>["answer"], some = files): string =>
+    importSaid(language, { of: "catalog", academicYear: 2027, files: some, answer }, true).replace(/[\u2066-\u2069]/g, "");
+
+  const imported = said({ kind: "imported", offerings: 1, groups: 1, warnings: [] });
+  for (const { name } of files) expect(imported).toContain(name);
+
+  expect(said({ kind: "refused", reason: "not-a-raw-crawl", crawl: 1, warnings: [] })).toBe(
+    `maths.json: ${t(language, "workspaceCatalogNotACrawl")}`,
+  );
+  const years = said({ kind: "refused", reason: "academic-years-differ", warnings: [] });
+  expect(years).toMatch(/cs\.json \(2026-27\).*maths\.json \(2025-26\)/);
+  expect(years).not.toContain("old.json");
+
+  // the write is one, so what is not known is not known of all of them
+  for (const kind of ["unreachable", "unreadable-answer"] as const) {
+    for (const { name } of files) expect(said({ kind })).toContain(name);
+    expect(said({ kind }, files.slice(0, 1))).not.toContain("cs.json");
   }
 });
