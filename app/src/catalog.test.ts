@@ -135,7 +135,7 @@ it("previews what an import would leave, merged into the Catalog that is there, 
 
   expect(preview).toEqual({
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
-    warnings: [{ kind: "provenance-missing" }],
+    warnings: [{ kind: "provenance-missing", crawl: 0 }],
     changes: [expect.objectContaining({ courseNumber: "89-110", added: [expect.objectContaining({ number: "01" })] })],
   });
   expect(workspace.written()).toHaveLength(written);

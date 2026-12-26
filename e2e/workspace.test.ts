@@ -42,6 +42,14 @@ it("shows what crawls would leave in the Catalog and change in it, writes them o
     await chooseCrawls({ "crawl.json": { ...crawl, rows: [{ ...row, code: "89131" }] } });
     await see(page.getByText("would hold 4 offerings and 7 groups")).toBeVisible();
 
+    // two at once: one with a row that cannot be read, one that gives a Course in another Semester
+    await chooseCrawls({
+      "graphs.json": { ...crawl, rows: [{ ...row, hours: "1000 - 1200" }] },
+      "programming.json": { meta: { label: "2027-programming" }, rows: [{ ...row, code: "89110", semester: "סמסטר ב'" }, { ...row, code: "89132" }] },
+    });
+    await see(page.getByText(/graphs\.json.*89-130.*could not be read, so it is missing/)).toBeVisible();
+    await see(page.getByText("No longer offered as a course of Semester A.")).toBeVisible();
+
     // two at once, one of which moves a Group and leaves two out
     const moved = { ...row, code: "89110", name: "תכנות מומצא" };
     await chooseCrawls({ "graphs.json": crawl, "programming.json": { meta: { label: "2027-programming" }, rows: [moved] } });

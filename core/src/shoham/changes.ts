@@ -69,6 +69,8 @@ export type OfferingChange = {
   moved: GroupMove[];
   /** The Offering itself is gone: it held Groups before and is not in the Catalog now. */
   offeringRemoved: boolean;
+  /** It is gone and had Exams, which go with it (ADR-0011). */
+  examsRemoved: boolean;
 };
 
 /** Every Offering that changed. An Offering nothing happened to is not in it. */
@@ -145,6 +147,7 @@ export function offeringChanges(before: Offering[], after: Offering[]): ImportCh
       removed,
       moved,
       offeringRemoved: is === undefined,
+      examsRemoved: is === undefined && offering.exams.sittings.length > 0,
     });
   };
 

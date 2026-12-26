@@ -79,7 +79,7 @@ it("names what a Warning is about", () => {
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
-  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false } satisfies Partial<CatalogChanges[number]>;
+  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false, examsRemoved: false } satisfies Partial<CatalogChanges[number]>;
   const later = { ...MEETING, day: "tuesday" } as const;
   const lecture = { number: "01", lessonType: "הרצאה" };
   const changes: CatalogChanges = [
@@ -162,4 +162,45 @@ it.each(LANGUAGES)("says by name which files were imported, which was refused, a
     for (const { name } of files) expect(said({ kind })).toContain(name);
     expect(said({ kind }, files.slice(0, 1))).not.toContain("cs.json");
   }
+});
+
+it.each(LANGUAGES)("names the file of each Warning when there were several, and says one file's as before, in %s", (language) => {
+  const warning = { kind: "meeting-unreadable", courseNumber: "89-110", group: "01" } as const;
+  const stored = { kind: "academic-year-mismatch", catalog: 2026, part: 2027 } as const;
+  const said = (...names: string[]): string[] =>
+    importWarningsSaid(language, {
+      of: "catalog-preview",
+      academicYear: 2027,
+      files: names.map((name) => ({ name, year: 2027 })),
+      answer: { kind: "previewed", offerings: 1, groups: 1, warnings: [{ ...warning, crawl: names.length - 1 }, stored] },
+    });
+
+  const [alone, ofTheStored] = [catalogWarningSaid(language, warning), catalogWarningSaid(language, stored)];
+  expect(said("cs.json")).toEqual([alone, ofTheStored]);
+  expect(said("cs.json", "מתמטיקה.json")).toEqual([`\u2068מתמטיקה.json\u2069: ${alone}`, ofTheStored]);
+});
+
+it.each(LANGUAGES)("says before its Groups that an Offering is gone, with its Semester, and its Exams only when it had some, in %s", (language) => {
+  const gone = {
+    courseNumber: "89-110",
+    nameHebrew: "מבוא",
+    semesters: ["fall"],
+    added: [],
+    removed: [{ number: "01", lessonType: "הרצאה", meetings: [MEETING] }],
+    moved: [],
+    offeringRemoved: true,
+    examsRemoved: false,
+  } satisfies CatalogChanges[number];
+  const first = (change: CatalogChanges[number]): string => {
+    const { groups } = courseChanges(language, [change])[0]!;
+    expect(groups).toHaveLength(change.offeringRemoved ? 2 : 1);
+    return groups[0]!;
+  };
+  const [fall, spring] = [t(language, "semesterFall"), t(language, "semesterSpring")];
+
+  expect(first(gone)).toBe(t(language, "importChangeOfferingGone", { semesters: fall }));
+  expect(first({ ...gone, examsRemoved: true })).toBe(t(language, "importChangeOfferingAndExamsGone", { semesters: fall }));
+  const yearLong = first({ ...gone, semesters: ["fall", "spring"] });
+  for (const semester of [fall, spring]) expect(yearLong).toContain(semester);
+  expect(first({ ...gone, offeringRemoved: false })).not.toBe(first(gone));
 });

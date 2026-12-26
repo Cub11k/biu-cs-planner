@@ -1466,6 +1466,7 @@ it("reports the Groups a part adds, removes and moves, per Offering", () => {
         },
       ],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -1488,6 +1489,7 @@ it("reports every Offering a first import brings as added", () => {
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -1765,4 +1767,96 @@ it("leaves the Catalog of another year as it is, and says so once for all the pa
   const result = importRawCrawls([{ rows: [row()] }, { rows: [row()] }], { ...inYear, into });
   expect(result.catalog).toBe(into);
   expect(result.warnings).toEqual([{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }]);
+});
+
+/** What a row's hours are when the Importer warns of them: an end before the start, and no range at all. */
+const WRONG = "18:00 - 15:00";
+const kindsFrom = (crawls: Parameters<typeof importRawCrawls>[0], into?: Catalog) =>
+  importRawCrawls(crawls, into ? { ...inYear, into } : inYear).warnings.map((w) => [w.kind, w.crawl]);
+
+it("warns nothing of a row an older crawl gets wrong and a newer one gets right, however they were chosen", () => {
+  const wrong = [
+    row({ hours: WRONG }),
+    row({ group: "02", hours: "1500 - 1800" }),
+    row({ group: "03", hours: "15:00 - 16:00 - 17:00" }),
+    row({ group: "04", hours: "10:00 - 11:00\n11:00 - 12:00\n12:00 - 13:00" }),
+    row({ group: "05", day: "ג',ג'", hours: "15:00 - 18:00\n16:00 - 17:00" }),
+  ];
+  const older = crawledOn("09-13", { rows: wrong });
+  const newer = crawledOn("12-23", { rows: wrong.map(({ group }) => row({ group })) });
+
+  expect(kindsFrom([older]).map(([kind]) => kind)).toEqual([
+    "meeting-unreadable",
+    "hours-cell-not-one-range",
+    "hours-do-not-divide",
+    "meeting-occupies-no-time",
+    "group-meetings-overlap",
+  ]);
+  expect(kindsFrom([older, newer])).toEqual([]);
+  expect(kindsFrom([newer, older])).toEqual([]);
+});
+
+it("warns of a row that is wrong in the newest crawl that carries it, by that crawl's place among those given", () => {
+  const right = crawledOn("09-13", { rows: [row(), row({ code: "89112" })] });
+  const wrong = crawledOn("12-23", { rows: [row({ hours: WRONG })] });
+  const alsoWrong = crawledOn("10-01", { rows: [row({ hours: WRONG }), row({ code: "89112", hours: WRONG })] });
+
+  expect(kindsFrom([wrong, right])).toEqual([["meeting-occupies-no-time", 0]]);
+  // wrong in both of 89-110's, so the newest says it; the only one with 89-112 wrong is the newest with it
+  expect(kindsFrom([wrong, right, alsoWrong])).toEqual([["meeting-occupies-no-time", 2], ["meeting-occupies-no-time", 0]]);
+});
+
+it("keeps a Warning about a row no newer crawl replaces, though it carries the same Group number", () => {
+  const newer = (...rows: ReturnType<typeof row>[]) => crawledOn("12-23", { rows });
+  const older = crawledOn("09-13", { rows: [row({ hours: WRONG })] });
+  // the same number is another Group in another Course, and in an Offering the newer part does not speak for
+  expect(kindsFrom([older, newer(row({ code: "89112" }))])).toEqual([["meeting-occupies-no-time", 0]]);
+  expect(kindsFrom([older, newer(row({ semester: "סמסטר ב'" }))])).toEqual([["meeting-occupies-no-time", 0]]);
+  // the tirgul's 01 is not the lecture's, which stays, because a part with an unreadable Semester takes nothing out
+  const tirgul = row({ kind: "תרגיל" });
+  expect(kindsFrom([older, newer(tirgul, row({ group: "09", semester: "?" }))])).toEqual([
+    ["meeting-occupies-no-time", 0],
+    ["semester-unreadable", 1],
+  ]);
+  // a row with no Semester stays in the Catalog as it was, beside the one that has it
+  const unread = crawledOn("09-13", { rows: [row({ semester: "?" })] });
+  expect(importRawCrawls([unread, newer(row())], inYear).catalog.offerings).toHaveLength(2);
+  expect(kindsFrom([unread, newer(row())])).toEqual([["semester-unreadable", 0]]);
+});
+
+it("warns nothing of a row whose Group a newer crawl takes out, and says a removal once, of the crawl that has the last word", () => {
+  const older = crawledOn("09-13", { rows: [row(), row({ group: "02", hours: WRONG })] });
+  const newer = crawledOn("12-23", { rows: [row()] });
+  expect(kindsFrom([older, newer])).toEqual([]);
+
+  const into = importRawCrawl(crawledOn("01-01", { rows: [row(), row({ group: "02" })] }), inYear).catalog;
+  expect(kindsFrom([newer, older, crawledOn("02-01", { rows: [row()] })], into)).toEqual([["group-superseded", 0]]);
+});
+
+it("says an unusual course number once, of the newest crawl with the Course", () => {
+  const rows = [row({ code: "8912345" })];
+  expect(kindsFrom([crawledOn("12-23", { rows }), crawledOn("09-13", { rows })])).toEqual([["unusual-course-number", 0]]);
+});
+
+it("keeps what an older crawl says of itself and of its details, which a newer one's rows do not put right", () => {
+  const twice = [row({ lid: "7" }), row({ group: "02", lid: "7" })];
+  const older = {
+    rows: twice,
+    details: { "?": {}, "89110|סמסטר א'": { points: "many", terms: [{ type: "מועד א", date: "?", hour: "09:00" }] } },
+  };
+  expect(kindsFrom([older, crawledOn("12-23", { rows: [row(), row({ group: "02" })] })])).toEqual([
+    ["provenance-missing", 0],
+    ["lid-not-unique", 0],
+    ["detail-key-unreadable", 0],
+    ["weekly-hours-unreadable", 0],
+    ["exam-unreadable", 0],
+  ]);
+});
+
+it("leaves the Catalog exactly what merging the crawls one after another makes it, whatever Warnings are left out", () => {
+  const older = crawledOn("09-13", { rows: [row({ hours: WRONG }), row({ group: "02" })], details: { "89110|סמסטר א'": { points: "3" } } });
+  const newer = crawledOn("12-23", { rows: [row(), row({ code: "89112", semester: "?" })] });
+  const oneByOne = importRawCrawl(newer, { ...inYear, into: importRawCrawl(older, inYear).catalog });
+  const { catalog, summary } = importRawCrawls([newer, older], inYear);
+  expect({ catalog, summary }).toEqual({ catalog: oneByOne.catalog, summary: oneByOne.summary });
 });
