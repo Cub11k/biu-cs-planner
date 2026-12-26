@@ -117,6 +117,137 @@ function standingSaid(language: Language, node: EvaluatedRequirement): string {
   return t(language, left === 1 ? one : many, { left });
 }
 
+/** A Program's credits: passed out of what is needed, what the Plan adds and what is left, and the bar. */
+export function ProgramCredits({
+  language,
+  program,
+  heading: Heading,
+  title,
+  mark,
+}: {
+  language: Language;
+  program: EvaluatedProgram;
+  heading: "h1" | "h2" | "h3";
+  /** The Program's name over its credits, when the line above them does not say whose they are. */
+  title?: string | undefined;
+  /** What marks it as not the student's real Progress, when it is not. */
+  mark?: string | undefined;
+}): React.JSX.Element {
+  const { done, planned, degree } = creditsOf(program);
+  const pool = program.progress.degreePool;
+  return (
+    <>
+      <Heading className={`font-semibold ${CREDITS_SIZE[Heading]}`}>
+        {title === undefined && mark === undefined ? null : (
+          <span className="block text-base font-normal text-ink-soft">
+            {mark === undefined ? null : (
+              <span data-what-if-mark className="me-2 rounded-sm border border-dashed border-ink-soft px-1.5 text-sm">
+                {mark}
+              </span>
+            )}
+            {title}{" "}
+          </span>
+        )}
+        <span data-credits>
+          {degree === undefined
+            ? t(language, done === 1 ? "progressDoneNoTotalOne" : "progressDoneNoTotal", { done })
+            : t(language, "progressDone", { done, total: degree.needed })}
+        </span>
+      </Heading>
+      <p data-credits-ahead className="mt-1 mb-3.5 text-ink-soft">
+        {t(language, planned === 1 ? "progressPlannedMoreOne" : "progressPlannedMore", { planned })}{" "}
+        {degree === undefined
+          ? t(language, "progressNoTotal")
+          : t(language, degree.left === 1 ? "progressLeftMoreOne" : "progressLeftMore", { left: degree.left })}
+        {pool === undefined ? null : (
+          <span data-credits-pool>
+            {" "}
+            {t(language, "progressCreditsPool", { pool: isolated(localized(language, pool.name) ?? pool.id) })}
+          </span>
+        )}
+      </p>
+      {degree === undefined ? null : (
+        <div data-credits-bar>
+          <Meter done={done} planned={planned} needed={degree.needed} />
+        </div>
+      )}
+    </>
+  );
+}
+const CREDITS_SIZE = { h1: "text-[28px]", h2: "text-[22px]", h3: "text-lg" } as const;
+
+/**
+ * The Courses a ticked Manual Requirement rests on. None unless it is ticked now: a reissued file can
+ * keep the id for a Requirement that is not manual.
+ */
+const tickCoursesOf = (program: EvaluatedProgram, node: EvaluatedRequirement): string[] =>
+  (node.ticked === true && program.tickCourses.find((tick) => tick.requirementId === node.id)?.courseNumbers) || [];
+
+/** Where a top-level Requirement stands, in the words its row has. */
+function rowSaid(language: Language, program: EvaluatedProgram, node: EvaluatedRequirement): string {
+  const named = tickCoursesOf(program, node);
+  return named.length === 0
+    ? standingSaid(language, node)
+    : t(language, "progressManualTickedWith", { courses: named.join(t(language, "progressListSeparator")) });
+}
+
+/** What a top-level Requirement's row shows while it is shut: its name, where it stands, and its bar when it counts. */
+function RequirementFace({ language, program, node, names }: { language: Language; program: EvaluatedProgram; node: EvaluatedRequirement; names: Names }): React.JSX.Element {
+  const amount = amountOf(node.completed);
+  return (
+    <>
+      <span className="min-w-0 flex-1">
+        <span data-requirement-title className="block font-semibold">
+          {names.requirement(node.id, program.requirementsFile)}
+        </span>
+        <span data-standing-said className="block text-sm text-ink-soft">
+          {rowSaid(language, program, node)}
+        </span>
+      </span>
+      {amount === undefined ? null : (
+        <Meter
+          thin
+          done={amount.counted}
+          planned={(amountOf(node.projected)?.counted ?? 0) - amount.counted}
+          needed={amount.needed}
+        />
+      )}
+    </>
+  );
+}
+
+const requirementAttributes = (node: EvaluatedRequirement) => ({ "data-requirement": node.id, "data-standing": standingOf(node) });
+type RequirementRowProps = React.ComponentProps<typeof RequirementFace>;
+
+/** A top-level Requirement's row where there is nothing to open: it has nothing inside, or it is only looked at (#488). */
+export function RequirementRow(props: RequirementRowProps): React.JSX.Element {
+  return (
+    <div {...requirementAttributes(props.node)} className="flex items-center gap-3 px-3.5 py-3">
+      <RequirementFace {...props} />
+    </div>
+  );
+}
+
+/** A Program's top-level Requirements that stand alike, or its Courses that count toward none. */
+export function ProgramSection({
+  which,
+  heading: Heading,
+  title,
+  children,
+}: {
+  which: string;
+  heading: "h2" | "h3" | "h4";
+  title: string;
+  children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <section data-section={which} className="mt-6">
+      <Heading className="mb-2 font-semibold">{title}</Heading>
+      <div className="divide-y divide-rule-soft overflow-hidden rounded-lg border border-rule bg-paper">{children}</div>
+    </section>
+  );
+}
+
 /**
  * One Program (#288, #483): its credits, then its top-level Requirements by where they stand — still
  * to choose, met if the Plan holds, done — each opening to what is inside it in the file's order, and
@@ -156,9 +287,7 @@ export function ProgramView({
   /** Drawn under the credits. */
   children?: React.ReactNode;
 }): React.JSX.Element {
-  const { done, planned, degree } = creditsOf(program);
   const file = program.requirementsFile;
-  const pool = program.progress.degreePool;
   const completed = new Set(everyNode(program.progress.requirements).flatMap((node) => node.completed.courses));
   const Sub = Heading === "h1" ? "h2" : "h3";
   const isPinned = (course: string): boolean =>
@@ -199,13 +328,9 @@ export function ProgramView({
       return { course, said: t(language, key), standing: now ? ("done" as const) : ("planned" as const) };
     });
 
-  /** None unless it is ticked now: a reissued file can keep the id for a Requirement that is not manual. */
-  const tickCoursesOf = (node: EvaluatedRequirement): string[] =>
-    (node.ticked === true && program.tickCourses.find((tick) => tick.requirementId === node.id)?.courseNumbers) || [];
-
   /** The Courses a tick rests on (#458), which the student only notes: they count nothing here. */
   const tickCourses = (node: EvaluatedRequirement): React.JSX.Element => {
-    const named = tickCoursesOf(node);
+    const named = tickCoursesOf(program, node);
     const offered = program.candidates.map(({ courseNumber }) => courseNumber).filter((course) => !named.includes(course));
     return (
       <>
@@ -344,48 +469,18 @@ export function ProgramView({
   );
 
   const requirement = (node: EvaluatedRequirement): React.JSX.Element => {
-    const amount = amountOf(node.completed);
     const numbers = numbersSaid(language, node);
-    const named = tickCoursesOf(node);
-    const said =
-      named.length === 0
-        ? standingSaid(language, node)
-        : t(language, "progressManualTickedWith", { courses: named.join(t(language, "progressListSeparator")) });
-    const summary = (
-      <>
-        <span className="min-w-0 flex-1">
-          <span data-requirement-title className="block font-semibold">
-            {nameOf(node)}
-          </span>
-          <span data-standing-said className="block text-sm text-ink-soft">
-            {said}
-          </span>
-        </span>
-        {amount === undefined ? null : (
-          <Meter
-            thin
-            done={amount.counted}
-            planned={(amountOf(node.projected)?.counted ?? 0) - amount.counted}
-            needed={amount.needed}
-          />
-        )}
-      </>
-    );
-    const attributes = { "data-requirement": node.id, "data-standing": standingOf(node) };
+    const face = { language, program, node, names };
     // a limit, or a quota of nothing, has nothing inside to open to
     if (node.kind !== "manual" && node.children.length === 0 && standingOf(node) === "done" && coursesOf(node).length === 0) {
-      return (
-        <div key={node.id} {...attributes} className="flex items-center gap-3 px-3.5 py-3">
-          {summary}
-        </div>
-      );
+      return <RequirementRow key={node.id} {...face} />;
     }
     return row(
       node.id,
-      summary,
+      <RequirementFace {...face} />,
       () => (
         <>
-          {numbers === undefined || numbers === said ? null : (
+          {numbers === undefined || numbers === rowSaid(language, program, node) ? null : (
             <p data-numbers className="pb-1 text-sm text-ink-soft">
               {numbers}
             </p>
@@ -393,53 +488,19 @@ export function ProgramView({
           {inside(node)}
         </>
       ),
-      attributes,
+      requirementAttributes(node),
     );
   };
 
-  const section = (key: string, heading: StringKey, rows: React.ReactNode): React.JSX.Element => (
-    <section key={key} data-section={key} className="mt-6">
-      <Sub className="mb-2 font-semibold">{t(language, heading)}</Sub>
-      <div className="divide-y divide-rule-soft overflow-hidden rounded-lg border border-rule bg-paper">{rows}</div>
-    </section>
+  const section = (key: string, title: StringKey, rows: React.ReactNode): React.JSX.Element => (
+    <ProgramSection key={key} which={key} heading={Sub} title={t(language, title)}>
+      {rows}
+    </ProgramSection>
   );
 
   return (
     <section data-program={file} className={Heading === "h2" ? "mt-7" : ""}>
-      <Heading className={`font-semibold ${Heading === "h1" ? "text-[28px]" : "text-[22px]"}`}>
-        {title === undefined && mark === undefined ? null : (
-          <span className="block text-base font-normal text-ink-soft">
-            {mark === undefined ? null : (
-              <span data-what-if-mark className="me-2 rounded-sm border border-dashed border-ink-soft px-1.5 text-sm">
-                {mark}
-              </span>
-            )}
-            {title}{" "}
-          </span>
-        )}
-        <span data-credits>
-          {degree === undefined
-            ? t(language, done === 1 ? "progressDoneNoTotalOne" : "progressDoneNoTotal", { done })
-            : t(language, "progressDone", { done, total: degree.needed })}
-        </span>
-      </Heading>
-      <p data-credits-ahead className="mt-1 mb-3.5 text-ink-soft">
-        {t(language, planned === 1 ? "progressPlannedMoreOne" : "progressPlannedMore", { planned })}{" "}
-        {degree === undefined
-          ? t(language, "progressNoTotal")
-          : t(language, degree.left === 1 ? "progressLeftMoreOne" : "progressLeftMore", { left: degree.left })}
-        {pool === undefined ? null : (
-          <span data-credits-pool>
-            {" "}
-            {t(language, "progressCreditsPool", { pool: isolated(localized(language, pool.name) ?? pool.id) })}
-          </span>
-        )}
-      </p>
-      {degree === undefined ? null : (
-        <div data-credits-bar>
-          <Meter done={done} planned={planned} needed={degree.needed} />
-        </div>
-      )}
+      <ProgramCredits language={language} program={program} heading={Heading} title={title} mark={mark} />
       {children}
       <Warnings language={language} warnings={program.progress.warnings} names={names} about={file} />
 

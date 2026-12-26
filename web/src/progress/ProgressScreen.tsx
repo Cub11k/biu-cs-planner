@@ -3,8 +3,7 @@ import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
-import { fetchCourses, type CourseFacts } from "../plan/plan.ts";
-import { useRead } from "../plan/useRead.ts";
+import { readCourses, useRead } from "../plan/useRead.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid, type RequirementsFiles } from "./ChangePanel.tsx";
 import { namesFor, type Names } from "./names.ts";
@@ -59,11 +58,10 @@ const REFUSAL_STRING = {
   "save-revision-unreadable": "saveUnconfirmed",
 } as const satisfies Record<NonNullable<ProgressRefusal>, StringKey>;
 
-const readProgress = (): Promise<ProgressResult> => fetchProgress(api);
-const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);
+export const readProgress = (): Promise<ProgressResult> => fetchProgress(api);
 
 /** The Requirements Files to choose from, re-read when the Workspace changes. */
-function useRequirementsFiles(workspaceChanges: number): RequirementsFiles {
+export function useRequirementsFiles(workspaceChanges: number): RequirementsFiles {
   const [files, setFiles] = useState<RequirementsFiles>("loading");
   useEffect(() => {
     let current = true;
@@ -91,6 +89,21 @@ async function thenProgress(chosen: Promise<ProgramsChoice>): Promise<ProgressRe
   }
   return fetchProgress(api);
 }
+
+/** What a chosen Program is called: its name, with its Track's. */
+export function programTitle(language: Language, names: Names, files: RequirementsFiles, program: ProgramChoice): string {
+  const track = trackSaid(language, files, program);
+  const name = names.program(program.requirementsFile);
+  return track === undefined ? name : t(language, "progressProgramWithTrack", { program: name, track });
+}
+
+/** The Warnings raised in no one evaluated Program; `onRows` leaves out what the Programs' own rows say. */
+export const progressWarnings = (progress: Extract<ProgressResult, { kind: "served" }>, onRows = false) => [
+  ...progress.stateWarnings.filter((warning) => WARNING_STRING.has(warning.kind)),
+  ...progress.programWarnings.filter((warning) => !onRows || !("index" in warning)),
+  ...progress.solverWarnings,
+  ...progress.pinWarnings,
+];
 
 /** Whether two lists name the same Programs with the same Tracks, in the same order. */
 const sameChoices = (a: readonly ProgramChoice[], b: readonly ProgramChoice[]): boolean =>
@@ -285,11 +298,7 @@ export function ProgressScreen({
   // the line is over all of them
   const [first] = progress.programs;
   const single = whatIf === undefined && progress.programs.length === 1 && first?.status === "evaluated";
-  const programSaid = (program: ProgramChoice): string => {
-    const track = trackSaid(language, files, program);
-    const name = names.program(program.requirementsFile);
-    return track === undefined ? name : t(language, "progressProgramWithTrack", { program: name, track });
-  };
+  const programSaid = (program: ProgramChoice): string => programTitle(language, names, files, program);
 
   const cohortFields = (
     <CohortFields
@@ -413,13 +422,8 @@ export function ProgressScreen({
         <Warnings
           language={language}
           names={names}
-          warnings={[
-            ...progress.stateWarnings.filter((warning) => WARNING_STRING.has(warning.kind)),
-            // one about a Program is drawn on its row under "Change", beside what fixes it, once that is open
-            ...progress.programWarnings.filter((warning) => !("index" in warning) || !changing || whatIf !== undefined),
-            ...progress.solverWarnings,
-            ...progress.pinWarnings,
-          ]}
+          // one about a Program is drawn on its row under "Change", beside what fixes it, once that is open
+          warnings={progressWarnings(progress, changing && whatIf === undefined)}
         />
         {noneChosen ? (
           <div className="grid grid-cols-1 gap-6">
@@ -504,7 +508,7 @@ export function ProgressScreen({
 }
 
 /** A chosen Program that could not be evaluated, and why. */
-function Unevaluated({
+export function Unevaluated({
   language,
   program,
 }: {
@@ -629,7 +633,7 @@ function WhatIfView({
 }
 
 /** What the screen says about the read itself, and nothing once it is served. */
-function statusSaid(language: Language, progress: ProgressState, tokenHeld: boolean): string | undefined {
+export function statusSaid(language: Language, progress: ProgressState, tokenHeld: boolean): string | undefined {
   switch (progress.kind) {
     case "loading":
       return t(language, "progressLoading");

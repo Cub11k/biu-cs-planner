@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { api } from "../api.ts";
+import { fetchCourses, type CourseFacts } from "./plan.ts";
 
 /**
  * One read a screen draws with and never edits through, re-asked as the screen's own answer is. One
@@ -18,3 +20,6 @@ export function useRead<T>(changes: number, read: () => Promise<T | undefined>, 
   }, [changes]);
   return value;
 }
+
+/** The Courses' names and credits, for Plan and Progress. */
+export const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);

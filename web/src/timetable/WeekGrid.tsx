@@ -1,4 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { Pressable } from "../Pressable.tsx";
 import { isUntimedIn, type Semester } from "./catalog.ts";
 import { lessonSlot, lessonTypeName } from "./lessonType.ts";
 import type { BlockedTime } from "./picks.ts";
@@ -19,7 +20,7 @@ import {
 } from "./week.ts";
 
 /** Tall enough that a two-hour Meeting has room for its name and its times. */
-const HOUR_PX = 66;
+export const HOUR_PX = 66;
 
 export type WeekGridProps = {
   language: Language;
@@ -35,17 +36,19 @@ export type WeekGridProps = {
   clashing?: ReadonlySet<string>;
   /** The Group pointed at, by `groupKey`, here or in the side pane. */
   highlighted?: string | undefined;
-  onHighlight: (groupKey: string | undefined) => void;
+  onHighlight?: (groupKey: string | undefined) => void;
   /**
    * Picking a Group — or, on one already picked, removing that Pick. A Group whose pick
    * state is not known yet is neither: what the screen does with that click is its own
    * decision (#111), and this component only reports it.
    */
-  onPick: (group: WeekGroup) => void;
-  /** Opening the Course of a Pick that is not the open one's. */
-  onOpen: (courseNumber: string) => void;
+  onPick?: (group: WeekGroup) => void;
+  /** Opening the Course of a Pick that is not the open one's. Without it the Groups are drawn and are no controls. */
+  onOpen?: (courseNumber: string) => void;
   /** The Semester's Blocked Times, drawn as hatched time behind the Groups (#282). */
   blockedTimes?: readonly BlockedTime[];
+  /** How tall an hour is, where the week has less room than its screen gives it. */
+  hourPx?: number;
 };
 
 /**
@@ -76,24 +79,25 @@ export function WeekGrid({
   onPick,
   onOpen,
   blockedTimes = [],
+  hourPx = HOUR_PX,
 }: WeekGridProps): React.JSX.Element {
   /** What pressing a Group does, and the state a toggle has: `mixed` while the Picks are unread (#111). */
   const press = (group: WeekGroup): Press =>
     group.courseNumber === open
-      ? { onClick: () => onPick(group), "aria-pressed": group.picked ?? "mixed", "aria-busy": group.picked === undefined }
-      : { onClick: () => onOpen(group.courseNumber) };
+      ? { onClick: onPick && (() => onPick(group)), "aria-pressed": group.picked ?? "mixed", "aria-busy": group.picked === undefined }
+      : { onClick: onOpen && (() => onOpen(group.courseNumber)) };
 
   const tiles = tilesFor(groups, semester);
   const blocked = blockedTiles(blockedTimes, semester);
   // a Blocked Time takes room on the week as a Meeting does: its Day is shown, its hours fit
   const days = daysShown([...tiles, ...blocked]);
   const range = hourRange([...tiles, ...blocked]);
-  const columnHeight = (range.endHour - range.startHour) * HOUR_PX;
+  const columnHeight = (range.endHour - range.startHour) * hourPx;
   const untimed = groups.filter((group) => isUntimedIn(group, semester));
 
   const grid = {
     "--days": days.length,
-    "--hour": `${HOUR_PX}px`,
+    "--hour": `${hourPx}px`,
   } as React.CSSProperties;
 
   return (
@@ -113,7 +117,7 @@ export function WeekGrid({
               // the first label would be translated up into the sticky corner cell, which
               // paints over it; it sits under its line instead of astride it
               className={hour === range.startHour ? "hour-label hour-label-first" : "hour-label"}
-              style={{ top: (hour - range.startHour) * HOUR_PX }}
+              style={{ top: (hour - range.startHour) * hourPx }}
             >
               {formatClock(hour * 60)}
             </span>
@@ -125,7 +129,7 @@ export function WeekGrid({
             {blocked
               .filter((block) => block.day === day)
               .map((block) => (
-                <BlockedBlock key={block.key} block={block} range={range} language={language} />
+                <BlockedBlock key={block.key} block={block} range={range} hourPx={hourPx} language={language} />
               ))}
             {tiles
               .filter((tile) => tile.day === day)
@@ -134,6 +138,7 @@ export function WeekGrid({
                   key={tile.key}
                   tile={tile}
                   range={range}
+                  hourPx={hourPx}
                   language={language}
                   clashes={clashing?.has(tile.groupKey) ?? false}
                   highlighted={tile.groupKey === highlighted}
@@ -150,11 +155,10 @@ export function WeekGrid({
         <div className="untimed flex flex-wrap items-center gap-2 border-t border-rule bg-paper px-3 py-2">
           <span className="text-xs text-ink-soft">{t(language, "noFixedTime")}</span>
           {untimed.map((group, index) => (
-            <button
+            <Pressable
               // two Offerings of one Course may number a Group alike (#459); counted among its likes, so
               // a Group keeps its button, and the focus on it, when picking moves it up the strip
               key={`${groupKey(group)}|${untimed.slice(0, index).filter((other) => groupKey(other) === groupKey(group)).length}`}
-              type="button"
               className={tileClass(
                 group,
                 clashing?.has(groupKey(group)) ?? false,
@@ -177,7 +181,7 @@ export function WeekGrid({
                   group.number,
                 ].join(" · ")}
               </span>
-            </button>
+            </Pressable>
           ))}
         </div>
       )}
@@ -186,7 +190,7 @@ export function WeekGrid({
 }
 
 /** What a press does, and the state of the toggle when it is one. */
-type Press = { onClick: () => void; "aria-pressed"?: boolean | "mixed"; "aria-busy"?: boolean };
+type Press = { onClick: (() => void) | undefined; "aria-pressed"?: boolean | "mixed"; "aria-busy"?: boolean };
 
 /**
  * Pencil, ink and red pen, as classes rather than as styles: the colours are tokens in
@@ -218,13 +222,15 @@ function tileClass(group: WeekGroup, clashes: boolean, highlighted: boolean, oth
 function BlockedBlock({
   block,
   range,
+  hourPx,
   language,
 }: {
   block: BlockedTile;
   range: HourRange;
+  hourPx: number;
   language: Language;
 }): React.JSX.Element {
-  const box = tileBox({ ...block, lane: 0, lanes: 1 }, range, HOUR_PX);
+  const box = tileBox({ ...block, lane: 0, lanes: 1 }, range, hourPx);
   return (
     <div
       className="blocked-block"
@@ -243,6 +249,7 @@ function BlockedBlock({
 function GroupTile({
   tile,
   range,
+  hourPx,
   language,
   clashes,
   highlighted,
@@ -252,15 +259,16 @@ function GroupTile({
 }: {
   tile: Tile;
   range: HourRange;
+  hourPx: number;
   language: Language;
   clashes: boolean;
   highlighted: boolean;
   /** A Course is open, and this is not one of its Groups. */
   other: boolean;
-  onHighlight: (groupKey: string | undefined) => void;
+  onHighlight: ((groupKey: string | undefined) => void) | undefined;
   press: Press;
 }): React.JSX.Element {
-  const box = tileBox(tile, range, HOUR_PX);
+  const box = tileBox(tile, range, hourPx);
   const text = tileText({
     name: tile.group.courseName,
     courseNumber: tile.group.courseNumber,
@@ -272,8 +280,7 @@ function GroupTile({
   });
 
   return (
-    <button
-      type="button"
+    <Pressable
       className={tileClass(tile.group, clashes, highlighted, other)}
       data-lesson-slot={lessonSlot(tile.group.lessonType)}
       // a toggle on the open Course, because clicking a Group already picked removes that Pick;
@@ -295,10 +302,10 @@ function GroupTile({
           "--name-lines": text.nameLines,
         } as React.CSSProperties
       }
-      onMouseEnter={() => onHighlight(tile.groupKey)}
-      onMouseLeave={() => onHighlight(undefined)}
-      onFocus={() => onHighlight(tile.groupKey)}
-      onBlur={() => onHighlight(undefined)}
+      onMouseEnter={() => onHighlight?.(tile.groupKey)}
+      onMouseLeave={() => onHighlight?.(undefined)}
+      onFocus={() => onHighlight?.(tile.groupKey)}
+      onBlur={() => onHighlight?.(undefined)}
     >
       <span className="tile-name">{text.name}</span>
       <span className="tile-detail">
@@ -312,6 +319,6 @@ function GroupTile({
           </>
         )}
       </span>
-    </button>
+    </Pressable>
   );
 }

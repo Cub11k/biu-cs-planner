@@ -125,9 +125,12 @@ export function WeekUnread({
   language,
   tokenHeld,
   timetable,
+  link = true,
 }: {
   language: Language;
   tokenHeld: boolean;
+  /** `false` where the reason is said and the way there is somewhere else. */
+  link?: boolean;
   timetable: Exclude<TimetableState, { kind: "loading" | "served" }>;
 }): React.JSX.Element {
   const fixedInWorkspace =
@@ -138,7 +141,7 @@ export function WeekUnread({
   return (
     <div data-week-unread="" className="flex flex-col items-start gap-2.5 px-6 py-7">
       <p>{picksNotice(language, timetable, tokenHeld)}</p>
-      {fixedInWorkspace && <WorkspaceLink language={language} />}
+      {link && fixedInWorkspace && <WorkspaceLink language={language} />}
     </div>
   );
 }
