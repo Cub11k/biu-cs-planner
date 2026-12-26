@@ -68,6 +68,8 @@ const planBody = () => ({
     { kind: "credit-load", target: { kind: "semester", academicYear: 2027, semester: "fall" }, credits: 30, limit: 24 },
     { kind: "prerequisite-unmet", target: { kind: "attempt", id: "a2" }, missing: ["89-110"], reliesOn: ["a1", "a2", "a3", "a4"] },
     { kind: "deadline-missed", target: { kind: "semester", academicYear: 2027, semester: "spring" }, missing: ["89-110"], reliesOn: ["a1", "a2", "a3", "a4"] },
+    // past the last column, so it is said above them
+    { kind: "deadline-missed", target: { kind: "semester", academicYear: 2040, semester: "fall" }, missing: ["89-110"], reliesOn: ["a1", "a2", "a3", "a4"] },
   ],
   semesterCredits: [],
   programWarnings: [],
@@ -209,6 +211,7 @@ it("draws the week, the exams, the Plan and Progress with their Warnings, at onc
   expect(pane("exams").querySelectorAll(".exam-card.is-clashing")).toHaveLength(2);
   expect(pane("plan").querySelector('[data-attempt="a2"] [data-card-warned]')).not.toBeNull();
   await shows("plan", "30");
+  expect(pane("plan").querySelectorAll("[data-plan-warnings] li")).toHaveLength(1);
   expect(pane("progress").querySelector("[data-credits]")!.textContent).toContain("40");
   // what is done is not still to choose
   expect(pane("progress").textContent).not.toContain("Invented and done");
