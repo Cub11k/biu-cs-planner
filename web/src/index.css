@@ -1295,9 +1295,9 @@
     width: 100%;
   }
 
-  /* a week as tall as its hours would be longer than the phone it is on */
+  /* its hours take up what is left of this, so that a week is no longer than the phone unless it has to be */
   .overview-pane[data-pane="week"] {
-    height: 30rem;
+    min-height: 30rem;
   }
 
   @media (min-width: 1000px) {
@@ -1318,7 +1318,6 @@
     .overview-pane,
     .overview-pane[data-pane="week"] {
       flex: 1 1 0;
-      height: auto;
       min-height: 0;
     }
 

@@ -73,6 +73,8 @@ function Period({
   onOpen,
 }: Omit<ExamTimelineProps, "state"> & { period: ExamPeriod }): React.JSX.Element {
   const { lanes, gaps, clashes, months } = examTimeline(period);
+  // drawn where nothing opens, it is in a pane that has an `h2` of its own
+  const Heading = onOpen === undefined ? "h3" : "h2";
   const yearLong = period.sittings.filter((sitting) => sitting.yearLong);
   const sameDay = sameDaySittings(period);
   const crowded = new Map(
@@ -184,7 +186,7 @@ function Period({
 
       {yearLong.length > 0 && (
         <div className="exam-below" data-exam-year-long="">
-          <h2 className="font-semibold">{t(language, "examYearLongHeading")}</h2>
+          <Heading className="font-semibold">{t(language, "examYearLongHeading")}</Heading>
           <p className="text-sm text-ink-soft">{t(language, "examYearLongWhy")}</p>
           <ul>
             {yearLong.map((sitting) => (

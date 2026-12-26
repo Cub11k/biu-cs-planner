@@ -341,22 +341,37 @@ it("undoes from the top bar, and draws what the undo changed", async () => {
 });
 
 it.each([
-  ["the Timetable", "/api/timetable", ["week", "exams"], "reply"],
-  ["the exam dates", "/api/timetable/2027/fall/exams", ["exams"], "exam dates could not be read"],
-  ["the Plan", "/api/plan", ["plan"], "reply"],
-  ["Progress", "/api/progress", ["progress"], "reply"],
+  ["the Timetable", "/api/timetable", ["week", "exams"], t("en", "picksAnswerUnreadable")],
+  ["the exam dates", "/api/timetable/2027/fall/exams", ["exams"], t("en", "examsUnread")],
+  ["the Plan", "/api/plan", ["plan"], t("en", "planAnswerUnreadable")],
+  ["Progress", "/api/progress", ["progress"], t("en", "progressAnswerUnreadable")],
 ] as const)("says %s could not be read in its own pane, and draws the others", async (_what, route, unread, said) => {
   broken = { route };
   await mount();
   const drawn = { week: "Invented Logic", exams: "Invented Logic", plan: "Invented Logic", progress: "Invented core" };
   for (const name of NAMES) {
     if ((unread as readonly string[]).includes(name)) {
-      await shows(name, said === "reply" ? "" : said);
-      await vi.waitFor(() => expect(pane(name).querySelector(".overview-body")!.textContent).not.toBe(""));
+      await shows(name, said);
       expect(pane(name).textContent).not.toContain(drawn[name]);
       expect(pane(name).querySelectorAll("a")).toHaveLength(1);
     } else await shows(name, drawn[name]);
   }
+});
+
+it("says in the Week that the Catalog could not be read, and draws the Picks by number", async () => {
+  broken = { route: "/api/catalog" };
+  await mount();
+  await shows("week", t("en", "catalogAnswerUnreadable"));
+  await shows("week", "89-110");
+  expect(pane("week").querySelectorAll("a")).toHaveLength(1);
+  await shows("plan", "Invented Logic");
+});
+
+it("does not say nothing is left while a Program was not evaluated", async () => {
+  programs = [program("one", "Invented Program", [requirement("done", "Invented and done", "satisfied")]), { ...program("two", "Second", []), status: "missing" }];
+  await mount();
+  await shows("progress", t("en", "progressProgramMissing", { file: "two" }));
+  expect(pane("progress").textContent).not.toContain(t("en", "overviewNothingLeft"));
 });
 
 it("says why the saved work could not be read, with no second link in a pane", async () => {
@@ -441,12 +456,19 @@ it("draws the week whole by its hours, from early to late, before it leaves anyt
   const bottom = pane("week").getBoundingClientRect().bottom;
   for (const tile of pane("week").querySelectorAll(".tile")) expect(tile.getBoundingClientRect().bottom).toBeLessThan(bottom);
 
-  // too low a window even for the lowest hours: what is left out is said
+  // too low a window even for the lowest hours: what is left out is said, and what is cut through is
+  // drawn as far as it goes, so its hours do not look free
   await page.viewport(1440, 600);
   await vi.waitFor(() => expect(pane("week").querySelector("[data-more]")).not.toBeNull());
+  const limit = pane("week").querySelector("[data-more]")!.getBoundingClientRect().top;
+  for (const tile of pane("week").querySelectorAll(".day-column .tile")) {
+    expect(getComputedStyle(tile).visibility).toBe(tile.getBoundingClientRect().top < limit ? "visible" : "hidden");
+  }
 });
 
 it.each(["en", "he"] as const)("is one column on a phone, whole and no wider than it, in %s", async (language) => {
+  // a day as long as one gets, which is more than the pane's own height
+  fake.blockedTimes = [{ semester: "fall", day: "monday", start: "00:00", end: "23:00", label: "Work" }];
   await mount({ language, width: 390, height: 844 });
   await vi.waitFor(() => expect(pane("week").querySelectorAll(".tile")).toHaveLength(3));
   await vi.waitFor(() => expect(pane("progress").querySelectorAll("[data-requirement]")).toHaveLength(2));

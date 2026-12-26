@@ -511,13 +511,16 @@ export function ProgressScreen({
 export function Unevaluated({
   language,
   program,
+  heading: Heading = "h2",
 }: {
   language: Language;
+  /** `h3` is in a pane that is named already, and smaller. */
+  heading?: "h2" | "h3";
   program: Exclude<ProgramProgress, { status: "evaluated" }>;
 }): React.JSX.Element {
   return (
-    <section className="mt-7">
-      <h2 className="text-[22px] font-semibold">{program.requirementsFile}</h2>
+    <section className={Heading === "h2" ? "mt-7" : ""}>
+      <Heading className={`font-semibold ${Heading === "h2" ? "text-[22px]" : "text-lg"}`}>{program.requirementsFile}</Heading>
       <p className="mt-1 text-ink-soft">
         {t(
           language,

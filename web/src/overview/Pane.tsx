@@ -3,7 +3,7 @@ import { t, type Language } from "../i18n/strings.ts";
 import { InAppLink } from "../WorkspaceLink.tsx";
 
 /** What is hidden with the entries a pane has no room for, and is no entry itself. */
-const BESIDE = "header, h2, h3, h4, p, .exam-name, .hour-label, .blocked-block, .untimed > span";
+const BESIDE = "header, h2, h3, h4, p, .exam-name, .hour-label, .untimed > span";
 
 /**
  * One pane of the Overview (#488): a preview of a screen, and the one link to it. The link is the
@@ -11,7 +11,8 @@ const BESIDE = "header, h2, h3, h4, p, .exam-name, .hour-label, .blocked-block, 
  * previewed still reads as itself rather than as one long link.
  *
  * It shows the start of its content and never part of an entry: one that does not fit whole is
- * hidden, to a screen reader too, and the foot counts them.
+ * hidden, to a screen reader too, and the foot counts them. A block of the week is the exception: it is
+ * counted but drawn as far as it goes, or its hours would look free.
  */
 export function Pane({
   language,
@@ -33,7 +34,7 @@ export function Pane({
   /** A selector for what the foot counts, none of them inside another. */
   entries: string;
   /** Hears how much height is left over, or how much is missing, for a drawing that can take it up. */
-  onSpare?: (px: number) => void;
+  onSpare?: ((px: number) => void) | undefined;
   children: React.ReactNode;
 }): React.JSX.Element {
   const headingId = useId();
@@ -50,12 +51,13 @@ export function Pane({
       const spare = outer.clientHeight - inner.offsetHeight;
       onSpare?.(spare);
       const over = spare < 0;
-      // the foot has its height while it says nothing too, so showing it moves no limit
+      // measured again once the foot has its words, which are what give it its height
       const limit = over ? foot.current!.getBoundingClientRect().top : Infinity;
       let hidden = 0;
       for (const element of inner.querySelectorAll<HTMLElement>(`${entries}, ${BESIDE}`)) {
-        const cut = element.getBoundingClientRect().bottom > limit;
-        element.style.visibility = cut ? "hidden" : "";
+        const { top, bottom } = element.getBoundingClientRect();
+        const cut = bottom > limit;
+        element.style.visibility = cut && (top >= limit || !element.matches(".day-column *")) ? "hidden" : "";
         if (cut && element.matches(entries)) hidden += 1;
       }
       setMore(over ? hidden : undefined);
@@ -83,7 +85,7 @@ export function Pane({
       <div ref={box} className="overview-body">
         <div ref={content}>{children}</div>
         <p ref={foot} data-more={more} className={`overview-more ${more === undefined ? "invisible" : ""}`}>
-          {more === undefined ? null : more === 0 ? t(language, "overviewMoreUncounted") : t(language, "overviewMore", { count: more })}
+          {more === undefined ? null : more === 0 ? t(language, "overviewMoreUncounted") : t(language, more === 1 ? "overviewMoreOne" : "overviewMore", { count: more })}
         </p>
       </div>
     </section>

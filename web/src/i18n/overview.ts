@@ -11,7 +11,8 @@ export const overviewEnglish = {
   /** Beside the name of the Week's pane and the Exams': which Variant they show. */
   overviewVariant: "Variant {name}",
   /** At the foot of a pane with less room than its content. */
-  overviewMore: "{count} more not shown here",
+  overviewMoreOne: "1 more not shown here in full",
+  overviewMore: "{count} more not shown here in full",
   overviewMoreUncounted: "There is more than fits here",
   overviewNothingLeft: "Nothing is left to choose.",
   overviewStillToChooseOf: "Still to choose: {program}",
@@ -20,7 +21,8 @@ export const overviewEnglish = {
 export const overviewHebrew: Record<keyof typeof overviewEnglish, string> = {
   overview: "סקירה",
   overviewVariant: "חלופה {name}",
-  overviewMore: "ועוד {count} שלא מוצגים כאן",
+  overviewMoreOne: "ועוד אחד שלא מוצג כאן במלואו",
+  overviewMore: "ועוד {count} שלא מוצגים כאן במלואם",
   overviewMoreUncounted: "יש עוד מעבר למה שנכנס כאן",
   overviewNothingLeft: "לא נשאר מה לבחור.",
   overviewStillToChooseOf: "עדיין לבחירה: {program}",

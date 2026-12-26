@@ -363,6 +363,7 @@ type FaceProps = {
 export function PlanYears({
   language,
   shown,
+  heading: Heading = "h2",
   className,
   summers,
   onMove,
@@ -371,6 +372,8 @@ export function PlanYears({
 }: {
   language: Language;
   shown: PlanShown;
+  /** An Academic Year's; its Semesters' are the next one down. */
+  heading?: "h2" | "h3";
   /** How the Academic Years stand beside one another. */
   className: string;
   /** The empty Summers the student opened, and opening one; without it an empty Summer is left out. */
@@ -399,7 +402,7 @@ export function PlanYears({
             aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
           >
             <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
-              <h2 className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</h2>
+              <Heading className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</Heading>
               {!collapsible || summers === undefined ? null : (
                 <button
                   type="button"
@@ -427,6 +430,7 @@ export function PlanYears({
                       key={semester}
                       language={language}
                       at={at}
+                      heading={Heading === "h2" ? "h3" : "h4"}
                       total={columnCredits(served.semesterCredits, at)}
                       warnings={onColumn(at)}
                       onDrop={onMove && ((id) => onMove(id, at))}
@@ -811,6 +815,7 @@ const addAt = (at: SemesterAt): string => `add:${keyOf(at)}`;
 function Column({
   language,
   at,
+  heading: Heading,
   total,
   warnings,
   onDrop,
@@ -818,6 +823,7 @@ function Column({
 }: {
   language: Language;
   at: SemesterAt;
+  heading: "h3" | "h4";
   /** What the column adds up to, as the Plan answer serves it. */
   total: { credits: number; unknown: number };
   warnings: readonly WarningWords[];
@@ -850,7 +856,7 @@ function Column({
       className={`min-w-0 rounded-lg border bg-paper p-1.5 text-sm ${over ? "border-ink" : "border-rule"}`}
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5 text-ink-soft">
-        <h3 className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</h3>
+        <Heading className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</Heading>
         <span data-column-credits>
           {t(language, "planColumnCredits", { credits })}
           {unknown === 0 ? "" : `${t(language, "planColumnJoin")}${t(language, "planColumnUnknown", { count: unknown })}`}

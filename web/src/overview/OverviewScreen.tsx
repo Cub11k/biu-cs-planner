@@ -19,8 +19,8 @@ import {
 } from "../progress/ProgressScreen.tsx";
 import { standingOf, type EvaluatedProgram, type ProgramProgress } from "../progress/progress.ts";
 import { Warnings } from "../progress/said.tsx";
-import { academicYearOf, semesterOf } from "../timetable/calendar.ts";
-import { catalogKnown, type CatalogState } from "../timetable/CatalogPane.tsx";
+import { academicYearOf, academicYearSpan, semesterOf } from "../timetable/calendar.ts";
+import { CatalogAccount, catalogKnown, type CatalogState } from "../timetable/CatalogPane.tsx";
 import { courseNameIn } from "../timetable/catalog.ts";
 import { namedClashes } from "../timetable/courses.ts";
 import { ExamTimeline } from "../timetable/ExamTimeline.tsx";
@@ -106,7 +106,7 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
   const { answer: timetable, kept } = useEditing(askTimetable, changes, nothingEdited, keepReadWeek);
   const catalog: CatalogState = useEditing(askCatalog, changes, nothingEdited).answer;
   const exams = useExams(timetable, catalog, at);
-  const [hourPx, setHourPx] = useState(HOUR_PX);
+  const [hourPx, setHourPx] = useState(LEAST_HOUR_PX);
 
   const offerings = catalog.kind === "served" ? catalog.offerings : [];
   const nameOf = (courseNumber: string): string => courseNameIn(offerings, courseNumber, language);
@@ -130,14 +130,27 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
         title={t(language, "viewWeek")}
         beside={variant}
         href={timetableUrl(at, "week")}
-        entries=".tile, .week-line > *"
-        // the whole week, its hours as tall as there is room for
-        onSpare={(px) => setHourPx((now) => Math.max(LEAST_HOUR_PX, Math.min(HOUR_PX, Math.floor(now + px / hours))))}
+        entries=".tile, .blocked-block, .week-line > *"
+        // the whole week, its hours as tall as there is room for; before there is one, all the room is spare
+        onSpare={
+          served && ((px) => setHourPx((now) => Math.max(LEAST_HOUR_PX, Math.min(HOUR_PX, Math.floor(now + px / hours)))))
+        }
       >
         {unreadSaid}
         {served !== undefined && (
           <>
             {stale}
+            {catalog.kind !== "loading" && catalog.kind !== "served" && (
+              <div className="px-3.5 pb-2 text-sm">
+                <CatalogAccount
+                  language={language}
+                  tokenHeld={tokenHeld}
+                  catalog={catalog}
+                  academicYear={t(language, "academicYear", academicYearSpan(academicYear))}
+                  link={false}
+                />
+              </div>
+            )}
             <WeekLine
               language={language}
               tray={served.tray}
@@ -165,7 +178,7 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
         title={t(language, "viewExams")}
         beside={variant}
         href={timetableUrl(at, "exams")}
-        entries="[data-exam-sitting]"
+        entries="[data-exam-sitting], [data-exam-unpublished]"
       >
         {unreadSaid}
         {served !== undefined && (
@@ -211,7 +224,7 @@ function PlanPane({
           <>
             <PlanWarnings language={language} shown={shown} opens={false} />
             <PlanEmpty language={language} shown={shown} />
-            {shown.served.attempts.length > 0 && <PlanYears language={language} shown={shown} className="grid-cols-1" />}
+            {shown.served.attempts.length > 0 && <PlanYears language={language} shown={shown} heading="h3" className="grid-cols-1" />}
           </>
         )}
       </div>
@@ -245,7 +258,7 @@ function ProgressPane({
       name="progress"
       title={t(language, "progress")}
       href={PROGRESS_SCREEN.path}
-      entries="[data-requirement], [data-progress-warnings] li"
+      entries="[data-credits-bar], [data-requirement], [data-progress-warnings] li"
     >
       <div className="px-3.5 pb-3">
         {kept > 0 && <p className={STALE}>{t(language, "readStale")}</p>}
@@ -262,7 +275,7 @@ function ProgressPane({
                 title={programTitle(language, names, files, program)}
               />
             ) : (
-              <Unevaluated language={language} program={program} />
+              <Unevaluated language={language} program={program} heading="h3" />
             )}
           </div>
         ))}
@@ -276,7 +289,7 @@ function ProgressPane({
             about={program.requirementsFile}
           />
         ))}
-        {evaluated.length > 0 && left.every(({ nodes }) => nodes.length === 0) && <p>{t(language, "overviewNothingLeft")}</p>}
+        {evaluated.length > 0 && evaluated.length === programs.length && left.every(({ nodes }) => nodes.length === 0) && <p>{t(language, "overviewNothingLeft")}</p>}
         {left.map(({ program, nodes }, index) =>
           nodes.length === 0 ? null : (
             <ProgramSection
