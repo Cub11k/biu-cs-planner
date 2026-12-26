@@ -14,7 +14,7 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { t, type Language } from "../i18n/strings.ts";
@@ -60,6 +60,8 @@ let stateWarnings: unknown[];
 let introUnnamed: boolean;
 /** While set, both files are of one Program, as two Cohorts' files are. */
 let sameNames: boolean;
+/** While set, every Program's name, Track's name and file's name is far longer than a phone is wide (#498). */
+let longNames: boolean;
 /** The credits each Program's file asks for, in order; one with none is left out (#483). */
 let degreeCredits: (number | undefined)[];
 /** While set, the degree's total names this Pool and counts these credits (#489). */
@@ -73,6 +75,19 @@ let loose: [courseNumber: string, status: string][];
 let nested: boolean;
 /** While set, the Attempt of 89-110 was made under its old number. */
 let renumbered: boolean;
+
+const LONG = {
+  he: "תוכנית לימודים מומצאת עם שם ארוך במיוחד שאינו נכנס ברוחב של טלפון, חד-חוגי מורחב",
+  en: "An invented program with a name far too long to fit across a phone, extended single major",
+};
+const LONG_FILES = ["cs-2027", "an_invented_requirements_file_whose_name_has_nowhere_to_break_2027"].map((name) => ({
+  name,
+  status: "read",
+  program: { id: name, name: LONG },
+  cohorts: [],
+  tracks: [{ id: "ai", name: LONG }],
+  warnings: [],
+}));
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -230,8 +245,9 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       .filter((name) => KNOWN_FILES.includes(name))
       .map((requirementsFile) => ({
         requirementsFile,
-        program:
-          requirementsFile === "math-2027" && !sameNames
+        program: longNames
+          ? { id: "cs", name: LONG }
+          : requirementsFile === "math-2027" && !sameNames
             ? { id: "math", name: { he: "מתמטיקה", en: "Mathematics" } }
             : { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
         requirements: [
@@ -268,6 +284,7 @@ beforeEach(() => {
   stateWarnings = [];
   introUnnamed = false;
   sameNames = false;
+  longNames = false;
   degreeCredits = [];
   degreePool = undefined;
   totalCredits = { completed: 5, projected: 11 };
@@ -315,7 +332,7 @@ beforeEach(() => {
     }
     if (pathname === "/api/requirements") {
       return json({
-        files: [
+        files: longNames ? LONG_FILES : [
           {
             name: "cs-2027",
             status: "read",
@@ -1774,4 +1791,50 @@ it("tells a file tried in a what-if from the chosen one when both are of one Pro
   expect(view.querySelector('[data-what-if-changes="math-2027"]')?.textContent).toBe(
     t("en", "progressWhatIfOtherProgram", { file: `${isolated("Computer Science")} (math-2027)` }),
   );
+});
+
+/** How far anything on the screen reaches past either side of the window, or is scrolled to. */
+function overflow(mounted: HTMLElement): number {
+  const main = mounted.querySelector("main")!;
+  const past = [...main.querySelectorAll("*")].map((one) => {
+    const { left, right } = one.getBoundingClientRect();
+    return Math.max(-left, right - innerWidth);
+  });
+  return Math.max(main.scrollWidth - main.clientWidth, ...past);
+}
+
+it.each(["en", "he"] as const)("fits the Program's form in a phone's width, first and under Change, in %s (#498)", async (language) => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(390, 844);
+  try {
+    longNames = true;
+    programs = [];
+    const mounted = await mount(language);
+    const file = () => mounted.querySelector<HTMLSelectElement>('select[data-choose="file"]')!;
+    await vi.waitFor(() => expect(file()).not.toBeNull());
+    choose(file(), LONG_FILES[1]!.name);
+    await vi.waitFor(() => expect(mounted.querySelector('select[data-choose="track"]')).not.toBeNull());
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    // a Program held whose file is gone is said by its file's name, on its row and above
+    programs = [{ requirementsFile: "cs-2027", track: "ai" }, { requirementsFile: `${LONG_FILES[1]!.name}_gone` }];
+    programWarnings = [{ kind: "program-file-missing", index: 1, requirementsFile: programs[1]!.requirementsFile }];
+    await mount(language, 1);
+    await served(mounted);
+    await openChange(mounted);
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    programs = [programs[0]!];
+    programWarnings = [];
+    await mount(language, 2);
+    await vi.waitFor(() => expect(mounted.querySelector("[data-program-add]")).not.toBeNull());
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    mounted.querySelector<HTMLButtonElement>('button[data-what-if="start"]')!.click();
+    choose(await found<HTMLSelectElement>(mounted, '[data-what-if] select[data-program-track="0"]'), "");
+    await previewShown(mounted);
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+  } finally {
+    await page.viewport(...size);
+  }
 });

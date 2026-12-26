@@ -262,7 +262,7 @@ export function ProgressScreen({
   if (progress.kind !== "served") {
     return (
       <main className="min-h-0 flex-1 overflow-auto px-4 pb-6">
-        <div className="mx-auto max-w-[760px] pt-6">
+        <div className="mx-auto max-w-[760px] pt-6 wrap-break-word">
           {strip}
           <h1 className="text-[22px] font-semibold">{t(language, "progress")}</h1>
           <p role="status" className="mt-2.5 max-w-prose">
@@ -330,7 +330,7 @@ export function ProgressScreen({
         </button>
       </p>
       {!changing ? null : whatIf === undefined ? (
-        <div id={panelId} data-change-panel className="mt-3 grid gap-3.5 rounded-xl border border-rule bg-paper p-4">
+        <div id={panelId} data-change-panel className="mt-3 grid grid-cols-1 gap-3.5 rounded-xl border border-rule bg-paper p-4">
           <ProgramsPanel
             language={language}
             programs={chosen}
@@ -360,7 +360,7 @@ export function ProgressScreen({
           id={panelId}
           data-what-if
           aria-label={t(language, "progressWhatIfHeading")}
-          className="mt-3 grid gap-3.5 rounded-xl border-2 border-dashed border-ink-soft bg-paper p-4"
+          className="mt-3 grid grid-cols-1 gap-3.5 rounded-xl border-2 border-dashed border-ink-soft bg-paper p-4"
         >
           <p>
             <span className="font-semibold">{t(language, "progressWhatIfHeading")}</span> {t(language, "progressWhatIfNote")}
@@ -408,7 +408,7 @@ export function ProgressScreen({
 
   return (
     <main ref={page} className="min-h-0 flex-1 overflow-auto px-4 pb-6">
-      <div className="mx-auto max-w-[760px] pt-6">
+      <div className="mx-auto max-w-[760px] pt-6 wrap-break-word">
         {strip}
         <Warnings
           language={language}
@@ -422,7 +422,7 @@ export function ProgressScreen({
           ]}
         />
         {noneChosen ? (
-          <div className="grid gap-6">
+          <div className="grid grid-cols-1 gap-6">
             <ProgramChooser language={language} files={files} disabled={sending} onChoose={(programs) => choose(programs)} />
             {/* the Plan reads the Cohort too, and works with no Program */}
             {cohortFields}
