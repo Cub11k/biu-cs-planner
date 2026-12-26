@@ -23,7 +23,7 @@ import type {
 /**
  * The app shell (#294): the parts every screen shares, and the screen that is open.
  *
- * `docs/design.md` lists five screens, and until this the root component handed the language and
+ * `docs/design.md` lists the screens, and until this the root component handed the language and
  * the Workspace watcher straight to the Timetable, so the shared things — the language switch, the
  * scheme control, undo and redo, the token notice — lived inside one screen. They live here now,
  * in one header over whichever screen is open, the two preferences under one menu (#483): undo is still one stack per
@@ -36,7 +36,7 @@ import type {
  * opens with; `./timetable/TimetableScreen.tsx` hands the shell the Timetable alone.
  *
  * **The open screen is the URL's path** (`./route.ts`, which says why not the fragment: that is the
- * Launch Token's). The first screen in the list is the landing screen, which is the Timetable.
+ * Launch Token's). The landing screen is the one at `/`, which is the Timetable.
  */
 
 /** What a screen reports as the revision it is showing, so the shell can step from it. */
@@ -117,7 +117,7 @@ export type ScreenProps = {
 
 /** One screen that is built: where it lives, what the navigation calls it, and the screen. */
 export type ScreenDefinition = {
-  /** Its path, which is what a bookmark holds. The first screen's is the landing path. */
+  /** Its path, which is what a bookmark holds. `/` is the landing path. */
   path: string;
   /** Its name in the navigation, as a key into the translation files. */
   label: StringKey;
@@ -453,7 +453,7 @@ export function AppShell({
             {inNavigation.map((screen) =>
               link(
                 screen,
-                `flex items-center border-y-2 border-t-transparent px-2 whitespace-nowrap sm:px-3.5 ${
+                `flex items-center border-y-2 border-t-transparent px-1.5 text-sm whitespace-nowrap sm:px-3.5 sm:text-base ${
                   screen === open ? "border-b-ink font-semibold text-ink" : "border-b-transparent text-ink-soft"
                 }`,
               ),

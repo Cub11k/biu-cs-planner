@@ -59,11 +59,13 @@ import {
 } from "./blockedTimes.ts";
 import { shownTabIndex, VariantTabs, variantTabId } from "./VariantTabs.tsx";
 import {
+  dropExamsFromUrl,
+  examsInUrl,
   keepVariantInUrl,
+  pageUrl,
   semesterInUrl,
   variantInUrl,
   type SemesterInUrl,
-  type VariantUrlBrowser,
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
@@ -133,9 +135,6 @@ type VariantWanted = { name: string; position: number | undefined };
 
 /** The button that opens the Catalog search, for the focus to come back to. */
 const ADD_COURSE = "[data-add-course]";
-
-/** The page's own URL, where the open tab is kept across a reload (#325); none outside a browser. */
-const pageUrl = (): VariantUrlBrowser | undefined => (typeof window === "undefined" ? undefined : window);
 
 /**
  * An edit the screen sends on the view on screen: given the week it was made on — its Semester
@@ -274,14 +273,18 @@ const TIMETABLE_SCREENS: readonly ScreenDefinition[] = [TIMETABLE_SCREEN];
 /**
  * The landing screen: the Semester menu (#418, #484), beside it and under it the Timetable of the
  * Semester it chose. It opens on the Semester the URL names, and on today's when it names none, as it
- * always did.
+ * always did, and on the Exams only when the URL asks for them (#488).
  */
 export function TimetablePane(props: ScreenProps): React.JSX.Element {
   const [shown, setShown] = useState<SemesterInUrl>(
     () => semesterInUrl(pageUrl()) ?? { academicYear: academicYearOf(props.today), semester: semesterOf(props.today) },
   );
   /** Kept over a change of Semester: a student comparing exam periods stays with them. */
-  const [view, setView] = useState<TimetableView>("week");
+  const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
+  const chooseView = (next: TimetableView): void => {
+    if (next === "week") dropExamsFromUrl(pageUrl());
+    setView(next);
+  };
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
     // the Semester goes into the URL at once, without a Variant: another Semester opens on its primary
@@ -298,7 +301,7 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         over, the next: an edit in flight when the Semester changes answers into the one it was made
         on, which is no longer mounted, and the one shown reads its own week.
       */}
-      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={setView} />
+      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={chooseView} />
     </div>
   );
 }

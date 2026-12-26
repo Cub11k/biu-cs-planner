@@ -5,7 +5,7 @@ import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { readCourses, useRead } from "../plan/useRead.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid, type RequirementsFiles } from "./ChangePanel.tsx";
+import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid, type ChosenProgram, type RequirementsFiles } from "./ChangePanel.tsx";
 import { namesFor, type Names } from "./names.ts";
 import { ProgramView } from "./ProgramView.tsx";
 import {
@@ -91,7 +91,7 @@ async function thenProgress(chosen: Promise<ProgramsChoice>): Promise<ProgressRe
 }
 
 /** What a chosen Program is called: its name, with its Track's. */
-export function programTitle(language: Language, names: Names, files: RequirementsFiles, program: ProgramChoice): string {
+export function programTitle(language: Language, names: Names, files: RequirementsFiles, program: ChosenProgram): string {
   const track = trackSaid(language, files, program);
   const name = names.program(program.requirementsFile);
   return track === undefined ? name : t(language, "progressProgramWithTrack", { program: name, track });

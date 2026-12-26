@@ -5,7 +5,7 @@ import type { Locator, Page } from "playwright";
  * is one line changed here.
  */
 
-export type Screen = "Timetable" | "Plan" | "Progress" | "Workspace";
+export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Workspace";
 
 export const open = async (page: Page, screen: Screen): Promise<void> => {
   // the Workspace screen is in the menu, by what it holds (#483)
@@ -57,6 +57,15 @@ export const timetable = (page: Page) => {
     undo: () => page.getByRole("button", { name: "Undo", exact: true }).click(),
   };
 };
+
+export const overview = (page: Page) => ({
+  /** A pane by its screen's name, which is a region. */
+  pane: (name: "Week" | "Exams" | "Plan" | "Progress") => page.getByRole("region", { name: new RegExp(`^${name}`) }),
+  chooseSemester: async (from: string, to: string) => {
+    await page.getByRole("button", { name: from }).click();
+    await page.getByRole("button", { name: to, exact: true }).click();
+  },
+});
 
 export const progress = (page: Page) => ({
   setCohort: async (year: string, semester: string) => {
