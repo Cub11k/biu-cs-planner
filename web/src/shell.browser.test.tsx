@@ -476,6 +476,9 @@ it.each(["en", "he"] as const)("fits the top bar on a phone whatever the font's 
     header.style.letterSpacing = "0";
     header.style.letterSpacing = `${(natural * (wider - 1)) / links.reduce((sum, link) => sum + link.textContent.length, 0)}px`;
     expect(lengths()).toBeGreaterThan(natural * (wider - 0.05));
+    // the buttons go under the links first, and the links part only when they fill the window alone
+    const rows = new Set(links.map((link) => link.getBoundingClientRect().top)).size;
+    expect(rows).toBe(wider < 1.5 ? 1 : 2);
     for (const { path } of REAL_SCREENS) {
       history.pushState(null, "", path);
       dispatchEvent(new PopStateEvent("popstate"));
