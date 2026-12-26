@@ -259,6 +259,10 @@ the run and merges what comes back.
 - **The orchestrator waits on CI, not the agent.** An agent pushes, opens its pull request and
   reports; waiting on the checks before the merge is done here, in the background, and a task still
   running once its pull request has merged is stopped rather than left to push.
+- **The merge command is itself conditional on the checks**: `gh pr checks <n> && gh pr merge <n> …`,
+  never the two joined by `;` or a pipe, which merge whatever the checks said. On 2026-12-26 a command
+  that printed the checks of PR #506 and did not stop on them merged it with three failing, and `dev`
+  was red until #507.
 - **Do not merge an agent's pull request until that agent has reported.** A green pull request is
   not a finished agent: its reviewers may still be running, and a review can change the diff.
   Merging early breaks the agent in two ways it cannot anticipate — a `git push` to the branch the
