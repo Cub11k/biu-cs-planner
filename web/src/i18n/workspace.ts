@@ -104,6 +104,9 @@ export const workspaceEnglish = {
   importChangesNone: "No group is added, removed or moved.",
   importChangesHeading: "Courses whose groups change ({count})",
   importChangesRest: "Show the other {count}",
+  /** "As a course of", because a Course that moved from one Semester to both is still given in the one. */
+  importChangeOfferingGone: "No longer offered as a course of {semesters}.",
+  importChangeOfferingAndExamsGone: "No longer offered as a course of {semesters}. The exams it had there are removed too.",
   importChangeAdded: "Added: group {group} ({lesson}; {semesters}): {times}",
   importChangeRemoved: "Removed: group {group} ({lesson}; {semesters}): {times}",
   importChangeMoved: "Moved: group {group} ({lesson}; {semesters}): was {before}, now {after}",
@@ -291,6 +294,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importChangesNone: "אף קבוצה לא נוספת, מוסרת או עוברת לזמן אחר.",
   importChangesHeading: "קורסים שהקבוצות שלהם משתנות ({count})",
   importChangesRest: "הצגת השאר ({count})",
+  importChangeOfferingGone: "כבר לא מוצע כקורס של {semesters}.",
+  importChangeOfferingAndExamsGone: "כבר לא מוצע כקורס של {semesters}. גם הבחינות שהיו לו שם מוסרות.",
   importChangeAdded: "נוספת: קבוצה {group} ({lesson}; {semesters}): {times}",
   importChangeRemoved: "מוסרת: קבוצה {group} ({lesson}; {semesters}): {times}",
   importChangeMoved: "עוברת: קבוצה {group} ({lesson}; {semesters}): הייתה {before}, עכשיו {after}",

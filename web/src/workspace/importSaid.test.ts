@@ -79,7 +79,7 @@ it("names what a Warning is about", () => {
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
-  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false } satisfies Partial<CatalogChanges[number]>;
+  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false, examsRemoved: false } satisfies Partial<CatalogChanges[number]>;
   const later = { ...MEETING, day: "tuesday" } as const;
   const lecture = { number: "01", lessonType: "הרצאה" };
   const changes: CatalogChanges = [
@@ -178,4 +178,29 @@ it.each(LANGUAGES)("names the file of each Warning when there were several, and 
   const [alone, ofTheStored] = [catalogWarningSaid(language, warning), catalogWarningSaid(language, stored)];
   expect(said("cs.json")).toEqual([alone, ofTheStored]);
   expect(said("cs.json", "מתמטיקה.json")).toEqual([`\u2068מתמטיקה.json\u2069: ${alone}`, ofTheStored]);
+});
+
+it.each(LANGUAGES)("says before its Groups that an Offering is gone, with its Semester, and its Exams only when it had some, in %s", (language) => {
+  const gone = {
+    courseNumber: "89-110",
+    nameHebrew: "מבוא",
+    semesters: ["fall"],
+    added: [],
+    removed: [{ number: "01", lessonType: "הרצאה", meetings: [MEETING] }],
+    moved: [],
+    offeringRemoved: true,
+    examsRemoved: false,
+  } satisfies CatalogChanges[number];
+  const first = (change: CatalogChanges[number]): string => {
+    const { groups } = courseChanges(language, [change])[0]!;
+    expect(groups).toHaveLength(change.offeringRemoved ? 2 : 1);
+    return groups[0]!;
+  };
+  const [fall, spring] = [t(language, "semesterFall"), t(language, "semesterSpring")];
+
+  expect(first(gone)).toBe(t(language, "importChangeOfferingGone", { semesters: fall }));
+  expect(first({ ...gone, examsRemoved: true })).toBe(t(language, "importChangeOfferingAndExamsGone", { semesters: fall }));
+  const yearLong = first({ ...gone, semesters: ["fall", "spring"] });
+  for (const semester of [fall, spring]) expect(yearLong).toContain(semester);
+  expect(first({ ...gone, offeringRemoved: false })).not.toBe(first(gone));
 });

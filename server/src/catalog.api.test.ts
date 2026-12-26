@@ -124,6 +124,7 @@ it("previews an import without writing a Catalog, a backup or a folder, and the 
         removed: [],
         moved: [],
         offeringRemoved: false,
+        examsRemoved: false,
       },
     ],
   });

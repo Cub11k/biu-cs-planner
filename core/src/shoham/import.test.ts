@@ -1466,6 +1466,7 @@ it("reports the Groups a part adds, removes and moves, per Offering", () => {
         },
       ],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -1488,6 +1489,7 @@ it("reports every Offering a first import brings as added", () => {
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });

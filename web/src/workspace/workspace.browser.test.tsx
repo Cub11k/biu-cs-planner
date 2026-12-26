@@ -531,6 +531,7 @@ it.each(["en", "he"] as const)("lists what a newer crawl changes by Course, the 
     removed: [],
     moved: [],
     offeringRemoved: false,
+    examsRemoved: false,
   }));
   importAnswer = json({ summary: { offerings: 2027, groups: 7, meetings: 0, exams: 0 }, warnings: [], changes });
   await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));

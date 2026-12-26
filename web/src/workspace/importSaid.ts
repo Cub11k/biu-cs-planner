@@ -207,7 +207,7 @@ const listSaid = (language: Language, said: string[]): string =>
 const semestersSaid = (language: Language, semesters: AnyMeeting["semester"][]): string =>
   listSaid(language, semesters.map((semester) => t(language, SEMESTER_STRING[semester])));
 
-/** One Course an import changes, and a sentence for each of its Groups that is removed, moved or added. */
+/** One Course an import changes, and a sentence for each of its Offerings that goes entirely, and each of its Groups that is removed, moved or added. */
 export type CourseChanges = { courseNumber: string; name: string; groups: string[] };
 
 /** The Courses an import changes, those that lose or move a Group first: a new one costs nobody a Pick. */
@@ -224,11 +224,13 @@ export function courseChanges(language: Language, changes: CatalogChanges): Cour
   return [...courses.values()];
 }
 
-function groupChangesSaid(language: Language, { semesters, added, removed, moved }: CatalogChanges[number]): string[] {
+function groupChangesSaid(language: Language, change: CatalogChanges[number]): string[] {
+  const { semesters, added, removed, moved, offeringRemoved, examsRemoved } = change;
+  const given = semesters.length === 0 ? t(language, "importChangeNoSemester") : semestersSaid(language, semesters);
   const group = ({ number, lessonType }: { number: string; lessonType: string }) => ({
     group: number,
     lesson: lessonTypeName(lessonType, language),
-    semesters: semesters.length === 0 ? t(language, "importChangeNoSemester") : semestersSaid(language, semesters),
+    semesters: given,
   });
   const times = (meetings: AnyMeeting[]): string => {
     if (meetings.length === 0) return t(language, "importChangeNoMeetings");
@@ -237,7 +239,9 @@ function groupChangesSaid(language: Language, { semesters, added, removed, moved
     const alike = hours.length * semesters.length === meetings.length;
     return listSaid(language, alike ? hours : meetings.map((meeting) => meetingSaid(language, meeting)));
   };
+  const gone = t(language, examsRemoved ? "importChangeOfferingAndExamsGone" : "importChangeOfferingGone", { semesters: given });
   return [
+    ...(offeringRemoved ? [gone] : []),
     ...removed.map((one) => t(language, "importChangeRemoved", { ...group(one), times: times(one.meetings) })),
     ...moved.map((one) => t(language, "importChangeMoved", { ...group(one), before: times(one.before), after: times(one.after) })),
     ...added.map((one) => t(language, "importChangeAdded", { ...group(one), times: times(one.meetings) })),
