@@ -473,7 +473,6 @@ it.each(["en", "he"] as const)("fits the top bar on a phone whatever the font's 
   // stands for a wider font: the names at least 20% longer, which is over 10% more than CI's font on any machine (#507),
   // and then so long that they need a second row of their own
   for (const wider of [1.25, 1.8]) {
-    header.style.letterSpacing = "0";
     header.style.letterSpacing = `${(natural * (wider - 1)) / links.reduce((sum, link) => sum + link.textContent.length, 0)}px`;
     expect(lengths()).toBeGreaterThan(natural * (wider - 0.05));
     // the buttons go under the links first, and the links part only when they fill the window alone
