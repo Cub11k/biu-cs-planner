@@ -6,7 +6,7 @@ import { createApi } from "./api.ts";
 import { fileSystemWorkspace } from "./workspace.fs.ts";
 
 /**
- * What the Progress screen draws its credits bar from, over HTTP against a real temp-dir Workspace.
+ * What the Progress screen draws its credits bar and its Courses' statuses from, over HTTP against a real temp-dir Workspace.
  * The Program is invented (ADR-0006).
  */
 const TOKEN = "test-launch-token-long-enough-to-look-like-a-real-one";
@@ -24,7 +24,7 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-it("serves the degree's credits from the Pool its total names, with the Pool's name (#489)", async () => {
+it("serves the degree's credits from the Pool its total names, and each Course's status (#489, #490)", async () => {
   const name = { he: "קורסי המחלקה", en: "Department courses" };
   const file = {
     schemaVersion: 1,
@@ -39,7 +39,7 @@ it("serves the degree's credits from the Pool its total names, with the Pool's n
   };
   await writeFile(join(root, "requirements", "cs-2027.json"), JSON.stringify(file), "utf8");
   const attempt = (courseNumber: string, status: string) => ({ courseNumber, academicYear: 2027, semester: "fall", status });
-  const attempts = [attempt("89-110", "passed"), attempt("89-111", "planned"), attempt("10-001", "passed")];
+  const attempts = [attempt("89-110", "passed"), attempt("89-111", "planned"), attempt("10-001", "passed"), attempt("10-002", "failed")];
   await writeFile(
     join(root, "me.state.json"),
     JSON.stringify({ schemaVersion: 1, programs: [{ requirementsFile: "cs-2027" }], attempts }),
@@ -57,6 +57,12 @@ it("serves the degree's credits from the Pool its total names, with the Pool's n
           degreePool: { id: "department", name, credits: { completed: 5, projected: 9 } },
           totalCredits: { completed: 7, projected: 11 },
         },
+        candidates: [
+          { courseNumber: "10-001", status: "passed" },
+          { courseNumber: "10-002", status: "failed" },
+          { courseNumber: "89-110", status: "passed" },
+          { courseNumber: "89-111", status: "planned" },
+        ],
       },
     ],
   });

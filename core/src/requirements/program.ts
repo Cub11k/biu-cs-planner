@@ -1,4 +1,4 @@
-import type { AttemptFacts } from "../state/schema.ts";
+import type { AttemptFacts, Status } from "../state/schema.ts";
 import { semesterIndex } from "../state/semester-order.ts";
 import type { Policies, Pool, Requirement, RequirementsFile } from "./schema.ts";
 
@@ -355,10 +355,18 @@ export function countingAttempts<A extends AttemptFacts>(attempts: readonly A[],
   return passing.filter((a) => semesterIndex(a) === latest);
 }
 
+/** Which status stands for a Course whose Attempts have several, so their order never decides it. */
+const STATUS_ORDER = ["passed", "exempt", "credited", "registered", "planned"] as const;
+
 /** Where a student stands with one Course, by its canonical course number. */
 export interface Standing {
   completed: boolean;
   projected: boolean;
+  /**
+   * What the lenses go by, as one status: the pass that counts, else the Attempt still to come, else
+   * `failed`, which a grade under the file's passing grade is too, whatever its Attempt says (#490).
+   */
+  status: Status;
   /** The course numbers the student's Attempts were written with, before Equivalences. */
   origins: string[];
 }
@@ -382,11 +390,15 @@ export function standings(program: CompiledProgram, attempts: readonly AttemptFa
 
   const result = new Map<string, Standing>();
   for (const [course, list] of byCourse) {
-    const completed = countingAttempts(list, program.file.policies).length > 0;
+    const counting = countingAttempts(list, program.file.policies);
+    const completed = counting.length > 0;
+    const pending = list.filter((a) => PENDING.has(a.status));
+    const decisive = completed ? counting : pending;
     const origins = [...new Set(list.map((a) => a.courseNumber))].sort();
     result.set(course, {
       completed,
-      projected: completed || list.some((a) => PENDING.has(a.status)),
+      projected: completed || pending.length > 0,
+      status: STATUS_ORDER.find((status) => decisive.some((a) => a.status === status)) ?? "failed",
       origins,
     });
   }

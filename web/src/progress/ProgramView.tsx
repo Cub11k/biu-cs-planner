@@ -1,3 +1,4 @@
+import { ICON } from "../HistoryControls.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { isolated, localized, type Names } from "./names.ts";
 import {
@@ -7,6 +8,7 @@ import {
   STANDINGS,
   standingOf,
   unplacedCourses,
+  type Candidate,
   type EvaluatedProgram,
   type EvaluatedRequirement,
   type Standing,
@@ -28,6 +30,15 @@ const SECTION_STRING = {
   planned: "progressIfPlanHolds",
   done: "progressAllDone",
 } as const satisfies Record<Standing, StringKey>;
+
+const STATUS_STRING = {
+  planned: "planStatusPlanned",
+  registered: "planStatusRegistered",
+  passed: "planStatusPassed",
+  failed: "planStatusFailed",
+  exempt: "planStatusExempt",
+  credited: "planStatusCredited",
+} as const satisfies Record<Candidate["status"], StringKey>;
 
 /** The bar's two colours: what is done, and what the Plan would add. */
 const DONE = "bg-status-passed";
@@ -60,6 +71,13 @@ function Meter({ done, planned, needed, thin = false }: { done: number; planned:
   );
 }
 
+/** At the end of a row that opens: down when it is open, and towards the row's end when it is not. */
+const OpensMark = (): React.JSX.Element => (
+  <svg data-opens {...ICON} className={`${ICON.className} flex-none text-ink-soft group-open:rotate-0 ltr:-rotate-90 rtl:rotate-90`}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
 /** What a Requirement counts in one lens, against what it needs, when it is one that counts. */
 function amountOf(evaluation: EvaluatedRequirement["completed"]): { counted: number; needed: number } | undefined {
   if (evaluation.credits !== undefined) return evaluation.credits;
@@ -70,11 +88,11 @@ function amountOf(evaluation: EvaluatedRequirement["completed"]): { counted: num
 function numbersSaid(language: Language, { completed, projected }: EvaluatedRequirement): string | undefined {
   const said =
     completed.credits !== undefined
-      ? t(language, "progressCredits", completed.credits)
+      ? t(language, completed.credits.needed === 1 ? "progressCreditsOfOne" : "progressCredits", completed.credits)
       : completed.met !== undefined
         ? t(language, "progressMet", completed.met)
         : completed.capped !== undefined
-          ? t(language, "progressCapped", { counted: completed.capped.counted, max: completed.capped.max })
+          ? t(language, completed.capped.max === 1 ? "progressCappedOne" : "progressCapped", { counted: completed.capped.counted, max: completed.capped.max })
           : undefined;
   const counted = (lens: EvaluatedRequirement["completed"]): number => amountOf(lens)?.counted ?? lens.capped?.counted ?? 0;
   const planned = counted(projected) - counted(completed);
@@ -148,6 +166,8 @@ export function ProgramView({
       (candidate) => countedAs(candidate) === course && program.pins.some((pin) => pin.courseNumber === candidate.courseNumber),
     );
   const unplaced = unplacedCourses(program);
+  const statusOf = (course: string): Candidate["status"] =>
+    program.candidates.find((candidate) => countedAs(candidate) === course)!.status;
   const nameOf = (node: EvaluatedRequirement): string => names.requirement(node.id, file);
 
   /** One Course in a list, with its Pin and where it stands, when that is known. */
@@ -306,6 +326,7 @@ export function ProgramView({
     <details
       key={id}
       {...attributes}
+      className="group"
       open={opened.has(id)}
       onToggle={(event) => {
         onOpened(id, event.currentTarget.open);
@@ -316,6 +337,7 @@ export function ProgramView({
         className="flex cursor-pointer list-none items-center gap-3 px-3.5 py-3 hover:bg-hint [&::-webkit-details-marker]:hidden"
       >
         {summary}
+        <OpensMark />
       </summary>
       <div className="px-3.5 pb-3.5">{body()}</div>
     </details>
@@ -329,8 +351,7 @@ export function ProgramView({
       named.length === 0
         ? standingSaid(language, node)
         : t(language, "progressManualTickedWith", { courses: named.join(t(language, "progressListSeparator")) });
-    return row(
-      node.id,
+    const summary = (
       <>
         <span className="min-w-0 flex-1">
           <span data-requirement-title className="block font-semibold">
@@ -348,7 +369,20 @@ export function ProgramView({
             needed={amount.needed}
           />
         )}
-      </>,
+      </>
+    );
+    const attributes = { "data-requirement": node.id, "data-standing": standingOf(node) };
+    // a limit, or a quota of nothing, has nothing inside to open to
+    if (node.kind !== "manual" && node.children.length === 0 && standingOf(node) === "done" && coursesOf(node).length === 0) {
+      return (
+        <div key={node.id} {...attributes} className="flex items-center gap-3 px-3.5 py-3">
+          {summary}
+        </div>
+      );
+    }
+    return row(
+      node.id,
+      summary,
       () => (
         <>
           {numbers === undefined || numbers === said ? null : (
@@ -359,7 +393,7 @@ export function ProgramView({
           {inside(node)}
         </>
       ),
-      { "data-requirement": node.id, "data-standing": standingOf(node) },
+      attributes,
     );
   };
 
@@ -385,14 +419,15 @@ export function ProgramView({
         )}
         <span data-credits>
           {degree === undefined
-            ? t(language, "progressDoneNoTotal", { done })
+            ? t(language, done === 1 ? "progressDoneNoTotalOne" : "progressDoneNoTotal", { done })
             : t(language, "progressDone", { done, total: degree.needed })}
         </span>
       </Heading>
       <p data-credits-ahead className="mt-1 mb-3.5 text-ink-soft">
+        {t(language, planned === 1 ? "progressPlannedMoreOne" : "progressPlannedMore", { planned })}{" "}
         {degree === undefined
-          ? t(language, "progressAheadNoTotal", { planned })
-          : t(language, "progressAhead", { planned, left: degree.left })}
+          ? t(language, "progressNoTotal")
+          : t(language, degree.left === 1 ? "progressLeftMoreOne" : "progressLeftMore", { left: degree.left })}
         {pool === undefined ? null : (
           <span data-credits-pool>
             {" "}
@@ -420,7 +455,7 @@ export function ProgramView({
             // no Requirement has this id: an id is some text, and never empty
             row(
               "",
-              <span>
+              <span className="min-w-0 flex-1">
                 <span className="block font-semibold">
                   {t(language, unplaced.length === 1 ? "progressCoursesOne" : "progressCoursesMany", { count: unplaced.length })}
                 </span>
@@ -430,7 +465,7 @@ export function ProgramView({
                 <ul>
                   {unplaced.map((course) => (
                     <li key={course} data-course={course} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5">
-                      {courseLine(course)}
+                      {courseLine(course, t(language, STATUS_STRING[statusOf(course)]))}
                     </li>
                   ))}
                 </ul>

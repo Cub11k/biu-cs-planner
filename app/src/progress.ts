@@ -1,4 +1,5 @@
 import {
+  courseStatuses,
   effectiveFile,
   equivalentCourse,
   evaluateProgress,
@@ -21,6 +22,7 @@ import {
   type State,
   type StateFileVersion,
   type StateFileWarning,
+  type Status,
   type StudentCohort,
 } from "@biu-cs-planner/core";
 import { editAndAnswer, readStateFile, type EditHistory, type EditRefused, type Landed, type NoView } from "./edit.ts";
@@ -60,6 +62,8 @@ export type ProgramTickCourses = { requirementId: string; courseNumbers: string[
 export type PinCandidates = {
   courseNumber: string;
   requirementIds: string[];
+  /** Where the student stands with it, over every Attempt of it: how a failed Course is told apart (#490). */
+  status: Status;
   /** The number its Requirements list it under, when an Equivalence reads it as another (#483). */
   countsAs?: string;
 };
@@ -221,6 +225,7 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
     const { requirementsFile, track, file } = solvable[index]!;
     const mine = <T extends { requirementsFile?: string | undefined }>(held: T): boolean =>
       effectiveFile(state, held) === requirementsFile;
+    const statuses = courseStatuses(file, state.attempts);
     return {
       requirementsFile,
       ...(track === undefined ? {} : { track }),
@@ -246,6 +251,7 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
         return {
           courseNumber,
           requirementIds: requirementsAccepting(file, track, courseNumber),
+          status: statuses.get(countsAs)!,
           ...(countsAs === courseNumber ? {} : { countsAs }),
         };
       }),

@@ -64,6 +64,11 @@ let sameNames: boolean;
 let degreeCredits: (number | undefined)[];
 /** While set, the degree's total names this Pool and counts these credits (#489). */
 let degreePool: object | undefined;
+let totalCredits: { completed: number; projected: number };
+/** While set, the file has a limit at the top, with nothing inside it to open to (#490). */
+let limited: boolean;
+/** The attempted Courses no Requirement takes, and where the student stands with each. */
+let loose: [courseNumber: string, status: string][];
 /** While set, the file has a Requirement of three Courses: one done, one not chosen, one planned. */
 let nested: boolean;
 /** While set, the Attempt of 89-110 was made under its old number. */
@@ -161,6 +166,18 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
           },
         ]
       : []),
+    ...(limited
+      ? [
+          {
+            id: "limit",
+            kind: "cap",
+            name: { he: "תקרה", en: "Limit" },
+            completed: evaluation("satisfied", [], { capped: { counted: 0, max: 1, cut: 0 } }),
+            projected: evaluation("satisfied", [], { capped: { counted: 0, max: 1, cut: 0 } }),
+            children: [],
+          },
+        ]
+      : []),
     ...(track === "ai"
       ? [
           {
@@ -188,7 +205,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
         progress: {
           requirements: tree(track),
           status: { completed: "partial", projected: ticked ? "satisfied" : "partial" },
-          totalCredits: { completed: 5, projected: 11 },
+          totalCredits,
           ...(degreeCredits[index] === undefined ? {} : { degreeCredits: degreeCredits[index] }),
           ...(degreePool === undefined ? {} : { degreePool }),
           warnings: [{ kind: "course-unknown", courseNumber: "10-001" }],
@@ -196,9 +213,9 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
         pins,
         tickCourses: ticked && tickCourses.length > 0 ? [{ requirementId: "hebrew", courseNumbers: tickCourses }] : [],
         candidates: [
-          { requirementIds: ["intro", "electives"], ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
-          { courseNumber: "89-320", requirementIds: ["electives"] },
-          { courseNumber: "10-001", requirementIds: [] },
+          { requirementIds: ["intro", "electives"], status: "passed", ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
+          { courseNumber: "89-320", requirementIds: ["electives"], status: "planned" },
+          ...loose.map(([courseNumber, status]) => ({ courseNumber, requirementIds: [], status })),
         ],
       };
     }),
@@ -253,6 +270,9 @@ beforeEach(() => {
   sameNames = false;
   degreeCredits = [];
   degreePool = undefined;
+  totalCredits = { completed: 5, projected: 11 };
+  limited = false;
+  loose = [["10-001", "passed"]];
   nested = false;
   renumbered = false;
   ROOT.lang = "en";
@@ -438,13 +458,20 @@ const inSection = (mounted: HTMLElement, section: string): (string | undefined)[
 const sections = (mounted: HTMLElement): (string | undefined)[] =>
   [...mounted.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.dataset.section);
 
+/** The line under the credits: what the Plan adds, and what is left when the file gives a total. */
+const ahead = (language: Language, planned: number, left?: number): string =>
+  [
+    t(language, "progressPlannedMore", { planned }),
+    left === undefined ? t(language, "progressNoTotal") : t(language, "progressLeftMore", { left }),
+  ].join(" ");
+
 it("says the credits first, then the Requirements by where they stand, then the Courses that count toward none", async () => {
   degreeCredits = [20];
   const mounted = await mount();
   await served(mounted);
 
   expect(mounted.querySelector("h1 [data-credits]")!.textContent).toBe(t("en", "progressDone", { done: 5, total: 20 }));
-  expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAhead", { planned: 6, left: 9 }));
+  expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(ahead("en", 6, 9));
   expect(sections(mounted)).toEqual(["missing", "planned", "done", "nowhere"]);
   expect(inSection(mounted, "missing")).toEqual(["hebrew"]);
   expect(inSection(mounted, "planned")).toEqual(["electives"]);
@@ -482,7 +509,7 @@ it("draws one bar per Program of a double major, never one for both, and none fo
   const math = drawn()[1]!;
   expect(math.querySelector("[data-credits-bar]")).toBeNull();
   expect(math.querySelector("[data-credits]")!.textContent).toBe(t("en", "progressDoneNoTotal", { done: 5 }));
-  expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAheadNoTotal", { planned: 6 }));
+  expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(ahead("en", 6));
 });
 
 it.each([
@@ -529,6 +556,76 @@ it("opens a Requirement to what is inside it, in the file's order, with what is 
   );
   expect(child.textContent).toContain(t("en", "progressCourseDone"));
   expect(core.querySelector('[data-requirement="third"]')!.textContent).toContain(t("en", "progressCoursePlanned"));
+});
+
+it.each(["en", "he"] as const)("says in words whether a Course no Requirement counts was failed, passed or is planned, in %s", async (language) => {
+  loose = [
+    ["10-001", "failed"],
+    ["10-002", "passed"],
+    ["10-003", "planned"],
+  ];
+  const mounted = await mount(language);
+  await served(mounted);
+  const nowhere = mounted.querySelector('[data-section="nowhere"]')!;
+  nowhere.querySelector("summary")!.click();
+
+  const rows = () => [...nowhere.querySelectorAll<HTMLElement>("[data-course]")];
+  await vi.waitFor(() => expect(rows().every((row) => row.checkVisibility())).toBe(true));
+  // `innerText` is what is drawn, and none of it is hidden from a screen reader
+  expect(rows().map((row) => row.innerText.split("\n").at(-1))).toEqual([
+    t(language, "planStatusFailed"),
+    t(language, "planStatusPassed"),
+    t(language, "planStatusPlanned"),
+  ]);
+  expect(nowhere.querySelector("[data-course] [aria-hidden]")).toBeNull();
+});
+
+/** Which way the mark points: the tip of its chevron, from the middle of what is drawn. */
+function pointing(row: HTMLElement): "left" | "right" | "down" | "up" {
+  const path = row.querySelector<SVGPathElement>("[data-opens] path")!;
+  const at = (length: number) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM()!);
+  const [start, tip] = [at(0), at(path.getTotalLength() / 2)];
+  const end = at(path.getTotalLength());
+  const [across, down] = [tip.x - (start.x + end.x) / 2, tip.y - (start.y + end.y) / 2];
+  if (Math.abs(across) > Math.abs(down)) return across > 0 ? "right" : "left";
+  return down > 0 ? "down" : "up";
+}
+
+it.each([
+  ["en", "right"],
+  ["he", "left"],
+] as const)("marks a row that opens, and follows it open and closed, in %s", async (language, closed) => {
+  limited = true;
+  const mounted = await mount(language);
+  await served(mounted);
+  const intro = requirement(mounted, "intro");
+  expect(pointing(intro)).toBe(closed);
+
+  await openRow(mounted, "intro");
+  await vi.waitFor(() => expect(pointing(intro)).toBe("down"));
+
+  intro.querySelector("summary")!.click();
+  await vi.waitFor(() => expect(pointing(intro)).toBe(closed));
+  expect(mounted.querySelector('[data-section="nowhere"] [data-opens]')).not.toBeNull();
+
+  // a limit has nothing inside it, so it neither opens nor says it does
+  const limit = requirement(mounted, "limit");
+  expect(limit.textContent).toContain(t(language, "progressCappedOne", { counted: 0 }));
+  expect(limit.querySelector("[data-opens]")).toBeNull();
+  expect(limit.closest("details")).toBeNull();
+});
+
+it.each(["en", "he"] as const)("words one credit as one, in %s", async (language) => {
+  totalCredits = { completed: 1, projected: 2 };
+  const mounted = await mount(language);
+  await served(mounted);
+  const said = (what: string) => mounted.querySelector(`[data-credits${what}]`)!.textContent;
+  expect(said("")).toBe(t(language, "progressDoneNoTotalOne"));
+  expect(said("-ahead")).toBe(`${t(language, "progressPlannedMoreOne")} ${t(language, "progressNoTotal")}`);
+
+  degreeCredits = [3];
+  await mount(language, 1);
+  await vi.waitFor(() => expect(said("-ahead")).toBe(`${t(language, "progressPlannedMoreOne")} ${t(language, "progressLeftMoreOne")}`));
 });
 
 it("pins a Course to another Requirement it can count toward, and marks it pinned", async () => {
@@ -1618,7 +1715,7 @@ it.each([
     isolated(course),
     isolated(electives),
   ]);
-  expect(mounted.querySelector('[data-section="nowhere"] [data-course]')!.textContent).toBe("10-001");
+  expect(mounted.querySelector('[data-section="nowhere"] [data-course] span')!.textContent).toBe("10-001");
 
   choose(select(), "electives");
   await vi.waitFor(() =>
