@@ -447,7 +447,7 @@ it.each(["en", "he"] as const)("counts what a pane has no room for, draws the re
 
 it("draws the week whole by its hours, from early to late, before it leaves anything out", async () => {
   fake.variants[1]!.picks = [
-    pickOf({ ...INTRO, groups: [{ ...INTRO.groups[0]!, meetings: [{ semester: "fall", day: "sunday", start: "08:00", end: "10:00" }] }] }),
+    pickOf({ ...INTRO, groups: [{ ...INTRO.groups[0]!, meetings: [{ semester: "fall", day: "sunday", start: "08:00", end: "20:00" }] }] }),
     pickOf({ ...LOGIC, groups: [{ ...LOGIC.groups[0]!, meetings: [{ semester: "fall", day: "thursday", start: "18:00", end: "20:00" }] }] }),
   ];
   await mount();
@@ -455,6 +455,12 @@ it("draws the week whole by its hours, from early to late, before it leaves anyt
   await vi.waitFor(() => expect(pane("week").querySelector("[data-more]")).toBeNull());
   const bottom = pane("week").getBoundingClientRect().bottom;
   for (const tile of pane("week").querySelectorAll(".tile")) expect(tile.getBoundingClientRect().bottom).toBeLessThan(bottom);
+
+  // the hours take up more room when there is more
+  const tall = (): number => pane("week").querySelector(".day-column .tile")!.getBoundingClientRect().height;
+  const before = tall();
+  await page.viewport(1440, 1400);
+  await vi.waitFor(() => expect(tall()).toBeGreaterThan(before * 1.5));
 
   // too low a window even for the lowest hours: what is left out is said, and what is cut through is
   // drawn as far as it goes, so its hours do not look free
