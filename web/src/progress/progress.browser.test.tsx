@@ -67,7 +67,7 @@ let degreeCredits: (number | undefined)[];
 /** While set, the degree's total names this Pool and counts these credits (#489). */
 let degreePool: object | undefined;
 let totalCredits: { completed: number; projected: number };
-/** While set, the file has a limit at the top, with nothing inside it to open to (#490). */
+/** While set, the file asks for one credit, and has a limit with nothing inside it to open to (#490). */
 let limited: boolean;
 /** The attempted Courses no Requirement takes, and where the student stands with each. */
 let loose: [courseNumber: string, status: string][];
@@ -183,6 +183,14 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       : []),
     ...(limited
       ? [
+          {
+            id: "one-credit",
+            kind: "credits",
+            name: { he: "סדנה", en: "Workshop" },
+            completed: evaluation("missing", [], { credits: { counted: 0, needed: 1 } }),
+            projected: evaluation("missing", [], { credits: { counted: 0, needed: 1 } }),
+            children: [],
+          },
           {
             id: "limit",
             kind: "cap",
@@ -634,10 +642,13 @@ it.each([
 
 it.each(["en", "he"] as const)("words one credit as one, in %s", async (language) => {
   totalCredits = { completed: 1, projected: 2 };
+  limited = true;
   const mounted = await mount(language);
   await served(mounted);
   const said = (what: string) => mounted.querySelector(`[data-credits${what}]`)!.textContent;
   expect(said("")).toBe(t(language, "progressDoneNoTotalOne"));
+  const oneCredit = await openRow(mounted, "one-credit");
+  expect(oneCredit.querySelector("[data-numbers]")!.textContent).toBe(t(language, "progressCreditsOfOne", { counted: 0 }));
   expect(said("-ahead")).toBe(`${t(language, "progressPlannedMoreOne")} ${t(language, "progressNoTotal")}`);
 
   degreeCredits = [3];
