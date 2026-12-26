@@ -17,10 +17,11 @@
 import { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "./index.css";
 import { AppShell, type AppShellProps, type ScreenDefinition, type ScreenProps } from "./AppShell.tsx";
 import { t, type Language } from "./i18n/strings.ts";
+import { SCREENS as REAL_SCREENS } from "./screens.tsx";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY } from "./scheme.ts";
 import { claimLaunchToken, TOKEN_STORAGE_KEY } from "./token.ts";
 import { TIMETABLE_SCREEN } from "./timetable/TimetableScreen.tsx";
@@ -114,7 +115,7 @@ beforeEach(() => {
   }) as typeof fetch;
 });
 
-afterEach(() => {
+afterEach(async () => {
   root?.unmount();
   host?.remove();
   root = undefined;
@@ -126,6 +127,7 @@ afterEach(() => {
   ROOT.removeAttribute(SCHEME_ATTRIBUTE);
   history.replaceState(null, "", startedAt);
   globalThis.fetch = realFetch;
+  await page.viewport(1920, 900);
 });
 
 /** How many times the second screen has been asked to re-read by a step, as it last rendered. */
@@ -205,6 +207,13 @@ const link = (mounted: HTMLElement, path: string): HTMLAnchorElement => {
 const onTimetable = (mounted: HTMLElement): boolean =>
   mounted.querySelector("[data-week-grid], .week-grid, aside") !== null;
 const onOther = (mounted: HTMLElement): boolean => mounted.querySelector("[data-other-screen]") !== null;
+
+/** How long the text of an element is, without its padding. */
+const widthOf = (element: Element): number => {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return range.getBoundingClientRect().width;
+};
 
 it("lands on the Timetable, and marks it open in the navigation", async () => {
   history.replaceState(null, "", "/");
@@ -451,6 +460,41 @@ it.each(["en", "he"] as const)("opens the menu inside the page, at its end side,
 
 /** #483: a folder that is not a Workspace yet is said on every screen, with the way to set it up. */
 const unready = (...missing: ("catalogs" | "requirements" | "backups")[]) => ({ ready: false, missing, notAFolder: [] });
+
+it.each(["en", "he"] as const)("fits the top bar on a phone whatever the font's width, on every screen, in %s", async (language) => {
+  await page.viewport(390, 844);
+  history.replaceState(null, "", "/");
+  const mounted = await mount({ screens: REAL_SCREENS, language });
+  const header = mounted.querySelector("header")!;
+  const links = [...header.querySelectorAll<HTMLAnchorElement>("nav a")];
+  const lengths = (): number => links.reduce((sum, link) => sum + widthOf(link), 0);
+  const natural = lengths();
+
+  // stands for a wider font: the names at least 20% longer, which is over 10% more than CI's font on any machine (#507),
+  // and then so long that they need a second row of their own
+  for (const wider of [1.25, 1.8]) {
+    header.style.letterSpacing = "0";
+    header.style.letterSpacing = `${(natural * (wider - 1)) / links.reduce((sum, link) => sum + link.textContent.length, 0)}px`;
+    expect(lengths()).toBeGreaterThan(natural * (wider - 0.05));
+    for (const { path } of REAL_SCREENS) {
+      history.pushState(null, "", path);
+      dispatchEvent(new PopStateEvent("popstate"));
+      // the one the menu opens is in no link of the bar
+      const inBar = links.find((one) => one.dataset["screen"] === path) ?? null;
+      await vi.waitFor(() => expect(header.querySelector('nav [aria-current="page"]')).toBe(inBar));
+      expect(document.documentElement.scrollWidth, path).toBeLessThanOrEqual(390);
+      for (const control of header.querySelectorAll<HTMLElement>("nav a, button")) {
+        const { left, right, top, bottom } = control.getBoundingClientRect();
+        expect(left, path).toBeGreaterThanOrEqual(0);
+        expect(right, path).toBeLessThanOrEqual(390);
+        // read in full, tall enough to press, and what a press in its middle reaches
+        expect(control.scrollWidth).toBeLessThanOrEqual(control.clientWidth);
+        if (control.matches("a")) expect(bottom - top).toBeGreaterThanOrEqual(40);
+        if (!control.matches(":disabled")) expect(control.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))).toBe(true);
+      }
+    }
+  }
+});
 
 it.each(["en", "he"] as const)("asks for the folder to be set up in place of a screen, when nothing of a Workspace is there, in %s", async (language) => {
   history.replaceState(null, "", "/other");
