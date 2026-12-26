@@ -44,6 +44,14 @@ it("previews a crawl for the year asked for, on the route that writes nothing", 
   expect(await sent[0]!.json()).toEqual({ rows: [] });
 });
 
+it("reads what an import would change, and calls an answer whose changes are no list unreadable", async () => {
+  const summary = { offerings: 2, groups: 5, meetings: 9, exams: 0 };
+  const served = client(() => Response.json({ summary, warnings: [], changes: [] }));
+  expect(await previewCatalog(served.api, 2027, {})).toMatchObject({ kind: "previewed", changes: [] });
+  const wrong = client(() => Response.json({ summary, warnings: [], changes: {} }));
+  expect(await previewCatalog(wrong.api, 2027, {})).toEqual({ kind: "unreadable-answer" });
+});
+
 it("imports a Requirements File under its name, and reads its Program", async () => {
   const program = { id: "cs", name: { he: "מדעי המחשב" } };
   const { sent, api } = client(() => Response.json({ listed: { name: "cs", program, warnings: [] }, replaced: true }));

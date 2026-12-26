@@ -95,6 +95,16 @@ export const workspaceEnglish = {
   workspaceReplace: "Replace it",
   workspaceReplaceKeep: "Keep the one there",
 
+  /** What a preview says an import would change (#496). */
+  importChangesCounted: "Groups added: {added}. Removed: {removed}. Moved to other times: {moved}.",
+  importChangesNone: "No group is added, removed or moved.",
+  importChangesHeading: "Courses whose groups change ({count})",
+  importChangesRest: "Show the other {count}",
+  importChangeAdded: "Added: group {group} ({lesson}; {semesters}): {times}",
+  importChangeRemoved: "Removed: group {group} ({lesson}; {semesters}): {times}",
+  importChangeMoved: "Moved: group {group} ({lesson}; {semesters}): was {before}, now {after}",
+  importChangeNoMeetings: "no meetings",
+
   /** Each is said by the preview too, before anything is written (#478), so none says the import is done. */
   importWarnUnknown: "Something was noticed that this version of the page has no words for.",
   importWarnHoursDoNotDivide: "{course}, group {group}: its hours do not match its days, so some of its meetings may be missing.",
@@ -268,6 +278,15 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceReplaceCost: "הקובץ שנמצא שם עכשיו לא יישמר.",
   workspaceReplace: "החלפה",
   workspaceReplaceKeep: "להשאיר את הקיים",
+
+  importChangesCounted: "קבוצות שנוספות: {added}. מוסרות: {removed}. עוברות לזמנים אחרים: {moved}.",
+  importChangesNone: "אף קבוצה לא נוספת, מוסרת או עוברת לזמן אחר.",
+  importChangesHeading: "קורסים שהקבוצות שלהם משתנות ({count})",
+  importChangesRest: "הצגת השאר ({count})",
+  importChangeAdded: "נוספת: קבוצה {group} ({lesson}; {semesters}): {times}",
+  importChangeRemoved: "מוסרת: קבוצה {group} ({lesson}; {semesters}): {times}",
+  importChangeMoved: "עוברת: קבוצה {group} ({lesson}; {semesters}): הייתה {before}, עכשיו {after}",
+  importChangeNoMeetings: "ללא מפגשים",
 
   importWarnUnknown: "עלה משהו שלגרסה הזו של הדף אין מילים בשבילו.",
   importWarnHoursDoNotDivide: "{course}, קבוצה {group}: השעות אינן תואמות את הימים, ולכן ייתכן שחלק מהמפגשים חסרים.",

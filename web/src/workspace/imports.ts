@@ -31,6 +31,8 @@ type CatalogAnswer = InferResponseType<CatalogImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
+/** The Groups an import adds, removes and moves, by Offering. */
+export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
 export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear;
@@ -46,8 +48,15 @@ export type RequirementsImportRefusal =
   | "not-listed";
 
 type CatalogAnswered<Kind> =
-  /** `offerings` and `groups` are of the year's whole Catalog, every part merged. */
-  | { kind: Kind; offerings: number; groups: number; warnings: CatalogImportWarning[] }
+  | {
+      kind: Kind;
+      /** Of the year's whole Catalog, every part merged, as `groups` is. */
+      offerings: number;
+      groups: number;
+      warnings: CatalogImportWarning[];
+      /** Absent when the year had no Catalog to change (#496). */
+      changes?: CatalogChanges;
+    }
   | {
       kind: "refused";
       reason: CatalogImportRefusal | undefined;
@@ -119,11 +128,12 @@ function sendCrawl<Kind extends string>(
     () => post(request),
     {
       refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
-      served: ({ summary, warnings }) => {
+      served: ({ summary, warnings, changes }) => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
+        if (changes !== undefined && !Array.isArray(changes)) return undefined;
         return warnings.some((warning) => warning.kind === "academic-year-mismatch")
           ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
-          : { kind, offerings: summary.offerings, groups: summary.groups, warnings };
+          : { kind, offerings: summary.offerings, groups: summary.groups, warnings, ...(changes ? { changes } : {}) };
       },
     },
   );

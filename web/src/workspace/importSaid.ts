@@ -9,6 +9,7 @@ import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
 import type {
+  CatalogChanges,
   CatalogImport,
   CatalogImportRefusal,
   CatalogImportWarning,
@@ -166,19 +167,65 @@ export function importWarningsSaid(language: Language, imported: Imported): stri
 
 type AnyMeeting = Extract<CatalogImportWarning, { meeting: unknown }>["meeting"];
 
-const meetingSaid = (language: Language, { semester, day, start, end }: AnyMeeting): string =>
-  `${t(language, SEMESTER_STRING[semester])}, ${t(language, day)} ${ltr(`${start}–${end}`)}`;
+const hoursSaid = (language: Language, { day, start, end }: AnyMeeting): string => `${t(language, day)} ${ltr(`${start}–${end}`)}`;
+
+const meetingSaid = (language: Language, meeting: AnyMeeting): string =>
+  `${t(language, SEMESTER_STRING[meeting.semester])}, ${hoursSaid(language, meeting)}`;
+
+const listSaid = (language: Language, said: string[]): string =>
+  new Intl.ListFormat(language, { type: "conjunction" }).format(said);
+
+const semestersSaid = (language: Language, semesters: AnyMeeting["semester"][]): string =>
+  listSaid(language, semesters.map((semester) => t(language, SEMESTER_STRING[semester])));
+
+/** One Course an import changes, and a sentence for each of its Groups that is removed, moved or added. */
+export type CourseChanges = { courseNumber: string; name: string; groups: string[] };
+
+/** The Courses an import changes, those that lose or move a Group first: a new one costs nobody a Pick. */
+export function courseChanges(language: Language, changes: CatalogChanges): CourseChanges[] {
+  const loses = ({ removed, moved }: CatalogChanges[number]): boolean => removed.length + moved.length > 0;
+  const courses = new Map<string, CourseChanges>();
+  for (const change of [...changes.filter(loses), ...changes.filter((change) => !loses(change))]) {
+    const { courseNumber, nameHebrew, nameEnglish } = change;
+    const name = localized(language, { he: nameHebrew, en: nameEnglish }) ?? "";
+    const course = courses.get(courseNumber) ?? { courseNumber, name, groups: [] };
+    course.groups.push(...groupChangesSaid(language, change));
+    courses.set(courseNumber, course);
+  }
+  return [...courses.values()];
+}
+
+function groupChangesSaid(language: Language, { semesters, added, removed, moved }: CatalogChanges[number]): string[] {
+  const group = ({ number, lessonType }: { number: string; lessonType: string }) => ({
+    group: number,
+    lesson: lessonTypeName(lessonType, language),
+    semesters: semestersSaid(language, semesters),
+  });
+  // a Year-long Group can meet at other times in each Semester, so only there is each time's Semester said
+  const times = (meetings: AnyMeeting[]): string =>
+    meetings.length === 0
+      ? t(language, "importChangeNoMeetings")
+      : listSaid(language, meetings.map((meeting) => (semesters.length > 1 ? meetingSaid : hoursSaid)(language, meeting)));
+  return [
+    ...removed.map((one) => t(language, "importChangeRemoved", { ...group(one), times: times(one.meetings) })),
+    ...moved.map((one) => t(language, "importChangeMoved", { ...group(one), before: times(one.before), after: times(one.after) })),
+    ...added.map((one) => t(language, "importChangeAdded", { ...group(one), times: times(one.meetings) })),
+  ];
+}
+
+/** How many Groups an import adds, removes and moves, in one sentence. */
+export function changesCounted(language: Language, changes: CatalogChanges): string {
+  if (changes.length === 0) return t(language, "importChangesNone");
+  const count = (of: "added" | "removed" | "moved"): number => changes.reduce((sum, change) => sum + change[of].length, 0);
+  return t(language, "importChangesCounted", { added: count("added"), removed: count("removed"), moved: count("moved") });
+}
 
 export function catalogWarningSaid(language: Language, warning: CatalogImportWarning | StoredCatalogWarning): string {
   const values: Record<string, string> = {};
   if ("courseNumber" in warning) values.course = ltr(warning.courseNumber);
   if ("group" in warning) values.group = warning.group;
   if ("lessonType" in warning) values.lesson = lessonTypeName(warning.lessonType, language);
-  if ("semesters" in warning) {
-    values.semesters = new Intl.ListFormat(language, { type: "conjunction" }).format(
-      warning.semesters.map((semester) => t(language, SEMESTER_STRING[semester])),
-    );
-  }
+  if ("semesters" in warning) values.semesters = semestersSaid(language, warning.semesters);
   if ("cell" in warning) values.cell = ltr(warning.cell);
   if ("code" in warning) values.code = ltr(warning.code);
   if ("key" in warning) values.key = ltr(warning.key);

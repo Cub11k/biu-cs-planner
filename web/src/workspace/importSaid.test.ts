@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LANGUAGES, t } from "../i18n/strings.ts";
-import type { CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
-import { catalogWarningSaid, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
+import type { CatalogChanges, CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
+import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
 
 const MEETING = { semester: "fall", day: "monday", start: "10:00", end: "12:00" } as const;
 const GROUP = { courseNumber: "89-110", semesters: ["fall"], group: "01", lessonType: "הרצאה" } as const;
@@ -76,6 +76,39 @@ it("names what a Warning is about", () => {
   for (const part of ["89-110", "01", "Lecture", "Semester A"]) expect(superseded).toContain(part);
   expect(requirementsWarningSaid("en", { kind: "duplicate-id", namespace: "pool", id: "core", at: "pools[3]", first: "pools[0]" }))
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
+});
+
+it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
+  const change = { semesters: ["fall"], added: [], removed: [], moved: [], offeringRemoved: false } satisfies Partial<CatalogChanges[number]>;
+  const later = { ...MEETING, day: "tuesday" } as const;
+  const lecture = { number: "01", lessonType: "הרצאה" };
+  const changes: CatalogChanges = [
+    { ...change, courseNumber: "89-200", nameHebrew: "חדש", added: [{ ...lecture, meetings: [] }] },
+    { ...change, courseNumber: "89-110", nameHebrew: "מבוא", nameEnglish: "Intro", moved: [{ ...lecture, before: [MEETING], after: [later] }] },
+    {
+      ...change,
+      courseNumber: "89-110",
+      nameHebrew: "מבוא",
+      nameEnglish: "Intro",
+      semesters: ["fall", "spring"],
+      removed: [{ ...lecture, number: "02", meetings: [MEETING, { ...MEETING, semester: "spring" }] }],
+    },
+  ];
+  const plain = (said: string): string => said.replace(/[\u2066-\u2069]/g, "");
+
+  const courses = courseChanges("en", changes);
+  expect(courses.map(({ courseNumber, name }) => [courseNumber, name])).toEqual([["89-110", "Intro"], ["89-200", "חדש"]]);
+  expect(courses.flatMap(({ groups }) => groups.map(plain))).toEqual([
+    "Moved: group 01 (Lecture; Semester A): was Monday 10:00–12:00, now Tuesday 10:00–12:00",
+    "Removed: group 02 (Lecture; Semester A and Semester B): Semester A, Monday 10:00–12:00 and Semester B, Monday 10:00–12:00",
+    "Added: group 01 (Lecture; Semester A): no meetings",
+  ]);
+  expect(changesCounted("en", changes)).toBe("Groups added: 1. Removed: 1. Moved to other times: 1.");
+  for (const language of LANGUAGES) {
+    expect(changesCounted(language, changes)).not.toMatch(/[{}]/);
+    for (const said of courseChanges(language, changes).flatMap(({ groups }) => groups)) expect(said).not.toMatch(/[{}]/);
+    expect(changesCounted(language, [])).toBe(t(language, "importChangesNone"));
+  }
 });
 
 it("says an import refused for a stored Catalog of another year was not made, and why", () => {

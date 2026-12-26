@@ -11,11 +11,12 @@ import {
   requirementsName,
   statedYear,
   takenBy,
+  type CatalogChanges,
   type Held,
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
-import { importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
+import { changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen's Catalogs and Requirements Files: what the Workspace holds, and a file from
@@ -76,6 +77,8 @@ export function CatalogImport({
   const yearId = useId();
 
   const noticed = preview === undefined ? 0 : importWarningsSaid(language, preview.said).length;
+
+  const changes = preview?.said.answer.kind === "previewed" ? preview.said.answer.changes : undefined;
 
   const forget = (): void => {
     asked.current += 1;
@@ -209,6 +212,7 @@ export function CatalogImport({
           {preview === undefined ? null : (
             <>
               <span data-import-preview>{importSaid(language, preview.said, true)}</span>
+              {changes === undefined ? null : <span data-import-changed> {changesCounted(language, changes)}</span>}
               {noticed === 0 ? null : (
                 <span className="sr-only"> {t(language, "workspaceCatalogPreviewWarnings", { count: noticed })}</span>
               )}
@@ -217,6 +221,7 @@ export function CatalogImport({
         </p>
         {preview === undefined ? null : (
           <div className="basis-full empty:hidden">
+            {changes === undefined || changes.length === 0 ? null : <ChangedCourses language={language} changes={changes} />}
             <ImportWarnings language={language} heading="workspaceCatalogPreviewWarnings" imported={preview.said} />
           </div>
         )}
@@ -365,6 +370,47 @@ function ImportSection({
         <ImportWarnings language={language} heading="workspaceImportWarnings" imported={imported} />
       )}
     </section>
+  );
+}
+
+/** How many changed Courses are listed before the rest is folded away. */
+const CHANGED_IN_FULL = 10;
+
+/** The Groups an import would add, remove and move, by Course (#496). */
+function ChangedCourses({ language, changes }: { language: Language; changes: CatalogChanges }): React.JSX.Element {
+  const headingId = useId();
+  const courses = courseChanges(language, changes);
+  const listed = (some: typeof courses): React.JSX.Element => (
+    <ul className="space-y-1.5">
+      {some.map(({ courseNumber, name, groups }) => (
+        <li key={courseNumber} data-changed-course={courseNumber}>
+          <bdi>{courseNumber}</bdi> <bdi>{name}</bdi>
+          <ul className="list-disc ps-5 text-ink-soft">
+            {groups.map((said, index) => (
+              <li key={index}>{said}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+  const rest = courses.slice(CHANGED_IN_FULL);
+  return (
+    <div className="mt-3">
+      <h3 id={headingId} className="font-semibold">
+        {t(language, "importChangesHeading", { count: courses.length })}
+      </h3>
+      {/* scrolls as the Warnings do, so Import stays near however much changes */}
+      <div data-import-changes role="group" aria-labelledby={headingId} tabIndex={0} className="mt-1 max-h-60 overflow-auto">
+        {listed(courses.slice(0, CHANGED_IN_FULL))}
+        {rest.length === 0 ? null : (
+          <details className="mt-1.5">
+            <summary className="cursor-pointer">{t(language, "importChangesRest", { count: rest.length })}</summary>
+            {listed(rest)}
+          </details>
+        )}
+      </div>
+    </div>
   );
 }
 

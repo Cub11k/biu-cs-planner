@@ -519,6 +519,39 @@ it.each(["en", "he"] as const)("says what a chosen crawl would leave before anyt
   expect(document.activeElement).toBe(catalogs.querySelector("h2"));
 });
 
+it.each(["en", "he"] as const)("lists what a newer crawl changes by Course, the long rest of it folded away, in %s", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const meetings = [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }];
+  const changes = Array.from({ length: 12 }, (_, at) => ({
+    courseNumber: `89-1${String(at).padStart(2, "0")}`,
+    nameHebrew: "קורס מומצא",
+    semesters: ["fall"],
+    added: [{ number: "01", lessonType: "הרצאה", meetings }],
+    removed: [],
+    moved: [],
+    offeringRemoved: false,
+  }));
+  importAnswer = json({ summary: { offerings: 2027, groups: 7, meetings: 0, exams: 0 }, warnings: [], changes });
+  await choose(mounted, "catalogs", jsonFile("part.json", { rows: [] }));
+  await previews(mounted, "2026-27", 2027, language);
+
+  const catalogs = section(mounted, "catalogs");
+  // heard with the preview, and not only drawn under it
+  expect(catalogs.querySelector("[aria-live] [data-import-changed]")!.textContent).toContain(
+    t(language, "importChangesCounted", { added: 12, removed: 0, moved: 0 }),
+  );
+  const seen = (): number => [...catalogs.querySelectorAll("[data-changed-course]")].filter((course) => course.checkVisibility()).length;
+  expect(seen()).toBe(10);
+  const rest = catalogs.querySelector<HTMLElement>("[data-import-changes] summary")!;
+  expect(rest.textContent).toBe(t(language, "importChangesRest", { count: 2 }));
+  rest.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => {
+    if (seen() !== 12) throw new Error("the rest was not opened");
+  });
+  expect(imports()).toEqual([]);
+});
+
 it("previews again for another year, drops an answer that comes late, and imports the crawl and year previewed", async () => {
   const mounted = mount({ today: new Date(2026, 11, 24) });
   let answerLate = (): void => {};

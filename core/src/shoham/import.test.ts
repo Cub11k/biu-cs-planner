@@ -1441,6 +1441,7 @@ it("reports the Groups a part adds, removes and moves, per Offering", () => {
   expect(changes).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [
         {
@@ -1475,6 +1476,7 @@ it("reports every Offering a first import brings as added", () => {
   expect(changes).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [
         {

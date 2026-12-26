@@ -136,9 +136,17 @@ it("previews what an import would leave, merged into the Catalog that is there, 
   expect(preview).toEqual({
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
     warnings: [{ kind: "provenance-missing" }],
+    changes: [expect.objectContaining({ courseNumber: "89-110", added: [expect.objectContaining({ number: "01" })] })],
   });
   expect(workspace.written()).toHaveLength(written);
   expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
+});
+
+it("says no changes of a year's first Catalog, where every Group would be one", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).not.toHaveProperty("changes");
+  await importCrawl(workspace, CRAWL, { academicYear: 2027 });
+  expect(await previewCrawl(workspace, CRAWL, { academicYear: 2027 })).toMatchObject({ changes: [] });
 });
 
 it("imports into the Catalog as it stands then, not as it stood at the preview, and counts what is really there", async () => {

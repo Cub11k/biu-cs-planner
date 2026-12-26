@@ -55,7 +55,11 @@ async function answerCrawl(c: Context, workspace: Workspace, use: typeof importC
       409,
     );
   }
-  return c.json({ summary: result.summary, warnings: result.warnings });
+  return c.json({
+    summary: result.summary,
+    warnings: result.warnings,
+    ...(result.changes ? { changes: result.changes } : {}),
+  });
 }
 
 /**
@@ -75,7 +79,8 @@ export function catalogRoutes(workspace: Workspace) {
     })
 
     /**
-     * What an import of this Raw Crawl would leave in the year's Catalog, and nothing written (#478).
+     * What an import of this Raw Crawl would leave in the year's Catalog, with the Groups added, removed
+     * and moved when the year already has one (#496), and nothing written (#478).
      * A path of its own rather than a flag on the import, so a request that gets it wrong writes nothing.
      */
     .post("/api/catalog/:year/preview", capped, (c) => answerCrawl(c, workspace, previewCrawl))
