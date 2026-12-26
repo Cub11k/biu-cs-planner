@@ -330,7 +330,7 @@ export function ProgressScreen({
         </button>
       </p>
       {!changing ? null : whatIf === undefined ? (
-        <div id={panelId} data-change-panel className="mt-3 grid grid-cols-1 gap-3.5 rounded-xl border border-rule bg-paper p-4">
+        <div id={panelId} data-change-panel className="mt-3 grid gap-3.5 rounded-xl border border-rule bg-paper p-4">
           <ProgramsPanel
             language={language}
             programs={chosen}
@@ -360,7 +360,7 @@ export function ProgressScreen({
           id={panelId}
           data-what-if
           aria-label={t(language, "progressWhatIfHeading")}
-          className="mt-3 grid grid-cols-1 gap-3.5 rounded-xl border-2 border-dashed border-ink-soft bg-paper p-4"
+          className="mt-3 grid gap-3.5 rounded-xl border-2 border-dashed border-ink-soft bg-paper p-4"
         >
           <p>
             <span className="font-semibold">{t(language, "progressWhatIfHeading")}</span> {t(language, "progressWhatIfNote")}
