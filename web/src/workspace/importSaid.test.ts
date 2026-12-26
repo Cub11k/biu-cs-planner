@@ -84,6 +84,7 @@ it("says a Course's Groups removed, moved and added, by Course, those that lose 
   const lecture = { number: "01", lessonType: "הרצאה" };
   const changes: CatalogChanges = [
     { ...change, courseNumber: "89-200", nameHebrew: "חדש", added: [{ ...lecture, meetings: [] }] },
+    { ...change, courseNumber: "89-201", nameHebrew: "חדש", semesters: [], added: [{ ...lecture, meetings: [] }] },
     { ...change, courseNumber: "89-110", nameHebrew: "מבוא", nameEnglish: "Intro", moved: [{ ...lecture, before: [MEETING], after: [later] }] },
     {
       ...change,
@@ -100,14 +101,15 @@ it("says a Course's Groups removed, moved and added, by Course, those that lose 
   const plain = (said: string): string => said.replace(/[\u2066-\u2069]/g, "");
 
   const courses = courseChanges("en", changes);
-  expect(courses.map(({ courseNumber, name }) => [courseNumber, name])).toEqual([["89-110", "Intro"], ["89-200", "חדש"]]);
+  expect(courses.map(({ courseNumber, name }) => [courseNumber, name])).toEqual([["89-110", "Intro"], ["89-200", "חדש"], ["89-201", "חדש"]]);
   expect(courses.flatMap(({ groups }) => groups.map(plain))).toEqual([
     "Moved: group 01 (Lecture; Semester A): was Monday 10:00–12:00, now Tuesday 10:00–12:00",
     "Removed: group 02 (Lecture; Semester A and Semester B): Monday 10:00–12:00",
     "Removed: group 03 (Lecture; Semester A and Semester B): Semester A, Monday 10:00–12:00 and Semester B, Tuesday 10:00–12:00",
     "Added: group 01 (Lecture; Semester A): no meetings",
+    "Added: group 01 (Lecture; semester not known): no meetings",
   ]);
-  expect(changesCounted("en", changes)).toBe("Groups added: 1. Removed: 2. Moved to other times: 1.");
+  expect(changesCounted("en", changes)).toBe("Groups added: 2. Removed: 2. Moved to other times: 1.");
   for (const language of LANGUAGES) {
     expect(changesCounted(language, changes)).not.toMatch(/[{}]/);
     for (const said of courseChanges(language, changes).flatMap(({ groups }) => groups)) expect(said).not.toMatch(/[{}]/);

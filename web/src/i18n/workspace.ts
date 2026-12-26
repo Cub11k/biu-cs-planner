@@ -108,6 +108,8 @@ export const workspaceEnglish = {
   importChangeRemoved: "Removed: group {group} ({lesson}; {semesters}): {times}",
   importChangeMoved: "Moved: group {group} ({lesson}; {semesters}): was {before}, now {after}",
   importChangeNoMeetings: "no meetings",
+  /** The Offering of a row whose Semester cell could not be read. */
+  importChangeNoSemester: "semester not known",
 
   /** Each is said by the preview too, before anything is written (#478), so none says the import is done. */
   importWarnUnknown: "Something was noticed that this version of the page has no words for.",
@@ -293,6 +295,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importChangeRemoved: "מוסרת: קבוצה {group} ({lesson}; {semesters}): {times}",
   importChangeMoved: "עוברת: קבוצה {group} ({lesson}; {semesters}): הייתה {before}, עכשיו {after}",
   importChangeNoMeetings: "ללא מפגשים",
+  importChangeNoSemester: "סמסטר לא ידוע",
 
   importWarnUnknown: "עלה משהו שלגרסה הזו של הדף אין מילים בשבילו.",
   importWarnHoursDoNotDivide: "{course}, קבוצה {group}: השעות אינן תואמות את הימים, ולכן ייתכן שחלק מהמפגשים חסרים.",

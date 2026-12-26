@@ -1717,15 +1717,18 @@ it("merges the parts chosen together into one result, and compares it with the C
   expect(warnings).toEqual([]);
 });
 
-it("keeps the Warnings of every part, and one for a Group the result does not hold", () => {
-  const { warnings } = importRawCrawls(
-    [crawledOn("09-13", { rows: [row(), row({ group: "02" })] }), crawledOn("12-23", { rows: [row()] }), { rows: [row({ code: "89112" })] }],
-    inYear,
-  );
-  expect(warnings.map((w) => [w.kind, "group" in w ? w.group : undefined])).toEqual([
+it("keeps the Warnings of every part, and one for a Group the Catalog held and the result does not", () => {
+  const into = importRawCrawl(crawledOn("01-01", { rows: [row(), row({ group: "02" })] }), inYear).catalog;
+  // Group 03 is only ever in the older of the two, so nothing the student had is removed with it
+  const older = crawledOn("09-13", { rows: [row(), row({ group: "03" })] });
+  const parts = [older, crawledOn("12-23", { rows: [row()] }), { rows: [row({ code: "89112" })] }];
+  const told = (warnings: ReturnType<typeof importRawCrawls>["warnings"]) => warnings.map((w) => [w.kind, "group" in w ? w.group : undefined]);
+
+  expect(told(importRawCrawls(parts, { ...inYear, into }).warnings)).toEqual([
     ["provenance-missing", undefined],
     ["group-superseded", "02"],
   ]);
+  expect(told(importRawCrawls(parts, inYear).warnings)).toEqual([["provenance-missing", undefined]]);
 });
 
 it("merges the newest crawl last, and one with no rows after those with them, however they were chosen", () => {
@@ -1739,6 +1742,22 @@ it("merges the newest crawl last, and one with no rows after those with them, ho
     expect(offering!.groups[0]!.meetings).toMatchObject([{ day: "tuesday" }]);
     expect(offering!.exams).toMatchObject({ known: true });
   }
+});
+
+it("keeps the Exams of a newer crawl over those of an older part with no rows, which fills in only the rest", () => {
+  const exam = (date: string) => ({ terms: [{ type: "מועד א", date, hour: "09:00" }] });
+  const december = crawledOn("12-23", {
+    rows: [row(), row({ code: "89112" })],
+    details: { "89110|סמסטר א'": exam("08/02/2027") },
+  });
+  const old = { details: { "89110|סמסטר א'": exam("01/02/2027"), "89112|סמסטר א'": exam("03/02/2027") } };
+  const dates = (part: Parameters<typeof importRawCrawl>[0]) =>
+    importRawCrawls([part, december], inYear).catalog.offerings.map((o) => o.exams.sittings.map((sitting) => sitting.date));
+
+  expect(dates(old)).toEqual([["2027-02-08"], ["2027-02-03"]]);
+  expect(dates(crawledOn("09-13", old))).toEqual([["2027-02-08"], ["2027-02-03"]]);
+  // a newer part with no rows is still the later word
+  expect(dates(crawledOn("12-24", old))).toEqual([["2027-02-01"], ["2027-02-03"]]);
 });
 
 it("leaves the Catalog of another year as it is, and says so once for all the parts", () => {

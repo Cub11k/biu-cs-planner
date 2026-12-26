@@ -452,8 +452,8 @@ export function importRawCrawl(
 /**
  * Several parts of one Academic Year as one import (ADR-0010): merged one after another, by
  * `importRawCrawl`, into one result. The changes compare the Catalog before the first part with the
- * one after the last, so a Group one part takes out and a later one brings back is no change, and
- * no Warning says it is gone.
+ * one after the last, so a Group one part takes out and a later one brings back is no change. Nor is
+ * one an earlier part brought and a later one took out, and no Warning says the import removes either.
  */
 export function importRawCrawls(
   crawls: readonly RawCrawl[],
@@ -470,14 +470,15 @@ export function importRawCrawls(
     warnings.push(...merged.warnings);
   }
 
-  const held = (gone: Extract<Warning, { kind: "group-superseded" }>): boolean =>
-    merged.catalog.offerings
+  const changes = offeringChanges(options.into?.offerings ?? [], merged.catalog.offerings);
+  const removed = (gone: Extract<Warning, { kind: "group-superseded" }>): boolean =>
+    changes
       .find((o) => offeringKey(o.courseNumber, o.semesters) === offeringKey(gone.courseNumber, gone.semesters))
-      ?.groups.some((g) => g.number === gone.group && g.lessonType === gone.lessonType) ?? false;
+      ?.removed.some((g) => g.number === gone.group && g.lessonType === gone.lessonType) ?? false;
   return {
     ...merged,
-    warnings: warnings.filter((warning) => warning.kind !== "group-superseded" || !held(warning)),
-    changes: offeringChanges(options.into?.offerings ?? [], merged.catalog.offerings),
+    warnings: warnings.filter((warning) => warning.kind !== "group-superseded" || removed(warning)),
+    changes,
   };
 }
 
@@ -485,11 +486,31 @@ export function importRawCrawls(
  * The order parts chosen together are merged in, whatever order they were chosen in: the newest
  * crawl last, because the later part wins, and one that does not say when it was made before those
  * that do, as older crawls do not. Parts with no rows go after those with rows, because their details
- * are left out where the Catalog does not hold the Offering yet.
+ * are left out where the Catalog does not hold the Offering yet; what a newer crawl with rows says of
+ * an Offering's Exams still wins, so an older part's details of that Offering are not merged at all.
  */
 function inMergeOrder(crawls: readonly RawCrawl[]): RawCrawl[] {
-  const carriesNoRows = (crawl: RawCrawl): number => (crawl.rows?.length ? 0 : 1);
   const crawledAt = (crawl: RawCrawl): number =>
     Date.parse((provenanceFromMeta(crawl.meta) ?? crawl.provenance)?.crawledAt ?? "") || 0;
-  return [...crawls].sort((a, b) => carriesNoRows(a) - carriesNoRows(b) || crawledAt(a) - crawledAt(b));
+  const byDate = [...crawls].sort((a, b) => crawledAt(a) - crawledAt(b));
+  const withRows = byDate.filter((crawl) => crawl.rows?.length);
+
+  const offeringOf = (key: string): string => {
+    const parsed = parseDetailKey(key);
+    return parsed ? offeringKey(parsed.courseNumber, parsed.semesters) : key;
+  };
+  const withoutRows = byDate
+    .filter((crawl) => !crawl.rows?.length)
+    .map((crawl) => {
+      const settled = new Set(
+        withRows
+          .filter((other) => crawledAt(other) > crawledAt(crawl))
+          .flatMap((newer) => Object.entries(newer.details ?? {}))
+          .filter(([, detail]) => parseExams(detail).exams.length > 0)
+          .map(([key]) => offeringOf(key)),
+      );
+      const details = Object.entries(crawl.details ?? {}).filter(([key]) => !settled.has(offeringOf(key)));
+      return { ...crawl, details: Object.fromEntries(details) };
+    });
+  return [...withRows, ...withoutRows];
 }

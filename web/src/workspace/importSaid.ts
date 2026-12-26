@@ -222,7 +222,7 @@ function groupChangesSaid(language: Language, { semesters, added, removed, moved
   const group = ({ number, lessonType }: { number: string; lessonType: string }) => ({
     group: number,
     lesson: lessonTypeName(lessonType, language),
-    semesters: semestersSaid(language, semesters),
+    semesters: semesters.length === 0 ? t(language, "importChangeNoSemester") : semestersSaid(language, semesters),
   });
   const times = (meetings: AnyMeeting[]): string => {
     if (meetings.length === 0) return t(language, "importChangeNoMeetings");
