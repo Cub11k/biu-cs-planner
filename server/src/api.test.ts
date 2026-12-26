@@ -42,12 +42,12 @@ const CRAWL = {
       code: "89110",
       name: "מבוא למדעי המחשב",
       group: "01",
-      teachers: "פרופ' נועה אגמון",
+      teachers: "פרופ' אלמונית בדויה",
       kind: "הרצאה",
       semester: "סמסטר א'",
       day: "ג'",
       hours: "15:00 - 18:00",
-      lid: "808655",
+      lid: "900101",
     },
   ],
   details: {},
@@ -295,7 +295,7 @@ it("carries a crawl's sections and meta through the schema, not just its rows", 
 
   const imported = await post("/api/catalog/2027/import", {
     ...CRAWL,
-    sections: { "808655": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" } },
+    sections: { "900101": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" } },
     meta: { scraped_at: "2026-09-13T13:53:03.017Z", label: "2027-cs", reported_total: 513 },
   });
   expect(imported.status).toBe(200);

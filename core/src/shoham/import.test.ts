@@ -21,7 +21,7 @@ function row(overrides: Partial<Parameters<typeof importRawCrawl>[0]["rows"] ext
     code: "89110",
     name: "מבוא למדעי המחשב",
     group: "01",
-    teachers: "פרופ' נועה אגמון",
+    teachers: "פרופ' אלמונית בדויה",
     kind: "הרצאה",
     semester: "סמסטר א'",
     day: "ג'",
@@ -54,7 +54,7 @@ it("imports a timed lecture row as one Offering with one Group and one Meeting",
         {
           number: "01",
           lessonType: "הרצאה",
-          lecturers: ["פרופ' נועה אגמון"],
+          lecturers: ["פרופ' אלמונית בדויה"],
           meetings: [{ semester: "fall", day: "tuesday", start: "15:00", end: "18:00" }],
         },
       ],
@@ -235,12 +235,12 @@ it("holds one Group per number and Lesson Type, so one number in two types stays
 
 it("moves a Group whose repeated row moved it, and re-staffs one that changed lecturers", () => {
   const first = importRawCrawl(
-    { rows: [row({ day: "ג'", hours: "15:00 - 18:00", teachers: "פרופ' נועה אגמון" })] },
+    { rows: [row({ day: "ג'", hours: "15:00 - 18:00", teachers: "פרופ' אלמונית בדויה" })] },
     { academicYear: YEAR_2027 },
   ).catalog;
 
   const { catalog } = importRawCrawl(
-    { rows: [row({ day: "ד'", hours: "10:00 - 13:00", teachers: "ד\"ר יהודית גל-עזר" })] },
+    { rows: [row({ day: "ד'", hours: "10:00 - 13:00", teachers: "ד\"ר פלונית אי-שם" })] },
     { academicYear: YEAR_2027, into: first },
   );
 
@@ -248,7 +248,7 @@ it("moves a Group whose repeated row moved it, and re-staffs one that changed le
   expect(group.meetings).toEqual([
     { semester: "fall", day: "wednesday", start: "10:00", end: "13:00" },
   ]);
-  expect(group.lecturers).toEqual(['ד"ר יהודית גל-עזר']);
+  expect(group.lecturers).toEqual(['ד"ר פלונית אי-שם']);
   // the Catalog merged into is left untouched, as every other merge leaves it (ADR-0010)
   expect(first.offerings[0]!.groups[0]!.meetings).toEqual([
     { semester: "fall", day: "tuesday", start: "15:00", end: "18:00" },
@@ -260,15 +260,15 @@ it("keeps weekly hours already known when a repeated row carries none", () => {
   // not undo what an earlier part settled, or credits would come and go with each import.
   const first = importRawCrawl(
     {
-      rows: [row({ group: "01", kind: "הרצאה", lid: "808655" })],
-      sections: { "808655": { points: "3.00", code: "89110-01" } },
+      rows: [row({ group: "01", kind: "הרצאה", lid: "900101" })],
+      sections: { "900101": { points: "3.00", code: "89110-01" } },
     },
     { academicYear: YEAR_2027 },
   ).catalog;
   expect(first.offerings[0]!.credits).toEqual({ known: true, total: 3 });
 
   const { catalog } = importRawCrawl(
-    { rows: [row({ group: "01", kind: "הרצאה", lid: "808655" })] },
+    { rows: [row({ group: "01", kind: "הרצאה", lid: "900101" })] },
     { academicYear: YEAR_2027, into: first },
   );
 
@@ -365,7 +365,7 @@ it("warns on an hours cell that is not one range, naming the cell, and makes no 
   // No Meeting, so nothing for `meeting-occupies-no-time` to misdiagnose -- and the Offering,
   // the Group and its lecturers still import, as every domain check must let them.
   expect(catalog.offerings[0]!.groups[0]!.meetings).toEqual([]);
-  expect(catalog.offerings[0]!.groups[0]!.lecturers).toEqual(["פרופ' נועה אגמון"]);
+  expect(catalog.offerings[0]!.groups[0]!.lecturers).toEqual(["פרופ' אלמונית בדויה"]);
 });
 
 it("reports a three-field hours cell of a Group whose hours divide evenly, and keeps the Meeting the Group's other line reads", () => {
@@ -852,12 +852,12 @@ it("takes a Group's weekly hours from the detail record keyed by its own lid", (
   const { catalog, warnings } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "822335" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "900111" }),
       ],
       sections: {
-        "808655": { points: "3.00", code: "89110-01" },
-        "822335": { points: "2.00", code: "89110-03" },
+        "900101": { points: "3.00", code: "89110-01" },
+        "900111": { points: "2.00", code: "89110-03" },
       },
     },
     { academicYear: YEAR_2027 },
@@ -877,9 +877,9 @@ it("lets a per-Group record's hours win over the figure a sampled record gave", 
   // per-Group record names its Group outright. Where they disagree, the one that knows wins.
   const { catalog } = importRawCrawl(
     {
-      rows: [row({ group: "01", lid: "808655" })],
+      rows: [row({ group: "01", lid: "900101" })],
       details: { "89110|סמסטר א'": { points: "4.00", code: "89110-01", terms: [] } },
-      sections: { "808655": { points: "3.00", code: "89110-01" } },
+      sections: { "900101": { points: "3.00", code: "89110-01" } },
     },
     { academicYear: YEAR_2027 },
   );
@@ -890,15 +890,15 @@ it("lets a per-Group record's hours win over the figure a sampled record gave", 
 it("warns about a detail record whose lid matches no Group, rather than dropping it", () => {
   // A Group carries no lid of its own, so a part of records alone has nothing to match on.
   // ADR-0010 allows such a part to arrive, and it must say it recorded nothing.
-  const first = importRawCrawl({ rows: [row({ lid: "808655" })] }, { academicYear: YEAR_2027 })
+  const first = importRawCrawl({ rows: [row({ lid: "900101" })] }, { academicYear: YEAR_2027 })
     .catalog;
 
   const { catalog, warnings } = importRawCrawl(
-    { sections: { "808655": { points: "3.00", code: "89110-01" } } },
+    { sections: { "900101": { points: "3.00", code: "89110-01" } } },
     { academicYear: YEAR_2027, into: first },
   );
 
-  expect(exceptProvenance(warnings)).toEqual([{ kind: "detail-without-group", lid: "808655" }]);
+  expect(exceptProvenance(warnings)).toEqual([{ kind: "detail-without-group", lid: "900101" }]);
   expect(catalog.offerings[0]!.groups[0]!.weeklyHours).toBeUndefined();
 });
 
@@ -907,12 +907,12 @@ it("takes an Offering's English name from its per-Group records, and leaves it o
   const { catalog } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", lid: "822335" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", lid: "900111" }),
       ],
       sections: {
-        "808655": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" },
-        "822335": { points: "2.00", code: "89110-03", name_en: "Intro to Computers" },
+        "900101": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" },
+        "900111": { points: "2.00", code: "89110-03", name_en: "Intro to Computers" },
       },
     },
     { academicYear: YEAR_2027 },
@@ -930,8 +930,8 @@ it("takes an Offering's English name from its per-Group records, and leaves it o
 it("treats a blank English name as absent rather than storing an empty one", () => {
   const { catalog } = importRawCrawl(
     {
-      rows: [row({ lid: "808655" })],
-      sections: { "808655": { points: "3.00", code: "89110-01", name_en: "  " } },
+      rows: [row({ lid: "900101" })],
+      sections: { "900101": { points: "3.00", code: "89110-01", name_en: "  " } },
     },
     { academicYear: YEAR_2027 },
   );
@@ -1003,15 +1003,15 @@ it("warns when two rows claim one lid, instead of letting one Group lose its rec
   const { catalog, warnings } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", lid: "808655" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", lid: "900101" }),
       ],
-      sections: { "808655": { points: "2.00", code: "89110-03" } },
+      sections: { "900101": { points: "2.00", code: "89110-03" } },
     },
     { academicYear: YEAR_2027 },
   );
 
-  expect(exceptProvenance(warnings)).toEqual([{ kind: "lid-not-unique", lid: "808655" }]);
+  expect(exceptProvenance(warnings)).toEqual([{ kind: "lid-not-unique", lid: "900101" }]);
   // the later row keeps the lid, so its Group is the one the record reaches
   expect(catalog.offerings[0]!.groups.map((g) => [g.number, g.weeklyHours])).toEqual([
     ["01", undefined],

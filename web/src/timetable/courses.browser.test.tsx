@@ -29,7 +29,7 @@ const course = (index: number, day = DAYS[index % 5]!): Offering => ({
     {
       number: "01",
       lessonType: "הרצאה",
-      lecturers: ["ד״ר כהן"],
+      lecturers: ["ד״ר בדויה"],
       meetings: [{ semester: "fall", day, start: "10:00", end: "12:00" }],
     },
     {
@@ -131,7 +131,7 @@ it("lists a Course's Groups by Lesson Type, each with its time, who teaches it a
   expect([...panel.querySelectorAll("h3")].map((heading) => heading.textContent)).toEqual(["Lecture", "Tirgul"]);
   const [lecture, tirgul] = [...panel.querySelectorAll<HTMLElement>("[data-group]")];
   expect(lecture!.textContent).toContain("Sunday 10:00–12:00");
-  expect(lecture!.textContent).toContain("ד״ר כהן");
+  expect(lecture!.textContent).toContain("ד״ר בדויה");
   expect(lecture!.querySelector("[data-clashes-with]")!.textContent).toContain("A Course With a Rather Long Name 0");
   expect(tirgul!.querySelector("[data-clashes-with]")).toBeNull();
 
