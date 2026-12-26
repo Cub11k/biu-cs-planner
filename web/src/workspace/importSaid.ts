@@ -224,11 +224,13 @@ function groupChangesSaid(language: Language, { semesters, added, removed, moved
     lesson: lessonTypeName(lessonType, language),
     semesters: semestersSaid(language, semesters),
   });
-  // a Year-long Group can meet at other times in each Semester, so only there is each time's Semester said
-  const times = (meetings: AnyMeeting[]): string =>
-    meetings.length === 0
-      ? t(language, "importChangeNoMeetings")
-      : listSaid(language, meetings.map((meeting) => (semesters.length > 1 ? meetingSaid : hoursSaid)(language, meeting)));
+  const times = (meetings: AnyMeeting[]): string => {
+    if (meetings.length === 0) return t(language, "importChangeNoMeetings");
+    const hours = [...new Set(meetings.map((meeting) => hoursSaid(language, meeting)))];
+    // a Year-long Group says the Semester of each time only when it does not meet alike in both
+    const alike = hours.length * semesters.length === meetings.length;
+    return listSaid(language, alike ? hours : meetings.map((meeting) => meetingSaid(language, meeting)));
+  };
   return [
     ...removed.map((one) => t(language, "importChangeRemoved", { ...group(one), times: times(one.meetings) })),
     ...moved.map((one) => t(language, "importChangeMoved", { ...group(one), before: times(one.before), after: times(one.after) })),

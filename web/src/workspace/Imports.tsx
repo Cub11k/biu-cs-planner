@@ -410,7 +410,7 @@ function ChangedCourses({ language, changes }: { language: Language; changes: Ca
         {t(language, "importChangesHeading", { count: courses.length })}
       </h3>
       {/* scrolls as the Warnings do, so Import stays near however much changes */}
-      <div data-import-changes role="group" aria-labelledby={headingId} tabIndex={0} className="mt-1 max-h-60 overflow-auto">
+      <div data-import-changes role="group" aria-labelledby={headingId} tabIndex={0} className="mt-1 max-h-96 overflow-auto">
         {listed(courses.slice(0, CHANGED_IN_FULL))}
         {rest.length === 0 ? null : (
           <details className="mt-1.5">
