@@ -92,6 +92,8 @@ export const progressEnglish = {
   progressDoneNoTotal: "{done} credits done",
   progressAhead: "{planned} more are planned or registered. {left} are still to choose.",
   progressAheadNoTotal: "{planned} more are planned or registered. This program's file gives no total for the degree.",
+  /** When the degree's total names a Pool (#489): which Courses the credits above are of. */
+  progressCreditsPool: "Counted here: {pool} only.",
   progressStillToChoose: "Still to choose",
   progressIfPlanHolds: "On track if your Plan holds",
   progressAllDone: "Done",
@@ -203,6 +205,7 @@ export const progressHebrew: Record<keyof typeof progressEnglish, string> = {
   progressDoneNoTotal: "{done} נ״ז הושלמו",
   progressAhead: "עוד {planned} מתוכננות או רשומות. {left} עדיין לבחירה.",
   progressAheadNoTotal: "עוד {planned} מתוכננות או רשומות. קובץ תוכנית הלימודים אינו מציין סך כולל לתואר.",
+  progressCreditsPool: "נספרים כאן רק: {pool}.",
   progressStillToChoose: "עדיין לבחירה",
   progressIfPlanHolds: "יושלם אם התוכנית תתממש",
   progressAllDone: "הושלם",

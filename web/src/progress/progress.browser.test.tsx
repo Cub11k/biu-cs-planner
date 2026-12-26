@@ -62,6 +62,8 @@ let introUnnamed: boolean;
 let sameNames: boolean;
 /** The credits each Program's file asks for, in order; one with none is left out (#483). */
 let degreeCredits: (number | undefined)[];
+/** While set, the degree's total names this Pool and counts these credits (#489). */
+let degreePool: object | undefined;
 /** While set, the file has a Requirement of three Courses: one done, one not chosen, one planned. */
 let nested: boolean;
 /** While set, the Attempt of 89-110 was made under its old number. */
@@ -188,6 +190,7 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
           status: { completed: "partial", projected: ticked ? "satisfied" : "partial" },
           totalCredits: { completed: 5, projected: 11 },
           ...(degreeCredits[index] === undefined ? {} : { degreeCredits: degreeCredits[index] }),
+          ...(degreePool === undefined ? {} : { degreePool }),
           warnings: [{ kind: "course-unknown", courseNumber: "10-001" }],
         },
         pins,
@@ -249,6 +252,7 @@ beforeEach(() => {
   introUnnamed = false;
   sameNames = false;
   degreeCredits = [];
+  degreePool = undefined;
   nested = false;
   renumbered = false;
   ROOT.lang = "en";
@@ -479,6 +483,27 @@ it("draws one bar per Program of a double major, never one for both, and none fo
   expect(math.querySelector("[data-credits-bar]")).toBeNull();
   expect(math.querySelector("[data-credits]")!.textContent).toBe(t("en", "progressDoneNoTotal", { done: 5 }));
   expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAheadNoTotal", { planned: 6 }));
+});
+
+it.each([
+  ["en", "Department courses"],
+  ["he", "קורסי המחלקה"],
+] as const)("draws the bar from the Pool the degree's total names, and says which Courses those are, in %s", async (language, said) => {
+  degreeCredits = [20];
+  degreePool = {
+    id: "department",
+    name: { he: "קורסי המחלקה", en: "Department courses" },
+    credits: { completed: 4, projected: 9 },
+  };
+  const mounted = await mount(language);
+  await served(mounted);
+
+  // every Course together is 5 done and 6 planned, which nothing here says
+  expect(mounted.querySelector("[data-credits]")!.textContent).toBe(t(language, "progressDone", { done: 4, total: 20 }));
+  expect(shares(mounted)).toEqual(["20%", "25%"]);
+  expect(mounted.querySelector("[data-credits-pool]")!.textContent!.trim()).toBe(
+    t(language, "progressCreditsPool", { pool: isolated(said) }),
+  );
 });
 
 it("opens a Requirement to what is inside it, in the file's order, with what is left said", async () => {

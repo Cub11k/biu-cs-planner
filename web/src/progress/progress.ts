@@ -241,13 +241,16 @@ export const STANDINGS = ["missing", "planned", "done"] as const satisfies reado
 export const standingOf = (node: Pick<EvaluatedRequirement, "completed" | "projected">): Standing =>
   node.completed.status === "satisfied" ? "done" : node.projected.status === "satisfied" ? "planned" : "missing";
 
-/** A Program's credits: done, what the Plan would add, and what the whole degree asks for when its file says. */
+/**
+ * A Program's credits: done, what the Plan would add, and what the degree asks for when its file says.
+ * When the degree's total names a Pool, all three are of that Pool's Courses alone (#489).
+ */
 export function creditsOf({ progress }: EvaluatedProgram): {
   done: number;
   planned: number;
   degree?: { needed: number; left: number };
 } {
-  const { completed, projected } = progress.totalCredits;
+  const { completed, projected } = progress.degreePool?.credits ?? progress.totalCredits;
   const needed = progress.degreeCredits;
   return {
     done: completed,

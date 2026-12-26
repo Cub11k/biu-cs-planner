@@ -1,5 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
-import { localized, type Names } from "./names.ts";
+import { isolated, localized, type Names } from "./names.ts";
 import {
   countedAs,
   creditsOf,
@@ -140,6 +140,7 @@ export function ProgramView({
 }): React.JSX.Element {
   const { done, planned, degree } = creditsOf(program);
   const file = program.requirementsFile;
+  const pool = program.progress.degreePool;
   const completed = new Set(everyNode(program.progress.requirements).flatMap((node) => node.completed.courses));
   const Sub = Heading === "h1" ? "h2" : "h3";
   const isPinned = (course: string): boolean =>
@@ -392,6 +393,12 @@ export function ProgramView({
         {degree === undefined
           ? t(language, "progressAheadNoTotal", { planned })
           : t(language, "progressAhead", { planned, left: degree.left })}
+        {pool === undefined ? null : (
+          <span data-credits-pool>
+            {" "}
+            {t(language, "progressCreditsPool", { pool: isolated(localized(language, pool.name) ?? pool.id) })}
+          </span>
+        )}
       </p>
       {degree === undefined ? null : (
         <div data-credits-bar>

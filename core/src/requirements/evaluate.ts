@@ -90,10 +90,13 @@ export interface Progress {
    */
   totalCredits: Lenses<number>;
   /**
-   * The credits the whole degree asks for (#483): the `min` of the top-level `total` that names no
-   * Pool, the largest when a Track adds one of its own. Absent when the file has none.
+   * The credits the degree asks for (#483): the `min` of the top-level `total` that names no Pool,
+   * the largest when a Track adds one of its own. With none, the `min` of the one that names a Pool
+   * (#489). Absent when the file has neither, or several that name a Pool and none that does not.
    */
   degreeCredits?: number;
+  /** The Pool that total names, when it names one, and the credits it counts: only its Courses'. */
+  degreePool?: { id: string; name?: LocalizedText; credits: Lenses<number> };
   warnings: ProgressWarning[];
 }
 
@@ -222,6 +225,33 @@ function courseWarnings(
   return warnings;
 }
 
+/** Which top-level `total` is the degree's, as `Progress.degreeCredits` says, and what it counts. */
+function degreeTotal(
+  program: CompiledProgram,
+  outcomes: Lenses<NodeOutcome[]>,
+): Pick<Progress, "degreeCredits" | "degreePool"> {
+  const totals = program.nodes[0]!.children.flatMap((index) => {
+    const requirement = program.nodes[index]!.requirement;
+    return requirement?.kind === "total" ? [{ index, min: requirement.min, pool: requirement.pool }] : [];
+  });
+  const whole = totals.filter(({ pool }) => pool === undefined);
+  if (whole.length > 0) return { degreeCredits: Math.max(...whole.map(({ min }) => min)) };
+  const [only, ...others] = totals;
+  if (only?.pool === undefined || others.length > 0) return {};
+  const name = program.file.pools.find(({ id }) => id === only.pool)?.name;
+  return {
+    degreeCredits: only.min,
+    degreePool: {
+      id: only.pool,
+      ...(name === undefined ? {} : { name }),
+      credits: {
+        completed: outcomes.completed[only.index]!.counted,
+        projected: outcomes.projected[only.index]!.counted,
+      },
+    },
+  };
+}
+
 /**
  * Evaluates a Program for one student. Every node of the tree comes back with both lenses:
  * `completed` counts passed, exempt and credited Attempts under the file's policies, and
@@ -261,13 +291,8 @@ export function evaluateProgress(input: ProgressInput): Progress {
     totalCredits[lens] = counted.reduce((sum, course) => sum + (program.credits(course) ?? 0), 0);
   }
 
-  const degreeTotals = program.nodes[0]!.children.flatMap((index) => {
-    const requirement = program.nodes[index]!.requirement;
-    return requirement?.kind === "total" && requirement.pool === undefined ? [requirement.min] : [];
-  });
-
   return {
-    ...(degreeTotals.length === 0 ? {} : { degreeCredits: Math.max(...degreeTotals) }),
+    ...degreeTotal(program, outcomes),
     requirements: program.nodes[0]!.children.map((index) =>
       evaluatedTree(program, outcomes, ticked, index),
     ),

@@ -242,6 +242,15 @@ it("says what a degree still asks for, never below nothing, and leaves it out wh
   expect(credits(40, 60)).toEqual({ done: 40, planned: 20 });
 });
 
+it("takes the credits from the Pool the degree's total names, never from every Course (#489)", () => {
+  const progress = {
+    totalCredits: { completed: 60, projected: 90 },
+    degreeCredits: 100,
+    degreePool: { id: "department", credits: { completed: 40, projected: 55 } },
+  };
+  expect(creditsOf({ progress } as unknown as EvaluatedProgram)).toEqual({ done: 40, planned: 15, degree: { needed: 100, left: 45 } });
+});
+
 it("finds the Courses no Requirement counts, by the number they count under and past a total (#483)", () => {
   const node = (kind: string, completed: string[], projected: string[], children: unknown[] = []) => ({
     id: kind,
