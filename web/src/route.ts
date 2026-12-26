@@ -56,11 +56,15 @@ export function useLocationPath(browser?: LocationBrowser): [string, (path: stri
   return [path, go];
 }
 
+/** The landing screen's path. That screen need not stand first in the navigation (#488). */
+const LANDING_PATH = "/";
+
 /**
- * Which of the screens a path opens: the one whose path it is, and the first — the landing
- * screen — for any other path, so an old bookmark or a mistyped address still lands somewhere
+ * Which of the screens a path opens: the one whose path it is, and the landing screen — the first,
+ * when none is at `/` — for any other path, so an old bookmark or a mistyped address still lands somewhere
  * rather than on nothing. The URL is left as it is: rewriting it is not this function's to do.
  */
 export function screenFor<T extends { path: string }>(screens: readonly T[], path: string): T | undefined {
-  return screens.find((screen) => screen.path === path) ?? screens[0];
+  const at = (wanted: string): T | undefined => screens.find((screen) => screen.path === wanted);
+  return at(path) ?? at(LANDING_PATH) ?? screens[0];
 }

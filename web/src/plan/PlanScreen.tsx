@@ -6,11 +6,10 @@ import { LANGUAGES, t, type Language, type StringKey } from "../i18n/strings.ts"
 import { localized, namesFor, type Names } from "../progress/names.ts";
 import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { columnCredits, gradeOf, planYears, retakeSemester } from "./columns.ts";
+import { columnCredits, gradeOf, planYears, retakeSemester, type PlanYear } from "./columns.ts";
 import {
   addAttempt,
   fetchChoices,
-  fetchCourses,
   fetchPlan,
   moveAttempt,
   planFromSuggestedLayout,
@@ -31,7 +30,7 @@ import {
   type StateWarning,
   type Status,
 } from "./plan.ts";
-import { useRead } from "./useRead.ts";
+import { readCourses, useRead } from "./useRead.ts";
 
 /**
  * The Plan screen (#292, #482, `docs/design.md` "Screens"): the student's Attempts laid out across
@@ -225,12 +224,21 @@ function assumingSaid(language: Language, assumes: readonly string[]): string {
 }
 
 /** One Warning as it is read: its sentence, and what it assumes, folded when that is long (#474). */
-function WarningSaid({ language, words }: { language: Language; words: WarningWords }): React.JSX.Element {
+function WarningSaid({
+  language,
+  words,
+  opens,
+}: {
+  language: Language;
+  words: WarningWords;
+  /** Whether a fold can be opened here; it is said folded where it cannot. */
+  opens: boolean;
+}): React.JSX.Element {
   const { said, assumes } = words;
   return (
     <>
       {said}
-      {assumes.length === 0 ? null : assumes.length <= ASSUMED_IN_FULL ? (
+      {assumes.length === 0 ? null : !opens || assumes.length <= ASSUMED_IN_FULL ? (
         ` ${assumingSaid(language, assumes)}`
       ) : (
         <details data-warning-assumes>
@@ -242,9 +250,222 @@ function WarningSaid({ language, words }: { language: Language; words: WarningWo
   );
 }
 
-const readPlan = (): Promise<PlanResult> => fetchPlan(api);
-const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
-const readCourses = (): Promise<CourseFacts[] | undefined> => fetchCourses(api);
+/** A served Plan, worked out into what the columns draw: for the Plan screen, and for its pane on the Overview (#488). */
+export type PlanShown = {
+  served: Extract<PlanResult, { kind: "served" }>;
+  cohort: Choices["cohort"] | undefined;
+  names: Names;
+  courses: ReadonlyMap<string, CourseFacts>;
+  years: PlanYear[];
+  /** Every column, in order. */
+  semesters: SemesterAt[];
+  onCard: (id: string) => WarningWords[];
+  onColumn: (at: SemesterAt) => WarningWords[];
+  /**
+   * What has nowhere else to be drawn: a Program's Warnings, and one about an Attempt or a Semester
+   * no column shows — a deadline at the end of a Semester past the last column — so none is lost.
+   */
+  above: WarningWords[];
+};
+
+export function planShown({
+  language,
+  served,
+  courses,
+  cohort,
+  today,
+  extraYears = 0,
+}: {
+  language: Language;
+  served: PlanShown["served"];
+  courses: readonly CourseFacts[];
+  cohort: PlanShown["cohort"];
+  today: Date;
+  extraYears?: number;
+}): PlanShown {
+  const { attempts } = served;
+  const names = namesFor(language, courses, served.programNames);
+  const byId = new Map(attempts.map((attempt) => [attempt.id, attempt]));
+  const warnings: AnyWarning[] = [...served.attemptWarnings, ...served.planWarnings];
+  const said = (which: (target: AnyWarning["target"]) => boolean): WarningWords[] =>
+    warnings.filter(({ target }) => which(target)).map((warning) => warningWords(language, warning, byId, names));
+  const years = planYears({ cohort, attempts, thisYear: academicYearOf(today), extraYears });
+  const semesters = years.flatMap(({ academicYear, semesters }) => semesters.map((semester) => ({ academicYear, semester })));
+  const shownKeys = new Set(semesters.map(keyOf));
+  return {
+    served,
+    cohort,
+    names,
+    courses: new Map(courses.map((course) => [course.courseNumber, course])),
+    years,
+    semesters,
+    onCard: (id) => said((target) => target.kind === "attempt" && target.id === id),
+    onColumn: (at) => said((target) => target.kind === "semester" && keyOf(target) === keyOf(at)),
+    above: said(
+      (target) =>
+        target.kind === "program" ||
+        (target.kind === "attempt" && !byId.has(target.id)) ||
+        (target.kind === "semester" && !shownKeys.has(keyOf(target))),
+    ),
+  };
+}
+
+/** The Warnings about no one card or column, above them all. */
+export function PlanWarnings({ language, shown, opens = true }: { language: Language; shown: PlanShown; opens?: boolean }): React.JSX.Element {
+  const { served, above } = shown;
+  return (
+    <ul data-plan-warnings className={`mb-3 space-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
+      {served.programWarnings.some((warning) => warning.kind === "requirements-unlisted") ? (
+        <li data-plan-unlisted>{t(language, "planWarnUnlisted")}</li>
+      ) : null}
+      {served.stateWarnings
+        .filter((warning: StateWarning) => STATE_WARNING_STRING.has(warning.kind))
+        .map((warning, index) => (
+          <li key={`state:${index}`}>
+            {t(language, STATE_WARNING_STRING.get(warning.kind)!, {
+              at: typeof (warning as { at?: unknown }).at === "string" ? (warning as { at: string }).at : "",
+            })}
+          </li>
+        ))}
+      {above.map((words, index) => (
+        <li key={`plan:${index}`}>
+          <WarningSaid language={language} words={words} opens={opens} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** That no Cohort is chosen, and that the Plan has no Course yet. */
+export function PlanEmpty({ language, shown: { cohort, served } }: { language: Language; shown: PlanShown }): React.JSX.Element {
+  return (
+    <>
+      {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+      {served.attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
+    </>
+  );
+}
+
+/** What a card draws of its Attempt. */
+type FaceProps = {
+  language: Language;
+  attempt: Attempt;
+  course: CourseFacts | undefined;
+  /** Its number and name together. */
+  name: string;
+  warnings: readonly WarningWords[];
+};
+
+/**
+ * The Plan's columns: the Semesters by Academic Year, and a card per Attempt in its own. What edits
+ * them is handed in; without it they are drawn and hold no control (#488).
+ */
+export function PlanYears({
+  language,
+  shown,
+  heading: Heading = "h2",
+  className,
+  summers,
+  onMove,
+  card,
+  foot,
+}: {
+  language: Language;
+  shown: PlanShown;
+  /** An Academic Year's; its Semesters' are the next one down. */
+  heading?: "h2" | "h3";
+  /** How the Academic Years stand beside one another. */
+  className: string;
+  /** The empty Summers the student opened, and opening one; without it an empty Summer is left out. */
+  summers?: { open: ReadonlySet<number>; onToggle: (academicYear: number) => void };
+  /** A card was dropped on a column. */
+  onMove?: (id: string, to: SemesterAt) => void;
+  /** One Attempt's card; `atEnd` is of the second of two columns. */
+  card?: (attempt: Attempt, face: FaceProps, atEnd: boolean) => React.ReactNode;
+  /** At the foot of a column. */
+  foot?: (at: SemesterAt, atEnd: boolean) => React.ReactNode;
+}): React.JSX.Element {
+  const { served, names, courses, years, onCard, onColumn } = shown;
+  const { attempts } = served;
+  return (
+    <div className={`grid items-start gap-4 ${className}`}>
+      {years.map(({ academicYear, semesters }) => {
+        const summer: SemesterAt = { academicYear, semester: "summer" };
+        // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
+        const collapsible =
+          !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) && onColumn(summer).length === 0;
+        const summerOpen = summers?.open.has(academicYear) === true;
+        return (
+          <section
+            key={academicYear}
+            data-year={academicYear}
+            aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
+          >
+            <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
+              <Heading className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</Heading>
+              {!collapsible || summers === undefined ? null : (
+                <button
+                  type="button"
+                  data-summer-toggle={academicYear}
+                  aria-expanded={summerOpen}
+                  aria-label={t(language, summerOpen ? "planSummerHideOf" : "planSummerShowOf", {
+                    semester: semesterSaid(language, summer),
+                  })}
+                  onClick={() => summers.onToggle(academicYear)}
+                  className={`text-sm ${LINK}`}
+                >
+                  {t(language, summerOpen ? "planSummerHide" : "planSummerShow")}
+                </button>
+              )}
+            </div>
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {semesters
+                .filter((semester) => semester !== "summer" || !collapsible || summerOpen)
+                .map((semester, index) => {
+                  const at = { academicYear, semester };
+                  // what opens in the second of two columns grows back over the first, so it stays on screen
+                  const atEnd = index % 2 === 1;
+                  return (
+                    <Column
+                      key={semester}
+                      language={language}
+                      at={at}
+                      heading={Heading === "h2" ? "h3" : "h4"}
+                      total={columnCredits(served.semesterCredits, at)}
+                      warnings={onColumn(at)}
+                      onDrop={onMove && ((id) => onMove(id, at))}
+                    >
+                      {attempts
+                        .filter((attempt) => keyOf(attempt) === keyOf(at))
+                        .map((attempt) => {
+                          const { id, courseNumber } = attempt;
+                          const face: FaceProps = {
+                            language,
+                            attempt,
+                            course: courses.get(courseNumber),
+                            name: names.course(courseNumber),
+                            warnings: onCard(id),
+                          };
+                          return (
+                            <article key={id} data-attempt={id} data-status={attempt.status} aria-label={face.name} className="relative">
+                              {card === undefined ? <CardFace {...face} /> : card(attempt, face, atEnd)}
+                            </article>
+                          );
+                        })}
+                      {foot?.(at, atEnd)}
+                    </Column>
+                  );
+                })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+export const readPlan = (): Promise<PlanResult> => fetchPlan(api);
+export const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
 
 export function PlanScreen({
   language,
@@ -271,7 +492,6 @@ export function PlanScreen({
   // the first Program until the student picks another, and again if the one picked is gone
   const layoutFrom = layoutProgram !== undefined && programs.includes(layoutProgram) ? layoutProgram : programs[0];
   const courseList = useRead(changes, readCourses, []);
-  const courses = new Map(courseList.map((course) => [course.courseNumber, course]));
 
   /** That the last edit did nothing, kept as its key so a language switch re-says it; retired by the next act or a step. */
   const [refused, setRefused] = useState<StringKey | undefined>(undefined);
@@ -358,41 +578,13 @@ export function PlanScreen({
   };
 
   const served = plan.kind === "served" ? plan : undefined;
-  const attempts = served?.attempts ?? [];
-  const names = namesFor(language, courseList, served?.programNames ?? []);
-  const byId = new Map(attempts.map((attempt) => [attempt.id, attempt]));
-  const warnings: AnyWarning[] = served === undefined ? [] : [...served.attemptWarnings, ...served.planWarnings];
-  const onCard = (id: string) => warnings.filter((warning) => warning.target.kind === "attempt" && warning.target.id === id);
-  const onColumn = (at: SemesterAt) =>
-    warnings.filter(
-      (warning) =>
-        warning.target.kind === "semester" &&
-        warning.target.academicYear === at.academicYear &&
-        warning.target.semester === at.semester,
-    );
-
-  const years = planYears({ cohort, attempts, thisYear: academicYearOf(today), extraYears });
-  const shown: SemesterAt[] = years.flatMap(({ academicYear, semesters }) =>
-    semesters.map((semester) => ({ academicYear, semester })),
-  );
-  const shownKeys = new Set(shown.map(keyOf));
-  /**
-   * What has nowhere else to be drawn: a Program's Warnings, and one about an Attempt or a Semester
-   * no column shows — a deadline at the end of a Semester past the last column — so none is lost.
-   */
-  const above = warnings.filter(
-    (warning) =>
-      warning.target.kind === "program" ||
-      (warning.target.kind === "attempt" && !byId.has(warning.target.id)) ||
-      (warning.target.kind === "semester" && !shownKeys.has(keyOf(warning.target))),
-  );
+  const shown = served && planShown({ language, served, courses: courseList, cohort, today, extraYears });
   const move = (id: string, to: SemesterAt): void => {
-    const attempt = byId.get(id);
+    const attempt = served?.attempts.find((held) => held.id === id);
     if (attempt === undefined || keyOf(attempt) === keyOf(to)) return;
     send((basedOn) => moveAttempt(api, id, to, basedOn));
   };
 
-  const wordsOf = (warning: AnyWarning): WarningWords => warningWords(language, warning, byId, names);
   /** Shuts what is open, and gives the focus back to what opened it. */
   const close = (): void => {
     document.querySelector<HTMLElement>(`[data-plan-opens="${CSS.escape(open ?? "")}"]`)?.focus();
@@ -457,7 +649,7 @@ export function PlanScreen({
         <div data-plan-strip className={`mb-3 flex flex-wrap gap-x-4 gap-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
           {editing.kept > 0 && served !== undefined && <span data-plan-stale>{t(language, "readStale")}</span>}
           {refused === undefined ? null : <span data-plan-refused>{t(language, refused)}</span>}
-          {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={names} />}
+          {summary === undefined ? null : <SummarySaid language={language} summary={summary} names={shown?.names ?? namesFor(language, courseList, [])} />}
           {notices}
         </div>
       </div>
@@ -468,156 +660,84 @@ export function PlanScreen({
           {plan.kind === "refused" && <WorkspaceLink language={language} />}
         </div>
       )}
-      {served !== undefined && (
+      {shown !== undefined && (
         <>
-          <ul data-plan-warnings className={`mb-3 space-y-1 rounded-lg px-3.5 py-2.5 text-sm empty:hidden ${NOTE}`}>
-            {served.programWarnings.some((warning) => warning.kind === "requirements-unlisted") ? (
-              <li data-plan-unlisted>{t(language, "planWarnUnlisted")}</li>
-            ) : null}
-            {served.stateWarnings
-              .filter((warning: StateWarning) => STATE_WARNING_STRING.has(warning.kind))
-              .map((warning, index) => (
-                <li key={`state:${index}`}>
-                  {t(language, STATE_WARNING_STRING.get(warning.kind)!, {
-                    at: typeof (warning as { at?: unknown }).at === "string" ? (warning as { at: string }).at : "",
-                  })}
-                </li>
-              ))}
-            {above.map((warning, index) => (
-              <li key={`plan:${index}`}>
-                <WarningSaid language={language} words={wordsOf(warning)} />
-              </li>
-            ))}
-          </ul>
-          {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
-          {attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
+          <PlanWarnings language={language} shown={shown} />
+          <PlanEmpty language={language} shown={shown} />
 
-          <div className="grid items-start gap-4 min-[1100px]:grid-cols-3">
-            {years.map(({ academicYear, semesters }) => {
-              const summer: SemesterAt = { academicYear, semester: "summer" };
-              // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
-              const collapsible =
-                !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) && onColumn(summer).length === 0;
-              const summerOpen = openSummers.has(academicYear);
+          <PlanYears
+            language={language}
+            shown={shown}
+            className="min-[1100px]:grid-cols-3"
+            summers={{
+              open: openSummers,
+              onToggle: (academicYear) => {
+                const next = new Set(openSummers);
+                if (!next.delete(academicYear)) next.add(academicYear);
+                setOpenSummers(next);
+              },
+            }}
+            onMove={move}
+            card={(attempt, face, atEnd) => (
+              <Card
+                {...face}
+                open={open === attempt.id}
+                atEnd={atEnd}
+                onToggle={() => toggle(attempt.id)}
+                onClose={close}
+                semesters={shown.semesters}
+                disabled={sending}
+                onStatus={(status) => send((basedOn) => updateAttempt(api, attempt.id, { status }, basedOn))}
+                onGrade={(grade) => send((basedOn) => updateAttempt(api, attempt.id, { grade }, basedOn))}
+                onNotAGrade={acted}
+                onMove={(to) => move(attempt.id, to)}
+                onRetake={() =>
+                  send((basedOn) =>
+                    addAttempt(
+                      api,
+                      { courseNumber: attempt.courseNumber, ...retakeSemester(attempt), status: "planned" },
+                      basedOn,
+                    ),
+                  )
+                }
+                onRemove={() => send((basedOn) => removeAttempt(api, attempt.id, basedOn), done(attempt.id))}
+              />
+            )}
+            foot={(at, atEnd) => {
+              const adding = addAt(at);
+              const label = t(language, "planAddCourseTo", { semester: semesterSaid(language, at) });
               return (
-                <section
-                  key={academicYear}
-                  data-year={academicYear}
-                  aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
-                >
-                  <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
-                    <h2 className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</h2>
-                    {!collapsible ? null : (
-                      <button
-                        type="button"
-                        data-summer-toggle={academicYear}
-                        aria-expanded={summerOpen}
-                        aria-label={t(language, summerOpen ? "planSummerHideOf" : "planSummerShowOf", {
-                          semester: semesterSaid(language, summer),
-                        })}
-                        onClick={() => {
-                          const next = new Set(openSummers);
-                          if (!next.delete(academicYear)) next.add(academicYear);
-                          setOpenSummers(next);
-                        }}
-                        className={`text-sm ${LINK}`}
-                      >
-                        {t(language, summerOpen ? "planSummerHide" : "planSummerShow")}
-                      </button>
-                    )}
-                  </div>
-                  <div className="grid gap-2.5 md:grid-cols-2">
-                    {semesters
-                      .filter((semester) => semester !== "summer" || !collapsible || summerOpen)
-                      .map((semester, index) => {
-                        const at = { academicYear, semester };
-                        const adding = addAt(at);
-                        // what opens in the second of two columns grows back over the first, so it stays on screen
-                        const atEnd = index % 2 === 1;
-                        return (
-                          <Column
-                            key={semester}
-                            language={language}
-                            at={at}
-                            total={columnCredits(served.semesterCredits, at)}
-                            warnings={onColumn(at).map(wordsOf)}
-                            onDrop={(id) => move(id, at)}
-                          >
-                            {attempts
-                              .filter((attempt) => keyOf(attempt) === keyOf(at))
-                              .map((attempt) => (
-                                <Card
-                                  key={attempt.id}
-                                  language={language}
-                                  attempt={attempt}
-                                  course={courses.get(attempt.courseNumber)}
-                                  name={names.course(attempt.courseNumber)}
-                                  warnings={onCard(attempt.id).map(wordsOf)}
-                                  open={open === attempt.id}
-                                  atEnd={atEnd}
-                                  onToggle={() => toggle(attempt.id)}
-                                  onClose={close}
-                                  semesters={shown}
-                                  disabled={sending}
-                                  onStatus={(status) => send((basedOn) => updateAttempt(api, attempt.id, { status }, basedOn))}
-                                  onGrade={(grade) => send((basedOn) => updateAttempt(api, attempt.id, { grade }, basedOn))}
-                                  onNotAGrade={acted}
-                                  onMove={(to) => move(attempt.id, to)}
-                                  onRetake={() =>
-                                    send((basedOn) =>
-                                      addAttempt(
-                                        api,
-                                        { courseNumber: attempt.courseNumber, ...retakeSemester(attempt), status: "planned" },
-                                        basedOn,
-                                      ),
-                                    )
-                                  }
-                                  onRemove={() =>
-                                    send((basedOn) => removeAttempt(api, attempt.id, basedOn), done(attempt.id))
-                                  }
-                                />
-                              ))}
-                            <div className="relative">
-                              <button
-                                type="button"
-                                data-plan-opens={adding}
-                                aria-expanded={open === adding}
-                                aria-label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
-                                onClick={() => toggle(adding)}
-                                className="w-full rounded-lg p-2 text-start text-ink-soft hover:bg-hint aria-expanded:bg-hint"
-                              >
-                                {t(language, "planAddCourse")}
-                              </button>
-                              {open === adding && (
-                                <Popover
-                                  language={language}
-                                  label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
-                                  atEnd={atEnd}
-                                  onClose={close}
-                                >
-                                  <AddCourse
-                                    language={language}
-                                    label={t(language, "planAddCourseTo", { semester: semesterSaid(language, at) })}
-                                    courses={courseList}
-                                    disabled={sending}
-                                    onAdd={(courseNumber) =>
-                                      send(
-                                        (basedOn) => addAttempt(api, { courseNumber, ...at, status: "planned" }, basedOn),
-                                        done(adding),
-                                      )
-                                    }
-                                  />
-                                </Popover>
-                              )}
-                            </div>
-                          </Column>
-                        );
-                      })}
-                  </div>
-                </section>
+                <div className="relative">
+                  <button
+                    type="button"
+                    data-plan-opens={adding}
+                    aria-expanded={open === adding}
+                    aria-label={label}
+                    onClick={() => toggle(adding)}
+                    className="w-full rounded-lg p-2 text-start text-ink-soft hover:bg-hint aria-expanded:bg-hint"
+                  >
+                    {t(language, "planAddCourse")}
+                  </button>
+                  {open === adding && (
+                    <Popover language={language} label={label} atEnd={atEnd} onClose={close}>
+                      <AddCourse
+                        language={language}
+                        label={label}
+                        courses={courseList}
+                        disabled={sending}
+                        onAdd={(courseNumber) =>
+                          send(
+                            (basedOn) => addAttempt(api, { courseNumber, ...at, status: "planned" }, basedOn),
+                            done(adding),
+                          )
+                        }
+                      />
+                    </Popover>
+                  )}
+                </div>
               );
-            })}
-          </div>
+            }}
+          />
           <button
             type="button"
             data-plan-add-year
@@ -633,7 +753,7 @@ export function PlanScreen({
 }
 
 /** What is said where the columns would be, while there are none. */
-function unreadSaid(language: Language, plan: Exclude<PlanState, { kind: "served" }>, tokenHeld: boolean): string {
+export function unreadSaid(language: Language, plan: Exclude<PlanState, { kind: "served" }>, tokenHeld: boolean): string {
   switch (plan.kind) {
     case "loading":
       return t(language, "planLoading");
@@ -695,6 +815,7 @@ const addAt = (at: SemesterAt): string => `add:${keyOf(at)}`;
 function Column({
   language,
   at,
+  heading: Heading,
   total,
   warnings,
   onDrop,
@@ -702,10 +823,12 @@ function Column({
 }: {
   language: Language;
   at: SemesterAt;
+  heading: "h3" | "h4";
   /** What the column adds up to, as the Plan answer serves it. */
   total: { credits: number; unknown: number };
   warnings: readonly WarningWords[];
-  onDrop: (id: string) => void;
+  /** Without it nothing can be dropped here, and the column is no stop for the focus either. */
+  onDrop: ((id: string) => void) | undefined;
   children: React.ReactNode;
 }): React.JSX.Element {
   const [over, setOver] = useState(false);
@@ -714,10 +837,10 @@ function Column({
     <section
       data-semester={keyOf(at)}
       // where focus goes when the card it was on is removed
-      tabIndex={-1}
+      tabIndex={onDrop && -1}
       aria-label={semesterSaid(language, at)}
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes(DRAGGED)) return;
+        if (onDrop === undefined || !event.dataTransfer.types.includes(DRAGGED)) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = "move";
         setOver(true);
@@ -726,14 +849,14 @@ function Column({
       onDrop={(event) => {
         setOver(false);
         const id = event.dataTransfer.getData(DRAGGED);
-        if (id === "") return;
+        if (id === "" || onDrop === undefined) return;
         event.preventDefault();
         onDrop(id);
       }}
       className={`min-w-0 rounded-lg border bg-paper p-1.5 text-sm ${over ? "border-ink" : "border-rule"}`}
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5 text-ink-soft">
-        <h3 className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</h3>
+        <Heading className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</Heading>
         <span data-column-credits>
           {t(language, "planColumnCredits", { credits })}
           {unknown === 0 ? "" : `${t(language, "planColumnJoin")}${t(language, "planColumnUnknown", { count: unknown })}`}
@@ -743,7 +866,7 @@ function Column({
         <ul data-column-warnings className={`mx-1 mb-1 space-y-1 rounded-lg px-2.5 py-2 ${NOTE}`}>
           {warnings.map((words, index) => (
             <li key={index}>
-              <WarningSaid language={language} words={words} />
+              <WarningSaid language={language} words={words} opens={onDrop !== undefined} />
             </li>
           ))}
         </ul>
@@ -828,28 +951,67 @@ function Popover({
 }
 
 /**
- * One Attempt (#482): its Course, and its grade, its status or its Warning mark when it has one.
- * Pressing it opens its editor. A mark stands for the status by hue, so the word is always there for
- * a screen reader, and shown unless the card says as much without it: planned, or passed with a grade.
+ * What a card shows of an Attempt (#482): its Course, and its grade, its status or its Warning mark
+ * when it has one. A mark stands for the status by hue, so the word is always there for a screen
+ * reader, and shown unless the card says as much without it: planned, or passed with a grade.
  */
+function CardFace({ language, attempt, course, warnings }: FaceProps): React.JSX.Element {
+  const title = localized(language, course?.name);
+  const plain = attempt.status === "planned" || (attempt.status === "passed" && attempt.grade !== undefined);
+  return (
+    // the padding is in here because Firefox drags a button by its content alone
+    <span data-card-face className="flex items-baseline gap-2 p-2 leading-tight">
+      <span
+        aria-hidden
+        data-status-mark
+        title={t(language, STATUS_STRING[attempt.status])}
+        className={`size-2.5 shrink-0 rounded-full border-2 ${STATUS_MARK[attempt.status]}`}
+      />
+      <span className="min-w-0 flex-1 wrap-anywhere">
+        {title === undefined ? <bdi>{attempt.courseNumber}</bdi> : <span data-course-name>{title}</span>}
+        {warnings.length === 0 ? null : (
+          <>
+            {" "}
+            <span
+              role="img"
+              data-card-warned
+              aria-label={t(language, "planCardWarned", {
+                warnings: warnings
+                  .map(({ said, assumes }) => (assumes.length === 0 ? said : `${said} ${assumingSaid(language, assumes)}`))
+                  .join(" "),
+              })}
+              className={`inline-block rounded-full px-2 text-xs leading-5 font-semibold ${NOTE}`}
+            >
+              !
+            </span>
+          </>
+        )}
+        <span data-status-badge className={plain ? "sr-only" : "block text-xs text-ink-soft"}>
+          {t(language, STATUS_STRING[attempt.status])}
+        </span>
+      </span>
+      {attempt.grade === undefined ? null : (
+        <span data-card-grade className="text-ink-soft">
+          {gradeSaid(language, attempt.grade)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** One Attempt's card on the Plan screen (#482): pressing it opens its editor, and it drags. */
 function Card({
+  open,
+  atEnd,
+  onToggle,
+  onClose,
   language,
   attempt,
   course,
   name,
   warnings,
-  open,
-  atEnd,
-  onToggle,
-  onClose,
   ...edits
-}: {
-  language: Language;
-  attempt: Attempt;
-  course: CourseFacts | undefined;
-  /** Its number and name together. */
-  name: string;
-  warnings: readonly WarningWords[];
+}: FaceProps & {
   open: boolean;
   atEnd: boolean;
   onToggle: () => void;
@@ -860,10 +1022,8 @@ function Card({
   const held = gradeSaid(language, attempt.grade);
   const [grade, setGrade] = useState(held);
   useEffect(() => setGrade(held), [held]);
-  const title = localized(language, course?.name);
-  const plain = attempt.status === "planned" || (attempt.status === "passed" && attempt.grade !== undefined);
   return (
-    <article data-attempt={attempt.id} data-status={attempt.status} aria-label={name} className="relative">
+    <>
       <button
         type="button"
         data-plan-opens={attempt.id}
@@ -876,49 +1036,11 @@ function Card({
         onClick={onToggle}
         className="block w-full rounded-lg text-start hover:bg-hint aria-expanded:bg-hint"
       >
-        {/* the padding is in here because Firefox drags a button by its content alone */}
-        <span className="flex items-baseline gap-2 p-2 leading-tight">
-          <span
-            aria-hidden
-            data-status-mark
-            title={t(language, STATUS_STRING[attempt.status])}
-            className={`size-2.5 shrink-0 rounded-full border-2 ${STATUS_MARK[attempt.status]}`}
-          />
-          <span className="min-w-0 flex-1 wrap-anywhere">
-            {title === undefined ? <bdi>{attempt.courseNumber}</bdi> : <span data-course-name>{title}</span>}
-            {warnings.length === 0 ? null : (
-              <>
-                {" "}
-                <span
-                  role="img"
-                  data-card-warned
-                  aria-label={t(language, "planCardWarned", {
-                    warnings: warnings
-                      .map(({ said, assumes }) =>
-                        assumes.length === 0 ? said : `${said} ${assumingSaid(language, assumes)}`,
-                      )
-                      .join(" "),
-                  })}
-                  className={`inline-block rounded-full px-2 text-xs leading-5 font-semibold ${NOTE}`}
-                >
-                  !
-                </span>
-              </>
-            )}
-            <span data-status-badge className={plain ? "sr-only" : "block text-xs text-ink-soft"}>
-              {t(language, STATUS_STRING[attempt.status])}
-            </span>
-          </span>
-          {attempt.grade === undefined ? null : (
-            <span data-card-grade className="text-ink-soft">
-              {held}
-            </span>
-          )}
-        </span>
+        <CardFace language={language} attempt={attempt} course={course} name={name} warnings={warnings} />
       </button>
       {open && (
         <Popover language={language} label={name} atEnd={atEnd} onClose={onClose}>
-          <p className="font-semibold">{title ?? <bdi>{attempt.courseNumber}</bdi>}</p>
+          <p className="font-semibold">{localized(language, course?.name) ?? <bdi>{attempt.courseNumber}</bdi>}</p>
           <p className="text-ink-soft">
             <bdi>{attempt.courseNumber}</bdi>
             {t(language, "progressListSeparator")}
@@ -932,7 +1054,7 @@ function Card({
             <ul data-card-warnings className="mt-3 space-y-2">
               {warnings.map((words, index) => (
                 <li key={index} className={`rounded-lg px-2.5 py-2 ${NOTE}`}>
-                  <WarningSaid language={language} words={words} />
+                  <WarningSaid language={language} words={words} opens />
                 </li>
               ))}
             </ul>
@@ -940,7 +1062,7 @@ function Card({
           <Editor language={language} attempt={attempt} grade={grade} onType={setGrade} {...edits} />
         </Popover>
       )}
-    </article>
+    </>
   );
 }
 

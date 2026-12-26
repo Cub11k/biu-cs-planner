@@ -1,4 +1,5 @@
 import { t, type Language } from "../i18n/strings.ts";
+import { Pressable } from "../Pressable.tsx";
 import { missingLessonType, type NamedClash } from "./courses.ts";
 import { inSentence } from "./CourseList.tsx";
 import { listed } from "./ExamTimeline.tsx";
@@ -13,15 +14,16 @@ export type WeekLineProps = {
   /** Whether what the Catalog has is known, without which what a Course misses is not. */
   catalogKnown: boolean;
   /** The Course that is open, which the entry for several Courses goes on from. */
-  open: string | undefined;
+  open?: string | undefined;
   clashes: readonly NamedClash[];
   /** The exam period, or `undefined` while the Tray is not read. */
   exams: ExamsState | undefined;
   variantWarnings: readonly VariantWarning[];
   nameOf: (courseNumber: string) => string;
-  onOpen: (courseNumber: string) => void;
+  /** Without it, and `onExams`, the entries are said and open nothing. */
+  onOpen?: (courseNumber: string) => void;
   /** Goes to the Exam Timeline. */
-  onExams: () => void;
+  onExams?: () => void;
 };
 
 /**
@@ -52,11 +54,10 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
   return (
     <div role="group" aria-label={t(language, "weekLine")} aria-live="polite" className="week-line">
       {clashes.map((clash) => (
-        <button
+        <Pressable
           key={clash.key}
-          type="button"
           data-clash={clash.key}
-          onClick={() => onOpen(clash.group.courseNumber)}
+          onClick={onOpen && (() => onOpen(clash.group.courseNumber))}
           className="text-red-pen"
         >
           {"group" in clash.with
@@ -65,15 +66,15 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
                 group: groupSaid(clash.group),
                 label: clash.with.label || t(language, "blockedUnlabelled"),
               })}
-        </button>
+        </Pressable>
       ))}
       {examClashes.map((day) => (
-        <button key={day.date} type="button" data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
+        <Pressable key={day.date} data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
           {t(language, "weekExamClash", {
             date: dateSaid(language, day.date),
             courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
           })}
-        </button>
+        </Pressable>
       ))}
       {/* a Warning about the Variants and never a refusal: the edit that made it went through */}
       {variantWarnings.map((warning) => (
@@ -82,26 +83,26 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
         </span>
       ))}
       {first !== undefined && (
-        <button type="button" data-needs-group={need.length} onClick={() => onOpen(first.courseNumber)} className="text-warn">
+        <Pressable data-needs-group={need.length} onClick={onOpen && (() => onOpen(first.courseNumber))} className="text-warn">
           {need.length > 1
             ? t(language, "weekNeedGroups", { count: need.length })
             : t(language, "weekNeedsGroup", {
                 course: nameOf(first.courseNumber),
                 lessonType: inSentence(language, first.lessonType),
               })}
-        </button>
+        </Pressable>
       )}
       {period !== undefined && tight > 0 && (
-        <button type="button" data-exam-gaps={tight} onClick={onExams} className="text-warn">
+        <Pressable data-exam-gaps={tight} onClick={onExams} className="text-warn">
           {tight === 1
             ? t(language, "weekExamGapsOne", { spacing: period.spacingDays })
             : t(language, "weekExamGaps", { count: tight, spacing: period.spacingDays })}
-        </button>
+        </Pressable>
       )}
       {exams?.kind === "unread" && (
-        <button type="button" data-exams-unread="" onClick={onExams} className="text-ink-soft">
+        <Pressable data-exams-unread="" onClick={onExams} className="text-ink-soft">
           {t(language, "examsUnread")}
-        </button>
+        </Pressable>
       )}
       {quiet && tray !== undefined && tray.length > 0 && (
         <AllSet language={language} catalogKnown={catalogKnown} known={ready} />

@@ -16,6 +16,10 @@ it("opens the landing screen, the first, for a path no screen has", () => {
   expect(screenFor(SCREENS, "/progress/extra")).toBe(SCREENS[0]);
 });
 
+it("opens the landing screen wherever it stands in the navigation (#488)", () => {
+  expect(screenFor([{ path: "/overview" }, { path: "/" }], "/elsewhere")).toEqual({ path: "/" });
+});
+
 it("opens nothing when nothing is built", () => {
   expect(screenFor([], "/")).toBeUndefined();
 });

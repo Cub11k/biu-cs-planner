@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { Pressable } from "../Pressable.tsx";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import {
   dateSaid,
@@ -18,10 +19,11 @@ export type ExamTimelineProps = {
   language: Language;
   state: ExamsState;
   /** The Course that is open: the lines of the others lose their colour. */
-  open: string | undefined;
+  open?: string | undefined;
   /** The Course name to show; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
-  onOpen: (courseNumber: string) => void;
+  /** Without it the timeline is drawn and holds no control. */
+  onOpen?: ((courseNumber: string) => void) | undefined;
 };
 
 /** Where something is on the axis, in percent of it, for the style sheet to place from the start side. */
@@ -45,7 +47,7 @@ export const listed = (language: Language, items: readonly string[]): string =>
 export function ExamTimeline({ language, state, open, nameOf, onOpen }: ExamTimelineProps): React.JSX.Element {
   return (
     // the focus comes here from the line under the week
-    <section aria-label={t(language, "examsHeading")} tabIndex={-1} className="exam-view" data-exam-timeline={state.kind}>
+    <section aria-label={t(language, "examsHeading")} tabIndex={onOpen && -1} className="exam-view" data-exam-timeline={state.kind}>
       {state.kind === "served" ? (
         <Period language={language} period={state.period} open={open} nameOf={nameOf} onOpen={onOpen} />
       ) : (
@@ -56,7 +58,7 @@ export function ExamTimeline({ language, state, open, nameOf, onOpen }: ExamTime
               state.kind === "loading" ? "examsLoading" : state.kind === "none-picked" ? "examsNonePicked" : "examsUnread",
             )}
           </p>
-          {state.kind === "no-catalog" && <WorkspaceLink language={language} />}
+          {state.kind === "no-catalog" && onOpen !== undefined && <WorkspaceLink language={language} />}
         </div>
       )}
     </section>
@@ -71,6 +73,8 @@ function Period({
   onOpen,
 }: Omit<ExamTimelineProps, "state"> & { period: ExamPeriod }): React.JSX.Element {
   const { lanes, gaps, clashes, months } = examTimeline(period);
+  // drawn where nothing opens, it is in a pane that has an `h2` of its own
+  const Heading = onOpen === undefined ? "h3" : "h2";
   const yearLong = period.sittings.filter((sitting) => sitting.yearLong);
   const sameDay = sameDaySittings(period);
   const crowded = new Map(
@@ -138,9 +142,9 @@ function Period({
                   className={`exam-lane ${open !== undefined && open !== lane.courseNumber ? "is-other" : ""}`}
                   data-exam-lane={lane.courseNumber}
                 >
-                  <button type="button" className="exam-name" onClick={() => onOpen(lane.courseNumber)}>
+                  <Pressable className="exam-name" onClick={onOpen && (() => onOpen(lane.courseNumber))}>
                     {nameOf(lane.courseNumber)}
-                  </button>
+                  </Pressable>
                   <ul className="exam-track" style={{ "--rows": lane.rows } as CSSProperties}>
                     {lane.cards.map(({ sitting, later, at, row }) => {
                       const key = sittingKey(sitting);
@@ -148,14 +152,13 @@ function Period({
                       const words = said(sitting);
                       return (
                         <li key={key} className="exam-place" style={placed(at, { "--row-at": row })}>
-                          <button
-                            type="button"
+                          <Pressable
                             aria-label={words}
                             title={words}
                             data-exam-sitting={key}
                             data-later={later}
                             className={`exam-card ${later ? "is-later" : ""} ${together === undefined ? "" : "is-clashing"}`}
-                            onClick={() => onOpen(lane.courseNumber)}
+                            onClick={onOpen && (() => onOpen(lane.courseNumber))}
                           >
                             <span className="exam-date">{dateSaid(language, sitting.date)}</span>
                             <span className="exam-detail">
@@ -169,7 +172,7 @@ function Period({
                                 <span className="exam-words">{afterAnother(language, sitting.daysSincePrevious ?? 0)}</span>
                               )
                             )}
-                          </button>
+                          </Pressable>
                         </li>
                       );
                     })}
@@ -183,7 +186,7 @@ function Period({
 
       {yearLong.length > 0 && (
         <div className="exam-below" data-exam-year-long="">
-          <h2 className="font-semibold">{t(language, "examYearLongHeading")}</h2>
+          <Heading className="font-semibold">{t(language, "examYearLongHeading")}</Heading>
           <p className="text-sm text-ink-soft">{t(language, "examYearLongWhy")}</p>
           <ul>
             {yearLong.map((sitting) => (

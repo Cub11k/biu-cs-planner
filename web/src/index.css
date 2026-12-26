@@ -1179,6 +1179,188 @@
     position: static;
     min-width: 11rem;
   }
+
+  /**
+   * The Overview (#488): one column that scrolls, and four panes that fill the window where there is
+   * room for two columns. The Week and the Exams have the wider one, for the Exam Timeline's axis.
+   */
+  .overview {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem 1rem;
+  }
+
+  .overview-column {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .overview-column > .menu {
+    margin-block-end: -0.375rem;
+  }
+
+  .overview-notices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 8px;
+    background: var(--warn-tint);
+    color: var(--warn);
+    font-size: 0.875rem;
+  }
+
+  .overview-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    /* the days' names are above their week and under everything of the page */
+    isolation: isolate;
+  }
+
+  .overview-pane:hover {
+    border-color: var(--ink-soft);
+  }
+
+  /* the pane's name is the link, and the whole pane is where it is pressed */
+  .overview-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: 10px;
+  }
+
+  .overview-link:focus-visible {
+    outline: none;
+  }
+
+  .overview-link:focus-visible::after {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .overview-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    /* what it cuts is counted in `.overview-more` */
+    overflow: clip;
+    border-radius: 0 0 10px 10px;
+  }
+
+  .overview-more {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    padding: 0.25rem 0.875rem;
+    border-block-start: 1px solid var(--rule);
+    background: var(--hint);
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+  }
+
+  .overview :is(.week-head, .week-corner, .week-line) {
+    position: static;
+  }
+
+  .overview .week-head {
+    padding-block: 0.125rem;
+  }
+
+  /* over the week here, so that a Warning is not what a low pane has no room for */
+  .overview .week-line:not(:empty) {
+    padding-block: 0.25rem 0.5rem;
+    border-block-start: 0;
+    border-block-end: 1px solid var(--rule);
+  }
+
+  /* a line of a Group that has no room under the one before it goes beside it, out of sight, so none is cut through */
+  .overview .day-column .tile {
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    padding-block: 0;
+  }
+
+  .overview .day-column .tile > * {
+    width: 100%;
+  }
+
+  /* its hours take up what is left of this, so that a week is no longer than the phone unless it has to be */
+  .overview-pane[data-pane="week"] {
+    min-height: 30rem;
+  }
+
+  @media (min-width: 1000px) {
+    .overview {
+      flex: 1 1 0;
+      grid-template: auto minmax(34rem, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .overview-notices {
+      grid-column: 1 / -1;
+    }
+
+    .overview-column {
+      grid-row: 2;
+      min-height: 0;
+    }
+
+    .overview-pane,
+    .overview-pane[data-pane="week"] {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .overview .untimed .tile {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.5rem;
+      padding-block: 0;
+    }
+
+    .overview .exam-timeline {
+      --row: 2.0625rem;
+      padding-block: 0;
+      font-size: 0.8125rem;
+      line-height: 1.2;
+    }
+
+    .overview .exam-lane {
+      min-height: 0;
+      padding-block: 0.125rem;
+    }
+
+    .overview .exam-card {
+      padding-block: 0;
+      line-height: 1.15;
+    }
+
+    .overview .exam-detail {
+      font-size: 0.6875rem;
+    }
+
+    .overview .exam-months > .exam-track {
+      height: 1.25rem;
+    }
+  }
+
+  /* 52rem of pane is what the Exam Timeline's axis takes */
+  @media (min-width: 1280px) {
+    .overview {
+      grid-template-columns: minmax(52.25rem, 3fr) minmax(0, 2fr);
+    }
+  }
+
   @media (max-width: 800px) {
     .timetable-main {
       grid-template-columns: minmax(0, 1fr);
@@ -1223,6 +1405,57 @@
 
     .small-week {
       width: 9.5rem;
+    }
+  }
+}
+
+/** In the utilities' own layer, or the utilities on these elements would win. */
+@layer utilities {
+  @media (min-width: 1000px) {
+    /* smaller than on their own screens, so that more of the Plan and of Progress is in sight */
+    .overview-pane:is([data-pane="plan"], [data-pane="progress"]) .overview-body {
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+
+    .overview-pane[data-pane="plan"] {
+      flex-grow: 1.25;
+    }
+
+    .overview .text-sm,
+    .overview [data-credits-ahead],
+    .overview [data-program] h3 > .text-base {
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+
+    .overview [data-credits-ahead] {
+      margin-block: 0 0.375rem;
+    }
+
+    .overview [data-card-face] {
+      padding-block: 0.1875rem;
+    }
+
+    .overview :is([data-plan-warnings], [data-column-warnings], [data-progress-warnings]) {
+      margin-block: 0 0.5rem;
+      padding-block: 0.375rem;
+    }
+
+    .overview [data-semester] > header {
+      padding-block: 0.25rem;
+    }
+
+    .overview [data-section] {
+      margin-block-start: 0.5rem;
+    }
+
+    .overview [data-section] > h3 {
+      margin-block-end: 0.25rem;
+    }
+
+    .overview [data-requirement] {
+      padding-block: 0.3125rem;
     }
   }
 }

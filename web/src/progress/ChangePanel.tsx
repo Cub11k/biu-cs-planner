@@ -21,8 +21,11 @@ export type RequirementsFiles = ListedRequirements[] | undefined | "loading";
 const readableOf = (files: RequirementsFiles): ListedRequirements[] =>
   Array.isArray(files) ? files.filter((entry) => entry.status === "read") : [];
 
+/** A chosen Program as it is served or as it is chosen, which spell a missing Track differently. */
+export type ChosenProgram = { requirementsFile: string; track?: string | undefined };
+
 /** What a Program's Track is called, by its file's name for it, else its id. */
-export const trackSaid = (language: Language, files: RequirementsFiles, { requirementsFile, track }: ProgramChoice): string | undefined => {
+export const trackSaid = (language: Language, files: RequirementsFiles, { requirementsFile, track }: ChosenProgram): string | undefined => {
   const listed = readableOf(files).find((entry) => entry.name === requirementsFile);
   const held = listed?.status === "read" ? listed.tracks.find(({ id }) => id === track) : undefined;
   return localized(language, held?.name) ?? track;

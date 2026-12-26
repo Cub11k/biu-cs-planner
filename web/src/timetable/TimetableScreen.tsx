@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { academicYearOf, academicYearSpan, semesterOf } from "./calendar.ts";
 import { SemesterMenu, semesterSaid } from "./SemesterMenu.tsx";
-import { courseName, type Semester } from "./catalog.ts";
+import { courseNameIn, type Semester } from "./catalog.ts";
 import { fetchOfferings } from "./offerings.ts";
 import {
   fetchTimetable,
@@ -59,18 +59,20 @@ import {
 } from "./blockedTimes.ts";
 import { shownTabIndex, VariantTabs, variantTabId } from "./VariantTabs.tsx";
 import {
+  dropExamsFromUrl,
+  examsInUrl,
   keepVariantInUrl,
+  pageUrl,
   semesterInUrl,
   variantInUrl,
   type SemesterInUrl,
-  type VariantUrlBrowser,
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
 import { generateVariant, type Candidate, type Candidates } from "./generator.ts";
 import { ExamTimeline } from "./ExamTimeline.tsx";
-import { fetchExams, type ExamsState } from "./exams.ts";
+import { useExams } from "./useExams.ts";
 
 /**
  * A click waiting for the first Timetable answer, and the week it was made on.
@@ -133,9 +135,6 @@ type VariantWanted = { name: string; position: number | undefined };
 
 /** The button that opens the Catalog search, for the focus to come back to. */
 const ADD_COURSE = "[data-add-course]";
-
-/** The page's own URL, where the open tab is kept across a reload (#325); none outside a browser. */
-const pageUrl = (): VariantUrlBrowser | undefined => (typeof window === "undefined" ? undefined : window);
 
 /**
  * An edit the screen sends on the view on screen: given the week it was made on — its Semester
@@ -242,7 +241,7 @@ function useReloading<T>(
  * is not there is something learned about everything the page could send. Unread data is never
  * drawn as known; read data is kept only with an account.
  */
-const keepReadWeek = (fresh: TimetableResult, onScreen: TimetableState): boolean =>
+export const keepReadWeek = (fresh: TimetableResult, onScreen: TimetableState): boolean =>
   fresh.kind === "unreadable-answer" && onScreen.kind === "served";
 
 /**
@@ -274,14 +273,18 @@ const TIMETABLE_SCREENS: readonly ScreenDefinition[] = [TIMETABLE_SCREEN];
 /**
  * The landing screen: the Semester menu (#418, #484), beside it and under it the Timetable of the
  * Semester it chose. It opens on the Semester the URL names, and on today's when it names none, as it
- * always did.
+ * always did, and on the Exams only when the URL asks for them (#488).
  */
 export function TimetablePane(props: ScreenProps): React.JSX.Element {
   const [shown, setShown] = useState<SemesterInUrl>(
     () => semesterInUrl(pageUrl()) ?? { academicYear: academicYearOf(props.today), semester: semesterOf(props.today) },
   );
   /** Kept over a change of Semester: a student comparing exam periods stays with them. */
-  const [view, setView] = useState<TimetableView>("week");
+  const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
+  const chooseView = (next: TimetableView): void => {
+    if (next === "week") dropExamsFromUrl(pageUrl());
+    setView(next);
+  };
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
     // the Semester goes into the URL at once, without a Variant: another Semester opens on its primary
@@ -298,7 +301,7 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         over, the next: an edit in flight when the Semester changes answers into the one it was made
         on, which is no longer mounted, and the one shown reads its own week.
       */}
-      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={setView} />
+      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={chooseView} />
     </div>
   );
 }
@@ -669,10 +672,7 @@ function SemesterTimetable({
       : -1;
 
   /** A picked Course the Catalog no longer names shows its number, which it always has. */
-  const nameOf = (courseNumber: string): string => {
-    const known = offerings.find((offering) => offering.courseNumber === courseNumber);
-    return known === undefined ? courseNumber : courseName(known, language);
-  };
+  const nameOf = (courseNumber: string): string => courseNameIn(offerings, courseNumber, language);
 
   /**
    * What the screen does with the answer to any edit it sent — a Pick, and every Variant edit
@@ -1184,39 +1184,7 @@ function SemesterTimetable({
         }
       : undefined;
 
-  /**
-   * The exam period's read (#419), and which Variant it is about. Asked again for every Timetable
-   * answer that lands — a Pick, a step, a Workspace change, another tab — because the exam period
-   * is the Picks' and every one of those is a new account of them. The one on screen stays until
-   * the next read arrives, but only over the Variant it was read for — by position as well as
-   * name, since two Variants can share one (#322, #428).
-   */
-  const [examRead, setExamRead] = useState<
-    { variantName: string; variantPosition: number | undefined; state: ExamsState } | undefined
-  >(undefined);
-  const examAsked = useRef(0);
-  useEffect(() => {
-    if (timetable.kind !== "served" || timetable.picks.length === 0) return;
-    const mine = (examAsked.current += 1);
-    const about = { variantName: timetable.variantName, variantPosition: timetable.variantPosition };
-    void fetchExams(api, { academicYear, semester, variant: about.variantName, position: about.variantPosition }).then(
-      (period) => {
-        // an older read answering after a newer one was asked is not the account on screen
-        if (examAsked.current !== mine) return;
-        setExamRead({ ...about, state: period === undefined ? { kind: "unread" } : { kind: "served", period } });
-      },
-    );
-  }, [timetable, academicYear, semester]);
-  const exams: ExamsState =
-    timetable.kind !== "served"
-      ? { kind: "loading" }
-      : timetable.picks.length === 0
-        ? { kind: "none-picked" }
-        : catalog.kind === "not-served" || catalog.kind === "refused"
-          ? { kind: "no-catalog" }
-          : examRead?.variantName === timetable.variantName && examRead.variantPosition === timetable.variantPosition
-            ? examRead.state
-            : { kind: "loading" };
+  const exams = useExams(timetable, catalog, { academicYear, semester });
   /** How often the line under the week went to the Exam Timeline, which has the focus each time. */
   const [examsAsked, setExamsAsked] = useState(0);
   useEffect(() => {

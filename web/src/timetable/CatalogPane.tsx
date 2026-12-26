@@ -34,12 +34,15 @@ export function CatalogAccount({
   tokenHeld,
   catalog,
   academicYear,
+  link = true,
 }: {
   language: Language;
   tokenHeld: boolean;
   catalog: CatalogState;
   /** Spelled as the row above spells it, so the screen names one year once. */
   academicYear: string;
+  /** `false` where the reason is said and the way to the Workspace screen is somewhere else. */
+  link?: boolean;
 }): React.JSX.Element | null {
   if (catalog.kind === "served") return null;
   return (
@@ -50,6 +53,7 @@ export function CatalogAccount({
           academicYear={academicYear}
           warnings={catalog.kind === "not-served" ? catalog.warnings : []}
           workspaceRefused={catalog.kind === "refused"}
+          link={link}
         />
       ) : (
         <p>
@@ -79,6 +83,7 @@ export function CatalogNotice({
   academicYear,
   warnings,
   workspaceRefused = false,
+  link = true,
 }: {
   language: Language;
   /** Spelled as the header spells it, so the screen names one year once. */
@@ -86,6 +91,7 @@ export function CatalogNotice({
   warnings: readonly CatalogWarning[];
   /** The Workspace would not touch the file: a refusal, not one of the Warnings (#149). */
   workspaceRefused?: boolean;
+  link?: boolean;
 }): React.JSX.Element {
   return (
     <div>
@@ -93,7 +99,7 @@ export function CatalogNotice({
         {!workspaceRefused && isAbsence(warnings)
           ? t(language, "catalogMissing", { year: academicYear })
           : t(language, "catalogUnreadable", { year: academicYear })}{" "}
-        {!workspaceRefused && isAbsence(warnings) && <WorkspaceLink language={language} />}
+        {link && !workspaceRefused && isAbsence(warnings) && <WorkspaceLink language={language} />}
       </p>
       <ul className="mt-2 list-disc space-y-1 ps-5">
         {workspaceRefused ? <li>{t(language, "catalogRefusedByWorkspace")}</li> : null}
