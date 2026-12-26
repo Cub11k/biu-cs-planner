@@ -1,4 +1,5 @@
-import { compileProgram, leavesAccepting } from "./program.ts";
+import type { AttemptFacts, Status } from "../state/schema.ts";
+import { compileProgram, leavesAccepting, standings } from "./program.ts";
 import type { RequirementsFile } from "./schema.ts";
 
 /**
@@ -25,4 +26,9 @@ export function requirementsAccepting(
 /** The course number the file's Equivalences read this one as, which is what the evaluation lists it under. */
 export function equivalentCourse(file: RequirementsFile, courseNumber: string): string {
   return compileProgram(file).canonical(courseNumber);
+}
+
+/** Each attempted Course's one status under the file's policies (#490), by `equivalentCourse`'s number. */
+export function courseStatuses(file: RequirementsFile, attempts: readonly AttemptFacts[]): Map<string, Status> {
+  return new Map([...standings(compileProgram(file), attempts)].map(([course, { status }]) => [course, status]));
 }

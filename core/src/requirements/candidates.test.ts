@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { equivalentCourse, requirementsAccepting } from "./candidates.ts";
+import type { AttemptFacts, Status } from "../state/schema.ts";
+import { courseStatuses, equivalentCourse, requirementsAccepting } from "./candidates.ts";
 import { parseRequirementsFile } from "./file.ts";
 import type { RequirementsFile } from "./schema.ts";
 
@@ -58,4 +59,24 @@ it("includes the chosen Track's Requirements, and only the chosen Track's", () =
 it("names none for a Course nothing takes, and never a cap, a total or a Manual Requirement", () => {
   expect(requirementsAccepting(FILE, undefined, "10-001")).toEqual([]);
   expect(requirementsAccepting(FILE, undefined, "89-320")).not.toContain("seminar-cap");
+});
+
+it.each<[string, [Status, (number | string)?][], Status]>([
+  ["the pass, over the failure before it", [["failed", 50], ["passed", 80]], "passed"],
+  ["the pass, over a failed retake after it", [["passed", 80], ["failed", 50]], "passed"],
+  ["the retake to come, over the failure", [["failed", 50], ["planned"]], "planned"],
+  ["registered, over planned", [["planned"], ["registered"]], "registered"],
+  ["exempt", [["exempt"]], "exempt"],
+  ["credited", [["credited"]], "credited"],
+  ["failed", [["failed"]], "failed"],
+  ["failed, for a grade under the file's passing grade", [["passed", 59]], "failed"],
+])("gives one status to a Course over all its Attempts: %s (#490)", (_, held, status) => {
+  const attempts = held.map(([of, grade], at): AttemptFacts => ({
+    courseNumber: at === 0 ? "89-109" : "89-110",
+    academicYear: 2026 + at,
+    semester: "fall",
+    status: of,
+    ...(typeof grade === "number" ? { grade: { kind: "numeric", value: grade } } : {}),
+  }));
+  expect(courseStatuses(FILE, attempts)).toEqual(new Map([["89-110", status]]));
 });

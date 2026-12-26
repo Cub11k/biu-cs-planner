@@ -25,7 +25,7 @@ export const localized = (
  * A name kept whole inside a sentence of the other direction. Characters (FSI and PDI) rather than
  * `<bdi>`, because names are also said in an `<option>` and in the values of a translated string.
  */
-const isolated = (name: string): string => `\u2068${name}\u2069`;
+export const isolated = (name: string): string => `\u2068${name}\u2069`;
 
 export function namesFor(
   language: Language,

@@ -14,7 +14,7 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { t, type Language } from "../i18n/strings.ts";
@@ -60,12 +60,34 @@ let stateWarnings: unknown[];
 let introUnnamed: boolean;
 /** While set, both files are of one Program, as two Cohorts' files are. */
 let sameNames: boolean;
+/** While set, every Program's name, Track's name and file's name is far longer than a phone is wide (#498). */
+let longNames: boolean;
 /** The credits each Program's file asks for, in order; one with none is left out (#483). */
 let degreeCredits: (number | undefined)[];
+/** While set, the degree's total names this Pool and counts these credits (#489). */
+let degreePool: object | undefined;
+let totalCredits: { completed: number; projected: number };
+/** While set, the file asks for one credit, and has a limit with nothing inside it to open to (#490). */
+let limited: boolean;
+/** The attempted Courses no Requirement takes, and where the student stands with each. */
+let loose: [courseNumber: string, status: string][];
 /** While set, the file has a Requirement of three Courses: one done, one not chosen, one planned. */
 let nested: boolean;
 /** While set, the Attempt of 89-110 was made under its old number. */
 let renumbered: boolean;
+
+const LONG = {
+  he: "תוכנית לימודים מומצאת עם שם ארוך במיוחד שאינו נכנס ברוחב של טלפון, חד-חוגי מורחב",
+  en: "An invented program with a name far too long to fit across a phone, extended single major",
+};
+const LONG_FILES = ["cs-2027", "an_invented_requirements_file_whose_name_has_nowhere_to_break_2027"].map((name) => ({
+  name,
+  status: "read",
+  program: { id: name, name: LONG },
+  cohorts: [],
+  tracks: [{ id: "ai", name: LONG }],
+  warnings: [],
+}));
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -159,6 +181,26 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
           },
         ]
       : []),
+    ...(limited
+      ? [
+          {
+            id: "one-credit",
+            kind: "credits",
+            name: { he: "סדנה", en: "Workshop" },
+            completed: evaluation("missing", [], { credits: { counted: 0, needed: 1 } }),
+            projected: evaluation("missing", [], { credits: { counted: 0, needed: 1 } }),
+            children: [],
+          },
+          {
+            id: "limit",
+            kind: "cap",
+            name: { he: "תקרה", en: "Limit" },
+            completed: evaluation("satisfied", [], { capped: { counted: 0, max: 1, cut: 0 } }),
+            projected: evaluation("satisfied", [], { capped: { counted: 0, max: 1, cut: 0 } }),
+            children: [],
+          },
+        ]
+      : []),
     ...(track === "ai"
       ? [
           {
@@ -186,16 +228,17 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
         progress: {
           requirements: tree(track),
           status: { completed: "partial", projected: ticked ? "satisfied" : "partial" },
-          totalCredits: { completed: 5, projected: 11 },
+          totalCredits,
           ...(degreeCredits[index] === undefined ? {} : { degreeCredits: degreeCredits[index] }),
+          ...(degreePool === undefined ? {} : { degreePool }),
           warnings: [{ kind: "course-unknown", courseNumber: "10-001" }],
         },
         pins,
         tickCourses: ticked && tickCourses.length > 0 ? [{ requirementId: "hebrew", courseNumbers: tickCourses }] : [],
         candidates: [
-          { requirementIds: ["intro", "electives"], ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
-          { courseNumber: "89-320", requirementIds: ["electives"] },
-          { courseNumber: "10-001", requirementIds: [] },
+          { requirementIds: ["intro", "electives"], status: "passed", ...(renumbered ? { courseNumber: "89-109", countsAs: "89-110" } : { courseNumber: "89-110" }) },
+          { courseNumber: "89-320", requirementIds: ["electives"], status: "planned" },
+          ...loose.map(([courseNumber, status]) => ({ courseNumber, requirementIds: [], status })),
         ],
       };
     }),
@@ -210,8 +253,9 @@ function progressBody(of: typeof programs = programs, real = true): unknown {
       .filter((name) => KNOWN_FILES.includes(name))
       .map((requirementsFile) => ({
         requirementsFile,
-        program:
-          requirementsFile === "math-2027" && !sameNames
+        program: longNames
+          ? { id: "cs", name: LONG }
+          : requirementsFile === "math-2027" && !sameNames
             ? { id: "math", name: { he: "מתמטיקה", en: "Mathematics" } }
             : { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } },
         requirements: [
@@ -248,7 +292,12 @@ beforeEach(() => {
   stateWarnings = [];
   introUnnamed = false;
   sameNames = false;
+  longNames = false;
   degreeCredits = [];
+  degreePool = undefined;
+  totalCredits = { completed: 5, projected: 11 };
+  limited = false;
+  loose = [["10-001", "passed"]];
   nested = false;
   renumbered = false;
   ROOT.lang = "en";
@@ -291,7 +340,7 @@ beforeEach(() => {
     }
     if (pathname === "/api/requirements") {
       return json({
-        files: [
+        files: longNames ? LONG_FILES : [
           {
             name: "cs-2027",
             status: "read",
@@ -434,13 +483,20 @@ const inSection = (mounted: HTMLElement, section: string): (string | undefined)[
 const sections = (mounted: HTMLElement): (string | undefined)[] =>
   [...mounted.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.dataset.section);
 
+/** The line under the credits: what the Plan adds, and what is left when the file gives a total. */
+const ahead = (language: Language, planned: number, left?: number): string =>
+  [
+    t(language, "progressPlannedMore", { planned }),
+    left === undefined ? t(language, "progressNoTotal") : t(language, "progressLeftMore", { left }),
+  ].join(" ");
+
 it("says the credits first, then the Requirements by where they stand, then the Courses that count toward none", async () => {
   degreeCredits = [20];
   const mounted = await mount();
   await served(mounted);
 
   expect(mounted.querySelector("h1 [data-credits]")!.textContent).toBe(t("en", "progressDone", { done: 5, total: 20 }));
-  expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAhead", { planned: 6, left: 9 }));
+  expect(mounted.querySelector("[data-credits-ahead]")!.textContent).toBe(ahead("en", 6, 9));
   expect(sections(mounted)).toEqual(["missing", "planned", "done", "nowhere"]);
   expect(inSection(mounted, "missing")).toEqual(["hebrew"]);
   expect(inSection(mounted, "planned")).toEqual(["electives"]);
@@ -478,7 +534,28 @@ it("draws one bar per Program of a double major, never one for both, and none fo
   const math = drawn()[1]!;
   expect(math.querySelector("[data-credits-bar]")).toBeNull();
   expect(math.querySelector("[data-credits]")!.textContent).toBe(t("en", "progressDoneNoTotal", { done: 5 }));
-  expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(t("en", "progressAheadNoTotal", { planned: 6 }));
+  expect(math.querySelector("[data-credits-ahead]")!.textContent).toBe(ahead("en", 6));
+});
+
+it.each([
+  ["en", "Department courses"],
+  ["he", "קורסי המחלקה"],
+] as const)("draws the bar from the Pool the degree's total names, and says which Courses those are, in %s", async (language, said) => {
+  degreeCredits = [20];
+  degreePool = {
+    id: "department",
+    name: { he: "קורסי המחלקה", en: "Department courses" },
+    credits: { completed: 4, projected: 9 },
+  };
+  const mounted = await mount(language);
+  await served(mounted);
+
+  // every Course together is 5 done and 6 planned, which nothing here says
+  expect(mounted.querySelector("[data-credits]")!.textContent).toBe(t(language, "progressDone", { done: 4, total: 20 }));
+  expect(shares(mounted)).toEqual(["20%", "25%"]);
+  expect(mounted.querySelector("[data-credits-pool]")!.textContent!.trim()).toBe(
+    t(language, "progressCreditsPool", { pool: isolated(said) }),
+  );
 });
 
 it("opens a Requirement to what is inside it, in the file's order, with what is left said", async () => {
@@ -504,6 +581,79 @@ it("opens a Requirement to what is inside it, in the file's order, with what is 
   );
   expect(child.textContent).toContain(t("en", "progressCourseDone"));
   expect(core.querySelector('[data-requirement="third"]')!.textContent).toContain(t("en", "progressCoursePlanned"));
+});
+
+it.each(["en", "he"] as const)("says in words whether a Course no Requirement counts was failed, passed or is planned, in %s", async (language) => {
+  loose = [
+    ["10-001", "failed"],
+    ["10-002", "passed"],
+    ["10-003", "planned"],
+  ];
+  const mounted = await mount(language);
+  await served(mounted);
+  const nowhere = mounted.querySelector('[data-section="nowhere"]')!;
+  nowhere.querySelector("summary")!.click();
+
+  const rows = () => [...nowhere.querySelectorAll<HTMLElement>("[data-course]")];
+  await vi.waitFor(() => expect(rows().every((row) => row.checkVisibility())).toBe(true));
+  // `innerText` is what is drawn, and none of it is hidden from a screen reader
+  expect(rows().map((row) => row.innerText.split("\n").at(-1))).toEqual([
+    t(language, "planStatusFailed"),
+    t(language, "planStatusPassed"),
+    t(language, "planStatusPlanned"),
+  ]);
+  expect(nowhere.querySelector("[data-course] [aria-hidden]")).toBeNull();
+});
+
+/** Which way the mark points: the tip of its chevron, from the middle of what is drawn. */
+function pointing(row: HTMLElement): "left" | "right" | "down" | "up" {
+  const path = row.querySelector<SVGPathElement>("[data-opens] path")!;
+  const at = (length: number) => path.getPointAtLength(length).matrixTransform(path.getScreenCTM()!);
+  const [start, tip] = [at(0), at(path.getTotalLength() / 2)];
+  const end = at(path.getTotalLength());
+  const [across, down] = [tip.x - (start.x + end.x) / 2, tip.y - (start.y + end.y) / 2];
+  if (Math.abs(across) > Math.abs(down)) return across > 0 ? "right" : "left";
+  return down > 0 ? "down" : "up";
+}
+
+it.each([
+  ["en", "right"],
+  ["he", "left"],
+] as const)("marks a row that opens, and follows it open and closed, in %s", async (language, closed) => {
+  limited = true;
+  const mounted = await mount(language);
+  await served(mounted);
+  const intro = requirement(mounted, "intro");
+  expect(pointing(intro)).toBe(closed);
+
+  await openRow(mounted, "intro");
+  await vi.waitFor(() => expect(pointing(intro)).toBe("down"));
+
+  intro.querySelector("summary")!.click();
+  await vi.waitFor(() => expect(pointing(intro)).toBe(closed));
+  expect(mounted.querySelector('[data-section="nowhere"] [data-opens]')).not.toBeNull();
+
+  // a limit has nothing inside it, so it neither opens nor says it does
+  const limit = requirement(mounted, "limit");
+  expect(limit.textContent).toContain(t(language, "progressCappedOne", { counted: 0 }));
+  expect(limit.querySelector("[data-opens]")).toBeNull();
+  expect(limit.closest("details")).toBeNull();
+});
+
+it.each(["en", "he"] as const)("words one credit as one, in %s", async (language) => {
+  totalCredits = { completed: 1, projected: 2 };
+  limited = true;
+  const mounted = await mount(language);
+  await served(mounted);
+  const said = (what: string) => mounted.querySelector(`[data-credits${what}]`)!.textContent;
+  expect(said("")).toBe(t(language, "progressDoneNoTotalOne"));
+  const oneCredit = await openRow(mounted, "one-credit");
+  expect(oneCredit.querySelector("[data-numbers]")!.textContent).toBe(t(language, "progressCreditsOfOne", { counted: 0 }));
+  expect(said("-ahead")).toBe(`${t(language, "progressPlannedMoreOne")} ${t(language, "progressNoTotal")}`);
+
+  degreeCredits = [3];
+  await mount(language, 1);
+  await vi.waitFor(() => expect(said("-ahead")).toBe(`${t(language, "progressPlannedMoreOne")} ${t(language, "progressLeftMoreOne")}`));
 });
 
 it("pins a Course to another Requirement it can count toward, and marks it pinned", async () => {
@@ -1593,7 +1743,7 @@ it.each([
     isolated(course),
     isolated(electives),
   ]);
-  expect(mounted.querySelector('[data-section="nowhere"] [data-course]')!.textContent).toBe("10-001");
+  expect(mounted.querySelector('[data-section="nowhere"] [data-course] span')!.textContent).toBe("10-001");
 
   choose(select(), "electives");
   await vi.waitFor(() =>
@@ -1652,4 +1802,50 @@ it("tells a file tried in a what-if from the chosen one when both are of one Pro
   expect(view.querySelector('[data-what-if-changes="math-2027"]')?.textContent).toBe(
     t("en", "progressWhatIfOtherProgram", { file: `${isolated("Computer Science")} (math-2027)` }),
   );
+});
+
+/** How far anything on the screen reaches past either side of the window, or is scrolled to. */
+function overflow(mounted: HTMLElement): number {
+  const main = mounted.querySelector("main")!;
+  const past = [...main.querySelectorAll("*")].map((one) => {
+    const { left, right } = one.getBoundingClientRect();
+    return Math.max(-left, right - innerWidth);
+  });
+  return Math.max(main.scrollWidth - main.clientWidth, ...past);
+}
+
+it.each(["en", "he"] as const)("fits the Program's form in a phone's width, first and under Change, in %s (#498)", async (language) => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(390, 844);
+  try {
+    longNames = true;
+    programs = [];
+    const mounted = await mount(language);
+    const file = () => mounted.querySelector<HTMLSelectElement>('select[data-choose="file"]')!;
+    await vi.waitFor(() => expect(file()).not.toBeNull());
+    choose(file(), LONG_FILES[1]!.name);
+    await vi.waitFor(() => expect(mounted.querySelector('select[data-choose="track"]')).not.toBeNull());
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    // a Program held whose file is gone is said by its file's name, on its row and above
+    programs = [{ requirementsFile: "cs-2027", track: "ai" }, { requirementsFile: `${LONG_FILES[1]!.name}_gone` }];
+    programWarnings = [{ kind: "program-file-missing", index: 1, requirementsFile: programs[1]!.requirementsFile }];
+    await mount(language, 1);
+    await served(mounted);
+    await openChange(mounted);
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    programs = [programs[0]!];
+    programWarnings = [];
+    await mount(language, 2);
+    await vi.waitFor(() => expect(mounted.querySelector("[data-program-add]")).not.toBeNull());
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+
+    mounted.querySelector<HTMLButtonElement>('button[data-what-if="start"]')!.click();
+    choose(await found<HTMLSelectElement>(mounted, '[data-what-if] select[data-program-track="0"]'), "");
+    await previewShown(mounted);
+    expect(overflow(mounted)).toBeLessThanOrEqual(0);
+  } finally {
+    await page.viewport(...size);
+  }
 });

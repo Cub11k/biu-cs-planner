@@ -778,7 +778,7 @@ describe("Tracks and Programs", () => {
   });
 });
 
-describe("degreeCredits, what the whole degree asks for (#483)", () => {
+describe("degreeCredits, what the degree asks for (#483, #489)", () => {
   const total = (id: string, min: number, pool?: string) => ({ id, kind: "total", min, ...(pool === undefined ? {} : { pool }) });
   const credits = (requirements: unknown[], options: { track?: string } = {}) =>
     evaluate(
@@ -796,15 +796,59 @@ describe("degreeCredits, what the whole degree asks for (#483)", () => {
     expect(credits([total("seminar", 200, "seminars"), total("overall", 120)])).toBe(120);
   });
 
-  it("is absent when no such total is there: one that names a Pool, or one below the top, is not the degree's", () => {
+  it("is the one total that names a Pool when none does not", () => {
+    expect(credits([total("seminar", 4, "seminars")])).toBe(4);
+  });
+
+  it("is absent with no total at the top, or with several that name a Pool and none that does not", () => {
     expect(credits([])).toBeUndefined();
-    expect(credits([total("seminar", 4, "seminars")])).toBeUndefined();
+    expect(credits([total("seminar", 4, "seminars"), total("seminar-2", 6, "seminars")])).toBeUndefined();
     expect(credits([{ id: "all", kind: "allOf", of: [total("nested", 120)] }])).toBeUndefined();
   });
 
   it("is the larger one when the chosen Track asks for a total of its own", () => {
     expect(credits([total("overall", 120)], { track: "ai" })).toBe(130);
     expect(credits([total("overall", 140)], { track: "ai" })).toBe(140);
+  });
+});
+
+describe("degreePool, what a degree's total that names a Pool counts (#489)", () => {
+  const POOL = { id: "department", kind: "prefix", prefix: "89-3" };
+  const attempts = [
+    attempt("89-310", "passed"), // 3 credits
+    attempt("89-320", "planned"), // 3
+    attempt("89-330", "failed"),
+    // outside the Pool: 5 passed and 4 planned
+    attempt("89-110", "passed"),
+    attempt("89-111", "planned"),
+  ];
+  const evaluated = (requirements: unknown[], pool: object = POOL) =>
+    evaluate(program({ courses: COURSES, pools: [pool], requirements }), attempts);
+
+  it("counts the Pool's Courses, passed and planned, and nothing for a Course outside it", () => {
+    const name = { he: "קורסי המחלקה", en: "Department courses" };
+    const progress = evaluated([{ id: "degree", kind: "total", min: 129, pool: "department" }], { ...POOL, name });
+
+    expect(progress.degreeCredits).toBe(129);
+    expect(progress.degreePool).toEqual({ id: "department", name, credits: { completed: 3, projected: 6 } });
+    // what every Course is worth is served as before
+    expect(progress.totalCredits).toEqual({ completed: 8, projected: 15 });
+  });
+
+  it("has no name when the Pool has none", () => {
+    expect(evaluated([{ id: "degree", kind: "total", min: 129, pool: "department" }]).degreePool).toEqual({
+      id: "department",
+      credits: { completed: 3, projected: 6 },
+    });
+  });
+
+  it("is absent beside a total that names no Pool, whose credits are every Course's", () => {
+    const progress = evaluated([
+      { id: "department-total", kind: "total", min: 100, pool: "department" },
+      { id: "degree", kind: "total", min: 120 },
+    ]);
+    expect(progress.degreeCredits).toBe(120);
+    expect(progress).not.toHaveProperty("degreePool");
   });
 });
 

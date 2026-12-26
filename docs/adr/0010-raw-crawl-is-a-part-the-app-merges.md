@@ -8,6 +8,7 @@ A Raw Crawl file carries **part** of one Academic Year, not the whole of it. One
   - A record carrying Exams wins over one carrying none. An absent Exam list means "not published for this Group", not "this Offering has no Exam", so the Catalog records Exams as *unknown* until a part supplies them.
   - Course-wide facts are matched to an Offering by course number and Semester, after normalising the Semester, because a Year-long Semester is written in more than one way across files.
   - Course numbers are taken as given. A number whose shape is unusual becomes its own Course plus a Warning, and an Equivalence in a Requirements File is how two numbers are declared to be the same Course.
+  - Parts chosen together are merged oldest crawl first, whatever order they were chosen in, so the newest wins. One that does not say when it was made counts as oldest. Parts with no rows go after those with rows, because details need an Offering to land on, but they do not replace the Exams a newer crawl states.
 
 ## Considered Options
 

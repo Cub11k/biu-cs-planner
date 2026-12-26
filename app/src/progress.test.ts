@@ -142,8 +142,8 @@ it("evaluates a single major in both lenses, with the Courses counting toward ea
   });
   expect(node(cs, "hebrew")).toMatchObject({ kind: "manual", ticked: false });
   expect(cs.candidates).toEqual([
-    { courseNumber: "89-110", requirementIds: ["intro", "electives"] },
-    { courseNumber: "89-320", requirementIds: ["electives"] },
+    { courseNumber: "89-110", requirementIds: ["intro", "electives"], status: "passed" },
+    { courseNumber: "89-320", requirementIds: ["electives"], status: "planned" },
   ]);
 });
 
@@ -525,8 +525,8 @@ it("says which number a renumbered Course counts under, and serves the degree's 
 
   if (cs?.status !== "evaluated") throw new Error("not evaluated");
   expect(cs.candidates).toEqual([
-    { courseNumber: "89-109", requirementIds: ["intro", "electives"], countsAs: "89-110" },
-    { courseNumber: "89-320", requirementIds: ["electives"] },
+    { courseNumber: "89-109", requirementIds: ["intro", "electives"], status: "passed", countsAs: "89-110" },
+    { courseNumber: "89-320", requirementIds: ["electives"], status: "passed" },
   ]);
   // the two together meet the electives, so that is where the solver puts them
   expect(cs.progress.requirements[1]!.completed.courses).toEqual(["89-110", "89-320"]);

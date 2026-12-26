@@ -257,8 +257,8 @@ export function ProgramsPanel({
     programs.map((held, at) => (at === index ? program : held));
 
   return (
-    <div data-programs className="grid gap-3.5">
-      <ul className="grid gap-3.5">
+    <div data-programs className="grid grid-cols-1 gap-3.5">
+      <ul className="grid grid-cols-1 gap-3.5">
         {programs.map((program, index) => {
           const listed = readable.find((entry) => entry.name === program.requirementsFile);
           const tracks = listed?.status === "read" ? listed.tracks : [];
@@ -333,7 +333,7 @@ export function ProgramsPanel({
                 {t(language, "progressRemoveProgram")}
               </button>
               {mine.length === 0 ? null : (
-                <ul data-program-warnings={index} className="basis-full list-disc ps-5 text-ink-soft">
+                <ul data-program-warnings={index} className="min-w-0 basis-full list-disc ps-5 text-ink-soft">
                   {mine.map((warning, at) => (
                     <li key={`${warning.kind}:${at}`}>{warningSaid(language, warning, names)}</li>
                   ))}
