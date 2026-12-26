@@ -179,13 +179,19 @@ function requirementsSaid(language: Language, { name, answer }: Extract<Imported
   });
 }
 
-/** Each Warning an import raised, or the refusal of one, as its own sentence. */
+/** Each Warning an import raised, or the refusal of one, as its own sentence, after its file's name when there were several. */
 export function importWarningsSaid(language: Language, imported: Imported): string[] {
   const { answer } = imported;
   if (answer.kind !== "imported" && answer.kind !== "previewed" && answer.kind !== "refused") return [];
-  return imported.of === "requirements"
-    ? answer.warnings.map((warning) => requirementsWarningSaid(language, warning as RequirementsImportWarning))
-    : answer.warnings.map((warning) => catalogWarningSaid(language, warning as CatalogImportWarning));
+  if (imported.of === "requirements") {
+    return answer.warnings.map((warning) => requirementsWarningSaid(language, warning as RequirementsImportWarning));
+  }
+  const { files } = imported;
+  return (answer.warnings as CatalogImportWarning[]).map((warning) => {
+    const said = catalogWarningSaid(language, warning);
+    const from = files.length > 1 && warning.crawl !== undefined ? files[warning.crawl] : undefined;
+    return from === undefined ? said : `${nameSaid(from.name)}: ${said}`;
+  });
 }
 
 type AnyMeeting = Extract<CatalogImportWarning, { meeting: unknown }>["meeting"];

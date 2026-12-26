@@ -3,10 +3,10 @@ import {
   parseCatalogFile,
   type Catalog,
   type CatalogFileWarning,
+  type CrawlWarning,
   type ImportChanges,
   type ImportSummary,
   type RawCrawl,
-  type Warning,
 } from "@biu-cs-planner/core";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
@@ -30,7 +30,7 @@ export type ImportResult =
 /** What the year's Catalog holds after the merge, and what the merge said and did. */
 type Merged = {
   summary: ImportSummary;
-  warnings: Warning[];
+  warnings: CrawlWarning[];
   /** The Groups added, removed and moved. Absent when the year had no Catalog, where every Group would be one. */
   changes?: ImportChanges;
 };

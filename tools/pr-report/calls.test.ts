@@ -533,7 +533,8 @@ describe("this repository", () => {
         .sort(),
     ).toEqual([
       "core/src/shoham/import.ts#groupIndexOf",
-      "core/src/shoham/import.ts#importRawCrawl",
+      "core/src/shoham/import.ts#mergePart",
+      "core/src/shoham/import.ts#rowKey",
     ]);
   });
 

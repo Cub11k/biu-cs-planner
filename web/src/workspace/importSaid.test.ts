@@ -163,3 +163,19 @@ it.each(LANGUAGES)("says by name which files were imported, which was refused, a
     expect(said({ kind }, files.slice(0, 1))).not.toContain("cs.json");
   }
 });
+
+it.each(LANGUAGES)("names the file of each Warning when there were several, and says one file's as before, in %s", (language) => {
+  const warning = { kind: "meeting-unreadable", courseNumber: "89-110", group: "01" } as const;
+  const stored = { kind: "academic-year-mismatch", catalog: 2026, part: 2027 } as const;
+  const said = (...names: string[]): string[] =>
+    importWarningsSaid(language, {
+      of: "catalog-preview",
+      academicYear: 2027,
+      files: names.map((name) => ({ name, year: 2027 })),
+      answer: { kind: "previewed", offerings: 1, groups: 1, warnings: [{ ...warning, crawl: names.length - 1 }, stored] },
+    });
+
+  const [alone, ofTheStored] = [catalogWarningSaid(language, warning), catalogWarningSaid(language, stored)];
+  expect(said("cs.json")).toEqual([alone, ofTheStored]);
+  expect(said("cs.json", "מתמטיקה.json")).toEqual([`\u2068מתמטיקה.json\u2069: ${alone}`, ofTheStored]);
+});

@@ -1,5 +1,6 @@
 export { importRawCrawls } from "./shoham/import.ts";
 export type {
+  CrawlWarning,
   GroupChange,
   GroupMove,
   ImportChanges,

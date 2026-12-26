@@ -114,7 +114,7 @@ it("previews an import without writing a Catalog, a backup or a folder, and the 
   const previewed = await preview.json();
   expect(previewed).toEqual({
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
-    warnings: [{ kind: "provenance-missing" }],
+    warnings: [{ kind: "provenance-missing", crawl: 0 }],
     changes: [
       {
         courseNumber: "89-110",
@@ -165,4 +165,16 @@ it("previews and imports several Raw Crawls as one, with the counts of the resul
 
   expect(await (await post("/api/catalog/2027/import", crawls)).json()).toEqual(previewed);
   expect(await readdir(join(root, "catalogs"))).toEqual(["2027.json"]);
+});
+
+it("says which of the Raw Crawls sent a Warning is about, by its place in the request and never by a name", async () => {
+  await post("/api/workspace", {});
+  const crawled = (day: string, code: string) => ({
+    meta: { scraped_at: `2026-${day}T10:00:00.000Z` },
+    rows: [{ ...CRAWL.rows[0]!, code, hours: "18:00 - 15:00" }],
+  });
+  // sent newest first, and merged oldest first
+  const answer = await post("/api/catalog/2027/preview", [crawled("12-23", "89110"), crawled("09-13", "88101")]);
+  const { warnings } = (await answer.json()) as { warnings: { courseNumber: string; crawl: number }[] };
+  expect(warnings.map(({ courseNumber, crawl }) => [courseNumber, crawl])).toEqual([["88-101", 1], ["89-110", 0]]);
 });
