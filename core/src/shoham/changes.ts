@@ -57,6 +57,9 @@ export type GroupMove = {
 /** What one Offering's Groups look like after a part, against what they looked like before. */
 export type OfferingChange = {
   courseNumber: string;
+  /** The Course's names, because a number alone says little to a student. */
+  nameHebrew: string;
+  nameEnglish?: string;
   semesters: Semester[];
   /** Groups the Offering holds now and did not hold before. */
   added: GroupChange[];
@@ -135,6 +138,8 @@ export function offeringChanges(before: Offering[], after: Offering[]): ImportCh
     const offering = is ?? was!;
     changes.push({
       courseNumber: offering.courseNumber,
+      nameHebrew: offering.nameHebrew,
+      ...(offering.nameEnglish === undefined ? {} : { nameEnglish: offering.nameEnglish }),
       semesters: canonicalSemesters(offering.semesters),
       added,
       removed,

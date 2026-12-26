@@ -31,6 +31,7 @@ it("reports a Group the part brought that the Offering did not hold", () => {
   expect(offeringChanges([offering()], [after])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [{ number: "03", lessonType: "תרגיל", meetings: [TUESDAY] }],
       removed: [],
@@ -46,6 +47,7 @@ it("reports a Group the Offering held and no longer does", () => {
   expect(offeringChanges([before], [offering()])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "03", lessonType: "תרגיל", meetings: [TUESDAY] }],
@@ -62,6 +64,7 @@ it("reports a Group whose Meetings changed as moved, carrying both sets", () => 
   expect(offeringChanges([offering()], [after])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [],
@@ -86,6 +89,7 @@ it("reports an Offering that is gone, with every Group it held", () => {
   expect(offeringChanges([offering()], [])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
@@ -99,6 +103,7 @@ it("reports every Group of an Offering the part brought for the first time", () 
   expect(offeringChanges([], [offering()])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
       removed: [],
@@ -122,6 +127,7 @@ it("keeps a Course's two Offerings apart rather than reading them as one that ch
   expect(offeringChanges([fall], [yearLong])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
@@ -130,6 +136,7 @@ it("keeps a Course's two Offerings apart rather than reading them as one that ch
     },
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall", "spring"],
       added: [{ number: "02", lessonType: "הרצאה", meetings: [TUESDAY] }],
       removed: [],

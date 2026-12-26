@@ -71,8 +71,9 @@ it("refuses a JSON object with no part of a Raw Crawl in it, and stores nothing"
   for (const other of [{}, { schemaVersion: 1, program: { id: "cs", name: { he: "מדעי המחשב" } }, requirements: [] }]) {
     const answer = await post("/api/catalog/2027/import", other);
     expect(answer.status).toBe(400);
-    expect(await answer.json()).toEqual({ error: "not-a-raw-crawl" });
+    expect(await answer.json()).toEqual({ error: "not-a-raw-crawl", crawl: 0 });
   }
+  expect((await post("/api/catalog/2027/import", [])).status).toBe(400);
   expect(await readdir(join(root, "catalogs"))).toEqual([]);
 
   // a part that carries only details is one
@@ -105,13 +106,26 @@ it("previews an import without writing a Catalog, a backup or a folder, and the 
 
   const preview = await post("/api/catalog/2027/preview", CRAWL);
   // and into a year with no Catalog yet, which an import would have created
-  expect((await post("/api/catalog/2026/preview", CRAWL)).status).toBe(200);
+  const first = await post("/api/catalog/2026/preview", CRAWL);
+  expect(first.status).toBe(200);
+  expect(await first.json()).not.toHaveProperty("changes");
 
   expect(preview.status).toBe(200);
   const previewed = await preview.json();
   expect(previewed).toEqual({
     summary: { offerings: 2, groups: 2, meetings: 2, exams: 0 },
     warnings: [{ kind: "provenance-missing" }],
+    changes: [
+      {
+        courseNumber: "89-110",
+        nameHebrew: "מבוא למדעי המחשב",
+        semesters: ["fall"],
+        added: [{ number: "01", lessonType: "הרצאה", meetings: [{ semester: "fall", day: "tuesday", start: "15:00", end: "18:00" }] }],
+        removed: [],
+        moved: [],
+        offeringRemoved: false,
+      },
+    ],
   });
   expect(await onDisk()).toEqual(before);
   expect(await (await post("/api/catalog/2027/import", CRAWL)).json()).toEqual(previewed);
@@ -128,12 +142,27 @@ it("refuses a preview of what the import refuses, and names no path", async () =
   expect(body).not.toContain(root);
 
   for (const [year, sent, error] of [
-    ["7", CRAWL, "bad-year"],
-    ["2026", {}, "not-a-raw-crawl"],
-    ["2026", JSON.parse('{"rows":[],"__proto__":{}}'), "unsafe-keys"],
+    ["7", CRAWL, { error: "bad-year" }],
+    ["2026", {}, { error: "not-a-raw-crawl", crawl: 0 }],
+    ["2026", [CRAWL, {}], { error: "not-a-raw-crawl", crawl: 1 }],
+    ["2026", [CRAWL, JSON.parse('{"rows":[],"__proto__":{}}')], { error: "unsafe-keys", crawl: 1 }],
   ] as const) {
     const refused = await post(`/api/catalog/${year}/preview`, sent);
     expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error });
+    expect(await refused.json()).toEqual(error);
   }
+});
+
+it("previews and imports several Raw Crawls as one, with the counts of the result", async () => {
+  await post("/api/workspace", {});
+  const crawls = [CRAWL, { rows: [{ ...CRAWL.rows[0]!, code: "88101" }] }];
+
+  const preview = await post("/api/catalog/2027/preview", crawls);
+  expect(preview.status).toBe(200);
+  const previewed = await preview.json();
+  expect(previewed).toMatchObject({ summary: { offerings: 2, groups: 2 } });
+  expect(await readdir(join(root, "catalogs"))).toEqual([]);
+
+  expect(await (await post("/api/catalog/2027/import", crawls)).json()).toEqual(previewed);
+  expect(await readdir(join(root, "catalogs"))).toEqual(["2027.json"]);
 });

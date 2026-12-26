@@ -96,8 +96,10 @@ export const plan = (page: Page) => {
 
 export const workspace = (page: Page) => ({
   restores: page.getByRole("button", { name: "Restore the backup from" }),
-  chooseCrawl: (name: string, crawl: unknown) =>
-    page.getByLabel("Choose a crawl file…").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(crawl)) }),
+  chooseCrawls: (crawls: Record<string, unknown>) =>
+    page.getByLabel("Choose crawl files…").setInputFiles(
+      Object.entries(crawls).map(([name, crawl]) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(crawl)) })),
+    ),
   importCatalog: page.getByRole("button", { name: "Import the catalog" }),
-  declineCatalog: page.getByRole("button", { name: "Don't import it" }),
+  declineCatalog: page.getByRole("button", { name: "Don't import" }),
 });
