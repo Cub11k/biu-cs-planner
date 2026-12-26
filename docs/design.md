@@ -193,7 +193,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 ```
 core/     pure domain: Requirement engine, Assignment solver, Plan checks, Clashes, Exams, generator.
           No I/O, no DOM, no fetch.
-app/      use cases (importRawCrawl, addAttempt, createVariant, diffVariantAgainstPlan, …)
+app/      use cases (importCrawl, addAttempt, createVariant, diffVariantAgainstPlan, …)
           plus a Workspace port: status, create, list, read, write and watch files.
 server/   Hono HTTP API exposing app/, filesystem Workspace adapter, static UI, CLI entry point.
 web/      thin React UI; talks only to the HTTP API through Hono's typed client.
