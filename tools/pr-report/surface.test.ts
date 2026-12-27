@@ -866,10 +866,9 @@ describe("a re-exported name's declaration", () => {
       );
 
   it("writes down which module the walk ended at, so no other reader has to walk it", () => {
-    // #202. The shapes fold lists one row per declared type and one pointer per barrel that
-    // carries it, and telling the two apart needs the far end of the chain. the report's page held
-    // no module map and no package entries, so the alternative to this field was a second
-    // barrel-follower in the renderer — the thing #124 put the walk in one place to prevent.
+    // #202. Telling a declaration from a barrel that carries it needs the far end of the chain. A
+    // reader without this field would have to be a second barrel-follower, which is what #124 put
+    // the walk in one place to prevent.
     expect(
       declaredInOf("core/src/index.ts", {
         "core/src/index.ts": ['export { importRawCrawl } from "./shoham/import.ts";'],
