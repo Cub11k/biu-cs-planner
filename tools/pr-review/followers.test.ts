@@ -274,25 +274,8 @@ describe("this repository", () => {
     expect(strayFollowers(sources)).toEqual([]);
     expect(new Set(found.map((f) => f.path))).toEqual(new Set([FOLLOWER_HOME]));
     expect(found.length).toBeGreaterThan(0);
-    // A budget rather than the default five seconds, because this reads and parses every
-    // source file in the repository and pays for the TypeScript compiler's first load. Under
-    // `npm run coverage`, which instruments all of that, it was measured at 4157ms on a CI
-    // runner (#223's report job) and 4819ms here — passing with 3% of the budget to spare, and
-    // only while no other worker was busy. #211 added a test file that runs a real Vite build
-    // and an `npm pack`, and this one went over. The assertions above are unchanged; what was
-    // wrong was a default timeout standing in for a measurement nobody had taken.
-    //
-    // **Why the three whole-tree tests each call `readSources` rather than share one read in a
-    // `beforeAll`** (#256, measured 2026-10-04 on a tree of 163 `.ts` and `.tsx` files). The read is not
-    // what costs: `readSources(ROOT)` took 12–15ms cold and 4ms warm in a plain node process,
-    // and 5–11ms inside the suite. The parse does — `reExportFollowers` at 225ms cold and
-    // 115–150ms warm, `strayFollowers` (which parses again) at 115–130ms. Inside vitest this
-    // test ran 645–940ms on its own and 1163–1492ms in the full suite; with coverage,
-    // 2300–3064ms on its own and 4641–4889ms in the full suite, and the next one 1249–1424ms.
-    // Hoisting the read would save about 30ms of that and nothing of the cold parse, which is
-    // what sits near five seconds, so no budget could come back down on the strength of it.
-    // Sharing the *parse* would mean handing `strayFollowers` another call's result, which
-    // changes what this test asserts. So the read stays per test and the budget stays.
+    // A budget rather than the default five seconds: this reads every source file in the
+    // repository, parses the ones that spell a specifier, and pays for the compiler's first load.
   }, 30_000);
 
   it("over-reports inside the walk's own module, which is the direction it errs in", () => {
@@ -305,10 +288,7 @@ describe("this repository", () => {
 
     expect(found.length).toBeGreaterThan(1);
     expect(found.every((f) => f.path === FOLLOWER_HOME)).toBe(true);
-    // The same whole-tree walk, and so the same budget and the same reason as above. Given
-    // one now rather than when it becomes the next to time out: it is cheaper than its
-    // neighbour only because that one paid the compiler's first load, which is an ordering
-    // this file does not control.
+    // Whole tree, same budget, same reason.
   }, 30_000);
 
   it("reads the whole tree and not a list of files", () => {

@@ -1,5 +1,4 @@
-import { SOURCE_DIRS } from "../pr-report/collect.ts";
-import type { Report } from "../pr-report/render.ts";
+import { SOURCE_DIRS, type Report } from "../pr-report/collect.ts";
 import { callCycles, moduleCycles } from "./cycles.ts";
 import { strayFollowers, type Source } from "./followers.ts";
 import { forbiddenEdges } from "./layering.ts";
@@ -15,7 +14,7 @@ import type { Graphs } from "./render.ts";
  * `collect` cannot see `tools/`, which is where the re-export walk lives (`./followers.ts`).
  */
 export function graphsOf(
-  derived: Pick<Report, "modules" | "edges" | "tests">,
+  derived: Report,
   sources: readonly Source[],
 ): Graphs {
   return {

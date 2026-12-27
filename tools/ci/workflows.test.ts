@@ -56,8 +56,7 @@ describe("the workflows in this repository", () => {
   // here, so a workflow reaching for a new one has to come through this line and say
   // why. Every other scope any workflow holds is read.
   it("grants write only where this repository has a reason for it", () => {
-    // pull-requests: pr-report.yml, pr-review.yml and closing-refs.yml each edit one
-    // sticky comment.
+    // pull-requests: pr-review.yml and closing-refs.yml each edit a sticky comment.
     // id-token: release.yml's publish job proves who it is to npm, which is what
     // replaces an npm token sitting in a secret.
     const allowed = ["pull-requests", "id-token"];
@@ -91,22 +90,24 @@ describe("closing-refs.yml", () => {
   });
 });
 
-// The report is far over GitHub's limit on one comment, so what is posted is cut to fit and the
-// whole of it is kept as an artifact the comment links to (#318). These are the lines that keep
-// a refused post from being the only outcome again.
-describe("pr-report.yml", () => {
-  const yaml = (): string => read("pr-report.yml");
+// Nothing else runs the tests on a pull request (#511), so what these hold is that every project
+// runs on every one of them, and that nothing reaches npm without the whole suite.
+describe("where the suite runs", () => {
+  it("is ci.yml on every pull request, whatever files it touches", () => {
+    const yaml = read("ci.yml");
 
-  it("keeps the full report as an artifact", () => {
-    // the step from its `uses:` to the next step, read as one block whatever order its keys are in
-    const step = /uses: actions\/upload-artifact@v\d+\n(?:(?! {6}- ).*\n)*/.exec(yaml())?.[0] ?? "";
-    expect(step).toMatch(/^\s+name: pr-report$/m);
-    expect(step).toMatch(/^\s+path: pr-report\.md$/m);
+    expect(yaml).toMatch(/^on:\n  pull_request:\n  push:\n/m);
+    expect(yaml).not.toMatch(/^\s+paths(-ignore)?:/m);
+    expect(yaml).toMatch(/^\s+(run: )?npm run test:node\b/m);
+    expect(yaml).toMatch(/^\s+(run: )?npm run test:browser\b/m);
+    expect(yaml).toMatch(/^\s+(run: )?npm run test:e2e\b/m);
   });
 
-  it("posts the report cut to fit, never the raw file", () => {
-    expect(yaml()).toMatch(/node tools\/pr-report\/comment\.ts "\$marker" .*\$ARTIFACT_URL.* > comment\.md/);
-    expect(yaml()).not.toMatch(/cat pr-report\.md/);
+  it("is release.yml's own job before a publish, since a tag runs no other workflow", () => {
+    const yaml = read("release.yml");
+
+    expect(yaml).toMatch(/^      - run: npm run typecheck\n      - run: npm test\n/m);
+    expect(yaml).toMatch(/^  publish:\n    name: .*\n    needs: \[test, verify\]$/m);
   });
 });
 
@@ -143,7 +144,7 @@ describe("installCommands", () => {
   it("leaves alone the npm commands that are not installs", () => {
     const found = installCommands(
       "w.yml",
-      ["- run: npm run report", "- run: npm pack", "- run: npm publish"].join("\n"),
+      ["- run: npm run test:node", "- run: npm pack", "- run: npm publish"].join("\n"),
     );
 
     expect(found).toEqual([]);
@@ -202,7 +203,7 @@ describe("installCommands", () => {
   it("does not call npm run an install, however it is spelled", () => {
     for (const command of [
       "npm run install-fixtures",
-      "npm --silent run report",
+      "npm --silent run test:node",
       "npm exec -- install",
     ]) {
       expect(installCommands("w.yml", command)).toEqual([]);

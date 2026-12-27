@@ -211,6 +211,8 @@ export function reExportFollowers(sources: readonly Source[]): Follower[] {
   const found: Follower[] = [];
 
   for (const source of sources) {
+    // A function cannot read `.specifier` in a file that never spells it, and parsing is what costs.
+    if (!source.text.includes(ORIGIN_SPECIFIER)) continue;
     const file = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.ESNext, true);
 
     const visit = (node: ts.Node): void => {

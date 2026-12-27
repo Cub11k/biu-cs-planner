@@ -4,9 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
-  graphLabel,
   mergeImports,
-  moduleName,
   packageWorkspace,
   readModule,
   resolveReExports,
@@ -529,13 +527,12 @@ describe("where an exported name comes from", () => {
 });
 
 /**
- * What a re-exported name *is*, which the report reads to decide whether to show it among
- * the shapes the data takes.
+ * What a re-exported name *is*, which `collect.ts` reads to decide whether a call can land on it.
  *
  * Every name in a re-export clause used to be recorded as a `const`, whatever the `type`
  * keyword sitting in the same line said (#92). A workspace's `index.ts` is one long re-export
  * clause, so that was 83 of this repository's types described to a reviewer as values — 46 in
- * `core/src/index.ts` alone — in the report `CLAUDE.md` sends them to before the diff.
+ * `core/src/index.ts` alone — in the report they were sent to before the diff.
  *
  * The spellings below are the ones this repository writes, and two of the cases quote a line
  * of it verbatim: the mixed clause is `app/src/index.ts:2` and the clause with no `from` is
@@ -657,12 +654,11 @@ describe("what kind a re-exported name is", () => {
  * The second pass: what a re-exported name *is* and what shape it has, which is knowable only
  * once every module has been read.
  *
- * #92 left both as placeholders deliberately and said so. What a reader actually saw is the
- * shapes fold, which prints a signature for a `type` and for nothing else (`render.ts`): so
+ * #92 left both as placeholders deliberately and said so. What a reader actually saw was a
+ * list of types with their signatures: so
  * `core`'s block listed `type Variant = (re-exported)` and 87 more like it, under the heading
  * for the file a reader goes to precisely to learn what a workspace offers. #124 is that
- * follow-up. The function and class kinds it also corrects are invisible in the rendered
- * report and matter to `collect.ts`'s call targets instead.
+ * follow-up. The function and class kinds it also corrects matter to `collect.ts`'s call targets instead.
  */
 describe("a re-exported name's declaration", () => {
   /** `name:kind:signature` for every export of the module at `path`, after the second pass. */
@@ -871,7 +867,7 @@ describe("a re-exported name's declaration", () => {
 
   it("writes down which module the walk ended at, so no other reader has to walk it", () => {
     // #202. The shapes fold lists one row per declared type and one pointer per barrel that
-    // carries it, and telling the two apart needs the far end of the chain. `render.ts` holds
+    // carries it, and telling the two apart needs the far end of the chain. the report's page held
     // no module map and no package entries, so the alternative to this field was a second
     // barrel-follower in the renderer — the thing #124 put the walk in one place to prevent.
     expect(
@@ -936,56 +932,4 @@ describe("a re-exported name's declaration", () => {
   // `tools/pr-review/followers.ts`, beside the other structural checks, asks what it means
   // rather than searching for an identifier, and reads the whole tree — including `tools/`,
   // which `collect` cannot see.
-});
-
-/**
- * What the report calls a module, in the two places it has to be called something: a section
- * heading, where it must be unique, and a graph node, where it must be short.
- */
-describe("naming a module", () => {
-  it("names a workspace's entry point after the workspace", () => {
-    // #125: every workspace's barrel is `src/index.ts`, and stripping the workspace off left
-    // three sections of one report headed `index`.
-    expect(moduleName("core/src/index.ts")).toBe("core");
-    expect(moduleName("app/src/index.ts")).toBe("app");
-    expect(moduleName("server/src/index.ts")).toBe("server");
-  });
-
-  it("tells two modules sharing a basename apart, which is the defect", () => {
-    const sharing = ["core/src/index.ts", "app/src/index.ts", "core/src/state/schema.ts", "core/src/catalog/schema.ts"];
-    const named = sharing.map(moduleName);
-
-    expect(named).toEqual(["core", "app", "core/state/schema", "core/catalog/schema"]);
-    expect(new Set(named).size).toBe(sharing.length);
-  });
-
-  it("names a module inside a workspace by its path within it", () => {
-    expect(moduleName("core/src/shoham/import.ts")).toBe("core/shoham/import");
-  });
-
-  it("leaves a `tools/` path alone, since it has no `src/` segment to drop", () => {
-    // The amendment on #125 asked for this case. No `tools/` path reaches `moduleName` today —
-    // `TEST_ONLY_DIRS` brings those directories in for their titles alone — and `tools/` has no
-    // `index.ts` either; its entry points are `main.ts`. So the two `index.ts` paths below are
-    // hypothetical, and the point of them is that a future `tools/` section would not inherit
-    // the collapse.
-    expect(moduleName("tools/pr-report/render.ts")).toBe("tools/pr-report/render");
-    expect(moduleName("tools/pr-report/index.ts")).toBe("tools/pr-report/index");
-    expect(moduleName("tools/ci/index.ts")).toBe("tools/ci/index");
-  });
-
-  it("keeps a `.tsx` extension, because dropping it would collapse a pair", () => {
-    // `web/src/scheme.ts` and a hypothetical `scheme.tsx` in the same folder are two modules.
-    // Stripping `.tsx` would give them one name, which is the defect this function is for.
-    expect(moduleName("web/src/App.tsx")).toBe("web/App.tsx");
-    expect(moduleName("web/src/scheme.ts")).toBe("web/scheme");
-  });
-
-  it("keeps a graph node label short, which is the other caller and the other trade-off", () => {
-    // A node is drawn inside a `subgraph` labelled with the workspace, so the workspace is
-    // already beside it. #125 asked whether one spelling serves both callers; it does not.
-    expect(graphLabel("core/src/index.ts")).toBe("index");
-    expect(graphLabel("core/src/shoham/import.ts")).toBe("shoham/import");
-    expect(graphLabel("tools/pr-report/render.ts")).toBe("tools/pr-report/render");
-  });
 });

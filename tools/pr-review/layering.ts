@@ -10,7 +10,7 @@ import type { TestFile } from "../pr-report/tests.ts";
  * So the rule is stated here the way `CLAUDE.md` and `docs/design.md` state it — as a
  * direction, and for one edge as a direction, a kind and a spelling — and every edge
  * outside it is a finding. Nothing here re-reads the source: the modules come from
- * `tools/pr-report/collect.ts`, the same ones the report and the cycle check describe.
+ * `tools/pr-report/collect.ts`, the same ones the cycle check describes.
  */
 
 /**
@@ -351,7 +351,7 @@ function workspaceOfPackage(specifier: string): WorkspaceName | undefined {
  *
  * - Only the static `import` and `export … from` statements at the top of a file are
  *   recorded, so a dynamic `await import("…")` and an inline `import("…").Thing` type are
- *   in no graph at all — invisible to the report, to the cycle check and to this alike.
+ *   in no graph at all — invisible to the cycle check and to this alike.
  * - A test file's *package* imports are not recorded — `tests.ts` keeps only the relative
  *   ones, because what it is really after is what each test is a test **of**. So
  *   `web/src/x.test.ts` reaching `../../core/src/y.ts` is caught and the same file writing

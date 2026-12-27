@@ -141,7 +141,7 @@ describe("findComment", () => {
 
   it("still tells the bot's comments apart by marker", async () => {
     issueComments([
-      { id: 1, body: "<!-- pr-report -->", user: { login: POSTER } },
+      { id: 1, body: "<!-- closing-refs -->", user: { login: POSTER } },
       { id: 2, body: MARK, user: { login: POSTER } },
     ]);
 
