@@ -59,8 +59,8 @@ export type TrayOffering = {
  * **The rule: the Offering the Variant's Picks of the Course belong to.** That is the first, in
  * listing order, that has a Group for every one of those Picks — the same Lesson Type and the same
  * Group number. With no Pick of the Course, or with Picks that no single Offering holds, it is the
- * first Offering listed, which is also the one whose Groups the week offers when the Course is
- * chosen, so the chips describe the Groups the student is being offered.
+ * first Offering listed. The week offers the Groups of every Offering (#459), and the chips follow
+ * the one picked from.
  *
  * Not the union of the Offerings' Lesson Types: a Lesson Type only one Offering has would be a chip
  * the student could never fill by picking within the Offering they are in.

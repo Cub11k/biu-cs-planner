@@ -103,6 +103,16 @@ describe("where the suite runs", () => {
     expect(yaml).toMatch(/^\s+(run: )?npm run test:e2e\b/m);
   });
 
+  it("keeps the pictures the end-to-end run takes of the screens, whether it passes or fails (#466)", () => {
+    const step = /- name: Keep pictures of the screens\n(?: {8}.*\n)+/.exec(read("ci.yml"))?.[0] ?? "";
+    const folder = /PICTURES = "(.+)"/.exec(readFileSync(new URL("../../e2e/app.ts", import.meta.url), "utf8"))?.[1];
+
+    expect(step).toMatch(/^\s+if: \$\{\{ !cancelled\(\) && /m);
+    expect(step).toContain(`path: ${folder}/\n`);
+    expect(step).toContain("include-hidden-files: true");
+    expect(step).toContain("retention-days: 7");
+  });
+
   it("is release.yml's own job before a publish, since a tag runs no other workflow", () => {
     const yaml = read("release.yml");
 

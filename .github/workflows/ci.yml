@@ -165,6 +165,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Every screen in both languages and both color schemes, for a person to look at and compared
+      # with nothing (#466). From a passing run too, which is when nobody has a reason to look.
+      - name: Keep pictures of the screens
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: .vitest/screens/
+          include-hidden-files: true
+          retention-days: 7
+
   smoke:
     name: Start-up on Node, Bun and Deno
     # Not on a push to dev. Two green pull requests that together break a runtime are therefore
