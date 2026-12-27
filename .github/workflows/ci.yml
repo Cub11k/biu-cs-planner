@@ -10,7 +10,7 @@
 # Node-only APIs where possible, so `bunx` and `deno run npm:` work too" (docs/design.md,
 # "CLI and distribution") is a property nothing else touches. The browser job runs the
 # geometry assertions in a real Chromium, which is the only place a right-to-left week
-# and a bidi-reordered time range can be looked at (issue #45), and then the end-to-end
+# and a bidi-reordered time range can be looked at (issue #45), and the end-to-end
 # flows, which need the same Chromium (issue #465).
 #
 # `npm test` is the two test jobs together: the matrix runs `npm run test:node` and the
@@ -84,9 +84,16 @@ jobs:
         run: npm run test:node
 
   browser:
-    name: Browser geometry
+    name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apart on a pull request, where the longest job is what a person waits for, and one after
+        # the other on a push to dev, where nobody waits and a second install is only cost (#466).
+        # The conditions below look for "browser" and "end to end" in the name.
+        part: ${{ fromJSON(github.event_name == 'pull_request' && '["Browser geometry", "End to end"]' || '["Browser geometry and end to end"]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -132,6 +139,7 @@ jobs:
       # read after the job is gone (#219): the log as the reporter wrote it, every test's
       # result and error as JSON, and the screenshot Vitest takes of a failing test's page.
       - name: Test
+        if: contains(matrix.part, 'browser')
         run: |
           set -o pipefail
           npm run test:browser -- --reporter=default --reporter=json \
@@ -140,7 +148,7 @@ jobs:
       # The built page, driven on the real server (#465). It builds what it drives.
       # Run even when the geometry failed, so one red run says what both have to say.
       - name: End to end
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && contains(matrix.part, 'end to end') }}
         run: |
           set -o pipefail
           npm run test:e2e -- --reporter=default --reporter=json \
@@ -154,7 +162,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-test-output
+          name: ${{ matrix.part }} output
           path: |
             browser-test-output.txt
             browser-test-results.json
@@ -163,6 +171,17 @@ jobs:
             .vitest/attachments/
           include-hidden-files: true
           if-no-files-found: ignore
+          retention-days: 7
+
+      # Every screen in both languages and both color schemes, for a person to look at and compared
+      # with nothing (#466). From a passing run too, which is when nobody has a reason to look.
+      - name: Keep pictures of the screens
+        if: ${{ !cancelled() && matrix.part == 'End to end' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: .vitest/screens/
+          include-hidden-files: true
           retention-days: 7
 
   smoke:

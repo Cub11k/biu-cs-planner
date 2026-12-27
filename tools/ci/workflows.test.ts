@@ -103,6 +103,28 @@ describe("where the suite runs", () => {
     expect(yaml).toMatch(/^\s+(run: )?npm run test:e2e\b/m);
   });
 
+  // The parts are found by name, so a renamed one would skip its tests and the job would still pass.
+  it("runs the geometry and the end-to-end flows on a pull request and on a push alike (#466)", () => {
+    const yaml = read("ci.yml");
+    const events = [...yaml.matchAll(/'(\["[^']+"\])'/g)].map(([, parts]) => (JSON.parse(parts!) as string[]).join().toLowerCase());
+    const sought = [...yaml.matchAll(/contains\(matrix\.part, '(.+?)'\)/g)].map(([, part]) => part!);
+
+    expect(events).toHaveLength(2);
+    expect(sought).toEqual(["browser", "end to end"]);
+    for (const parts of events) for (const part of sought) expect(parts).toContain(part);
+  });
+
+  it("keeps the pictures the end-to-end run takes of the screens, whether it passes or fails (#466)", () => {
+    const step = /- name: Keep pictures of the screens\n(?: {8}.*\n)+/.exec(read("ci.yml"))?.[0] ?? "";
+    const folder = /PICTURES = "(.+)"/.exec(readFileSync(new URL("../../e2e/app.ts", import.meta.url), "utf8"))?.[1];
+
+    expect(step).toMatch(/^\s+if: \$\{\{ !cancelled\(\) && matrix\.part == 'End to end' \}\}$/m);
+    expect(read("ci.yml")).toContain('"End to end"]');
+    expect(step).toContain(`path: ${folder}/\n`);
+    expect(step).toContain("include-hidden-files: true");
+    expect(step).toContain("retention-days: 7");
+  });
+
   it("is release.yml's own job before a publish, since a tag runs no other workflow", () => {
     const yaml = read("release.yml");
 

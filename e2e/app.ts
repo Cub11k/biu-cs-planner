@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,8 +26,15 @@ export const see = playwrightExpect.configure({ timeout: 15_000 });
 /** Inside the project's `testTimeout`, because Vitest's own timeout would skip the screenshot and the clean-up. */
 const DEADLINE_MS = 45_000;
 
+/** Pictures of the screens for a person to look at (#466), compared with nothing. CI keeps the folder. */
+const PICTURES = ".vitest/screens";
+
 export type App = {
   page: Page;
+  /** Stops the server and starts it again on the same Workspace, with the page closed meanwhile. */
+  restart: () => Promise<void>;
+  /** Leaves a picture of the page as it is now in `PICTURES`, in each color scheme. */
+  picture: (name: string) => Promise<void>;
   /** The State File as it is on disk now. */
   stateFile: () => Promise<any>;
 };
@@ -37,19 +45,30 @@ export type App = {
  *
  * The flow fails on any page error, console error or refused request, whatever else it asserted. A
  * failure leaves a screenshot in `SCREENSHOTS`.
+ *
+ * `emptyFolder` starts on a folder holding nothing, where otherwise the files of `data.ts` are in place.
+ * `locale` is the browser's, which the page takes its language from until the student chooses one.
  */
-export async function withApp(flow: (app: App) => Promise<void>): Promise<void> {
+export async function withApp(
+  flow: (app: App) => Promise<void>,
+  { emptyFolder = false, locale = "en-US" }: { emptyFolder?: boolean; locale?: string } = {},
+): Promise<void> {
   const folder = await mkdtemp(join(tmpdir(), "biu-e2e-"));
   const workspace = join(folder, "workspace");
-  for (const part of ["catalogs", "requirements", ".backups"]) await mkdir(join(workspace, part), { recursive: true });
-  await writeFile(join(workspace, "catalogs", `${CATALOG.academicYear}.json`), JSON.stringify(CATALOG));
-  await writeFile(join(workspace, "requirements", `${REQUIREMENTS_NAME}.json`), JSON.stringify(REQUIREMENTS));
+  await mkdir(workspace);
+  if (!emptyFolder) {
+    for (const part of ["catalogs", "requirements", ".backups"]) await mkdir(join(workspace, part));
+    await writeFile(join(workspace, "catalogs", `${CATALOG.academicYear}.json`), JSON.stringify(CATALOG));
+    await writeFile(join(workspace, "requirements", `${REQUIREMENTS_NAME}.json`), JSON.stringify(REQUIREMENTS));
+  }
 
   const config = join(folder, "config");
-  const server = spawn(process.execPath, [CLI, "--workspace", workspace, "--no-open"], {
-    // both of the variables `userConfigDirectory` reads: the student's own launch token is never touched
-    env: { ...process.env, XDG_CONFIG_HOME: config, APPDATA: config },
-  });
+  const start = (): ChildProcess =>
+    spawn(process.execPath, [CLI, "--workspace", workspace, "--no-open"], {
+      // both of the variables `userConfigDirectory` reads: the student's own launch token is never touched
+      env: { ...process.env, XDG_CONFIG_HOME: config, APPDATA: config },
+    });
+  let server = start();
   // an interrupted run ends its workers with SIGTERM, which no `finally` sees
   const interrupted = (): never => {
     server.kill();
@@ -59,18 +78,23 @@ export async function withApp(flow: (app: App) => Promise<void>): Promise<void> 
   let browser: Browser | undefined;
   try {
     browser = await chromium.launch();
-    const context = await browser.newContext({ locale: "en-US", viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ locale, viewport: { width: 1440, height: 900 } });
     await context.clock.setFixedTime(TODAY);
     const page = await context.newPage();
     page.setDefaultTimeout(15_000);
 
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
+    /** A 404 is how the app says a year has no Catalog, and is no failure in a flow that starts without one. */
+    const noCatalog = (url: string): boolean => {
+      const year = /\/api\/catalog\/(\d+)\/offerings\b/.exec(url)?.[1];
+      return emptyFolder && year !== undefined && !existsSync(join(workspace, "catalogs", `${year}.json`));
+    };
     page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console error: ${message.text()}`);
+      if (message.type() === "error" && !noCatalog(message.location().url)) problems.push(`console error: ${message.text()}`);
     });
     page.on("response", (response) => {
-      if (response.status() < 400) return;
+      if (response.status() < 400 || (response.status() === 404 && noCatalog(response.url()))) return;
       problems.push(`refused: ${response.status()} ${response.request().method()} ${new URL(response.url()).pathname}`);
     });
 
@@ -78,6 +102,19 @@ export async function withApp(flow: (app: App) => Promise<void>): Promise<void> 
       await page.goto(await launchUrl(server));
       await flow({
         page,
+        restart: async () => {
+          // a page left open would go on asking a server that is not there
+          await page.goto("about:blank");
+          await stop(server);
+          server = start();
+          await page.goto(await launchUrl(server));
+        },
+        picture: async (name) => {
+          for (const colorScheme of ["dark", "light"] as const) {
+            await page.emulateMedia({ colorScheme });
+            await page.screenshot({ path: `${PICTURES}/${name}-${colorScheme}.png`, animations: "disabled" });
+          }
+        },
         stateFile: async () => JSON.parse(await readFile(join(workspace, "me.state.json"), "utf8")),
       });
       expect(problems).toEqual([]);
@@ -103,9 +140,13 @@ export async function withApp(flow: (app: App) => Promise<void>): Promise<void> 
   } finally {
     await browser?.close();
     process.off("SIGTERM", interrupted);
-    if (server.exitCode === null && server.kill()) await new Promise((stopped) => server.once("exit", stopped));
+    await stop(server);
     await rm(folder, { recursive: true, force: true });
   }
+}
+
+async function stop(server: ChildProcess): Promise<void> {
+  if (server.exitCode === null && server.kill()) await new Promise((stopped) => server.once("exit", stopped));
 }
 
 /** The URL the server prints once it is listening, launch token included. */

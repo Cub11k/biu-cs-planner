@@ -259,7 +259,7 @@ So the Shoham Importer has nothing to record a sitting's Semester from, and the 
 is a date-to-Semester calendar — which the app does not have. The live `CourseDetails.aspx` page
 was not re-read for this; the crawl is that page's exam table as the crawler parsed it.
 
-Until one of those exists, the rail lists a Year-long Offering's sittings as Year-long with no
+Until one of those exists, the Exam Timeline lists a Year-long Offering's sittings as Year-long with no
 Semester recorded and leaves them out of the spacing check (the maintainer's stopgap on #214).
 
 ## The raw files on hand

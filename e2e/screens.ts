@@ -1,114 +1,177 @@
 import type { Locator, Page } from "playwright";
+import { STRING_KEYS, t, type Language } from "../web/src/i18n/strings.ts";
 
 /**
  * How a student finds each control, one block per screen, by what it says. A screen that changes
  * is one line changed here.
+ *
+ * A control is written here in English, and `speak` gives what the page says for it in Hebrew. What a
+ * caller passes is what is on the screen, except where `say` is applied to it here.
  */
+
+/** `say`: an English sentence of the app, `{placeholders}` and all, as the page says it in `language`. */
+export const speak =
+  (language: Language) =>
+  (english: string, values?: Record<string, string | number>): string => {
+    const keys = STRING_KEYS.filter((key) => t("en", key) === english);
+    const [said, ...others] = new Set(keys.map((key) => t(language, key, values)));
+    if (said === undefined || others.length > 0) {
+      throw new Error(`the app has ${said === undefined ? "nothing" : "more than one thing"} to say in ${language} for “${english}”`);
+    }
+    return said;
+  };
 
 export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Workspace";
 
-export const open = async (page: Page, screen: Screen): Promise<void> => {
+export const open = async (page: Page, screen: Screen, language: Language = "en"): Promise<void> => {
+  const say = speak(language);
   // the Workspace screen is in the menu, by what it holds (#483)
-  if (screen !== "Workspace") return page.getByRole("navigation").getByRole("link", { name: screen, exact: true }).click();
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("link", { name: "Files and backups", exact: true }).click();
+  if (screen !== "Workspace") return page.getByRole("navigation").getByRole("link", { name: say(screen), exact: true }).click();
+  await page.getByRole("button", { name: say("Settings"), exact: true }).click();
+  await page.getByRole("link", { name: say("Files and backups"), exact: true }).click();
 };
 
-export const timetable = (page: Page) => {
-  const tray = page.getByRole("region", { name: "Courses", exact: true });
-  const blocked = page.getByRole("region", { name: "Time to keep free" });
+export const timetable = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  const tray = page.getByRole("region", { name: say("Courses"), exact: true });
+  const blocked = page.getByRole("region", { name: say("Time to keep free") });
   const week = page.getByRole("tabpanel");
   const dialog = page.getByRole("dialog");
   return {
     /** Adds a Course and goes back to the list; adding opens it. */
     addCourse: async (course: string) => {
-      await tray.getByRole("button", { name: "Add a course" }).click();
+      await tray.getByRole("button", { name: say("Add a course") }).click();
       await dialog.getByRole("searchbox").fill(course);
-      await dialog.getByRole("button", { name: `Add ${course}` }).click();
-      await page.getByRole("button", { name: "All courses" }).click();
+      await dialog.getByRole("button", { name: say("Add {course}", { course }) }).click();
+      await page.getByRole("button", { name: say("All courses") }).click();
     },
     /** A Course in the list, with what is picked for it and what it still needs. */
     trayEntry: (course: string) => tray.getByRole("listitem").filter({ hasText: course }),
     openCourse: (course: string) => tray.getByRole("listitem").getByRole("button", { name: course }).click(),
-    allCourses: () => page.getByRole("button", { name: "All courses" }).click(),
+    allCourses: () => page.getByRole("button", { name: say("All courses") }).click(),
     /** An entry of the line under the week. */
-    warning: (said: string) => page.getByRole("group", { name: "What to look at in this week" }).getByText(said),
-    /** A Group on the week: `89-110 · Lecture · 01`. */
-    group: (said: string) => week.getByRole("button", { name: said }),
+    warning: (said: string) => page.getByRole("group", { name: say("What to look at in this week") }).getByText(said),
+    /** A Group on the week: `89-110 · Lecture · 01`. Not looked for in `week`, which is one only once there is a Variant. */
+    group: (said: string) => page.getByRole("button", { name: said }),
     week,
     /** The Exam Timeline, in the place of the week. */
-    exams: page.getByRole("region", { name: "Exam period" }),
-    show: (view: "Week" | "Exams") => page.getByRole("button", { name: view, exact: true }).click(),
-    variants: page.getByRole("tablist", { name: "Variants" }).getByRole("tab"),
+    exams: page.getByRole("region", { name: say("Exam period") }),
+    show: (view: "Week" | "Exams") => page.getByRole("button", { name: say(view), exact: true }).click(),
+    variants: page.getByRole("tablist", { name: say("Variants") }).getByRole("tab"),
     duplicateVariant: async () => {
-      await page.getByRole("button", { name: "Variant actions" }).click();
-      await page.getByRole("button", { name: "Duplicate this variant" }).click();
+      await page.getByRole("button", { name: say("Variant actions") }).click();
+      await page.getByRole("button", { name: say("Duplicate this variant") }).click();
     },
     blockTime: async (day: string, start: string, end: string, label: string) => {
-      await blocked.getByRole("button", { name: "Add" }).click();
-      await dialog.getByLabel("What for").fill(label);
-      await dialog.getByLabel("Day").selectOption(day);
-      await dialog.getByLabel("From").fill(start);
-      await dialog.getByLabel("Until").fill(end);
-      await dialog.getByRole("button", { name: "Save" }).click();
+      await blocked.getByRole("button", { name: say("Add") }).click();
+      await dialog.getByLabel(say("What for")).fill(label);
+      await dialog.getByLabel(say("Day")).selectOption(say(day));
+      await dialog.getByLabel(say("From")).fill(start);
+      await dialog.getByLabel(say("Until")).fill(end);
+      await dialog.getByRole("button", { name: say("Save") }).click();
     },
-    suggest: () => page.getByRole("button", { name: "Suggest a week" }).click(),
-    takeFirstSuggestion: () => page.getByRole("button", { name: "Use this week" }).first().click(),
-    undo: () => page.getByRole("button", { name: "Undo", exact: true }).click(),
+    suggest: () => page.getByRole("button", { name: say("Suggest a week") }).click(),
+    takeFirstSuggestion: () => page.getByRole("button", { name: say("Use this week") }).first().click(),
+    /** Marks the Variant shown as the one registered with, and brings the Plan along. */
+    register: async () => {
+      await page.getByRole("button", { name: say("Variant actions") }).click();
+      await page.getByRole("button", { name: say("I registered with this one") }).click();
+      await dialog.getByRole("button", { name: say("Apply all and mark registered") }).click();
+    },
+    undo: () => page.getByRole("button", { name: say("Undo"), exact: true }).click(),
   };
 };
 
-export const overview = (page: Page) => ({
-  /** A pane by its screen's name, which is a region. */
-  pane: (name: "Week" | "Exams" | "Plan" | "Progress") => page.getByRole("region", { name: new RegExp(`^${name}`) }),
-  chooseSemester: async (from: string, to: string) => {
-    await page.getByRole("button", { name: from }).click();
-    await page.getByRole("button", { name: to, exact: true }).click();
-  },
-});
+export const overview = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  return {
+    /** A pane by its screen's name, which is a region. */
+    pane: (name: "Week" | "Exams" | "Plan" | "Progress") => page.getByRole("region", { name: new RegExp(`^${say(name)}`) }),
+    chooseSemester: async (from: string, to: string) => {
+      await page.getByRole("button", { name: from }).click();
+      await page.getByRole("button", { name: to, exact: true }).click();
+    },
+  };
+};
 
-export const progress = (page: Page) => ({
-  setCohort: async (year: string, semester: string) => {
-    await page.getByLabel("Year started").selectOption(year);
-    await page.getByLabel("Semester started").selectOption(semester);
-  },
-  /** The line that says what Progress is for, which "Change" opens from. */
-  chosen: page.getByText("Started: "),
-  /** `program` as the list says it: the Program's name and its Requirements File. */
-  chooseProgram: async (program: string) => {
-    await page.getByRole("combobox", { name: "Program" }).selectOption(program);
-    await page.getByRole("button", { name: "Choose", exact: true }).click();
-  },
-  /** A top-level Requirement, in the section that says where it stands. */
-  requirement: (standing: "Still to choose" | "On track if your Plan holds" | "Done", name: string): Locator =>
-    page
-      .locator("section[data-section]")
-      .filter({ has: page.getByRole("heading", { name: standing, exact: true }) })
-      .locator("details")
-      .filter({ hasText: name }),
-});
+/** Progress keeps a name whole inside a sentence of the other direction, with characters of its own. */
+const isolated = (name: string): string => `\u2068${name}\u2069`;
 
-export const plan = (page: Page) => {
+export const progress = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  return {
+    setCohort: async (year: string, semester: string) => {
+      await page.getByLabel(say("Year started")).selectOption(year);
+      await page.getByLabel(say("Semester started")).selectOption(say(semester));
+    },
+    /** The line that says what Progress is for, which "Change" opens from. Found in English only. */
+    chosen: page.getByText("Started: "),
+    /** `program` as the list says it: the Program's name and its Requirements File. */
+    chooseProgram: async (program: string) => {
+      await page.getByRole("combobox", { name: say("Program") }).selectOption(program);
+      await page.getByRole("button", { name: say("Choose"), exact: true }).click();
+    },
+    /** Pins a Course, by its number and name, to a Requirement, where the Course is listed: in a row that has to be open. */
+    pin: (course: string, requirement: string) =>
+      page.getByRole("combobox", { name: `${say("Counts toward")}: ${isolated(course)}` }).selectOption(isolated(requirement)),
+    /** The Warning that such a Pin counts nothing yet, both of them named and not told by id (#457). */
+    pinNotSurplus: (course: string, requirement: string) =>
+      page.getByText(
+        say(
+          "{course} is pinned to {requirement}, which takes only courses beyond another requirement's quota. It counts there once that quota is met without it.",
+          { course: isolated(course), requirement: isolated(requirement) },
+        ),
+      ),
+    /** A top-level Requirement, in the section that says where it stands. */
+    requirement: (standing: "Still to choose" | "On track if your Plan holds" | "Done", name: string): Locator =>
+      page
+        .locator("section[data-section]")
+        .filter({ has: page.getByRole("heading", { name: say(standing), exact: true }) })
+        .locator("details")
+        // by its own row, because what it opens to can offer the names of others to Pin to
+        .filter({ has: page.locator("summary", { hasText: name }) }),
+  };
+};
+
+export const plan = (page: Page, language: Language = "en") => {
+  const say = speak(language);
   const card = (course: string): Locator => page.getByRole("article", { name: course });
   return {
-    fromSuggestedLayout: () => page.getByRole("button", { name: "Fill from the Suggested Layout" }).click(),
+    fromSuggestedLayout: () => page.getByRole("button", { name: say("Fill from the Suggested Layout") }).click(),
     semester: (name: string) => page.getByRole("region", { name }),
     card,
     /** Opens the editor at the card, sets the status in it, and shuts it. */
     setStatus: async (course: string, status: string) => {
       await card(course).getByRole("button", { name: course }).click();
-      await card(course).getByRole("group", { name: "Status" }).getByRole("button", { name: status }).click();
-      await card(course).getByRole("button", { name: "Close" }).click();
+      await card(course).getByRole("group", { name: say("Status") }).getByRole("button", { name: say(status) }).click();
+      await card(course).getByRole("button", { name: say("Close") }).click();
     },
   };
 };
 
-export const workspace = (page: Page) => ({
-  restores: page.getByRole("button", { name: "Restore the backup from" }),
-  chooseCrawls: (crawls: Record<string, unknown>) =>
-    page.getByLabel("Choose crawl files…").setInputFiles(
-      Object.entries(crawls).map(([name, crawl]) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(crawl)) })),
-    ),
-  importCatalog: page.getByRole("button", { name: "Import the catalog" }),
-  declineCatalog: page.getByRole("button", { name: "Don't import" }),
+const jsonFile = (name: string, content: unknown) => ({
+  name,
+  mimeType: "application/json",
+  buffer: Buffer.from(JSON.stringify(content)),
 });
+
+export const workspace = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  return {
+    create: () => page.getByRole("button", { name: say("Create the workspace folders") }).click(),
+    /** A Catalog by its year, or a Requirements File by its Program, that the Workspace holds. */
+    held: (name: string) => page.getByRole("listitem").filter({ hasText: name }),
+    importRequirements: async (name: string, file: unknown) => {
+      await page.getByLabel(say("Choose a Requirements File…")).setInputFiles(jsonFile(name, file));
+      await page.getByRole("button", { name: say("Import the Requirements File") }).click();
+    },
+    /** Found in English only. */
+    restores: page.getByRole("button", { name: "Restore the backup from" }),
+    chooseCrawls: (crawls: Record<string, unknown>) =>
+      page.getByLabel(say("Choose crawl files…")).setInputFiles(
+        Object.entries(crawls).map(([name, crawl]) => jsonFile(name, crawl)),
+      ),
+    importCatalog: page.getByRole("button", { name: say("Import the catalog") }),
+    declineCatalog: page.getByRole("button", { name: say("Don't import") }),
+  };
+};
