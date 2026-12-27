@@ -652,7 +652,7 @@ export function fileSystemWorkspace(
    * no test can stage without a seam this does not have. It is kept because that student should
    * see an empty folder rather than a refusal, and because dropping it would make the arm's
    * absence the thing nobody remembers: `requireJsonName` and `requireLayoutFolder` in this file
-   * stand on the same ground. The coverage in a pull request report will show the line, and it is
+   * stand on the same ground. `npm run coverage` will show the line, and it is
    * this paragraph rather than a missing case.
    *
    * **The folder is named rather than spelled as a path**: the caller passes `folderSubject`'s

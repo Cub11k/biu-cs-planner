@@ -185,7 +185,7 @@ not `:<path>`, which reads the index and once handed back a stale file after a `
 file N times with a CPU-burning process on every core, prints exact pass and fail counts, and keeps
 the first failure's reporter output and failure screenshots in a folder it names. Run it on a
 browser test around an async answer before reporting, and say how many runs passed. **Nothing in CI
-looks for one**: each test runs there once per pull request, at normal speed.
+looks for one**: no job there repeats a test or slows it down.
 
 **A denied command is not permission to skip the mutation**, and not a thing to route around.
 Report that it was denied and what you did instead. Do not hunt for a spelling that gets past it,

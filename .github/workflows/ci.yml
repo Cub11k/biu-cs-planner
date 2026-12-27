@@ -20,8 +20,8 @@
 # `npm test` whole, because a tag on master runs that workflow and not this one.
 #
 # A push to dev runs less: the typecheck and every test project, once, on Node 24. What a pull
-# request could not vouch for is that the merged tree passes; the floor and the other runtimes
-# it did (#511).
+# request could not vouch for is that the merged tree passes. The floor and the other runtimes
+# are left to the pull requests (#511).
 #
 # That every workflow installs with --ignore-scripts is checked too, but by
 # tools/ci/workflows.test.ts in the test run above rather than by a job here.
@@ -167,7 +167,8 @@ jobs:
 
   smoke:
     name: Start-up on Node, Bun and Deno
-    # The merged tree starts where the pull request's did, so a push to dev skips this.
+    # Not on a push to dev. Two green pull requests that together break a runtime are therefore
+    # caught by the next pull request rather than by the merge, which is the price of #511.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -248,7 +249,9 @@ jobs:
 
           if [ -z "$answered" ]; then
             echo "::error::$RUNTIME started the server but it never answered on port $port."
-            kill "$server" 2>/dev/null || true
+            # -9, so that it does not hold the port the next runtime's probe needs
+            kill -9 "$server" 2>/dev/null || true
+            wait "$server" || true
             exit 1
           fi
 

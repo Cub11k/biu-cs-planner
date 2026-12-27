@@ -340,8 +340,8 @@ function workspaceOfPackage(specifier: string): WorkspaceName | undefined {
  *
  * **Who is judged is the four workspaces and `tools/`** (`TOOLS`, #255). A file anywhere else
  * — `vitest.config.ts` at the root, say — matches neither and is skipped. And `tools/` is
- * judged only as far as it is handed in: `collect` reads `tools/` for test titles and no
- * further, so its *test* files arrive here in `tests` and its other modules arrive in no
+ * judged only as far as it is handed in: `collect` reads the test files under
+ * `tools/` and no other module, so its *test* files arrive here in `tests` and its other modules arrive in no
  * list at all. `layering.test.ts` reads those modules itself for its whole-tree assertion, so
  * `npm test` judges both; the pull request comment, built from `collect` alone, judges the
  * tests.

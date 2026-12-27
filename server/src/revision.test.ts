@@ -430,8 +430,8 @@ for (const half of ["read", "save"] as const) {
     }
     // A budget rather than the default five seconds, as `tools/pr-review/followers.test.ts` gives
     // its whole-tree tests and for the same reason: this stages a fresh Workspace — a create, an
-    // import, two Picks, four other edits and an undo, each a real disk write — for every route and
-    // every revision, and the routes are every one the API has (#332). The first of the two tests
+    // import, two Picks, four other edits and an undo, each a real disk write — for every route and,
+    // on the save, every revision, and the routes are every one the API has (#332). The first of the two tests
     // also runs the honest pass, one more Workspace per route. Measured on PR #300's branch with
     // nine routes listed by hand: 2882ms alone, 3823–5330ms inside `npm test`.
   }, 120_000);

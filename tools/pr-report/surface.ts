@@ -17,7 +17,7 @@ export type ExportedSymbol = {
    * `export { type ApiType } from "./api.ts"` are `type` exactly as a `type` alias and an
    * `interface` are. They were `const`, unconditionally, and since a barrel is where a
    * workspace says what it offers, that made 83 of this repository's types read as values in
-   * the one artefact `CLAUDE.md` sends a reviewer to *before* the diff — 46 of them in
+   * the report a reviewer was then sent to before the diff — 46 of them in
    * `core/src/index.ts` alone (#92).
    *
    * `const` is what `readModule` answers for every re-exported value, a function and a class
