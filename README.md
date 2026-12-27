@@ -107,8 +107,8 @@ token above is the app's own and lives elsewhere:
 Every save but the first copies the file it is replacing into `.backups/` before overwriting
 it, so there is always something to go back to, and the oldest copies are cleared out on the
 rule in that table. "Files and backups", in the menu, lists them with a Restore button on each,
-and Undo takes a restore back. They are ordinary JSON files named after the moment they were
-taken, so you can open one in any editor too.
+and Undo takes a restore back, unless the file it replaced could not be read. They are ordinary
+JSON files named after the moment they were taken, so you can open one in any editor too.
 
 Those files are the whole of your data, and they are yours: removing the app never touches
 them, and deleting them never breaks the app.

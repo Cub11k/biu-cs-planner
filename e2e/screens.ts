@@ -165,6 +165,7 @@ export const workspace = (page: Page, language: Language = "en") => {
       await page.getByLabel(say("Choose a Requirements File…")).setInputFiles(jsonFile(name, file));
       await page.getByRole("button", { name: say("Import the Requirements File") }).click();
     },
+    /** Found in English only. */
     restores: page.getByRole("button", { name: "Restore the backup from" }),
     chooseCrawls: (crawls: Record<string, unknown>) =>
       page.getByLabel(say("Choose crawl files…")).setInputFiles(

@@ -576,7 +576,7 @@ it("draws a Pick that Clashes in red pen, and still keeps it", async () => {
 // re-read had landed, on the revision the refusal had already spent, and was refused again —
 // 28ms after the fake had *answered* that re-read, so waiting for the answer is not enough. It
 // now waits for the re-read to be drawn (the other writer's Variant `B`). If it fails again,
-// read the exchanges its error prints and, in CI, the `browser-test-output` artifact (ci.yml)
+// read the exchanges its error prints and, in CI, the `Browser geometry output` artifact (ci.yml)
 // before re-running it.
 it("says a click was not saved when the file changed under the page, and keeps the week", async () => {
   const mounted = await openWeek();

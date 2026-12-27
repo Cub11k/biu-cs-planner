@@ -85,10 +85,10 @@ export async function withApp(
 
     const problems: string[] = [];
     page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-    /** A 404 is how the app says a year has no Catalog, and is no failure while the Workspace holds none. */
+    /** A 404 is how the app says a year has no Catalog, and is no failure in a flow that starts without one. */
     const noCatalog = (url: string): boolean => {
       const year = /\/api\/catalog\/(\d+)\/offerings\b/.exec(url)?.[1];
-      return year !== undefined && !existsSync(join(workspace, "catalogs", `${year}.json`));
+      return emptyFolder && year !== undefined && !existsSync(join(workspace, "catalogs", `${year}.json`));
     };
     page.on("console", (message) => {
       if (message.type() === "error" && !noCatalog(message.location().url)) problems.push(`console error: ${message.text()}`);
