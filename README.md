@@ -100,7 +100,7 @@ token above is the app's own and lives elsewhere:
 | Path | Holds |
 | --- | --- |
 | `catalogs/<year>.json` | a Catalog you imported, one file per Academic Year |
-| `requirements/` | the Requirements Files you imported, one per Program |
+| `requirements/` | the Requirements Files you imported |
 | `me.state.json` | your work: your Plan, Timetables, Pins and settings. One State File, and `me` is the only name it uses so far |
 | `.backups/` | a copy of your State File as it stood before each save: the last 20, plus one a day for 30 days |
 
