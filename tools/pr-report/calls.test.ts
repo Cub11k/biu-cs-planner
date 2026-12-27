@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCalls, UNRESOLVED, type CallTargets } from "./calls.ts";
-import { collect } from "./collect.ts";
-import type { Report } from "./render.ts";
+import { collect, type Report } from "./collect.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 
@@ -292,8 +291,8 @@ describe("where a call lands", () => {
   });
 
   it("draws nothing for a call into a third-party package", () => {
-    // "Library calls are left out" is what the report says, and a library is not this
-    // repository's to resolve — so it is neither an edge nor an unresolved one.
+    // `calls.ts` leaves library calls out, since a library is not this
+    // repository's to resolve: it is neither an edge nor an unresolved one.
     expect(
       edgesOf({
         "server/package.json": manifest("server", "./src/index.ts"),
@@ -355,7 +354,7 @@ describe("a method called on a value, which the graph leaves out by ruling (#167
     // The port's shape, and a plain function sharing the method's name in the module the port
     // is declared in. Drawing a method call by name alone would land `workspace.saveStateFile`
     // on that function, which is the noise the ruling refused; resolving the receiver would
-    // need its type. The report says neither is drawn, and this is what keeps that true. The
+    // need its type. `calls.ts`'s header says neither is drawn, and this is what keeps that true. The
     // `label` call beside it still resolves, which says the function was read, not skipped.
     expect(
       edgesOf({
@@ -546,7 +545,7 @@ describe("this repository", () => {
   });
 
   it("draws no edge for a State File write, which only a method call on the port reaches", () => {
-    // What the report's sentence beside this graph says, measured here rather than trusted:
+    // What `calls.ts`'s header says of this graph, measured here rather than trusted:
     // the one State File writer is in the graph, and the port call it makes is not (#167).
     // `tools/ci/state-file-writer.test.ts` is what governs that call; this graph cannot.
     expect(edges.some((e) => e.to === "app/src/edit.ts#editStateFile")).toBe(true);

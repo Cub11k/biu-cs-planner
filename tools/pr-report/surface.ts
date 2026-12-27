@@ -4,8 +4,8 @@ import ts from "typescript";
 
 /**
  * What a module exports and what it imports, read from the source rather than described
- * by hand. Everything here is derived: if the report and the code disagree, the report
- * is wrong and regenerating it fixes that.
+ * by hand. The name "the report", here and below, is what is read out of the source by
+ * `collect.ts`: the page of that name that was once posted on pull requests is gone (#513).
  */
 export type ExportedSymbol = {
   name: string;
@@ -17,7 +17,7 @@ export type ExportedSymbol = {
    * `export { type ApiType } from "./api.ts"` are `type` exactly as a `type` alias and an
    * `interface` are. They were `const`, unconditionally, and since a barrel is where a
    * workspace says what it offers, that made 83 of this repository's types read as values in
-   * the one artefact `CLAUDE.md` sends a reviewer to *before* the diff — 46 of them in
+   * the report a reviewer was then sent to before the diff — 46 of them in
    * `core/src/index.ts` alone (#92).
    *
    * `const` is what `readModule` answers for every re-exported value, a function and a class
@@ -87,10 +87,8 @@ export type ExportedSymbol = {
    * export, and one that loops. Those are exactly the cases `signature` keeps `RE_EXPORTED`
    * for, so the two fields agree by construction rather than by a reader comparing them.
    *
-   * **It is here so that no reader of the report has to follow the chain itself.** The shapes
-   * fold lists one row per declared type and one pointer per barrel that carries it (#202),
-   * and deciding which of the two a name is needs the far end of the chain. `render.ts` holds
-   * no module map and no package entries, so without this field it would either grow a second
+   * **It is here so that no reader of the report has to follow the chain itself.** Without
+   * this field one would either grow a second
    * barrel-follower — the thing #124 put `declaringModule` in one place to prevent, and
    * `tools/pr-review/followers.ts` is the check that keeps it there — or sniff a rendered
    * string. `resolveReExports` has the answer in hand already and now writes it down.
@@ -657,7 +655,7 @@ export function declaringModule(
  *   recorded as one a call could land on.
  *
  * Pure: new `Module` objects, new `exports` arrays, nothing mutated. `collect.ts` hands the
- * result to the renderer *and* to the call graph, so a pass that edited its input in place
+ * result to the review's checks *and* to the call graph, so a pass that edited its input in place
  * would decide by reading order what the second reader saw.
  */
 export function resolveReExports(
@@ -700,61 +698,6 @@ export function resolveReExports(
 }
 
 /**
- * The name a *section* of the report calls a module: the workspace, then the path inside it,
- * and the workspace alone for its entry point.
- *
- * **It has to tell two modules with the same basename apart, and that is the whole of #125.**
- * Every workspace's entry point is `src/index.ts`, so stripping the workspace off reduced
- * `core/src/index.ts`, `app/src/index.ts` and `server/src/index.ts` to the one word `index` —
- * and once #101 gave those sections real content the report carried three folds headed
- * `**index**` with nothing but sort order to tell them apart. A reader looking for what `app`
- * exposes had to count.
- *
- * So: `core/src/index.ts` is `core`, `core/src/shoham/import.ts` is `core/shoham/import`, and
- * a path with no `src/` segment — `tools/pr-report/render.ts` — comes through as
- * `tools/pr-report/render`, unchanged. The mapping drops the `src/` segment and a root `index`,
- * and nothing else, so no two of the paths this report walks share an answer.
- *
- * **No `tools/` path reaches here today**, and the case is kept against the day one does.
- * `TEST_ONLY_DIRS` brings `tools/` in for its test titles alone (#123) — `collect.ts` says
- * those directories get no module in either graph and no row in the coverage table, and the
- * titles fold prints the full `file.path` — so nothing currently runs such a path through this
- * function. The amendment on #125 asked for the case to be checked anyway, because a future
- * section that does would otherwise inherit the collapse across five roots instead of four.
- *
- * `.tsx` keeps its extension here, as it always did: `web/src/App.tsx` is `web/App.tsx`.
- * Stripping it would collapse a `scheme.ts` and a `scheme.tsx` in one folder into one name,
- * which is the defect this function exists to not have.
- *
- * `graphLabel` is the other spelling, for the one caller that has the workspace in hand
- * already.
- */
-export const moduleName = (path: string): string => {
-  const bare = path.replace(/\.ts$/, "");
-  const inWorkspace = /^([^/]+)\/src\/(.*)$/.exec(bare);
-  const workspace = inWorkspace?.[1];
-  const rest = inWorkspace?.[2];
-  if (workspace === undefined || rest === undefined) return bare;
-  return rest === "index" ? workspace : `${workspace}/${rest}`;
-};
-
-/**
- * The name a *graph node* calls a module: the path inside its workspace, and nothing of the
- * workspace itself.
- *
- * Diverged from `moduleName` deliberately, and this is the caller #125 said to check: the
- * module map draws every node inside a `subgraph` labelled with the workspace, so the
- * workspace is already on the screen beside the node and repeating it would read as
- * `core` inside a box called `core`. Shortness is what a flowchart label is judged on, and
- * ambiguity is what the box already answers.
- *
- * Every other caller — a fold heading, a coverage row, a call-graph node, none of which sits
- * inside a workspace box — takes `moduleName`.
- */
-export const graphLabel = (path: string): string =>
-  path.replace(/^[^/]+\/src\//, "").replace(/\.ts$/, "");
-
-/**
  * The npm scope this project's own workspaces are published under. A bare specifier that
  * starts with it names one of them; `zod`, `hono`, `react` and `@types/node` do not.
  */
@@ -768,9 +711,7 @@ const SCOPE = "@biu-cs-planner/";
  * `@biu-cs-planner/core`, never `core/src/index.ts` — because that is what the statement
  * says and because the package boundary is the thing the layering rule is about. A
  * consumer that wants to place such an edge back in the tree needs the workspace name
- * back, and this is where that mapping lives for `tools/pr-report`. It sits beside
- * `moduleName` for the same reason: both turn a specifier into the label a reader
- * recognises.
+ * back, and this is where that mapping lives.
  *
  * A deep import, `@biu-cs-planner/core/thing`, still lands in `core`. Whether this project
  * actually *has* a workspace by that name is the caller's question, not this function's —

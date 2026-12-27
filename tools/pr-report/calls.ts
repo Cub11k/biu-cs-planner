@@ -22,9 +22,8 @@ import {
  * resolved every call to whichever module exported that name **last**, so `groupKey` —
  * exported by `core/src/shoham/changes.ts` and, with a different signature and a different
  * meaning, by `web/src/timetable/week.ts` — put three edges from `core` into `web` in every
- * pull request report (#86). `core` calls nothing in `web` and could not: `web` is a leaf
- * that nothing imports. A reviewer is told to read that report *before* the diff, so the
- * graph was confidently drawing the most serious architectural violation this codebase
+ * pull request's report (#86). `core` calls nothing in `web` and could not: `web` is a leaf
+ * that nothing imports. So the graph was confidently drawing the most serious architectural violation this codebase
  * could hold, in the artefact meant to be trustworthy because it is mechanical. The
  * direction was an accident of the alphabet, too: read `core` last and the same bug drew
  * `web` calling into `core`, which is the absolute prohibition.
@@ -72,14 +71,12 @@ import {
  *   name alone is noise: the port's methods are called `read`, `list` and `status`, names that
  *   say nothing about whose method was called. Resolving the receiver through its declared type
  *   means asking a TypeScript program rather than walking a syntax tree, and would add every
- *   interface call, not just the port's. What was chosen instead is to **say so**: the report
- *   prints, beside this graph, that method calls are not in it, and names
- *   `tools/ci/state-file-writer.test.ts` as what enforces the one property this gap hid — that
+ *   interface call, not just the port's. What was chosen instead is to **say so**, here:
+ *   method calls are not in this graph, and `tools/ci/state-file-writer.test.ts` is what enforces the one property this gap hid — that
  *   only `editStateFile` writes a State File. That check reads the method's name as text and so
  *   sees the calls this file cannot; it is why it lives in `tools/ci/` and not as an entry in
  *   `tools/pr-review/layering.ts`, where it would have had no edge to judge (#143).
- *   `calls.test.ts` pins the refusal, so a change that starts drawing these calls fails there
- *   and has to retire the report's sentence with it.
+ *   `calls.test.ts` pins the refusal, so a change that starts drawing these calls fails there.
  * - **A local shadow is invisible.** A `const groupKey = …` inside a function body hides an
  *   import for the length of that body, and seeing that needs a type checker rather than a
  *   syntax tree. Two modules exporting one name is the case this repo actually contains; a
@@ -108,9 +105,9 @@ export type CallEdge = { from: string; to: string };
  * same module, a parameter, or a language builtin like `Number`. This graph has only ever
  * held calls that leave the module they are written in — `tools/pr-review/cycles.ts` says so
  * and counts on it — so those are outside its definition rather than lost from it. A call
- * into a third-party package is outside it for the same reason, and the report says so:
- * "Library calls are left out." So is a call into a scoped name this repository does not
- * actually have a workspace for, which #83 ruled on for the module graph: no invented node.
+ * into a third-party package is outside it for the same reason, and so is a call into
+ * a scoped name this repository does not actually have a workspace for, which #83 ruled on for
+ * the module graph: no invented node.
  */
 export const UNRESOLVED = "(unresolved)";
 

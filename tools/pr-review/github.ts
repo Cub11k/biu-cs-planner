@@ -2,8 +2,7 @@
  * The GitHub side of the review: what the pull request is, what the diff says, which
  * issues it closes, and the one sticky comment the review lives in.
  *
- * `pr-report.yml` does the same find-or-create-and-edit dance in shell; this does it here
- * because the acceptance criteria of the issue a pull request closes are only reachable
+ * In TypeScript rather than in the workflow's shell, because the acceptance criteria of the issue a pull request closes are only reachable
  * through GraphQL, and threading that through `jq` would be more code than the fetches.
  */
 const API = "https://api.github.com";
@@ -234,8 +233,8 @@ type Comment = { id: number; body: string };
 export const POSTER = "github-actions[bot]";
 
 /**
- * A sticky comment, found by its marker **and its author**, so `pr-report.yml`'s is left alone
- * and so is anybody else's.
+ * A sticky comment, found by its marker **and its author**, so another workflow's is left
+ * alone and so is anybody else's.
  *
  * The author is half of the match because a marker is only text. A person who quotes a bot's
  * comment, or pastes its marker, writes a comment that starts with it; matched on the marker

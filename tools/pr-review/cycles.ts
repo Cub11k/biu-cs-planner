@@ -4,8 +4,7 @@ import type { Module } from "../pr-report/surface.ts";
 /**
  * The mechanical half of the review: the dependency graphs must be directed acyclic
  * graphs. Nothing here is a judgement call, and nothing here re-reads the source — both
- * graphs come from `tools/pr-report`, so the review and the report cannot describe
- * different code.
+ * graphs come from `tools/pr-report`.
  */
 
 /** A cycle, written as the path through it: the first node repeated at the end. */
@@ -100,9 +99,8 @@ export function findCycles(graph: ReadonlyMap<string, readonly string[]>): Cycle
  *   resolve there at all — stays invisible while the check reads as complete. Honest
  *   resolution means `packageEntries` in `tools/pr-report/collect.ts`, which reads the
  *   entry from the manifest but is private there.
- * - The review would then name a loop the report draws no arrow for. `drawnEdges` drops
- *   a workspace importing its own package deliberately (#83: an arrow from a node to
- *   the box around it), so closing this gap reopens that decision.
+ * - #83 ruled a workspace importing its own package out of the module graph deliberately,
+ *   so closing this gap reopens that decision.
  *
  * The loop a self-import closes is a barrel one rather than a functional one: the call
  * graph, which does resolve entries, follows such an import past the barrel to the

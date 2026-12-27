@@ -241,8 +241,8 @@ describe("clockPatterns", () => {
     expect(found?.strays).toHaveLength(1);
   });
 
-  // Every one of these is a regex this repository really holds -- in `app/src/workspace.ts`,
-  // `tools/ci/workflows.ts` twice, `tools/pr-review/outdated.ts`, `tools/pr-report/render.test.ts`
+  // Every one of these is a regex this repository holds, or held -- in `app/src/workspace.ts`,
+  // `tools/ci/workflows.ts` twice, `tools/pr-review/outdated.ts`
   // and `prototypes/timetable.prototype.checks.js` -- and none of them reads a clock. A check
   // that failed on them would be turned off within a week.
   it("leaves the repository's other colons alone", () => {

@@ -32,16 +32,14 @@ import { configDefaults, defineConfig } from "vitest/config";
  * is counted, and the repository's never-entered functions drop from 38 to 12. A number that
  * calls tested code untested is one a reader learns to discount, and then the measurement is
  * worth nothing (issue #163). The e2e project runs there too, and adds nothing to the numbers: its
- * code runs in a server and a page of its own. It runs so that the PR report's count of the tests
- * is checked against a whole run.
+ * code runs in a server and a page of its own.
  */
 export default defineConfig({
   test: {
     coverage: {
       provider: "v8",
-      // json-summary feeds the PR report; text is for a human running it locally.
-      // "json" carries per-function hit counts, which is how the report names
-      // the functions the tests never executed.
+      // For a human running it locally, which is the only place it runs (#513): the totals, and
+      // "json" for the hit count of every function.
       reporter: ["text-summary", "json-summary", "json"],
       reportsDirectory: "coverage",
       // `.tsx` is left out: a component is not measured until it can be rendered.
@@ -53,9 +51,8 @@ export default defineConfig({
         test: {
           name: "node",
           environment: "node",
-          // `.tsx` as well as `.ts`: the PR report lists the titles in every `*.test.ts?(x)`
-          // it finds, so a `web/src/**/*.test.tsx` that no project ran would be reported as
-          // a claim the suite proves. The browser project's files are the exception.
+          // `.tsx` as well as `.ts`, so that no `web/src/**/*.test.tsx` is a test no project
+          // runs. The browser project's files are the exception.
           include: ["{core,app,server,web}/src/**/*.test.ts?(x)", "tools/**/*.test.ts"],
           exclude: [...configDefaults.exclude, "**/*.browser.test.tsx"],
         },

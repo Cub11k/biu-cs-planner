@@ -43,7 +43,6 @@ const module = (
 
 const testFile = (path: string, targets: Specs): TestFile => ({
   path,
-  cases: [],
   targets: targets.map(ref),
 });
 
@@ -717,34 +716,28 @@ describe("explain", () => {
 });
 
 describe("this repository", () => {
+  const derived = collect(ROOT);
+
   it("points every dependency the way the rule says", () => {
     // Not a unit test: the guardrail itself, run against the tree the modules are read
     // from, so a rule-breaking import fails `npm test` and not only the PR comment.
-    const derived = collect(ROOT);
     expect(forbiddenEdges(derived.modules, derived.tests).map(explain)).toEqual([]);
-    // A budget rather than the default five seconds: `collect(ROOT)` parses the whole tree, and
-    // under `npm run report` this took 2542ms on 2026-10-04 while a whole-tree test in
-    // `tools/pr-report/render.test.ts` timed out at 5000ms on PR #265's report job. The same
-    // budget and reason as the whole-tree tests in `./followers.test.ts`.
-  }, 30_000);
+  });
 
   it("points every import under `tools/` the way its rule says, modules as well as tests", () => {
     // `collect` hands over `tools/`'s test files and none of its other modules, so this reads
     // those itself — every `.ts` under `tools/` that is not a test, found by the same whole-tree
     // walk the follower check uses rather than by a list that would go stale. A module there
     // importing `web/src/…` fails here, in `npm test` (#255).
-    const derived = collect(ROOT);
     const modules = readSources(ROOT)
       .filter((source) => source.path.startsWith("tools/") && !/\.test\.tsx?$/.test(source.path))
       .map((source) => readModule(join(ROOT, source.path), ROOT));
-    // `file`, not `test`: `tools/pr-report/tests.ts` reads `test.path.startsWith("tools/")` as
-    // a test titled "tools/", and the report's own cross-check flagged this file for it.
     const tests = derived.tests.filter((file) => file.path.startsWith("tools/"));
 
     // That both lists hold something is what makes the empty answer below mean anything.
     expect(modules.length).toBeGreaterThan(10);
     expect(tests.length).toBeGreaterThan(10);
     expect(forbiddenEdges(modules, tests).map(explain)).toEqual([]);
-    // Whole tree, same budget, same reason.
+    // A budget rather than the default five seconds: this parses every module under `tools/`.
   }, 30_000);
 });
