@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { collect } from "../pr-report/collect.ts";
-import { readModule, type ImportRef, type Module } from "../pr-report/surface.ts";
-import { readTestFile, type TestFile } from "../pr-report/tests.ts";
+import { collect } from "./collect.ts";
+import { readModule, type ImportRef, type Module } from "./surface.ts";
+import { readTestFile, type TestFile } from "./tests.ts";
 import { readSources } from "./followers.ts";
 import { LAYERS, TOOLS, WORKSPACES, explain, forbiddenEdges, summarise } from "./layering.ts";
 
@@ -49,7 +49,7 @@ const testFile = (path: string, targets: Specs): TestFile => ({
 /**
  * One file written into a throwaway repo root and read back the way the report reads it.
  * Every other test here builds its input as an object literal and would still pass if
- * `tools/pr-report` quietly stopped recording an import — at which point nothing would
+ * `./surface.ts` quietly stopped recording an import — at which point nothing would
  * catch a `web → core` edge at all.
  */
 function fromSource<T>(
@@ -148,7 +148,7 @@ describe("edges the rule allows", () => {
   it("says nothing about an import that leaves the four workspaces", () => {
     // Out of scope on purpose: this check is about direction between workspaces.
     expect(
-      broken([module("core/src/plan.ts", { imports: ["tools/pr-report/surface.ts"] })]),
+      broken([module("core/src/plan.ts", { imports: ["tools/pr-review/surface.ts"] })]),
     ).toEqual([]);
   });
 });
@@ -383,7 +383,7 @@ describe("test files", () => {
   it("cannot see a package a test file imports, because the graphs do not record it", () => {
     // A known hole, pinned here rather than left to be discovered: `tests.ts` keeps only a
     // test's relative imports, since what it is really after is what each test is a test
-    // *of*. Closing it means changing `tools/pr-report`. The module doc says so too.
+    // *of*. Closing it means changing `./tests.ts`. The module doc says so too.
     const sneaky = testFromSource(
       "web/src/api.test.ts",
       [
@@ -403,7 +403,7 @@ describe("a test's build toolchain", () => {
   // JavaScript API, and the module doc says why that is allowed. These are the half of it a
   // test can hold: this check stays quiet about the toolchain, and still catches a test that
   // reaches past it into `web`'s source. Written from real source rather than from object
-  // literals, so a change in `tools/pr-report` cannot make them pass vacuously.
+  // literals, so a change in `./surface.ts` cannot make them pass vacuously.
 
   it("says nothing about a server test importing vite, whichever way it is written", () => {
     const toolchain = testFromSource(
@@ -533,7 +533,7 @@ describe("`tools/`, which is no workspace and is judged anyway", () => {
       [
         'import { expect, it } from "vitest";',
         'import { stage } from "./stage.ts";',
-        'import { collect } from "../pr-report/collect.ts";',
+        'import { collect } from "../pr-review/collect.ts";',
         'it("builds", async () => {',
         '  const vite = await import("vite");',
         "  expect(vite && stage && collect).toBeTruthy();",
@@ -541,20 +541,20 @@ describe("`tools/`, which is no workspace and is judged anyway", () => {
       ].join("\n"),
     );
     const reads = moduleFromSource(
-      "tools/pr-report/surface.ts",
+      "tools/pr-review/surface.ts",
       [
         'import ts from "typescript";',
         'import { build } from "vite";',
         'import { readFileSync } from "node:fs";',
         'import type { TestFile } from "./tests.ts";',
-        'import { forbiddenEdges } from "../pr-review/layering.ts";',
+        'import { forbiddenEdges } from "./layering.ts";',
         "export const all = [ts, build, readFileSync, forbiddenEdges];",
         "export type T = TestFile;",
       ].join("\n"),
     );
     expect(drives.targets.map((t) => t.specifier)).toEqual([
       "tools/package/stage.ts",
-      "tools/pr-report/collect.ts",
+      "tools/pr-review/collect.ts",
     ]);
     expect(reads.packages.map((p) => p.specifier)).toEqual(["typescript", "vite"]);
     expect(forbiddenEdges([reads], [drives])).toEqual([]);
@@ -662,7 +662,7 @@ describe("real source text", () => {
     // static `import` and `export … from` at the top of a file and nothing else, so this
     // is invisible to the report, to the cycle check and to this alike — which is exactly
     // the outcome the type-only rule is otherwise guarding against. Closing it means
-    // teaching `tools/pr-report` to walk call expressions; the module doc says so too.
+    // teaching `./surface.ts` and `./tests.ts` to walk call expressions; the module doc says so too.
     const dynamic = moduleFromSource(
       "web/src/api.ts",
       [

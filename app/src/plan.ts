@@ -196,7 +196,7 @@ export async function addAttemptTo(
   workspace: Workspace,
   fields: AttemptFacts,
   options: PlanEditOptions,
-): Promise<PlanResult & { added?: AttemptId }> {
+): Promise<(Extract<PlanResult, { kind: "served" }> & { added: AttemptId }) | Exclude<PlanResult, { kind: "served" }>> {
   const id = (options.newId ?? uuid)();
   const result = await editAndAnswer(
     workspace,

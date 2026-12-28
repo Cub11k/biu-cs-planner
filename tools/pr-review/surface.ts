@@ -29,28 +29,10 @@ export type ExportedSymbol = {
    * a const: all 19 of this repository's remaining `const` re-exports resolve to a real `const`
    * declaration — `core/src/index.ts`'s `catalogSchema`, `server/src/index.ts`'s
    * `DEFAULT_PORT`. The other is a chain that leaves this repository, a re-export of
-   * `node:path`'s `join`, say, where there is no declaration to read; `signature` is what tells
-   * the two apart, because only the second keeps `RE_EXPORTED`. There are none of those here
-   * today. See `from`.
+   * `node:path`'s `join`, say, where there is no declaration to read. There are none of those
+   * here today. See `from`.
    */
   kind: "function" | "const" | "type" | "class";
-  /**
-   * Rendered as written, e.g. "(crawl: RawCrawl, options: {...}) => {...}".
-   *
-   * **A re-export has no declaration to read, so `readModule` writes `RE_EXPORTED` and
-   * `resolveReExports` replaces it** with the signature of the module that declares the name.
-   * The shape lives at the far end of the chain, so finding it needs every module already read
-   * and the package-entry map that turns `@biu-cs-planner/core` into a path — neither of which
-   * `readModule` has while it is looking at one file. That is why the work is a second pass
-   * over `Module[]` rather than a branch in here, and why it follows the chain with
-   * `declaringModule`, the same walk the call graph uses, rather than a second
-   * barrel-follower (#92, #124).
-   *
-   * `RE_EXPORTED` is still what a reader sees where the chain ends outside this repository or
-   * at a name the far module does not export. That is a placeholder for a shape this report
-   * never read, which is a different sentence from the one #124 was filed about.
-   */
-  signature: string;
   /**
    * Where the name comes from, when this module is not where it is declared:
    * `export { importRawCrawl } from "./shoham/import.ts"` records
@@ -70,42 +52,21 @@ export type ExportedSymbol = {
    *   carried beside the specifier. A module alone would send a consumer looking for `b` in a
    *   file that exports no such thing.
    *
-   * It exists because `signature` said `"(re-exported)"` and nothing else did: a re-export
-   * was legible to a reader and not to code. `tools/pr-report/calls.ts` resolves a call to
-   * the module that *declares* the function, and a barrel is the one thing standing between
-   * the caller's import and that module, so it needs this as data rather than as a rendered
-   * string it would have to sniff.
+   * `tools/pr-review/calls.ts` resolves a call to the module that *declares* the function, and
+   * a barrel is the one thing standing between the caller's import and that module.
    */
   from?: ExportOrigin;
-  /**
-   * The **end** of the re-export chain `from` is the first step of: the module that declares
-   * the name, and the name it declares it under, which a rename along the way changes.
-   *
-   * Absent on a declaration — there is no chain — and absent on a re-export whose chain this
-   * report could not walk to a declaration it read: one that leaves the repository
-   * (`export { join } from "node:path"`), one that ends at a name the far module does not
-   * export, and one that loops. Those are exactly the cases `signature` keeps `RE_EXPORTED`
-   * for, so the two fields agree by construction rather than by a reader comparing them.
-   *
-   * **It is here so that no reader of the report has to follow the chain itself.** Without
-   * this field one would either grow a second
-   * barrel-follower — the thing #124 put `declaringModule` in one place to prevent, and
-   * `tools/pr-review/followers.ts` is the check that keeps it there — or sniff a rendered
-   * string. `resolveReExports` has the answer in hand already and now writes it down.
-   */
-  declaredIn?: DeclarationSite;
 };
 
 /**
  * Where a name is declared: a repo-relative module path, and the name that module declares it
  * under.
  *
- * The end of a re-export chain, which `declaringModule` answers and `ExportedSymbol.declaredIn`
- * records. Deliberately **not** an `ExportOrigin`: that is *one step* of a chain and its
- * `specifier` may be a package name or a `node:` builtin, while this is always a module this
- * report read and holds a `Module` for.
+ * The end of a re-export chain, which `declaringModule` answers. Deliberately **not** an
+ * `ExportOrigin`: that is *one step* of a chain and its `specifier` may be a package name or a
+ * `node:` builtin, while this is always a module this report read and holds a `Module` for.
  */
-export type DeclarationSite = { path: string; name: string };
+type DeclarationSite = { path: string; name: string };
 
 /**
  * One step of a re-export, as a pair: the module or package the name comes from, and the name
@@ -116,18 +77,6 @@ export type DeclarationSite = { path: string; name: string };
  * a bare import — with `node:` specifiers kept as written, which that field never holds.
  */
 export type ExportOrigin = { specifier: string; name: string };
-
-/**
- * What `ExportedSymbol.signature` says while nothing has followed the re-export to its
- * declaration, and what it keeps saying where following it leads out of this repository.
- *
- * `readModule` writes it (once), and `resolveReExports` replaces it by *overwriting* rather
- * than by comparing against it: a resolved symbol takes the declaration's signature whatever
- * was there before, and an unresolved one keeps this because nothing wrote over it. So the
- * constant buys no branch — it buys the tests and this documentation naming the same string as
- * the one the code writes, instead of each spelling it out and drifting apart.
- */
-export const RE_EXPORTED = "(re-exported)";
 
 /**
  * The two questions about an import that are not "where does it point".
@@ -259,28 +208,6 @@ export function mergeImports(refs: readonly ImportRef[]): ImportRef[] {
   return [...merged].map(([specifier, kind]) => ({ specifier, ...kind }));
 }
 
-const text = (node: ts.Node | undefined, source: ts.SourceFile): string =>
-  node ? node.getText(source).replace(/\s+/g, " ").trim() : "";
-
-function signatureOf(node: ts.Node, source: ts.SourceFile): string {
-  if (ts.isFunctionDeclaration(node)) {
-    const params = node.parameters.map((p) => text(p, source)).join(", ");
-    const returns = node.type ? text(node.type, source) : "void";
-    return `(${params}) => ${returns}`;
-  }
-  if (ts.isTypeAliasDeclaration(node)) return text(node.type, source);
-  if (ts.isVariableStatement(node)) {
-    const d = node.declarationList.declarations[0];
-    if (d?.type) return text(d.type, source);
-    if (d?.initializer && ts.isArrowFunction(d.initializer)) {
-      const params = d.initializer.parameters.map((p) => text(p, source)).join(", ");
-      return `(${params}) => ${d.initializer.type ? text(d.initializer.type, source) : "…"}`;
-    }
-    return "";
-  }
-  return "";
-}
-
 const isExported = (node: ts.Node): boolean =>
   ts.canHaveModifiers(node) &&
   !!ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
@@ -371,7 +298,7 @@ export type SpecifierTarget =
 
 /**
  * One rule, in one place, because two consumers ask it. `readModule` sorts an import into
- * `Module.imports` or `Module.packages` by the answer, and `tools/pr-report/calls.ts` asks the
+ * `Module.imports` or `Module.packages` by the answer, and `tools/pr-review/calls.ts` asks the
  * same question of the specifier a *name* arrived on, to find the module that declares it.
  *
  * Answered from the text alone: a leading `.` is a file, `node:` is the platform, anything
@@ -424,7 +351,7 @@ export type ImportBindingScope = "values" | "names";
  *
  * `Module.imports` answers "what does this module import" with one entry per specifier, which
  * is what a module graph needs and not what a *name* needs. Two consumers need the name:
- * `tools/pr-report/calls.ts` resolves a call by it, and `readModule` itself needs it for an
+ * `tools/pr-review/calls.ts` resolves a call by it, and `readModule` itself needs it for an
  * `export { x }` that re-exports something this module imported.
  *
  * A default and a namespace binding are skipped under either scope — `ns.foo()` is a property
@@ -516,7 +443,6 @@ export function readModule(absPath: string, root: string): Module {
           exports.push({
             name: el.name.text,
             kind: isTypeExport(node, el) ? "type" : "const",
-            signature: RE_EXPORTED,
             ...(from === undefined ? {} : { from }),
           });
         }
@@ -526,17 +452,17 @@ export function readModule(absPath: string, root: string): Module {
     if (!isExported(node)) continue;
 
     if (ts.isFunctionDeclaration(node) && node.name) {
-      exports.push({ name: node.name.text, kind: "function", signature: signatureOf(node, source) });
+      exports.push({ name: node.name.text, kind: "function" });
     } else if (ts.isTypeAliasDeclaration(node)) {
-      exports.push({ name: node.name.text, kind: "type", signature: signatureOf(node, source) });
+      exports.push({ name: node.name.text, kind: "type" });
     } else if (ts.isInterfaceDeclaration(node)) {
-      exports.push({ name: node.name.text, kind: "type", signature: "interface" });
+      exports.push({ name: node.name.text, kind: "type" });
     } else if (ts.isClassDeclaration(node) && node.name) {
-      exports.push({ name: node.name.text, kind: "class", signature: "class" });
+      exports.push({ name: node.name.text, kind: "class" });
     } else if (ts.isVariableStatement(node)) {
       for (const d of node.declarationList.declarations) {
         if (ts.isIdentifier(d.name)) {
-          exports.push({ name: d.name.text, kind: "const", signature: signatureOf(node, source) });
+          exports.push({ name: d.name.text, kind: "const" });
         }
       }
     }
@@ -598,7 +524,7 @@ export type ModuleOrigins = {
  *
  * **The one barrel-follower in this codebase**, and it lives here rather than in `calls.ts`
  * because two things follow a chain now: the call graph, to find the function a call lands on,
- * and `resolveReExports`, to find the declaration a signature is read from. `calls.ts` already
+ * and `resolveReExports`, to find the declaration a `kind` is read from. `calls.ts` already
  * imports this module, so a follower kept there and imported back would be a cycle in the very
  * module graph this report draws (#124).
  */
@@ -625,11 +551,10 @@ export function declaringModule(
 }
 
 /**
- * The second pass: every re-exported name given the `kind` and the `signature` of the
- * declaration it stands for.
+ * The second pass: every re-exported name given the `kind` of the declaration it stands for.
  *
- * `readModule` holds one file at a time and cannot answer this — the shape is in the module the
- * name comes from, and reaching it needs every module already read and the package entries that
+ * `readModule` holds one file at a time and cannot answer this — the declaration is in the module
+ * the name comes from, and reaching it needs every module already read and the package entries that
  * turn `@biu-cs-planner/core` into a path. So this runs over the whole of `Module[]`, which is
  * what `collect.ts` has, and follows each `from` with `declaringModule` to the module that
  * declares the name.
@@ -637,22 +562,19 @@ export function declaringModule(
  * What it deliberately leaves alone:
  *
  * - **A name whose chain leaves this repository.** `export { join } from "node:path"` and a
- *   re-export of a third-party name resolve to no module, so the symbol keeps `RE_EXPORTED`
- *   and `const`. The report then says it read no shape for the name, which is true.
+ *   re-export of a third-party name resolve to no module, so the symbol keeps `const`.
  * - **A chain that loops.** `declaringModule`'s `seen` set returns no answer, and no answer
- *   leaves the placeholder — a defect in the source shows up as a gap here and as a finding in
- *   `tools/pr-review/cycles.ts`, which is what a cycle is reported by.
+ *   leaves the kind as it was read — a defect in the source shows up as a gap here and as a
+ *   finding in `tools/pr-review/cycles.ts`, which is what a cycle is reported by.
  * - **`from` itself.** Where a name came from stays recorded as the one step it is; this fills
- *   in what is at the end of the steps — the shape, the kind, and in `declaredIn` the module
- *   the walk ended at — and the call graph still walks them one at a time.
+ *   in the kind at the end of the steps, and the call graph still walks them one at a time.
  * - **A `type` keyword on the clause.** Written of a class — `export type { Refused } from
  *   "./file.ts"`, which no workspace here writes today; `app/src/index.ts:55` re-exports
  *   `StateFileChangedError` as a value — the clause re-exports the type side of it and nothing
- *   else. So the clause is what decides what *this* module offers and the declaration only
- *   decides what shape it has. Taking `class`
- *   from the far end would both mislabel the name and put it back among the call targets
- *   `collect.ts` filters types out of — a re-export that a value import could never reach,
- *   recorded as one a call could land on.
+ *   else. So the clause is what decides what *this* module offers, and taking `class` from the
+ *   far end would both mislabel the name and put it back among the call targets `collect.ts`
+ *   filters types out of — a re-export that a value import could never reach, recorded as one a
+ *   call could land on.
  *
  * Pure: new `Module` objects, new `exports` arrays, nothing mutated. `collect.ts` hands the
  * result to the review's checks *and* to the call graph, so a pass that edited its input in place
@@ -684,15 +606,7 @@ export function resolveReExports(
       const decl = owner && declared.get(`${owner.path}#${owner.name}`);
       if (!decl) return e;
       // The clause's own `type` keyword wins over the declaration's kind, and only over that.
-      // `declaredIn` is the `owner` this pass already had to compute, written down rather than
-      // thrown away: it is set on exactly the symbols whose `signature` stops being
-      // `RE_EXPORTED`, so "the chain was walked" is one fact with one field (#202).
-      return {
-        ...e,
-        kind: e.kind === "type" ? "type" : decl.kind,
-        signature: decl.signature,
-        declaredIn: owner,
-      };
+      return { ...e, kind: e.kind === "type" ? "type" : decl.kind };
     }),
   }));
 }

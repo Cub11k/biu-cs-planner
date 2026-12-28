@@ -10,7 +10,7 @@
  * redeclared here: `web` reaches the domain through the typed client alone (CLAUDE.md).
  */
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { askApi, askFor, type AnswerReaders } from "../body.ts";
+import { askApi, askFor, type AnswerOf, type AnswerReaders } from "../body.ts";
 import type { ApiClient } from "../changes.ts";
 
 type PlanRoutes = ApiClient["api"]["plan"];
@@ -100,7 +100,7 @@ const isUnavailable = (reason: unknown): reason is LayoutUnavailable =>
   (LAYOUT_UNAVAILABLE as readonly unknown[]).includes(reason);
 
 /** Every Plan answer read the same way: its refusal by `reason`, and a served Plan. */
-const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summary?: LayoutSummary }, NoViewed> = {
+const plan: AnswerReaders<PlanResult, { reason?: unknown; error?: unknown }, ServedPlan & { summary?: LayoutSummary }, NoViewed> = {
   // by `reason`, never the status: a stale revision is a 409 as well (#293)
   refused: ({ reason }) =>
     isUnavailable(reason) ? { kind: "unavailable", reason } : { kind: "refused", reason: reason as PlanRefusal | undefined },
@@ -125,7 +125,7 @@ const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summa
   noView: (body) => ({ kind: "no-view", version: body.version, stateWarnings: body.warnings ?? [] }),
 };
 
-const ask = (send: () => Promise<Response>): Promise<PlanResult> => askApi(send, plan);
+const ask = (send: () => Promise<AnswerOf<ReadRoute | AddRoute | LayoutRoute>>): Promise<PlanResult> => askApi(send, plan);
 
 /** The Plan: every Attempt, with the Warnings over them. */
 export function fetchPlan(client: ApiClient): Promise<PlanResult> {

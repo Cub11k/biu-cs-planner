@@ -12,6 +12,7 @@ import {
   ask,
   asRead,
   timetable,
+  variantAsked,
   positionOf,
   type PlanDiff,
   type StateFileVersion,
@@ -44,19 +45,8 @@ export type RegistrationPreview =
 
 /** What marking the Variant `query` names with "apply all" would do. Writes nothing. */
 export async function fetchRegistration(client: ApiClient, query: TimetableQuery): Promise<RegistrationPreview> {
-  const request = {
-    ...asRead(query),
-    ...(query.variant === undefined
-      ? {}
-      : {
-          query: {
-            variant: query.variant,
-            ...(query.position === undefined ? {} : { position: String(query.position) }),
-          },
-        }),
-  } as InferRequestType<PreviewRoute>;
   const preview = await askFor(
-    () => client.api.timetable[":year"][":semester"].registration.$get(request),
+    () => client.api.timetable[":year"][":semester"].registration.$get({ ...asRead(query), query: variantAsked(query) }),
     (body: ServedPreview): RegistrationPreview | undefined =>
       Array.isArray(body.planDiffs) && Array.isArray(body.registers) && typeof body.digest === "string"
         ? {

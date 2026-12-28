@@ -600,7 +600,9 @@
     text-decoration: underline;
   }
 
-  .week-line > [data-week-line-fold] {
+  /* and what is said of the line only while it is folded (#522) */
+  .week-line > [data-week-line-fold],
+  .week-line-news {
     display: none;
   }
 
@@ -1440,6 +1442,10 @@
     .week-line > [data-week-line-fold] {
       display: block;
       flex-basis: 100%;
+    }
+
+    .week-line-news {
+      display: block;
     }
 
     .week-line.is-folded > [data-week-line-fold] + * {

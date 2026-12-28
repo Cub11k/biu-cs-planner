@@ -49,6 +49,7 @@ const candidateBody: MiddlewareHandler<
   if (!body.ok) return c.json({ error: body.error }, 400);
   c.req.addValidatedData("json", body.value);
   await next();
+  return undefined;
 };
 
 /** Which Semester of which Academic Year, off the path. */

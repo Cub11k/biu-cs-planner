@@ -60,10 +60,9 @@ const fromLayoutSchema = z.object({
  * Every Plan answer, read or write, in one shape: the Attempts with their Warnings and the revision
  * they were read from, or (through `answer`) the named 409 a refusal has always been.
  */
-function planFields(result: Served<PlanResult> & { added?: string }) {
+function planFields(result: Served<PlanResult>) {
   return {
     ...result.view,
-    ...(result.added === undefined ? {} : { added: result.added }),
     version: result.version,
     warnings: result.warnings,
   };
@@ -94,7 +93,7 @@ export function planRoutes({ workspace, into }: RouteDependencies) {
           basedOn,
           history: into,
         }),
-        planFields,
+        (added) => ({ ...planFields(added), added: added.added }),
       );
     })
 

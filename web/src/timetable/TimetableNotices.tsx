@@ -175,8 +175,10 @@ function picksNotice(
       return unauthorizedSaid(language, tokenHeld);
     // An answer that arrived and could not be read. Not `picksUnreadable`: that sentence says
     // the saved Picks could not be read, and nothing about an unparseable body says the State
-    // File was reached at all (#171).
+    // File was reached at all (#171). `no-view` answers an edit alone, and a read answered with
+    // one brought no Picks.
     case "unreadable-answer":
+    case "no-view":
       return t(language, "picksAnswerUnreadable");
     case "refused":
       return t(

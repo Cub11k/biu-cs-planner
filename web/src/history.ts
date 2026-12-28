@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
-import { askApi, askFor } from "./body.ts";
+import { askApi, askFor, type AnswerOf } from "./body.ts";
 import type { ApiClient } from "./changes.ts";
 import type { InferRequestType, InferResponseType } from "hono/client";
 
@@ -140,9 +140,9 @@ export function fetchAvailability(client: ApiClient): Promise<HistoryAvailabilit
  * that is not JSON comes back as `unreadable-answer` rather than as either a rejection or a lie
  * about where the server is (#206).
  */
-const ask = (send: () => Promise<Response>): Promise<HistoryStep> =>
+const ask = (send: () => Promise<AnswerOf<StepRoute>>): Promise<HistoryStep> =>
   askApi(send, {
-    refused: (body: Partial<Refused>): HistoryStep => {
+    refused: (body: Partial<Refused> & { error?: unknown }): HistoryStep => {
       const warnings = body.warnings ?? [];
       if (body.reason === undefined) return unnamed(warnings);
       return {

@@ -141,9 +141,7 @@ describe("a class re-exported through a barrel", () => {
       {
         name: "Refused",
         kind: "class",
-        signature: "class",
         from: { specifier: "core/src/refused.ts", name: "Refused" },
-        declaredIn: { path: "core/src/refused.ts", name: "Refused" },
       },
     ]);
   });

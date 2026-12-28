@@ -7,6 +7,7 @@ import {
   readPlan,
   removeAttemptFrom,
   updateAttemptOf,
+  type PlanResult,
 } from "./plan.ts";
 import { WorkspaceRefusedError } from "./workspace.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
@@ -107,7 +108,7 @@ it("updates, moves and removes the Attempt its id names, each its own undo step"
   const workspace = memoryWorkspace({ created: true });
   const history = collecting();
   const newId = counting();
-  let result = await addAttemptTo(workspace, planned, { ...ALICE, basedOn: undefined, history, newId });
+  let result: PlanResult = await addAttemptTo(workspace, planned, { ...ALICE, basedOn: undefined, history, newId });
   result = await addAttemptTo(workspace, { ...planned, courseNumber: "89-111" }, {
     ...ALICE,
     basedOn: await versionOf(workspace),

@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import {
   chooseCohort,
   choosePrograms,
@@ -24,6 +24,7 @@ import {
   hasDangerousKey,
   type RouteDependencies,
   type Served,
+  queries,
 } from "./api.shared.ts";
 
 /**
@@ -107,9 +108,8 @@ const savedPinSchema = z.object({
  * is no what-if.
  */
 function whatIfOf(
-  c: Context,
+  text: string | undefined,
 ): { ok: true; value: z.infer<typeof savedProgramsSchema>["programs"] | undefined } | { ok: false; error: string } {
-  const text = c.req.query("whatIf");
   if (text === undefined) return { ok: true, value: undefined };
   let value: unknown;
   try {
@@ -230,8 +230,8 @@ export function progressRoutes({ workspace, into }: RouteDependencies) {
      * With `?whatIf=`, the same answer for other Programs (#289), evaluated and never saved; see
      * `whatIfOf`. `version` is still the file's, which is what adopting the what-if is based on.
      */
-    .get("/api/progress", async (c) => {
-      const whatIf = whatIfOf(c);
+    .get("/api/progress", queries("whatIf"), async (c) => {
+      const whatIf = whatIfOf(c.req.valid("query").whatIf);
       if (!whatIf.ok) return c.json({ error: whatIf.error }, 400);
       return answer(
         c,
