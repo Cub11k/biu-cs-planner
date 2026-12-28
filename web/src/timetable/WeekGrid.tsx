@@ -311,12 +311,12 @@ function GroupTile({
       <span className="tile-detail">
         {text.detail}
         {text.times === undefined ? null : (
-          <>
+          <span className="tile-times">
             {" · "}
             {/* isolated and left-to-right: the dash between two clock times is bidi-neutral,
                 so in Hebrew "15:00–18:00" would otherwise be reordered into "18:00–15:00" */}
             <bdi dir="ltr">{text.times}</bdi>
-          </>
+          </span>
         )}
       </span>
     </Pressable>

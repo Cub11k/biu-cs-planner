@@ -488,3 +488,21 @@ it.each(["en", "he"] as const)("is one column on a phone, whole and no wider tha
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   expect(host!.querySelectorAll("[data-more]")).toHaveLength(0);
 });
+
+it.each([
+  ["en", 1440, 900],
+  ["he", 1440, 900],
+  ["en", 390, 844],
+  ["he", 390, 844],
+] as const)("draws the last hour's label of the week whole, in %s at %i by %i", async (language, width, height) => {
+  await mount({ language, width, height });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".tile")).toHaveLength(3));
+  await vi.waitFor(() => expect(pane("exams").querySelectorAll("[data-exam-lane]")).toHaveLength(2));
+  const [last, week] = [[...pane("week").querySelectorAll<HTMLElement>(".hour-label")].at(-1)!, pane("week").querySelector(".week")!];
+  await vi.waitFor(() => {
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(week.getBoundingClientRect().bottom);
+    // and nothing is left for the foot to cover
+    expect(pane("week").querySelector("[data-more]")).toBeNull();
+    expect(getComputedStyle(last).visibility).toBe("visible");
+  });
+});

@@ -168,6 +168,46 @@ it("tags a Year-long Course, in the list, in the search and where it is open", a
   expect(panel.querySelector("h2 [data-year-long]")!.textContent).toBe(t("en", "trayYearLong"));
 });
 
+/** One lecture of three hours, tall enough to say its times. */
+const long = (index: number, start: string, end: string): Offering => {
+  const offering = course(index, "sunday");
+  const [lecture] = offering.groups;
+  return { ...offering, groups: [{ ...lecture!, meetings: [{ semester: "fall", day: "sunday", start, end }] }] };
+};
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height }))),
+)("never breaks a time range, nor cuts one short, in a tile in $language at $width", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  // the first alone on its hours, and the other two side by side
+  const offerings = [long(0, "08:00", "11:00"), long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(3));
+
+  const ranges = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile bdi")];
+  expect(ranges).toHaveLength(3);
+  const drawn = ranges.filter((range) => getComputedStyle(range.parentElement!).clipPath === "none");
+  for (const range of drawn) {
+    expect(range.getClientRects()).toHaveLength(1);
+    const [text, tile] = [range.getBoundingClientRect(), range.closest(".tile")!.getBoundingClientRect()];
+    expect(text.left).toBeGreaterThanOrEqual(tile.left);
+    expect(text.right).toBeLessThanOrEqual(tile.right);
+    expect(text.bottom).toBeLessThanOrEqual(tile.bottom);
+  }
+  // half a day's column on a phone has no room for one, whatever the font, so it is left out there
+  if (width === 390) expect(drawn).not.toContain(ranges[1]);
+  else expect(drawn).toEqual(ranges);
+});
+
+it.each(["en", "he"] as const)("draws the last hour's label whole, in %s", async (language) => {
+  const mounted = await openWeek({ variants: [variant({ picks: [lectureOf(FIRST)] })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(1));
+  const last = [...mounted.querySelectorAll<HTMLElement>(".hour-label")].at(-1)!;
+  last.scrollIntoView({ block: "center" });
+  const { left, width, top, bottom } = last.getBoundingClientRect();
+  for (const y of [top + 1, bottom - 1]) expect(document.elementFromPoint(left + width / 2, y)).toBe(last);
+});
+
 it("keeps the line under the week to one row for seven Courses with nothing picked, at 1440×900", async () => {
   await page.viewport(1440, 900);
   const mounted = await openWeek({ variants: [variant({ tray: SEVEN.map((each) => each.courseNumber) })] });

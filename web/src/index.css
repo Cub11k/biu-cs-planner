@@ -273,6 +273,8 @@
     display: grid;
     grid-template-columns: 3.25rem repeat(var(--days), minmax(0, 1fr));
     background: var(--paper);
+    /* the last hour's label stands astride the last line, half of it under the week */
+    padding-block-end: 0.75rem;
     --half: calc(var(--hour) / 2);
   }
 
@@ -477,6 +479,30 @@
     display: block;
     font-size: 0.6875rem;
     color: var(--ink-soft);
+  }
+
+  .day-column .tile {
+    container-type: inline-size;
+  }
+
+  .tile-times > bdi {
+    white-space: nowrap;
+  }
+
+  /* a time range is never broken, so on a phone's column it is drawn smaller, over the tile's padding */
+  @container (max-width: 4.5rem) {
+    .tile-times > bdi {
+      font-size: 0.5625rem;
+      margin-inline: -0.125rem;
+    }
+  }
+
+  /* and where not even that fits it is only read out, rather than cut: `hh:mm–hh:mm` takes 6.9ch of the tile's own font */
+  @container (max-width: calc(6.9ch - 0.25rem)) {
+    .tile-times {
+      position: absolute;
+      clip-path: inset(50%);
+    }
   }
 
   /**
