@@ -325,6 +325,119 @@ it.each(["en", "he"] as const)("keeps ten Warnings to two rows on a phone until 
   await until(() => expect(mounted.querySelector("[data-course-panel]")).not.toBeNull());
 });
 
+/** A lecture in two Clashes already, and the tirgul that a third Blocked Time is over, not picked yet. */
+const clashingTirgul = async (width: number, language: Language) => {
+  await page.viewport(width, 844);
+  const over = (label: string, start: string, end: string) => ({ semester: "fall" as const, day: "sunday" as const, start, end, label });
+  const mounted = await openWeek(
+    {
+      blockedTimes: [over("work", "10:00", "11:00"), over("commute", "11:00", "12:00"), over("training", "14:00", "15:00")],
+      variants: [variant({ picks: [lectureOf(FIRST)] })],
+      exams: "unreadable",
+    },
+    language,
+  );
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(2));
+  // the exam period is read after the week, and its entry comes to the line then
+  await until(() => expect(mounted.querySelector("[data-exams-unread]")).not.toBeNull());
+  await openCourse(mounted, FIRST.courseNumber);
+  const news = mounted.querySelector<HTMLElement>("[data-week-line-news]")!;
+  /** Every text put in the live region, in order: what a screen reader is given to say. */
+  const said: string[] = [];
+  const watching = new MutationObserver((changes) =>
+    said.push(...changes.flatMap((change) => [...change.addedNodes].map((node) => node.textContent ?? ""))),
+  );
+  watching.observe(news, { childList: true, subtree: true, characterData: true });
+  return {
+    mounted,
+    news,
+    said,
+    line: mounted.querySelector<HTMLElement>(".week-line")!,
+    fold: () => mounted.querySelector<HTMLButtonElement>("[data-week-line-fold]")!,
+    pickTirgul: () => tiles(mounted, language === "en" ? "Tirgul · 02" : "תרגיל · 02")[0]!.click(),
+  };
+};
+const trainingClash = (language: Language): string =>
+  t(language, "clashWithBlocked", {
+    group: language === "en" ? "A Course With a Rather Long Name 0 Tirgul 02" : "קורס ארוך למדי מספר 0 תרגיל 02",
+    label: "training",
+  });
+
+it.each(["en", "he"] as const)("says a new Clash the folded line hides, once, in %s (#522)", async (language) => {
+  const { mounted, news, said, line, fold, pickTirgul } = await clashingTirgul(390, language);
+  expect(news.getAttribute("aria-live")).toBe("polite");
+  // what was there when the week and its exam period were first read is not news
+  expect(news.textContent).toBe("");
+
+  pickTirgul();
+
+  await until(() => expect(news.textContent).toBe(trainingClash(language)));
+  expect(news.checkVisibility()).toBe(true);
+  const hidden = [...mounted.querySelectorAll<HTMLElement>("[data-clash]")].at(-1)!;
+  expect(hidden.textContent).toBe(trainingClash(language));
+  expect(hidden.checkVisibility()).toBe(false);
+  expect(line.getBoundingClientRect().height).toBeLessThan(3.5 * parseFloat(getComputedStyle(line).lineHeight));
+
+  // opened and folded again, nothing is said a second time
+  for (const expanded of ["true", "false"]) {
+    await userEvent.click(fold());
+    await until(() => expect(fold().getAttribute("aria-expanded")).toBe(expanded));
+    expect(news.textContent).toBe("");
+  }
+
+  // nor when another writer takes the first Blocked Time away, and the others move up a place
+  fake.blockedTimes.shift();
+  const changed = (workspaceChanges: number) =>
+    root!.render(
+      <TimetableScreen language={language} onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={workspaceChanges} />,
+    );
+  changed(1);
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(2));
+
+  // nor when the Variant is renamed, for which the exam period is read again
+  let examsLeft = false;
+  const leaving = new MutationObserver(() => (examsLeft ||= mounted.querySelector("[data-exams-unread]") === null));
+  leaving.observe(line, { childList: true });
+  fake.variants[0]!.name = "Renamed";
+  changed(2);
+  await until(() => expect(examsLeft).toBe(true));
+  await until(() => expect(mounted.querySelector("[data-exams-unread]")).not.toBeNull());
+  leaving.disconnect();
+  expect(news.textContent).toBe("");
+  expect(said).toEqual([trainingClash(language)]);
+});
+
+it("leaves a Clash it has said to the line itself once that shows it first", async () => {
+  const { mounted, news, pickTirgul } = await clashingTirgul(390, "en");
+  pickTirgul();
+  await until(() => expect(news.textContent).toBe(trainingClash("en")));
+
+  fake.blockedTimes.splice(0, 2);
+  root!.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={1} />);
+
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(1));
+  expect(mounted.querySelector<HTMLElement>("[data-clash]")!.checkVisibility()).toBe(true);
+  await until(() => expect(news.textContent).toBe(""));
+});
+
+it("leaves a new Clash to the line itself while it is opened, and on a wide screen", async () => {
+  const opened = await clashingTirgul(390, "en");
+  await userEvent.click(opened.fold());
+  opened.pickTirgul();
+  await until(() => expect(opened.mounted.querySelectorAll("[data-clash]")).toHaveLength(3));
+  await userEvent.click(opened.fold());
+  await until(() => expect(opened.fold().getAttribute("aria-expanded")).toBe("false"));
+  expect(opened.said).toEqual([]);
+  root!.unmount();
+  host!.remove();
+  fake.restore();
+
+  const wide = await clashingTirgul(1440, "en");
+  wide.pickTirgul();
+  await until(() => expect(wide.mounted.querySelectorAll("[data-clash]")).toHaveLength(3));
+  expect(wide.news.checkVisibility()).toBe(false);
+});
+
 it("folds no Warning on a wide screen", async () => {
   const { fold, inSight } = await crowd(1440, 900);
   expect(inSight()).toHaveLength(10);

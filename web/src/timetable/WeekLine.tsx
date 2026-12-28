@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
@@ -34,7 +34,8 @@ export type WeekLineProps = {
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  *
  * On a phone it stays in sight over the week, so several entries are the first and how many there are,
- * until they are opened (#499). The style sheet is what folds them, and only at that width.
+ * until they are opened (#499). The style sheet is what folds them, and only at that width. One that
+ * comes while they are folded is said in a live region beside the line (`useNews`).
  */
 export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {
   const groupSaid = ({ courseNumber, lessonType, number }: NamedClash["group"]): string =>
@@ -56,88 +57,182 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
     tight === 0 &&
     // "nothing clashes" is said of the Exams too, so not before they are read (#184)
     (!ready || period !== undefined || exams?.kind === "none-picked");
-  const [unfolded, setUnfolded] = useState(false);
-  const count =
-    clashes.length +
-    examClashes.length +
-    variantWarnings.length +
-    [first !== undefined, tight > 0, exams?.kind === "unread"].filter(Boolean).length;
-  // drawn to be looked at alone, as on the Overview, it is not over the week and has nothing to press
-  const folds = count > 1 && onOpen !== undefined;
-  return (
-    <div
-      role="group"
-      aria-label={t(language, "weekLine")}
-      aria-live="polite"
-      className={`week-line ${folds && !unfolded ? "is-folded" : ""}`}
-    >
-      {folds && (
-        <button type="button" data-week-line-fold="" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} className="link-button">
-          {unfolded ? t(language, "weekLineFold") : t(language, "weekLineUnfold", { count })}
-        </button>
-      )}
-      {clashes.map((clash) => (
-        <Pressable
-          key={clash.key}
-          data-clash={clash.key}
-          onClick={onOpen && (() => onOpen(clash.group.courseNumber))}
-          className="text-red-pen"
-        >
-          {whole(
-            "group" in clash.with
-              ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
-              : t(language, "clashWithBlocked", {
-                  group: groupSaid(clash.group),
-                  label: clash.with.label || t(language, "blockedUnlabelled"),
-                }),
-          )}
-        </Pressable>
-      ))}
-      {examClashes.map((day) => (
-        <Pressable key={day.date} data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
-          {whole(
-            t(language, "weekExamClash", {
-              date: dateSaid(language, day.date),
-              courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
+  const entries = numbered([
+    ...clashes.map((clash) => ({
+      about: [clash.group, clash.with],
+      said:
+        "group" in clash.with
+          ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
+          : t(language, "clashWithBlocked", {
+              group: groupSaid(clash.group),
+              label: clash.with.label || t(language, "blockedUnlabelled"),
             }),
-          )}
-        </Pressable>
-      ))}
-      {/* a Warning about the Variants and never a refusal: the edit that made it went through */}
-      {variantWarnings.map((warning) => (
-        <span key={`${warning.kind}:${"name" in warning ? warning.name : ""}`} className="text-warn">
-          {variantWarningSaid(language, warning)}
-        </span>
-      ))}
-      {first !== undefined && (
-        <Pressable data-needs-group={need.length} onClick={onOpen && (() => onOpen(first.courseNumber))} className="text-warn">
-          {whole(
-            need.length > 1
-              ? t(language, "weekNeedGroups", { count: need.length })
-              : t(language, "weekNeedsGroup", {
-                  course: nameOf(first.courseNumber),
-                  lessonType: inSentence(language, first.lessonType),
-                }),
-          )}
-        </Pressable>
+      className: "text-red-pen",
+      onClick: onOpen && (() => onOpen(clash.group.courseNumber)),
+      data: { "data-clash": clash.key },
+    })),
+    ...examClashes.map((day) => ({
+      about: [day.date, day.sittings.map((sitting) => sitting.courseNumber)],
+      ofExams: true,
+      said: t(language, "weekExamClash", {
+        date: dateSaid(language, day.date),
+        courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
+      }),
+      className: "text-red-pen",
+      onClick: onExams,
+      data: { "data-exam-clash": day.date },
+    })),
+    // a Warning about the Variants and never a refusal: the edit that made it went through
+    ...variantWarnings.map((warning) => ({
+      about: warning,
+      said: variantWarningSaid(language, warning),
+      className: "text-warn",
+    })),
+    ...(first === undefined
+      ? []
+      : [
+          {
+            // one entry whatever it counts and names, which opening a Course alone can change
+            about: "needs-group",
+            said:
+              need.length > 1
+                ? t(language, "weekNeedGroups", { count: need.length })
+                : t(language, "weekNeedsGroup", {
+                    course: nameOf(first.courseNumber),
+                    lessonType: inSentence(language, first.lessonType),
+                  }),
+            className: "text-warn",
+            onClick: onOpen && (() => onOpen(first.courseNumber)),
+            data: { "data-needs-group": need.length },
+          },
+        ]),
+    ...(period === undefined || tight === 0
+      ? []
+      : [
+          {
+            about: ["exam-gaps", tight],
+            ofExams: true,
+            said:
+              tight === 1
+                ? t(language, "weekExamGapsOne", { spacing: period.spacingDays })
+                : t(language, "weekExamGaps", { count: tight, spacing: period.spacingDays }),
+            className: "text-warn",
+            onClick: onExams,
+            data: { "data-exam-gaps": tight },
+          },
+        ]),
+    ...(exams?.kind === "unread"
+      ? [
+          {
+            about: "exams-unread",
+            ofExams: true,
+            said: t(language, "examsUnread"),
+            className: "text-ink-soft",
+            onClick: onExams,
+            data: { "data-exams-unread": "" },
+          },
+        ]
+      : []),
+  ]);
+  const [unfolded, setUnfolded] = useState(false);
+  // drawn to be looked at alone, as on the Overview, it is not over the week and has nothing to press
+  const folds = entries.length > 1 && onOpen !== undefined;
+  const [news, setNews] = useNews(entries, {
+    folded: folds && !unfolded,
+    trayRead: tray !== undefined,
+    examsRead: exams !== undefined && exams.kind !== "loading",
+  });
+  return (
+    <>
+      <div
+        role="group"
+        aria-label={t(language, "weekLine")}
+        aria-live="polite"
+        className={`week-line ${folds && !unfolded ? "is-folded" : ""}`}
+      >
+        {folds && (
+          <button
+            type="button"
+            data-week-line-fold=""
+            aria-expanded={unfolded}
+            onClick={() => {
+              setUnfolded(!unfolded);
+              setNews([]);
+            }}
+            className="link-button"
+          >
+            {unfolded ? t(language, "weekLineFold") : t(language, "weekLineUnfold", { count: entries.length })}
+          </button>
+        )}
+        {entries.map(({ id, said, className, onClick, data }) => (
+          <Pressable key={id} onClick={onClick} className={className} {...data}>
+            {whole(said)}
+          </Pressable>
+        ))}
+        {quiet && tray !== undefined && tray.length > 0 && (
+          <AllSet language={language} catalogKnown={catalogKnown} known={ready} />
+        )}
+      </div>
+      {onOpen !== undefined && (
+        // where the line is not folded, it says all of this itself
+        <div data-week-line-news="" aria-live="polite" className="week-line-news sr-only">
+          {entries.map(({ id, said }) => news.includes(id) && <p key={id}>{said}</p>)}
+        </div>
       )}
-      {period !== undefined && tight > 0 && (
-        <Pressable data-exam-gaps={tight} onClick={onExams} className="text-warn">
-          {tight === 1
-            ? t(language, "weekExamGapsOne", { spacing: period.spacingDays })
-            : t(language, "weekExamGaps", { count: tight, spacing: period.spacingDays })}
-        </Pressable>
-      )}
-      {exams?.kind === "unread" && (
-        <Pressable data-exams-unread="" onClick={onExams} className="text-ink-soft">
-          {t(language, "examsUnread")}
-        </Pressable>
-      )}
-      {quiet && tray !== undefined && tray.length > 0 && (
-        <AllSet language={language} catalogKnown={catalogKnown} known={ready} />
-      )}
-    </div>
+    </>
   );
+}
+
+/** One entry of the line, and what it is about: what tells it from the others in any language, and once the names are read. */
+type Entry = {
+  about: unknown;
+  /** It comes with the exam period, which is read after the Tray. */
+  ofExams?: boolean;
+  said: string;
+  className: string;
+  onClick?: (() => void) | undefined;
+  data?: Record<`data-${string}`, string | number>;
+};
+
+/** The entries with an id each: two about the same, as over two Blocked Times of one label, are numbered. */
+function numbered(entries: readonly Entry[]): Array<Entry & { id: string }> {
+  const times = new Map<string, number>();
+  return entries.map((entry) => {
+    const about = JSON.stringify(entry.about);
+    const nth = (times.get(about) ?? 0) + 1;
+    times.set(about, nth);
+    return { ...entry, id: `${about} ${nth}` };
+  });
+}
+
+/**
+ * The ids of the entries that came while the line was folded over them (#522), for a screen reader to be
+ * told in words: the line itself says only the first, and how many there are. What was there when the
+ * Tray, or the exam period, was first read is not news.
+ */
+function useNews(
+  entries: ReadonlyArray<Entry & { id: string }>,
+  { folded, trayRead, examsRead }: { folded: boolean; trayRead: boolean; examsRead: boolean },
+): [readonly string[], (news: readonly string[]) => void] {
+  const [news, setNews] = useState<readonly string[]>([]);
+  /** What was in the line last, the exam period's as it was last read: it is read again for a Variant renamed. */
+  const last = useRef<{ ids: readonly string[]; exams: readonly string[] | undefined } | undefined>(undefined);
+  const ids = entries.map(({ id }) => id);
+  useEffect(() => {
+    const before = last.current;
+    last.current = trayRead
+      ? { ids, exams: examsRead ? entries.filter(({ ofExams }) => ofExams).map(({ id }) => id) : before?.exams }
+      : undefined;
+    const hidden = entries.slice(1);
+    const came =
+      before === undefined || !folded
+        ? []
+        : hidden.filter(({ id, ofExams }) => (ofExams ? before.exams : before.ids)?.includes(id) === false);
+    // one that has gone, or is the first now, is the line's own to say when it comes again
+    setNews((held) => (came.length > 0 ? came.map(({ id }) => id) : held.filter((id) => hidden.some((entry) => entry.id === id))));
+    // the entries by their ids: folding the line, or another language, brings none
+  }, [ids.join("\n"), trayRead, examsRead]);
+  return [news, setNews];
 }
 
 /** With nothing to warn of: that all is well, or that nobody can say so. */
