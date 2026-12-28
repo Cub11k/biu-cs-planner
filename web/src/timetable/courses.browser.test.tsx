@@ -272,6 +272,64 @@ it("names each Clash, and opens its Course from there", async () => {
   await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-course-panel] h2")));
 });
 
+/** A lecture over ten Blocked Times, which is ten Clashes. */
+const crowd = async (width: number, height: number, language: Language = "en") => {
+  await page.viewport(width, height);
+  const blockedTimes = Array.from({ length: 10 }, (_, index) => ({
+    semester: "fall" as const,
+    day: "sunday" as const,
+    start: "10:00",
+    end: `11:${10 + index}`,
+    label: `a rather long word for work ${index}`,
+  }));
+  const mounted = await openWeek({ blockedTimes, variants: [variant({ picks: [lectureOf(FIRST)] })] }, language);
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(10));
+  return {
+    mounted,
+    line: mounted.querySelector<HTMLElement>(".week-line")!,
+    fold: mounted.querySelector<HTMLButtonElement>("[data-week-line-fold]")!,
+    inSight: () => [...mounted.querySelectorAll<HTMLElement>("[data-clash]")].filter((entry) => entry.checkVisibility()),
+  };
+};
+
+it.each(["en", "he"] as const)("keeps ten Warnings to two rows on a phone until they are opened, in %s", async (language) => {
+  const { mounted, line, fold, inSight } = await crowd(390, 844, language);
+
+  const row = parseFloat(getComputedStyle(line).lineHeight);
+  expect(line.getBoundingClientRect().height).toBeLessThan(3.5 * row);
+  expect(inSight()).toHaveLength(1);
+  expect(inSight()[0]!.getBoundingClientRect().height).toBeLessThan(1.5 * row);
+  expect(fold.checkVisibility()).toBe(true);
+  // the Clashes, and the tirgul the Course still needs
+  expect(fold.textContent).toBe(t(language, "weekLineUnfold", { count: 11 }));
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+
+  // by touch, and shut again
+  await userEvent.click(fold);
+  expect(inSight()).toHaveLength(10);
+  expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(0.6 * 844 + 1);
+  await userEvent.click(fold);
+  expect(inSight()).toHaveLength(1);
+
+  // and by keyboard, to the last of them, which opens what it is about
+  fold.focus();
+  await userEvent.keyboard("{Enter}");
+  for (let entry = 0; entry < 10; entry += 1) await userEvent.tab();
+  const last = inSight().at(-1)!;
+  expect(document.activeElement).toBe(last);
+  const [box, around] = [last.getBoundingClientRect(), line.getBoundingClientRect()];
+  expect(box.top).toBeGreaterThanOrEqual(around.top);
+  expect(box.bottom).toBeLessThanOrEqual(around.bottom);
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(mounted.querySelector("[data-course-panel]")).not.toBeNull());
+});
+
+it("folds no Warning on a wide screen", async () => {
+  const { fold, inSight } = await crowd(1440, 900);
+  expect(inSight()).toHaveLength(10);
+  expect(fold.checkVisibility()).toBe(false);
+});
+
 it("never says a Course is not in a Catalog that was not read", async () => {
   const mounted = await openWeek({
     offerings: [],

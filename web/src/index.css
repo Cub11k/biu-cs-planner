@@ -592,6 +592,10 @@
     text-decoration: underline;
   }
 
+  .week-line > [data-week-line-fold] {
+    display: none;
+  }
+
   /* The strip shows once it holds more than what is there for a screen reader alone. */
   .notice-strip {
     position: absolute;
@@ -1422,6 +1426,29 @@
     .day-column .tile-name {
       font-size: 0.6875rem;
       overflow-wrap: anywhere;
+    }
+
+    /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */
+    .week-line > [data-week-line-fold] {
+      display: block;
+      flex-basis: 100%;
+    }
+
+    .week-line.is-folded > [data-week-line-fold] + * {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .week-line.is-folded > [data-week-line-fold] + * ~ * {
+      display: none;
+    }
+
+    /* opened, all of it is within reach however many there are */
+    .week-line:has(> [aria-expanded="true"]) {
+      max-height: 60dvh;
+      overflow-y: auto;
     }
 
     .suggestion {
