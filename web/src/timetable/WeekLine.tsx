@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { missingLessonType, type NamedClash } from "./courses.ts";
 import { inSentence } from "./CourseList.tsx";
@@ -82,20 +83,24 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
           onClick={onOpen && (() => onOpen(clash.group.courseNumber))}
           className="text-red-pen"
         >
-          {"group" in clash.with
-            ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
-            : t(language, "clashWithBlocked", {
-                group: groupSaid(clash.group),
-                label: clash.with.label || t(language, "blockedUnlabelled"),
-              })}
+          {whole(
+            "group" in clash.with
+              ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
+              : t(language, "clashWithBlocked", {
+                  group: groupSaid(clash.group),
+                  label: clash.with.label || t(language, "blockedUnlabelled"),
+                }),
+          )}
         </Pressable>
       ))}
       {examClashes.map((day) => (
         <Pressable key={day.date} data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
-          {t(language, "weekExamClash", {
-            date: dateSaid(language, day.date),
-            courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
-          })}
+          {whole(
+            t(language, "weekExamClash", {
+              date: dateSaid(language, day.date),
+              courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
+            }),
+          )}
         </Pressable>
       ))}
       {/* a Warning about the Variants and never a refusal: the edit that made it went through */}
@@ -106,12 +111,14 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
       ))}
       {first !== undefined && (
         <Pressable data-needs-group={need.length} onClick={onOpen && (() => onOpen(first.courseNumber))} className="text-warn">
-          {need.length > 1
-            ? t(language, "weekNeedGroups", { count: need.length })
-            : t(language, "weekNeedsGroup", {
-                course: nameOf(first.courseNumber),
-                lessonType: inSentence(language, first.lessonType),
-              })}
+          {whole(
+            need.length > 1
+              ? t(language, "weekNeedGroups", { count: need.length })
+              : t(language, "weekNeedsGroup", {
+                  course: nameOf(first.courseNumber),
+                  lessonType: inSentence(language, first.lessonType),
+                }),
+          )}
         </Pressable>
       )}
       {period !== undefined && tight > 0 && (

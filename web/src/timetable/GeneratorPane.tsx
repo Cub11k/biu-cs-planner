@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { academicYearSpan } from "./calendar.ts";
 import { CatalogNotice } from "./CatalogPane.tsx";
 import type { Offering, Semester } from "./catalog.ts";
@@ -223,9 +224,11 @@ function Found({
         <ul className="list-disc py-1 ps-5">
           {found.leftOut.map(({ courseNumber, why }) => (
             <li key={courseNumber} data-generator-left-out={courseNumber}>
-              {t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", {
-                course: nameOf(courseNumber),
-              })}
+              {whole(
+                t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", {
+                  course: nameOf(courseNumber),
+                }),
+              )}
             </li>
           ))}
         </ul>
@@ -249,7 +252,7 @@ function Found({
               </ul>
               <ul className="text-xs text-ink-soft">
                 {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
-                  <li key={courseNumber}>{said}</li>
+                  <li key={courseNumber}>{whole(said)}</li>
                 ))}
               </ul>
             </div>

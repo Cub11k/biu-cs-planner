@@ -8,7 +8,8 @@ import {
   type StepSemester,
 } from "./history.ts";
 import { DIRECTION, t, type Language, type StringKey } from "./i18n/strings.ts";
-import { screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
+import { whole } from "./i18n/whole.tsx";
+import { onPlainClick, screenFor, useLocationPath, type LocationBrowser } from "./route.ts";
 import { SettingsMenu } from "./SettingsMenu.tsx";
 import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
 import type { WorkspaceStatus } from "./workspace/workspace.ts";
@@ -408,7 +409,7 @@ export function AppShell({
   const notices = (
     <>
       {/* what the last press of undo or redo did, or why it did nothing */}
-      {stepSaid === undefined ? null : <span>{stepSaid}</span>}
+      {stepSaid === undefined ? null : <span>{whole(stepSaid)}</span>}
       {leftUnsent && <span>{t(language, "picksHeldLost")}</span>}
       {/* the last click's answer carried the file's Warnings, which the Workspace screen lists */}
       {warned && <span data-click-warned>{t(language, "clickWarned")}</span>}
@@ -544,12 +545,7 @@ function ScreenLink({
       href={screen.path}
       data-screen={screen.path}
       aria-current={open ? "page" : undefined}
-      onClick={(event) => {
-        // an ordinary link, so a middle click or a modified one opens a new tab as usual
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        go(screen.path);
-      }}
+      onClick={onPlainClick(() => go(screen.path))}
       className={className}
     >
       {children}

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
+import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { PLAN_SCREEN } from "./PlanScreen.tsx";
 
@@ -1466,4 +1467,21 @@ it("puts the focus on the Summer's button when its only card is removed and it c
 
   await vi.waitFor(() => expect(card(mounted, "s1")).toBeNull());
   expect(document.activeElement).toBe(mounted.querySelector('button[data-summer-toggle="2028"]'));
+});
+
+it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {
+  // a Course nothing names, so that its card says its number
+  attempts = [...attempts, { id: "a3", courseNumber: "10-001", academicYear: 2027, semester: "fall", status: "planned" }];
+  planWarnings = [{ kind: "prerequisite-unmet", target: { kind: "attempt", id: "a3" }, missing: ["89-110"], reliesOn: ["a1", "a2"] }];
+  const mounted = await mount(language);
+  await served(mounted);
+  await openCard(mounted, "a3");
+  const editor = mounted.querySelector<HTMLElement>("[data-plan-popover]")!;
+  expect(editor.textContent).toContain("89-110");
+
+  const face = card(mounted, "a3")!.querySelector<HTMLElement>("[data-card-face]")!;
+  expect(brokenAcross(face, face, { from: 40, to: 120 })).toEqual([]);
+  expect(brokenAcross(editor, editor, { from: 160, to: 340 })).toEqual([]);
+  const main = mounted.querySelector<HTMLElement>("main")!;
+  expect(brokenAcross(main, main, { from: 320, to: 390 })).toEqual([]);
 });

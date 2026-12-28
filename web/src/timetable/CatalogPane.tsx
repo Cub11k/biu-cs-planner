@@ -1,4 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { unauthorizedSaid } from "../AppShell.tsx";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import type { CatalogWarning, OfferingsResult } from "./offerings.ts";
@@ -96,9 +97,7 @@ export function CatalogNotice({
   return (
     <div>
       <p>
-        {!workspaceRefused && isAbsence(warnings)
-          ? t(language, "catalogMissing", { year: academicYear })
-          : t(language, "catalogUnreadable", { year: academicYear })}{" "}
+        {whole(t(language, !workspaceRefused && isAbsence(warnings) ? "catalogMissing" : "catalogUnreadable", { year: academicYear }))}{" "}
         {link && !workspaceRefused && isAbsence(warnings) && <WorkspaceLink language={language} />}
       </p>
       <ul className="mt-2 list-disc space-y-1 ps-5">

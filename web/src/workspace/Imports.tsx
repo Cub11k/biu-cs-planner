@@ -1,6 +1,7 @@
 import { Fragment, useId, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { academicYearOf } from "../timetable/calendar.ts";
 import {
   crawlsIn,
@@ -155,7 +156,7 @@ export function CatalogImport({
         keyOf={(academicYear) => String(academicYear)}
         newestFirst
       >
-        {(academicYear) => yearSaid(language, academicYear)}
+        {(academicYear) => whole(yearSaid(language, academicYear))}
       </HeldList>
       <ImportForm
         language={language}
@@ -218,7 +219,7 @@ export function CatalogImport({
         <p aria-live="polite" className={preview === undefined ? "sr-only" : "basis-full rounded-lg bg-hint px-3 py-2"}>
           {preview === undefined ? null : (
             <>
-              <span data-import-preview>{importSaid(language, preview.said, true)}</span>
+              <span data-import-preview>{whole(importSaid(language, preview.said, true))}</span>
               {changes === undefined ? null : <span data-import-changed> {changesCounted(language, changes)}</span>}
               {noticed === 0 ? null : (
                 <span className="sr-only"> {t(language, "workspaceCatalogPreviewWarnings", { count: noticed })}</span>
@@ -393,10 +394,10 @@ function ChangedCourses({ language, changes }: { language: Language; changes: Ca
     <ul className="space-y-1.5">
       {some.map(({ courseNumber, name, groups }) => (
         <li key={courseNumber} data-changed-course={courseNumber}>
-          <bdi>{courseNumber}</bdi> <bdi>{name}</bdi>
+          <bdi>{whole(courseNumber)}</bdi> <bdi>{name}</bdi>
           <ul className="list-disc ps-5 text-ink-soft">
             {groups.map((said, index) => (
-              <li key={index}>{said}</li>
+              <li key={index}>{whole(said)}</li>
             ))}
           </ul>
         </li>
@@ -449,7 +450,7 @@ function ImportWarnings({
         className="mt-1 max-h-60 list-disc space-y-1 overflow-auto ps-5"
       >
         {warnings.map((said, index) => (
-          <li key={index}>{said}</li>
+          <li key={index}>{whole(said)}</li>
         ))}
       </ul>
     </div>

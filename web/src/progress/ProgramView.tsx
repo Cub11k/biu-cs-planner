@@ -1,5 +1,6 @@
 import { ICON } from "../HistoryControls.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { isolated, localized, type Names } from "./names.ts";
 import {
   countedAs,
@@ -198,10 +199,10 @@ function RequirementFace({ language, program, node, names }: { language: Languag
     <>
       <span className="min-w-0 flex-1">
         <span data-requirement-title className="block font-semibold">
-          {names.requirement(node.id, program.requirementsFile)}
+          {whole(names.requirement(node.id, program.requirementsFile))}
         </span>
         <span data-standing-said className="block text-sm text-ink-soft">
-          {rowSaid(language, program, node)}
+          {whole(rowSaid(language, program, node))}
         </span>
       </span>
       {amount === undefined ? null : (
@@ -303,7 +304,7 @@ export function ProgramView({
   const courseLine = (course: string, said?: string, standing?: Standing): React.JSX.Element => (
     <>
       {standing === undefined ? null : <Mark standing={standing} />}
-      <span className="min-w-0 flex-1">{names.course(course)}</span>
+      <span className="min-w-0 flex-1">{whole(names.course(course))}</span>
       {edits === undefined ? (
         isPinned(course) && <span className="text-sm text-ink-soft">{t(language, "progressPinned")}</span>
       ) : (
@@ -338,7 +339,7 @@ export function ProgramView({
           <ul>
             {named.map((course) => (
               <li key={course} data-tick-course={course} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 py-1.5">
-                <span className="min-w-0 flex-1">{names.course(course)}</span>
+                <span className="min-w-0 flex-1">{whole(names.course(course))}</span>
                 {edits === undefined ? null : (
                   <button
                     type="button"
@@ -435,7 +436,7 @@ export function ProgramView({
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <Mark standing={standing} />
               <span data-requirement-title className="min-w-0 flex-1">
-                {nameOf(node)}
+                {whole(nameOf(node))}
               </span>
               <span className="text-sm text-ink-soft">{standingSaid(language, node)}</span>
             </div>

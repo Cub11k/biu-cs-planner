@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../index.css";
+import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { catalogRow, chooseSemester, openCourse, shownSemester, showCourses } from "./driving.ts";
@@ -425,4 +426,35 @@ it("leaves the Course open behind with its Semester", async () => {
 
   await until(() => expect(shownSemester(mounted)).toBe("spring"));
   await until(() => expect(mounted.querySelector("[data-course-panel]")).toBeNull());
+});
+
+it.each(["en", "he"] as const)("never cuts the course number of two Groups side by side on a phone, in %s (#474)", async (language) => {
+  await page.viewport(390, 844);
+  const offerings = [long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
+
+  for (const tile of mounted.querySelectorAll(".day-column .tile")) {
+    const [number, box] = [tile.querySelector(".tile-detail > span")!.getBoundingClientRect(), tile.getBoundingClientRect()];
+    expect(number.left).toBeGreaterThanOrEqual(box.left);
+    expect(number.right).toBeLessThanOrEqual(box.right);
+  }
+});
+
+it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {
+  // neither is in the Catalog, so each is named by its number wherever it is said
+  const gone = [course(8, "sunday"), course(9, "sunday")];
+  const mounted = await openWeek(
+    {
+      offerings: SEVEN,
+      variants: [variant({ tray: [FIRST.courseNumber], picks: [lectureOf(FIRST), ...gone.map(lectureOf)] })],
+      blockedTimes: [{ semester: "fall", day: "sunday", start: "11:00", end: "13:00", label: "work" }],
+    },
+    language,
+  );
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(3));
+
+  expect(brokenAcross(mounted, mounted, { from: 320, to: 480 })).toEqual([]);
+  await openCourse(mounted, FIRST.courseNumber);
+  expect(brokenAcross(mounted, mounted, { from: 320, to: 480 })).toEqual([]);
 });

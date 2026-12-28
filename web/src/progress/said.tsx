@@ -1,4 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import type { Names } from "./names.ts";
 import type { EngineWarning, PinWarning, ProgramsWarning, SolverWarning, StateWarning } from "./progress.ts";
 
@@ -72,7 +73,7 @@ export function Warnings({
   return (
     <ul data-progress-warnings className="my-4 list-disc space-y-1 rounded-lg border border-rule bg-hint py-2.5 ps-8 pe-3 text-sm">
       {warnings.map((warning, index) => (
-        <li key={`${warning.kind}:${index}`}>{warningSaid(language, warning, names, about)}</li>
+        <li key={`${warning.kind}:${index}`}>{whole(warningSaid(language, warning, names, about))}</li>
       ))}
     </ul>
   );

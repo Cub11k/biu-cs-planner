@@ -17,6 +17,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
+import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { PROGRESS_SCREEN } from "./ProgressScreen.tsx";
 
@@ -1845,6 +1846,24 @@ it.each(["en", "he"] as const)("fits the Program's form in a phone's width, firs
     choose(await found<HTMLSelectElement>(mounted, '[data-what-if] select[data-program-track="0"]'), "");
     await previewShown(mounted);
     expect(overflow(mounted)).toBeLessThanOrEqual(0);
+  } finally {
+    await page.viewport(...size);
+  }
+});
+
+it("never breaks an Academic Year or a course number across lines, on a Hebrew phone (#474)", async () => {
+  const size = [innerWidth, innerHeight] as const;
+  await page.viewport(390, 844);
+  try {
+    cohort = { academicYear: 2026, semester: "fall" };
+    const mounted = await mount("he");
+    await served(mounted);
+    const line = mounted.querySelector<HTMLElement>("[data-chosen]")!;
+    expect(line.textContent).toContain("2025-26");
+    const main = mounted.querySelector<HTMLElement>("main")!;
+    // at the phone's own width, and at every one near it, since the font says where a line ends
+    expect(brokenAcross(line, main, { from: 390, to: 390 })).toEqual([]);
+    expect(brokenAcross(main, main, { from: 250, to: 390 })).toEqual([]);
   } finally {
     await page.viewport(...size);
   }

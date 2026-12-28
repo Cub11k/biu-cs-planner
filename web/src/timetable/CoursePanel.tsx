@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { isUntimedIn, meetingsInSemester, type Offering, type Semester } from "./catalog.ts";
 import { isYearLong } from "./courses.ts";
 import { creditsSaid, isYearLongCourse, YearLongTag } from "./CourseList.tsx";
@@ -73,10 +74,10 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
         )}
       </div>
       <h2 id="course-panel-name" ref={heading} tabIndex={-1} className="text-lg font-semibold">
-        {name} {yearLong && <YearLongTag language={language} />}
+        {whole(name)} {yearLong && <YearLongTag language={language} />}
       </h2>
       <p className="text-sm text-ink-soft">
-        <bdi>{courseNumber}</bdi>
+        <bdi>{whole(courseNumber)}</bdi>
         {credits?.known === true &&
           credits.total !== undefined &&
           `, ${yearLong ? t(language, "courseCreditsYear", { count: credits.total }) : creditsSaid(language, credits.total)}`}
@@ -150,9 +151,11 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                         </span>
                         {group.clashesWith !== undefined && group.clashesWith.length > 0 && (
                           <span className="block text-sm text-red-pen" data-clashes-with="">
-                            {t(language, "groupClashes", {
-                              what: group.clashesWith.map((busy) => busySaid(language, busy)).join("; "),
-                            })}
+                            {whole(
+                              t(language, "groupClashes", {
+                                what: group.clashesWith.map((busy) => busySaid(language, busy)).join("; "),
+                              }),
+                            )}
                           </span>
                         )}
                       </span>

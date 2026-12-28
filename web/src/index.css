@@ -505,6 +505,14 @@
     }
   }
 
+  /* two Groups side by side on a phone: the course number is not broken, so it is drawn to fit, 3.2em for `89-110` (#474) */
+  @container (max-width: 4.9ch) {
+    .tile-detail {
+      margin-inline: -0.125rem;
+      font-size: max(0.375rem, calc((100cqi + 0.25rem) / 3.2));
+    }
+  }
+
   /**
    * The open Course's week (#484): the Groups of the others lose their Lesson Type's colour, and
    * nothing else. **Not an opacity**, as for `is-unread` above: their text stays as readable as it was.

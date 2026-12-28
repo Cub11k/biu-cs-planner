@@ -1,4 +1,5 @@
 import { t, type Language } from "./i18n/strings.ts";
+import { onPlainClick } from "./route.ts";
 import { WORKSPACE_SCREEN } from "./workspace/WorkspaceScreen.tsx";
 
 /**
@@ -10,13 +11,10 @@ export function InAppLink({ href, ...rest }: React.ComponentProps<"a"> & { href:
   return (
     <a
       href={href}
-      onClick={(event) => {
-        // an ordinary link, so a middle click or a modified one opens a new tab as usual
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
+      onClick={onPlainClick(() => {
         window.history.pushState(null, "", href);
         window.dispatchEvent(new PopStateEvent("popstate"));
-      }}
+      })}
       {...rest}
     />
   );
