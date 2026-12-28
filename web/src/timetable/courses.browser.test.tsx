@@ -93,6 +93,30 @@ const until = (check: () => void) => vi.waitFor(check);
 const saves = () => fake.sent.filter((request) => request.method !== "GET");
 const tiles = (mounted: HTMLElement, courseNumber: string): HTMLElement[] =>
   [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].filter((tile) => tile.textContent?.includes(courseNumber));
+/**
+ * The lines of `element`'s text a student sees, each from left to right: a character that is clipped, or
+ * that nothing on the page is hit at, is not one.
+ */
+function drawnLines(element: HTMLElement): string[] {
+  element.closest(".tile")!.scrollIntoView({ block: "center" });
+  const lines = new Map<number, { left: number; character: string }[]>();
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    for (let at = 0; at < text.nodeValue!.length; at += 1) {
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      const { left, top, width, height } = range.getBoundingClientRect();
+      const hit = width > 0 ? document.elementFromPoint(left + width / 2, top + height / 2) : null;
+      if (hit === null || !element.contains(hit)) continue;
+      const middle = top + height / 2;
+      // the times may be drawn smaller than what is on their line
+      const line = [...lines.keys()].find((other) => Math.abs(other - middle) < 4) ?? middle;
+      lines.set(line, [...(lines.get(line) ?? []), { left, character: text.nodeValue![at]! }]);
+    }
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([, line]) => line.sort((a, b) => a.left - b.left).map(({ character }) => character).join(""));
+}
 const variant = (over: Partial<FakeVariant>): FakeVariant => ({ name: "A", primary: true, picks: [], tray: [], ...over });
 
 it("shows a Course on the week to look at, and saves nothing until it is added", async () => {
@@ -187,7 +211,7 @@ it.each(
 
   const ranges = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile bdi")];
   expect(ranges).toHaveLength(3);
-  const drawn = ranges.filter((range) => getComputedStyle(range.parentElement!).clipPath === "none");
+  const drawn = ranges.filter((range) => drawnLines(range).length > 0);
   for (const range of drawn) {
     expect(range.getClientRects()).toHaveLength(1);
     const [text, tile] = [range.getBoundingClientRect(), range.closest(".tile")!.getBoundingClientRect()];
@@ -541,17 +565,47 @@ it("leaves the Course open behind with its Semester", async () => {
   await until(() => expect(mounted.querySelector("[data-course-panel]")).toBeNull());
 });
 
-it.each(["en", "he"] as const)("never cuts the course number of two Groups side by side on a phone, in %s (#474)", async (language) => {
+it.each(
+  (["en", "he"] as const).flatMap((language) => [2, 3].map((abreast) => ({ language, abreast }))),
+)("draws the Course name alone, to be read, in $abreast Groups side by side on a phone, in $language (#521)", async ({ language, abreast }) => {
   await page.viewport(390, 844);
-  const offerings = [long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  // and one with the day to itself, which has room for its number
+  const alone = long(0, "08:00", "11:00");
+  const offerings = [alone, ...[1, 2, 3].slice(0, abreast).map((index) => long(index, "12:00", "15:00"))];
   const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(abreast + 1));
+
+  for (const offering of offerings) {
+    const [tile] = tiles(mounted, offering.courseNumber) as [HTMLElement];
+    const [name, detail] = [tile.querySelector<HTMLElement>(".tile-name")!, tile.querySelector<HTMLElement>(".tile-detail")!];
+    const [text, box] = [name.getBoundingClientRect(), tile.getBoundingClientRect()];
+    expect(text.left).toBeGreaterThanOrEqual(box.left);
+    expect(text.right).toBeLessThanOrEqual(box.right);
+    expect(drawnLines(name)).not.toEqual([]);
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(11);
+
+    if (offering === alone) expect(drawnLines(detail)[0]).toContain(offering.courseNumber);
+    else expect(drawnLines(detail)).toEqual([]);
+    for (const part of detail.querySelectorAll("*")) expect(parseFloat(getComputedStyle(part).fontSize)).toBeGreaterThanOrEqual(9);
+
+    // what is not drawn is still said
+    const [title, lecture, times] = [language === "en" ? offering.nameEnglish : offering.nameHebrew, language === "en" ? "Lecture" : "הרצאה", offering === alone ? "08:00–11:00" : "12:00–15:00"];
+    await expect
+      .element(page.getByRole("button", { name: `${title} ${offering.courseNumber} · ${lecture} · 01 · ${times}`, exact: true }))
+      .toBeInTheDocument();
+  }
+});
+
+it("cuts a name in the other language at its end and not at its beginning (#521)", async () => {
+  await page.viewport(390, 844);
+  const nameHebrew = "אלגוריתמים ומבני נתונים למתקדמים ולמתחילים גם יחד בסמסטר הזה";
+  const offerings = [1, 2].map((index) => ({ ...long(index, "12:00", "15:00"), nameHebrew, nameEnglish: undefined }));
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
   await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
 
-  for (const tile of mounted.querySelectorAll(".day-column .tile")) {
-    const [number, box] = [tile.querySelector(".tile-detail > span")!.getBoundingClientRect(), tile.getBoundingClientRect()];
-    expect(number.left).toBeGreaterThanOrEqual(box.left);
-    expect(number.right).toBeLessThanOrEqual(box.right);
-  }
+  const drawn = drawnLines(mounted.querySelector<HTMLElement>(".day-column .tile-name")!).join("");
+  expect(drawn).not.toBe(nameHebrew);
+  expect([...drawn].sort().join("")).toBe([...nameHebrew.slice(0, drawn.length)].sort().join(""));
 });
 
 it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {

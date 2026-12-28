@@ -171,6 +171,7 @@ export function WeekGrid({
             >
               <span
                 className="tile-name"
+                dir="auto"
                 style={{ "--name-lines": 1 } as React.CSSProperties}
               >
                 {whole(group.courseName)}
@@ -304,7 +305,9 @@ function GroupTile({
       onFocus={() => onHighlight?.(tile.groupKey)}
       onBlur={() => onHighlight?.(undefined)}
     >
-      <span className="tile-name">{whole(text.name)}</span>
+      <span className="tile-name" dir="auto">
+        {whole(text.name)}
+      </span>
       <span className="tile-detail">
         {whole(text.detail)}
         {text.times === undefined ? null : (
