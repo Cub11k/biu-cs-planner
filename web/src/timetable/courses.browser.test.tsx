@@ -93,6 +93,31 @@ const until = (check: () => void) => vi.waitFor(check);
 const saves = () => fake.sent.filter((request) => request.method !== "GET");
 const tiles = (mounted: HTMLElement, courseNumber: string): HTMLElement[] =>
   [...mounted.querySelectorAll<HTMLElement>(".day-column .tile")].filter((tile) => tile.textContent?.includes(courseNumber));
+/**
+ * The lines of `element`'s text a student sees, each from left to right: a character that is clipped, or
+ * that nothing on the page is hit at, is not one.
+ */
+function drawnLines(element: HTMLElement): string[] {
+  element.closest(".tile")!.scrollIntoView({ block: "center" });
+  const lines = new Map<number, { left: number; character: string }[]>();
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+    for (let at = 0; at < text.nodeValue!.length; at += 1) {
+      const range = document.createRange();
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      const { left, top, width, height } = range.getBoundingClientRect();
+      const hit = width > 0 ? document.elementFromPoint(left + width / 2, top + height / 2) : null;
+      // the text's own element, since text that is clipped away may have other text drawn where it is
+      if (hit === null || hit !== text.parentElement) continue;
+      const middle = top + height / 2;
+      // the times may be drawn smaller than what is on their line
+      const line = [...lines.keys()].find((other) => Math.abs(other - middle) < 4) ?? middle;
+      lines.set(line, [...(lines.get(line) ?? []), { left, character: text.nodeValue![at]! }]);
+    }
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([, line]) => line.sort((a, b) => a.left - b.left).map(({ character }) => character).join(""));
+}
 const variant = (over: Partial<FakeVariant>): FakeVariant => ({ name: "A", primary: true, picks: [], tray: [], ...over });
 
 it("shows a Course on the week to look at, and saves nothing until it is added", async () => {
@@ -187,7 +212,7 @@ it.each(
 
   const ranges = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile bdi")];
   expect(ranges).toHaveLength(3);
-  const drawn = ranges.filter((range) => getComputedStyle(range.parentElement!).clipPath === "none");
+  const drawn = ranges.filter((range) => drawnLines(range).length > 0);
   for (const range of drawn) {
     expect(range.getClientRects()).toHaveLength(1);
     const [text, tile] = [range.getBoundingClientRect(), range.closest(".tile")!.getBoundingClientRect()];
@@ -541,17 +566,115 @@ it("leaves the Course open behind with its Semester", async () => {
   await until(() => expect(mounted.querySelector("[data-course-panel]")).toBeNull());
 });
 
-it.each(["en", "he"] as const)("never cuts the course number of two Groups side by side on a phone, in %s (#474)", async (language) => {
+it.each(
+  (["en", "he"] as const).flatMap((language) => [2, 3].map((abreast) => ({ language, abreast }))),
+)("draws the Course name alone, to be read, in $abreast Groups side by side on a phone, in $language (#521)", async ({ language, abreast }) => {
   await page.viewport(390, 844);
-  const offerings = [long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  // and one with the day to itself, which has room for its number
+  const alone = long(0, "08:00", "11:00");
+  const offerings = [alone, ...[1, 2, 3].slice(0, abreast).map((index) => long(index, "12:00", "15:00"))];
   const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(abreast + 1));
+
+  for (const offering of offerings) {
+    const [tile] = tiles(mounted, offering.courseNumber) as [HTMLElement];
+    const [name, detail] = [tile.querySelector<HTMLElement>(".tile-name")!, tile.querySelector<HTMLElement>(".tile-detail")!];
+    const [text, box] = [name.getBoundingClientRect(), tile.getBoundingClientRect()];
+    expect(text.left).toBeGreaterThanOrEqual(box.left);
+    expect(text.right).toBeLessThanOrEqual(box.right);
+    expect(drawnLines(name)).not.toEqual([]);
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(11);
+
+    if (offering === alone) expect(drawnLines(detail)[0]).toContain(offering.courseNumber);
+    else expect(drawnLines(detail)).toEqual([]);
+    for (const part of detail.querySelectorAll("*")) expect(parseFloat(getComputedStyle(part).fontSize)).toBeGreaterThanOrEqual(9);
+
+    // what is not drawn is still said
+    const [title, lecture, times] = [language === "en" ? offering.nameEnglish : offering.nameHebrew, language === "en" ? "Lecture" : "הרצאה", offering === alone ? "08:00–11:00" : "12:00–15:00"];
+    await expect
+      .element(page.getByRole("button", { name: `${title} ${offering.courseNumber} · ${lecture} · 01 · ${times}`, exact: true }))
+      .toBeInTheDocument();
+  }
+});
+
+it("cuts a name in the other language at its end and not at its beginning (#521)", async () => {
+  await page.viewport(390, 844);
+  const nameHebrew = "אלגוריתמים ומבני נתונים למתקדמים ולמתחילים גם יחד בסמסטר הזה";
+  const offerings = [1, 2].map((index) => ({ ...long(index, "12:00", "15:00"), nameHebrew, nameEnglish: undefined }));
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
   await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
 
-  for (const tile of mounted.querySelectorAll(".day-column .tile")) {
-    const [number, box] = [tile.querySelector(".tile-detail > span")!.getBoundingClientRect(), tile.getBoundingClientRect()];
-    expect(number.left).toBeGreaterThanOrEqual(box.left);
-    expect(number.right).toBeLessThanOrEqual(box.right);
+  const drawn = drawnLines(mounted.querySelector<HTMLElement>(".day-column .tile-name")!).join("");
+  expect(drawn).not.toBe(nameHebrew);
+  expect([...drawn].sort().join("")).toBe([...nameHebrew.slice(0, drawn.length)].sort().join(""));
+
+  // and on a wide screen it stands where the line under it does
+  await page.viewport(1440, 900);
+  const alone = { ...long(3, "12:00", "15:00"), nameHebrew: "אלגברה", nameEnglish: undefined };
+  root!.unmount();
+  host!.remove();
+  fake.restore();
+  const wide = await openWeek({ offerings: [alone], variants: [variant({ picks: [lectureOf(alone)] })] });
+  await until(() => expect(wide.querySelectorAll(".day-column .tile")).toHaveLength(1));
+  const left = (selector: string) => {
+    const range = document.createRange();
+    range.selectNodeContents(wide.querySelector(selector)!);
+    return range.getBoundingClientRect().left;
+  };
+  expect(Math.abs(left(".tile-name") - left(".tile-detail > span"))).toBeLessThan(2);
+});
+
+const LANGUAGES_AND_SCREENS = (["en", "he"] as const).flatMap((language) =>
+  ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height })),
+);
+
+/** Three Groups side by side, two, and one alone, each with a word no narrow tile holds, and one in the strip. */
+async function crowdedDay(language: Language): Promise<HTMLElement> {
+  const names = { nameHebrew: "אינפיניטסימליים מתקדמים", nameEnglish: "Incomprehensibilities Explained" };
+  const hours = [["08:00", "11:00"], ["11:00", "14:00"], ["11:00", "14:00"], ["14:00", "17:00"], ["14:00", "17:00"], ["14:00", "17:00"]] as const;
+  const timed = hours.map(([start, end], index) => ({ ...long(index, start, end), ...names }));
+  const untimed = { ...course(7), ...names, groups: [{ ...course(7).groups[0]!, meetings: [] }] };
+  const offerings = [...timed, untimed];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".tile")).toHaveLength(offerings.length));
+  return mounted;
+}
+
+it.each(LANGUAGES_AND_SCREENS)("never starts or ends a line of a tile with a separator, in $language at $width (#526)", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  const mounted = await crowdedDay(language);
+
+  const lines = [...mounted.querySelectorAll<HTMLElement>(".tile-detail")].flatMap(drawnLines).map((line) => line.trim());
+  expect(lines.filter((line) => /^·|·$/.test(line))).toEqual([]);
+  // the strip has the room for one, so there are separators to be drawn
+  expect(lines.some((line) => line.includes("·"))).toBe(true);
+  // and what is said has all of them
+  for (const detail of mounted.querySelectorAll(".day-column .tile-detail")) expect(detail.textContent).toMatch(/^89-11\d · \S+ · 01 · \S+–\S+$/);
+});
+
+it.each(LANGUAGES_AND_SCREENS)("marks a word of a Course name that a tile cuts, in $language at $width (#526)", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  const mounted = await crowdedDay(language);
+
+  let cut = 0;
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    const upright = getComputedStyle(name).writingMode === "horizontal-tb";
+    const word = document.createRange();
+    word.setStart(name.firstChild!, 0);
+    word.setEnd(name.firstChild!, name.textContent!.indexOf(" "));
+    const marked = await page.screenshot({ element: name, base64: true, save: false });
+    // without its mark a word is one rectangle, unless it is broken in two, which would need a mark of its own
+    name.style.textOverflow = "clip";
+    const parts = word.getClientRects();
+    expect(parts).toHaveLength(1);
+    if (upright ? parts[0]!.width > name.clientWidth + 1 : parts[0]!.height > name.clientHeight + 1) {
+      cut += 1;
+      // the mark is in no text and no rectangle: it is there if taking it away changes what is drawn
+      expect(await page.screenshot({ element: name, base64: true, save: false })).not.toBe(marked);
+    }
+    name.style.textOverflow = "";
   }
+  expect(cut).toBeGreaterThanOrEqual(width === 1440 ? 3 : 1);
 });
 
 it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {

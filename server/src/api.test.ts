@@ -3617,6 +3617,16 @@ it("takes a year in a route path only as four digits", async () => {
   expect((await get("/api/timetable/2027/fall/exams")).status).toBe(200);
 });
 
+it("answers 400 to the Offerings of a Semester that is missing or unknown (#525)", async () => {
+  await post("/api/workspace", {});
+
+  for (const query of ["", "?semester=", "?semester=winter", "?Semester=fall"]) {
+    const response = await get(`/api/catalog/2027/offerings${query}`);
+    expect(response.status, query).toBe(400);
+    await expect(response.json(), query).resolves.toEqual({ error: "bad-query" });
+  }
+});
+
 /**
  * #427: one history serves every Semester (ADR-0013), so the answer names the Semesters a step
  * changed, and a page showing another Semester can say which one moved.

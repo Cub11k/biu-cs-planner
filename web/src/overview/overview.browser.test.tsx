@@ -531,3 +531,46 @@ it.each(["en", "he"] as const)("never breaks a course number or an Academic Year
 
   expect(brokenAcross(host!, host!, { from: 320, to: 390 })).toEqual([]);
 });
+
+it.each(["en", "he"] as const)("cuts no course number and no time in a tile of the week, however wide it is, in %s (#526)", async (language) => {
+  fake.variants[1]!.picks = [{ ...pickOf(INTRO), courseNumber: "89-1195", meetings: [{ semester: "fall", day: "sunday", start: "08:00", end: "20:00" }] }];
+  await mount({ language });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".tile")).toHaveLength(1));
+  const tile = pane("week").querySelector<HTMLElement>(".tile")!;
+  const [name, detail] = [tile.querySelector(".tile-name")!, tile.querySelector(".tile-detail")!];
+  const seen = { alone: 0, number: 0, times: 0 };
+
+  for (let width = 30; width <= 110; width += 1) {
+    tile.style.width = `${width}px`;
+    const box = detail.getBoundingClientRect();
+    if (getComputedStyle(detail).clipPath !== "none") {
+      // the name alone, in the middle of the tile
+      const [text, around, letters] = [name.getBoundingClientRect(), tile.getBoundingClientRect(), document.createRange()];
+      letters.selectNodeContents(name);
+      const { left, right } = letters.getBoundingClientRect();
+      const edges = getComputedStyle(tile);
+      const middle = (around.left + parseFloat(edges.borderLeftWidth) + around.right - parseFloat(edges.borderRightWidth)) / 2;
+      expect(Math.abs((left + right) / 2 - middle), `name at ${width}`).toBeLessThan(1);
+      // with its first letter whole
+      expect(text.top, `name at ${width}`).toBeGreaterThanOrEqual(around.top + parseFloat(edges.borderTopWidth) - 0.5);
+      seen.alone += 1;
+      continue;
+    }
+    const drawn = [["number", detail.querySelector(".whitespace-nowrap")!]] as ["number" | "times", Element][];
+    if (getComputedStyle(detail.querySelector(".tile-times")!).clipPath === "none") drawn.push(["times", detail.querySelector("bdi")!]);
+    for (const [what, element] of drawn) {
+      const text = element.getBoundingClientRect();
+      // a pixel either way is the room beside a digit, not the digit
+      expect(text.left, `${what} at ${width}`).toBeGreaterThanOrEqual(box.left - 1);
+      expect(text.right, `${what} at ${width}`).toBeLessThanOrEqual(box.right + 1);
+      seen[what] += 1;
+    }
+  }
+  for (const times of Object.values(seen)) expect(times).toBeGreaterThan(0);
+
+  // an hour of a low pane is wider than it is tall, and its name runs across it
+  tile.style.width = "40px";
+  expect(getComputedStyle(name).writingMode).toBe("vertical-rl");
+  tile.style.height = "18px";
+  expect(getComputedStyle(name).writingMode).toBe("horizontal-tb");
+});

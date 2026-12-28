@@ -468,21 +468,42 @@
     font-weight: 620;
     color: var(--ink);
     line-height: 1.2;
+    /* a name in the other language is cut at its own end (`dir="auto"`), and stands where the others do */
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     overflow: hidden;
+    /* a word wider than the tile ends in "…", on whichever line it is (#526) */
+    text-overflow: ellipsis;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--name-lines);
     line-clamp: var(--name-lines);
   }
 
+  /**
+   * A separator stands in the gap before its part, so before the first part of a line it is outside this
+   * box and clipped (#526). The padding is what times drawn over the tile's own padding may take.
+   */
   .tile-detail {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.8em;
+    overflow: clip;
+    margin-inline: -0.125rem;
+    padding-inline: 0.125rem;
     font-size: 0.6875rem;
     color: var(--ink-soft);
   }
 
+  .tile-separator {
+    display: inline-block;
+    width: 0.8em;
+    margin-inline-start: -0.8em;
+    text-align: center;
+  }
+
   .day-column .tile {
-    container-type: inline-size;
+    container-type: size;
   }
 
   .tile-times > bdi {
@@ -505,11 +526,30 @@
     }
   }
 
-  /* two Groups side by side on a phone: the course number is not broken, so it is drawn to fit, 3.2em for `89-110` (#474) */
-  @container (max-width: 4.9ch) {
+  /**
+   * Too narrow for a course number (`89-1195` takes 5.7ch of the tile's own font, and may use the tile's
+   * padding): the Course name alone, at a size to read it at (#521). The rest is only read out.
+   */
+  @container (max-width: calc(5.7ch - 0.125rem)) {
     .tile-detail {
-      margin-inline: -0.125rem;
-      font-size: max(0.375rem, calc((100cqi + 0.25rem) / 3.2));
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* and along the height of the tile, unless that is the shorter way */
+  @container (max-width: calc(5.7ch - 0.125rem)) and (orientation: portrait) {
+    .day-column .tile-name {
+      display: block;
+      flex: 0 1 auto;
+      min-height: 0;
+      align-self: center;
+      width: auto;
+      /* over the tile's padding: a vertical name's block axis runs across the tile */
+      margin-block: -0.1875rem;
+      font-size: 0.6875rem;
+      writing-mode: vertical-rl;
+      white-space: nowrap;
     }
   }
 
@@ -1331,8 +1371,13 @@
     padding-block: 0;
   }
 
-  .overview .day-column .tile > * {
+  :where(.overview .day-column) .tile-name {
     width: 100%;
+  }
+
+  /* and the padding of the tile it may use */
+  :where(.overview .day-column) .tile-detail {
+    width: calc(100% + 0.25rem);
   }
 
   /* its hours take up what is left of this, so that a week is no longer than the phone unless it has to be */
@@ -1435,7 +1480,6 @@
 
     .day-column .tile-name {
       font-size: 0.6875rem;
-      overflow-wrap: anywhere;
     }
 
     /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */

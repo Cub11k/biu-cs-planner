@@ -83,7 +83,11 @@ const week = (
     }),
   );
   // a course number is an element of its own, which keeps it on one line (#474) and says nothing else
-  return markup.replace(/<span class="whitespace-nowrap">([\d-]+)<\/span>/g, "$1");
+  // and so are the separators and the parts between them, which decide only what a line may start with (#526)
+  return markup
+    .replace(/<span class="whitespace-nowrap">([\d-]+)<\/span>/g, "$1")
+    .replace(/<span class="tile-separator">( · )<\/span>/g, "$1")
+    .replace(/<span>([^<]*)<\/span>/g, "$1");
 };
 
 it("runs Sunday to Thursday, and shows Friday only when a Group meets on it", () => {

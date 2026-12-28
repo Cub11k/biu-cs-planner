@@ -171,18 +171,39 @@ export function WeekGrid({
             >
               <span
                 className="tile-name"
+                dir="auto"
                 style={{ "--name-lines": 1 } as React.CSSProperties}
               >
                 {whole(group.courseName)}
               </span>
-              <span className="tile-detail">
-                {whole([group.courseNumber, lessonTypeName(group.lessonType, language), group.number].join(" · "))}
-              </span>
+              <TileDetail parts={[group.courseNumber, lessonTypeName(group.lessonType, language), group.number]} />
             </Pressable>
           ))}
         </div>
       )}
     </>
+  );
+}
+
+/** The line under the name: a " · " belongs to the part after it, and is not drawn where that part starts a line (#526). */
+function TileDetail({ parts, times }: { parts: readonly string[]; times?: string | undefined }): React.JSX.Element {
+  return (
+    <span className="tile-detail">
+      {parts.map((part, index) => (
+        <span key={index}>
+          {index > 0 && <span className="tile-separator"> · </span>}
+          {whole(part)}
+        </span>
+      ))}
+      {times !== undefined && (
+        <span className="tile-times">
+          <span className="tile-separator"> · </span>
+          {/* isolated and left-to-right: the dash between two clock times is bidi-neutral,
+              so in Hebrew "15:00–18:00" would otherwise be reordered into "18:00–15:00" */}
+          <bdi dir="ltr">{times}</bdi>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -304,18 +325,10 @@ function GroupTile({
       onFocus={() => onHighlight?.(tile.groupKey)}
       onBlur={() => onHighlight?.(undefined)}
     >
-      <span className="tile-name">{whole(text.name)}</span>
-      <span className="tile-detail">
-        {whole(text.detail)}
-        {text.times === undefined ? null : (
-          <span className="tile-times">
-            {" · "}
-            {/* isolated and left-to-right: the dash between two clock times is bidi-neutral,
-                so in Hebrew "15:00–18:00" would otherwise be reordered into "18:00–15:00" */}
-            <bdi dir="ltr">{text.times}</bdi>
-          </span>
-        )}
+      <span className="tile-name" dir="auto">
+        {whole(text.name)}
       </span>
+      <TileDetail parts={text.detail} times={text.times} />
     </Pressable>
   );
 }

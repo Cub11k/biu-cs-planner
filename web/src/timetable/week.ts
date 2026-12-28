@@ -480,8 +480,8 @@ export const ONE_LINE_BELOW_PX = 86;
 export type TileText = {
   /** The Course name, first, because that is what a student scans for. */
   name: string;
-  /** course number · Lesson Type · Group. */
-  detail: string;
+  /** The course number, the Lesson Type and the Group, which the week draws with " · " between them. */
+  detail: string[];
   /**
    * The times, once the block is tall enough to hold them. Separate from `detail` because
    * they have to be rendered inside their own direction isolate: the dash between two
@@ -505,7 +505,7 @@ export function tileText(input: {
 
   return {
     name: input.name,
-    detail: [input.courseNumber, input.lessonTypeName, input.groupNumber].join(" · "),
+    detail: [input.courseNumber, input.lessonTypeName, input.groupNumber],
     times: fits
       ? `${formatClock(input.startMinutes)}–${formatClock(input.endMinutes)}`
       : undefined,
