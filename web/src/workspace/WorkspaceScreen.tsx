@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import {
   createWorkspace,
   fetchBackups,
@@ -266,7 +267,7 @@ export function WorkspaceScreen({
         <p role="status" className="mb-4 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-lg border border-rule bg-hint px-3.5 py-2.5 empty:hidden">
           {said === undefined ? null : <span>{said}</span>}
           {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
-          {imported === undefined ? null : <span data-workspace-imported>{importSaid(language, imported, tokenHeld)}</span>}
+          {imported === undefined ? null : <span data-workspace-imported>{whole(importSaid(language, imported, tokenHeld))}</span>}
           {restored.map((line) => (
             <span key={line.key} data-workspace-restored>
               {say(language, line)}

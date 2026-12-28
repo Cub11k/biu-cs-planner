@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { LANGUAGES, t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { localized, namesFor, type Names } from "../progress/names.ts";
 import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
@@ -237,13 +238,13 @@ function WarningSaid({
   const { said, assumes } = words;
   return (
     <>
-      {said}
+      {whole(said)}
       {assumes.length === 0 ? null : !opens || assumes.length <= ASSUMED_IN_FULL ? (
-        ` ${assumingSaid(language, assumes)}`
+        whole(` ${assumingSaid(language, assumes)}`)
       ) : (
         <details data-warning-assumes>
-          <summary className="cursor-pointer">{assumingSaid(language, assumes)}</summary>
-          {listed(language, assumes.slice(2))}
+          <summary className="cursor-pointer">{whole(assumingSaid(language, assumes))}</summary>
+          {whole(listed(language, assumes.slice(2)))}
         </details>
       )}
     </>
@@ -402,7 +403,7 @@ export function PlanYears({
             aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
           >
             <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
-              <Heading className="font-semibold">{t(language, "academicYear", academicYearSpan(academicYear))}</Heading>
+              <Heading className="font-semibold">{whole(t(language, "academicYear", academicYearSpan(academicYear)))}</Heading>
               {!collapsible || summers === undefined ? null : (
                 <button
                   type="button"
@@ -794,9 +795,11 @@ function SummarySaid({
           {summary.skipped.map((skipped, index) => (
             <span key={`${skipped.courseNumber}:${index}`} data-plan-skipped={skipped.courseNumber}>
               {index === 0 ? "" : t(language, "progressListSeparator")}
-              {t(language, skipped.reason === "attempted" ? "planLayoutSkippedAttempted" : "planLayoutSkippedTwice", {
-                course: names.course(skipped.courseNumber),
-              })}
+              {whole(
+                t(language, skipped.reason === "attempted" ? "planLayoutSkippedAttempted" : "planLayoutSkippedTwice", {
+                  course: names.course(skipped.courseNumber),
+                }),
+              )}
             </span>
           ))}
         </span>
@@ -968,7 +971,7 @@ function CardFace({ language, attempt, course, warnings }: FaceProps): React.JSX
         className={`size-2.5 shrink-0 rounded-full border-2 ${STATUS_MARK[attempt.status]}`}
       />
       <span className="min-w-0 flex-1 wrap-anywhere">
-        {title === undefined ? <bdi>{attempt.courseNumber}</bdi> : <span data-course-name>{title}</span>}
+        {title === undefined ? <bdi>{whole(attempt.courseNumber)}</bdi> : <span data-course-name>{whole(title)}</span>}
         {warnings.length === 0 ? null : (
           <>
             {" "}
@@ -1040,9 +1043,9 @@ function Card({
       </button>
       {open && (
         <Popover language={language} label={name} atEnd={atEnd} onClose={onClose}>
-          <p className="font-semibold">{localized(language, course?.name) ?? <bdi>{attempt.courseNumber}</bdi>}</p>
+          <p className="font-semibold">{localized(language, course?.name) ?? <bdi>{whole(attempt.courseNumber)}</bdi>}</p>
           <p className="text-ink-soft">
-            <bdi>{attempt.courseNumber}</bdi>
+            <bdi>{whole(attempt.courseNumber)}</bdi>
             {t(language, "progressListSeparator")}
             <span data-card-credits>
               {course?.credits === undefined
@@ -1255,7 +1258,7 @@ function AddCourse({
       }}
     >
       <label htmlFor={`${ids}-course`} className="font-semibold">
-        {label}
+        {whole(label)}
       </label>
       <div className="mt-3 flex gap-2">
         <input

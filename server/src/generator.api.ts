@@ -26,6 +26,8 @@ const choiceSchema = z.object({
 });
 const candidateSchema = z.object({
   variant: nameSchema,
+  // the word the new name says of it, in the page's language (#517): short, so that the source's name has room
+  word: z.string().max(40).regex(/\S/),
   position: z.number().int().min(0).max(10_000).optional(),
   choices: z
     .array(choiceSchema)
@@ -93,8 +95,8 @@ export function generatorRoutes({ workspace, into }: RouteDependencies) {
     .post("/api/timetable/:year/:semester/variants/generated", capped, candidateBody, async (c) => {
       const ref = semesterRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const { basedOn, choices, variant, position } = c.req.valid("json");
-      const result = await generateVariantOf(workspace, { ...ref.at, variant, position }, choices, {
+      const { basedOn, choices, variant, position, word } = c.req.valid("json");
+      const result = await generateVariantOf(workspace, { ...ref.at, variant, position }, choices, word, {
         basedOn,
         history: into,
       });

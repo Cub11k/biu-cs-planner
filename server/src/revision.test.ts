@@ -287,6 +287,7 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
   "POST /api/timetable/:year/:semester/variants/generated": (staged, basedOn) => ({
     ...shared(staged, basedOn),
     choices: [{ courseNumber: LECTURE.courseNumber, lessonType: LECTURE.lessonType, groupNumber: LECTURE.groupNumber }],
+    word: "generated",
   }),
 };
 

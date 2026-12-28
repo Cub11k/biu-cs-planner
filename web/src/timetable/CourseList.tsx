@@ -1,4 +1,5 @@
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { isYearLong, missingLessonType } from "./courses.ts";
 import type { Offering } from "./catalog.ts";
 import { inLessonOrder, lessonTypeName } from "./lessonType.ts";
@@ -53,7 +54,7 @@ export function CourseList({ language, tray, offeringsOf, catalogKnown, clashing
           >
             <button type="button" onClick={() => onOpen(entry.courseNumber)} className="card-row">
               <span className="min-w-0 flex-1">
-                <span className="font-semibold">{nameOf(entry.courseNumber)}</span>{" "}
+                <span className="font-semibold">{whole(nameOf(entry.courseNumber))}</span>{" "}
                 {isYearLongCourse(offeringsOf(entry.courseNumber)) && <YearLongTag language={language} />}
                 <span className="block text-sm text-ink-soft">
                   {picked.length === 0

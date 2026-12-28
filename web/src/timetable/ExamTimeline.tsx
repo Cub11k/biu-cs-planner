@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import {
@@ -143,7 +144,7 @@ function Period({
                   data-exam-lane={lane.courseNumber}
                 >
                   <Pressable className="exam-name" onClick={onOpen && (() => onOpen(lane.courseNumber))}>
-                    {nameOf(lane.courseNumber)}
+                    {whole(nameOf(lane.courseNumber))}
                   </Pressable>
                   <ul className="exam-track" style={{ "--rows": lane.rows } as CSSProperties}>
                     {lane.cards.map(({ sitting, later, at, row }) => {
@@ -166,7 +167,7 @@ function Period({
                             </span>
                             {/* drawn only where there is no axis to show it */}
                             {together !== undefined ? (
-                              <span className="exam-words">{together}</span>
+                              <span className="exam-words">{whole(together)}</span>
                             ) : (
                               tightDays.has(sitting.date) && (
                                 <span className="exam-words">{afterAnother(language, sitting.daysSincePrevious ?? 0)}</span>
@@ -195,7 +196,7 @@ function Period({
                 data-exam-sitting={sittingKey(sitting)}
                 className={sameDay.has(sittingKey(sitting)) ? "text-red-pen" : ""}
               >
-                {said(sitting)}
+                {whole(said(sitting))}
               </li>
             ))}
           </ul>
@@ -204,7 +205,7 @@ function Period({
 
       {period.coursesWithoutExams.length > 0 && (
         <p className="exam-below text-sm text-ink-soft" data-exam-unpublished="">
-          {t(language, "examUnpublished", { courses: listed(language, period.coursesWithoutExams.map(nameOf)) })}
+          {whole(t(language, "examUnpublished", { courses: listed(language, period.coursesWithoutExams.map(nameOf)) }))}
         </p>
       )}
     </>

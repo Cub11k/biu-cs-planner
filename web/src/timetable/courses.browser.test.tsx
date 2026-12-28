@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../index.css";
+import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { catalogRow, chooseSemester, openCourse, shownSemester, showCourses } from "./driving.ts";
@@ -168,6 +169,46 @@ it("tags a Year-long Course, in the list, in the search and where it is open", a
   expect(panel.querySelector("h2 [data-year-long]")!.textContent).toBe(t("en", "trayYearLong"));
 });
 
+/** One lecture of three hours, tall enough to say its times. */
+const long = (index: number, start: string, end: string): Offering => {
+  const offering = course(index, "sunday");
+  const [lecture] = offering.groups;
+  return { ...offering, groups: [{ ...lecture!, meetings: [{ semester: "fall", day: "sunday", start, end }] }] };
+};
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height }))),
+)("never breaks a time range, nor cuts one short, in a tile in $language at $width", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  // the first alone on its hours, and the other two side by side
+  const offerings = [long(0, "08:00", "11:00"), long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(3));
+
+  const ranges = [...mounted.querySelectorAll<HTMLElement>(".day-column .tile bdi")];
+  expect(ranges).toHaveLength(3);
+  const drawn = ranges.filter((range) => getComputedStyle(range.parentElement!).clipPath === "none");
+  for (const range of drawn) {
+    expect(range.getClientRects()).toHaveLength(1);
+    const [text, tile] = [range.getBoundingClientRect(), range.closest(".tile")!.getBoundingClientRect()];
+    expect(text.left).toBeGreaterThanOrEqual(tile.left);
+    expect(text.right).toBeLessThanOrEqual(tile.right);
+    expect(text.bottom).toBeLessThanOrEqual(tile.bottom);
+  }
+  // half a day's column on a phone has no room for one, whatever the font, so it is left out there
+  if (width === 390) expect(drawn).not.toContain(ranges[1]);
+  else expect(drawn).toEqual(ranges);
+});
+
+it.each(["en", "he"] as const)("draws the last hour's label whole, in %s", async (language) => {
+  const mounted = await openWeek({ variants: [variant({ picks: [lectureOf(FIRST)] })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(1));
+  const last = [...mounted.querySelectorAll<HTMLElement>(".hour-label")].at(-1)!;
+  last.scrollIntoView({ block: "center" });
+  const { left, width, top, bottom } = last.getBoundingClientRect();
+  for (const y of [top + 1, bottom - 1]) expect(document.elementFromPoint(left + width / 2, y)).toBe(last);
+});
+
 it("keeps the line under the week to one row for seven Courses with nothing picked, at 1440×900", async () => {
   await page.viewport(1440, 900);
   const mounted = await openWeek({ variants: [variant({ tray: SEVEN.map((each) => each.courseNumber) })] });
@@ -230,6 +271,64 @@ it("names each Clash, and opens its Course from there", async () => {
   named.focus();
   named.click();
   await until(() => expect(document.activeElement).toBe(mounted.querySelector("[data-course-panel] h2")));
+});
+
+/** A lecture over ten Blocked Times, which is ten Clashes. */
+const crowd = async (width: number, height: number, language: Language = "en") => {
+  await page.viewport(width, height);
+  const blockedTimes = Array.from({ length: 10 }, (_, index) => ({
+    semester: "fall" as const,
+    day: "sunday" as const,
+    start: "10:00",
+    end: `11:${10 + index}`,
+    label: `a rather long word for work ${index}`,
+  }));
+  const mounted = await openWeek({ blockedTimes, variants: [variant({ picks: [lectureOf(FIRST)] })] }, language);
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(10));
+  return {
+    mounted,
+    line: mounted.querySelector<HTMLElement>(".week-line")!,
+    fold: mounted.querySelector<HTMLButtonElement>("[data-week-line-fold]")!,
+    inSight: () => [...mounted.querySelectorAll<HTMLElement>("[data-clash]")].filter((entry) => entry.checkVisibility()),
+  };
+};
+
+it.each(["en", "he"] as const)("keeps ten Warnings to two rows on a phone until they are opened, in %s", async (language) => {
+  const { mounted, line, fold, inSight } = await crowd(390, 844, language);
+
+  const row = parseFloat(getComputedStyle(line).lineHeight);
+  expect(line.getBoundingClientRect().height).toBeLessThan(3.5 * row);
+  expect(inSight()).toHaveLength(1);
+  expect(inSight()[0]!.getBoundingClientRect().height).toBeLessThan(1.5 * row);
+  expect(fold.checkVisibility()).toBe(true);
+  // the Clashes, and the tirgul the Course still needs
+  expect(fold.textContent).toBe(t(language, "weekLineUnfold", { count: 11 }));
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+
+  // by touch, and shut again
+  await userEvent.click(fold);
+  expect(inSight()).toHaveLength(10);
+  expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(0.6 * 844 + 1);
+  await userEvent.click(fold);
+  expect(inSight()).toHaveLength(1);
+
+  // and by keyboard, to the last of them, which opens what it is about
+  fold.focus();
+  await userEvent.keyboard("{Enter}");
+  for (let entry = 0; entry < 10; entry += 1) await userEvent.tab();
+  const last = inSight().at(-1)!;
+  expect(document.activeElement).toBe(last);
+  const [box, around] = [last.getBoundingClientRect(), line.getBoundingClientRect()];
+  expect(box.top).toBeGreaterThanOrEqual(around.top);
+  expect(box.bottom).toBeLessThanOrEqual(around.bottom);
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(mounted.querySelector("[data-course-panel]")).not.toBeNull());
+});
+
+it("folds no Warning on a wide screen", async () => {
+  const { fold, inSight } = await crowd(1440, 900);
+  expect(inSight()).toHaveLength(10);
+  expect(fold.checkVisibility()).toBe(false);
 });
 
 it("never says a Course is not in a Catalog that was not read", async () => {
@@ -327,4 +426,35 @@ it("leaves the Course open behind with its Semester", async () => {
 
   await until(() => expect(shownSemester(mounted)).toBe("spring"));
   await until(() => expect(mounted.querySelector("[data-course-panel]")).toBeNull());
+});
+
+it.each(["en", "he"] as const)("never cuts the course number of two Groups side by side on a phone, in %s (#474)", async (language) => {
+  await page.viewport(390, 844);
+  const offerings = [long(1, "12:00", "15:00"), long(2, "12:00", "15:00")];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
+
+  for (const tile of mounted.querySelectorAll(".day-column .tile")) {
+    const [number, box] = [tile.querySelector(".tile-detail > span")!.getBoundingClientRect(), tile.getBoundingClientRect()];
+    expect(number.left).toBeGreaterThanOrEqual(box.left);
+    expect(number.right).toBeLessThanOrEqual(box.right);
+  }
+});
+
+it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {
+  // neither is in the Catalog, so each is named by its number wherever it is said
+  const gone = [course(8, "sunday"), course(9, "sunday")];
+  const mounted = await openWeek(
+    {
+      offerings: SEVEN,
+      variants: [variant({ tray: [FIRST.courseNumber], picks: [lectureOf(FIRST), ...gone.map(lectureOf)] })],
+      blockedTimes: [{ semester: "fall", day: "sunday", start: "11:00", end: "13:00", label: "work" }],
+    },
+    language,
+  );
+  await until(() => expect(mounted.querySelectorAll("[data-clash]")).toHaveLength(3));
+
+  expect(brokenAcross(mounted, mounted, { from: 320, to: 480 })).toEqual([]);
+  await openCourse(mounted, FIRST.courseNumber);
+  expect(brokenAcross(mounted, mounted, { from: 320, to: 480 })).toEqual([]);
 });

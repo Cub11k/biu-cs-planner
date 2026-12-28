@@ -177,7 +177,7 @@ it("makes the Variant of the Offering the candidate is of, though another number
   const [candidate, ...others] = (await served(workspace)).candidates;
   expect(others).toEqual([]);
 
-  const made = await generateVariantOf(workspace, FALL_2027, candidate!.choices, await now(workspace));
+  const made = await generateVariantOf(workspace, FALL_2027, candidate!.choices, "generated", await now(workspace));
 
   expect(made).toMatchObject({
     kind: "served",
@@ -255,6 +255,7 @@ it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step
     workspace,
     { ...FALL_2027, variant: "A" },
     [lecture("89-110", "02"), lecture("89-120")],
+    "generated",
     { ...(await now(workspace)), history },
   );
 
@@ -298,7 +299,7 @@ it.each([
   const workspace = ready([variant({ tray: ["89-110"] })]);
   const before = await workspace.readStateFile(REF);
 
-  const result = await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, choices, await now(workspace));
+  const result = await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, choices, "generated", await now(workspace));
 
   expect(result).toMatchObject({ kind: "group-not-in-catalog", version: before?.version });
   expect(await workspace.readStateFile(REF)).toEqual(before);
@@ -309,7 +310,7 @@ it("makes none for a Variant the file does not hold", async () => {
   const before = await workspace.readStateFile(REF);
 
   expect(
-    await generateVariantOf(workspace, { ...FALL_2027, variant: "Z" }, [lecture("89-110")], await now(workspace)),
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "Z" }, [lecture("89-110")], "generated", await now(workspace)),
   ).toMatchObject({ kind: "variant-not-found" });
   expect(await workspace.readStateFile(REF)).toEqual(before);
 });
@@ -319,7 +320,7 @@ it("refuses a stale revision as every edit does", async () => {
   const before = await workspace.readStateFile(REF);
 
   expect(
-    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-110")], { basedOn: undefined }),
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-110")], "generated", { basedOn: undefined }),
   ).toMatchObject({ kind: "refused", reason: "state-file-changed" });
   expect(await workspace.readStateFile(REF)).toEqual(before);
 });

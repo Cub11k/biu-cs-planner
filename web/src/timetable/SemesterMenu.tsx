@@ -1,4 +1,5 @@
 import { DIRECTION, t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { academicYearSpan } from "./calendar.ts";
 import type { Semester } from "./catalog.ts";
 import { Menu } from "./Menu.tsx";
@@ -40,7 +41,7 @@ export function SemesterMenu({ language, academicYear, semester, onShow }: Semes
       openerClass="semester-opener"
       opener={
         <>
-          <span data-semester-shown={semester}>{semesterSaid(language, academicYear, semester)}</span>{" "}
+          <span data-semester-shown={semester}>{whole(semesterSaid(language, academicYear, semester))}</span>{" "}
           <span aria-hidden="true">▾</span>
         </>
       }
@@ -73,7 +74,7 @@ export function SemesterMenu({ language, academicYear, semester, onShow }: Semes
               {back}
             </button>
             <span data-year-shown="" className="flex-1 text-center">
-              {t(language, "academicYear", academicYearSpan(academicYear))}
+              {whole(t(language, "academicYear", academicYearSpan(academicYear)))}
             </span>
             <button
               type="button"

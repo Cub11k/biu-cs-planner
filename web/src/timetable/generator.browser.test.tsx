@@ -201,7 +201,7 @@ it.each([
     ),
   );
   expect(generated()).toEqual([
-    { variant: "A", position: 0, choices: choices("01"), basedOn: "v0" },
+    { variant: "A", position: 0, choices: choices("01"), word: "generated", basedOn: "v0" },
   ]);
   // the pane gives way to the week it made, and the focus goes back to what opened it
   await vi.waitFor(() => expect(pane()).toBeNull());
@@ -535,4 +535,11 @@ it("keeps the tab chosen before the read after a gone candidate is answered", as
   for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
   expect(tab("B").getAttribute("aria-selected")).toBe("true");
   expect(new URLSearchParams(weeks().at(-1)!.search).get("variant")).toBe("B");
+});
+
+it("sends the word of its own language for the new Variant's name (#517)", async () => {
+  await openPane("he");
+  make(1).click();
+  await vi.waitFor(() => expect(generated()).toMatchObject([{ word: t("he", "generatorVariantWord") }]));
+  expect(t("he", "generatorVariantWord")).not.toMatch(/[a-z]/i);
 });

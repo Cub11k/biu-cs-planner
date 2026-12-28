@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 
 /**
  * A modal dialog over the Timetable (#484), drawn for as long as it is rendered. The browser's own
@@ -32,7 +33,7 @@ export function Dialog({
     <dialog ref={dialog} aria-labelledby={titleId} onCancel={onClose} className="dialog" {...marks}>
       <header className="dialog-head">
         <h2 id={titleId} className="min-w-0 flex-1 text-lg font-semibold">
-          {title}
+          {whole(title)}
         </h2>
         <button type="button" data-dialog-close="" aria-label={t(language, "dialogClose")} onClick={onClose} className="icon-button">
           <span aria-hidden="true">✕</span>

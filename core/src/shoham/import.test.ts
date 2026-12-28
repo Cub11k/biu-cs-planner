@@ -1853,6 +1853,88 @@ it("keeps what an older crawl says of itself and of its details, which a newer o
   ]);
 });
 
+/** A Course-wide details record of 89-110 in Fall, sampled from Group 01 unless told otherwise. */
+const detailed = (points?: string, date?: string, code = "89110-01") => ({
+  "89110|סמסטר א'": { code, ...(points ? { points } : {}), ...(date ? { terms: [{ type: "מועד א", date, hour: "09:00" }] } : {}) },
+});
+
+it("warns nothing of details an older crawl gets wrong and a newer one gets right, however they were chosen (#505)", () => {
+  const rows = [row({ lid: "7" })];
+  const newer = crawledOn("12-23", { rows, details: detailed("3", "01/02/2027") });
+  for (const [wrong, kinds] of [
+    [{ details: detailed("many", "?") }, ["weekly-hours-unreadable", "exam-unreadable"]],
+    [{ details: detailed("many", undefined, "89110") }, ["weekly-hours-unreadable"]],
+    [{ details: detailed("3", undefined, "89110-05") }, ["detail-group-unknown"]],
+    [{ sections: { 7: { points: "many" } } }, ["weekly-hours-unreadable"]],
+  ] as const) {
+    const older = crawledOn("09-13", { rows, ...wrong });
+    expect(kindsFrom([older])).toEqual(kinds.map((kind) => [kind, 0]));
+    expect(kindsFrom([older, newer])).toEqual([]);
+    expect(kindsFrom([newer, older])).toEqual([]);
+  }
+
+  // which of the two 01s the older one meant is settled by a newer record of each
+  const both = [row({ lid: "7" }), row({ kind: "תרגיל", lid: "8" })];
+  const ambiguous = crawledOn("09-13", { rows: both, details: detailed("3") });
+  const each = (sections: Record<string, { points: string }>) => kindsFrom([ambiguous, crawledOn("12-23", { rows: both, sections })]);
+  expect(each({ 7: { points: "3" }, 8: { points: "2" } })).toEqual([]);
+  expect(each({ 7: { points: "3" } })).toEqual([["detail-group-ambiguous", 0]]);
+});
+
+it("warns of details that are wrong in the newest crawl that carries them", () => {
+  const right = crawledOn("09-13", { rows: [row()], details: detailed("3", "01/02/2027") });
+  const wrong = crawledOn("12-23", { rows: [row()], details: detailed("many", "?") });
+  expect(kindsFrom([wrong, right])).toEqual([["weekly-hours-unreadable", 0], ["exam-unreadable", 0]]);
+});
+
+it("goes by the crawls' dates for details, though one with no rows is merged last", () => {
+  const alone = (day: string, details: object) => crawledOn(day, { details: details as ReturnType<typeof detailed> });
+  const withRows = (details: ReturnType<typeof detailed>) => crawledOn("12-23", { rows: [row()], details });
+  const [right, wrong] = [detailed("3", "01/02/2027"), detailed("many", "?")];
+
+  expect(kindsFrom([alone("09-13", right), withRows(wrong)])).toEqual([["weekly-hours-unreadable", 1], ["exam-unreadable", 1]]);
+  expect(kindsFrom([alone("12-24", right), withRows(wrong)])).toEqual([]);
+  expect(kindsFrom([alone("09-13", detailed("many")), withRows(right)])).toEqual([]);
+});
+
+it("keeps a Warning of hours that name no Group while one of the Groups has none", () => {
+  const rows = [row({ lid: "7" }), row({ group: "02", lid: "8" })];
+  const older = crawledOn("09-13", { rows, details: detailed("3", undefined, "89110") });
+  const after = (sections: Record<string, { points: string }>) => kindsFrom([older, crawledOn("12-23", { rows, sections })]);
+  expect(after({ 8: { points: "2" } })).toEqual([["detail-group-unknown", 0]]);
+  expect(after({ 7: { points: "3" }, 8: { points: "2" } })).toEqual([]);
+});
+
+it("keeps a Warning of details of which the newer crawl's say nothing", () => {
+  const rows = [row(), row({ group: "02" })];
+  const older = crawledOn("09-13", { rows, details: detailed("many", "?") });
+  const after = (details: Record<string, object>) => kindsFrom([older, crawledOn("12-23", { rows, details })]).map(([kind]) => kind);
+
+  expect(after(detailed("3"))).toEqual(["exam-unreadable"]);
+  expect(after(detailed(undefined, "01/02/2027"))).toEqual(["weekly-hours-unreadable"]);
+  // the hours of another Group, and the details of another Semester
+  expect(after(detailed("3", "01/02/2027", "89110-02"))).toEqual(["weekly-hours-unreadable"]);
+  expect(after({ "89110|סמסטר ב'": {} })).toEqual(["weekly-hours-unreadable", "exam-unreadable", "detail-without-offering"]);
+});
+
+it("says the Catalog lacks a Course only when the finished one does, and what was left out when it came later (#505)", () => {
+  const older = (details: ReturnType<typeof detailed>) => crawledOn("09-13", { rows: [row({ code: "89112" })], details });
+  const newer = (details = {}) => crawledOn("12-23", { rows: [row(), row({ code: "89112" })], details });
+  const details = detailed("3", "01/02/2027");
+
+  expect(kindsFrom([older(details)])).toEqual([["detail-without-offering", 0]]);
+  expect(kindsFrom([older(details), crawledOn("12-23", { rows: [row({ code: "89112" })] })])).toEqual([["detail-without-offering", 0]]);
+
+  const { catalog, warnings } = importRawCrawls([newer(), older(details)], inYear);
+  expect(warnings).toEqual([{ kind: "detail-before-offering", courseNumber: "89-110", semesters: ["fall"], crawl: 1 }]);
+  expect(catalog.offerings.find((o) => o.courseNumber === "89-110")!.exams.known).toBe(false);
+
+  // nothing is lost where the newer crawl has the same of its own, and half of it is where it has half
+  expect(kindsFrom([older(details), newer(details)])).toEqual([]);
+  expect(kindsFrom([older(details), newer(detailed("3"))])).toEqual([["detail-before-offering", 0]]);
+  expect(kindsFrom([older(details), newer(detailed(undefined, "01/02/2027"))])).toEqual([["detail-before-offering", 0]]);
+});
+
 it("leaves the Catalog exactly what merging the crawls one after another makes it, whatever Warnings are left out", () => {
   const older = crawledOn("09-13", { rows: [row({ hours: WRONG }), row({ group: "02" })], details: { "89110|סמסטר א'": { points: "3" } } });
   const newer = crawledOn("12-23", { rows: [row(), row({ code: "89112", semester: "?" })] });

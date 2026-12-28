@@ -155,13 +155,14 @@ export function duplicateVariant(state: State, from: VariantRef, name: string): 
 const LONGEST_NAME = 200;
 
 /**
- * What a Variant the Generator makes from another is called (#444): `<source name> (generated N)`,
- * with the smallest `N` no Variant of the Timetable has. A long source name is cut to make room.
+ * What a Variant the Generator makes from another is called (#444): `<source name> (<word> N)`, with the
+ * smallest `N` no Variant of the Timetable has. A long source name is cut to make room. `word` is the
+ * page's, in the language it is in (#517), and an ordinary part of the name from then on.
  */
-export function generatedVariantName(state: State, from: VariantRef): string {
+export function generatedVariantName(state: State, from: VariantRef, word: string): string {
   const taken = new Set(timetableAt(state, from)?.variants.map((variant) => variant.name));
   for (let count = 1; ; count++) {
-    const suffix = ` (generated ${count})`;
+    const suffix = ` (${word} ${count})`;
     const name = from.variant.slice(0, LONGEST_NAME - suffix.length) + suffix;
     if (!taken.has(name)) return name;
   }

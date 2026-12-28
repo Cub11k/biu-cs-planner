@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { unauthorizedSaid, type ScreenDefinition, type ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { readCourses, useRead } from "../plan/useRead.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import { cohortSaid, CohortFields, ProgramChooser, ProgramsPanel, trackSaid, type ChosenProgram, type RequirementsFiles } from "./ChangePanel.tsx";
@@ -313,14 +314,14 @@ export function ProgressScreen({
     <>
       <p className="mt-3 text-sm text-ink-soft">
         <span data-chosen>
-          {t(language, "progressStarted", {
+          {whole(t(language, "progressStarted", {
             // a name comes inside bidi isolates, which hide from the formatter that it is Hebrew, so it
             // writes the "and" as before a Latin word, with a hyphen
             programs: new Intl.ListFormat(language, { type: "conjunction" })
               .format(chosen.map(programSaid))
               .replace(/ו-(?=[\u2066-\u2068]*[\u05d0-\u05ea])/gu, "ו"),
             cohort: cohortSaid(language, progress.cohort),
-          })}
+          }))}
         </span>{" "}
         <button
           type="button"
@@ -620,7 +621,7 @@ function WhatIfView({
                       {changes[which].map((id, at) => (
                         <span key={id} data-requirement-changed={id}>
                           {at === 0 ? "" : t(language, "progressRequirementSeparator")}
-                          {names.requirement(id, program.requirementsFile)}
+                          {whole(names.requirement(id, program.requirementsFile))}
                         </span>
                       ))}
                     </p>

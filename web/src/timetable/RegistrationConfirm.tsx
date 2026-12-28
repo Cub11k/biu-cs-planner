@@ -1,4 +1,5 @@
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { planDiffApply, planDiffKey, planDiffSaid } from "./PlanDiffsPanel.tsx";
 import { isActionable } from "./planDiffs.ts";
@@ -55,17 +56,21 @@ export function RegistrationConfirm({
                 const said = planDiffSaid(language, diff, nameOf(diff.courseNumber));
                 return (
                   <li key={planDiffKey(diff)} data-registration-change={planDiffKey(diff)}>
-                    {isActionable(diff)
-                      ? t(language, "registrationApplies", { said, apply: planDiffApply(language, diff) })
-                      : t(language, "registrationNotApplied", { said })}
+                    {whole(
+                      isActionable(diff)
+                        ? t(language, "registrationApplies", { said, apply: planDiffApply(language, diff) })
+                        : t(language, "registrationNotApplied", { said }),
+                    )}
                   </li>
                 );
               })}
               {served.registers.length > 0 && (
                 <li data-registration-change="registers">
-                  {t(language, "registrationRegisters", {
-                    courses: served.registers.map(nameOf).join(t(language, "registrationSeparator")),
-                  })}
+                  {whole(
+                    t(language, "registrationRegisters", {
+                      courses: served.registers.map(nameOf).join(t(language, "registrationSeparator")),
+                    }),
+                  )}
                 </li>
               )}
             </ul>

@@ -68,6 +68,7 @@ const CATALOG_WARNING_STRING = {
   "course-number-unreadable": "importWarnNumberUnreadable",
   "detail-key-unreadable": "importWarnDetailKey",
   "detail-without-offering": "importWarnDetailWithoutOffering",
+  "detail-before-offering": "importWarnDetailBeforeOffering",
   "weekly-hours-unreadable": "importWarnWeeklyHours",
   "detail-group-unknown": "importWarnDetailGroupUnknown",
   "detail-group-ambiguous": "importWarnDetailGroupAmbiguous",

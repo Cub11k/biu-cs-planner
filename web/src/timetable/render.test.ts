@@ -63,7 +63,7 @@ const week = (
   const language = options.language ?? "en";
   const picks = options.picks === "unread" ? undefined : options.picks ?? [];
 
-  return renderToStaticMarkup(
+  const markup = renderToStaticMarkup(
     createElement(WeekGrid, {
       language,
       semester: "fall",
@@ -82,6 +82,8 @@ const week = (
       onPick: () => {},
     }),
   );
+  // a course number is an element of its own, which keeps it on one line (#474) and says nothing else
+  return markup.replace(/<span class="whitespace-nowrap">([\d-]+)<\/span>/g, "$1");
 };
 
 it("runs Sunday to Thursday, and shows Friday only when a Group meets on it", () => {

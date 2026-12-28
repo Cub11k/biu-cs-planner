@@ -1,4 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { isUntimedIn, type Semester } from "./catalog.ts";
 import { lessonSlot, lessonTypeName } from "./lessonType.ts";
@@ -172,14 +173,10 @@ export function WeekGrid({
                 className="tile-name"
                 style={{ "--name-lines": 1 } as React.CSSProperties}
               >
-                {group.courseName}
+                {whole(group.courseName)}
               </span>
               <span className="tile-detail">
-                {[
-                  group.courseNumber,
-                  lessonTypeName(group.lessonType, language),
-                  group.number,
-                ].join(" · ")}
+                {whole([group.courseNumber, lessonTypeName(group.lessonType, language), group.number].join(" · "))}
               </span>
             </Pressable>
           ))}
@@ -307,16 +304,16 @@ function GroupTile({
       onFocus={() => onHighlight?.(tile.groupKey)}
       onBlur={() => onHighlight?.(undefined)}
     >
-      <span className="tile-name">{text.name}</span>
+      <span className="tile-name">{whole(text.name)}</span>
       <span className="tile-detail">
-        {text.detail}
+        {whole(text.detail)}
         {text.times === undefined ? null : (
-          <>
+          <span className="tile-times">
             {" · "}
             {/* isolated and left-to-right: the dash between two clock times is bidi-neutral,
                 so in Hebrew "15:00–18:00" would otherwise be reordered into "18:00–15:00" */}
             <bdi dir="ltr">{text.times}</bdi>
-          </>
+          </span>
         )}
       </span>
     </Pressable>

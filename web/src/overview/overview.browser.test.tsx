@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
+import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { SCREENS } from "../screens.tsx";
 import type { Offering } from "../timetable/catalog.ts";
@@ -487,4 +488,35 @@ it.each(["en", "he"] as const)("is one column on a phone, whole and no wider tha
   }
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
   expect(host!.querySelectorAll("[data-more]")).toHaveLength(0);
+});
+
+it.each([
+  ["en", 1440, 900],
+  ["he", 1440, 900],
+  ["en", 390, 844],
+  ["he", 390, 844],
+] as const)("draws the last hour's label of the week whole, in %s at %i by %i", async (language, width, height) => {
+  await mount({ language, width, height });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".tile")).toHaveLength(3));
+  await vi.waitFor(() => expect(pane("exams").querySelectorAll("[data-exam-lane]")).toHaveLength(2));
+  const [last, week] = [[...pane("week").querySelectorAll<HTMLElement>(".hour-label")].at(-1)!, pane("week").querySelector(".week")!];
+  await vi.waitFor(() => {
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(week.getBoundingClientRect().bottom);
+    // and nothing is left for the foot to cover
+    expect(pane("week").querySelector("[data-more]")).toBeNull();
+    expect(getComputedStyle(last).visibility).toBe("visible");
+  });
+});
+
+it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines in a pane, in %s (#474)", async (language) => {
+  // nothing names it, so the week, the Exams and the Plan say its number
+  fake.variants[1]!.picks = [{ ...pickOf(INTRO), courseNumber: "10-001" }, pickOf(LOGIC)];
+  attempts = [attempt("a1", "10-001", "fall"), attempt("a2", "89-112", "fall")];
+  await mount({ language, width: 390, height: 844 });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".tile")).toHaveLength(2));
+  await vi.waitFor(() => expect(pane("exams").querySelectorAll("[data-exam-lane]")).toHaveLength(2));
+  await vi.waitFor(() => expect(pane("plan").querySelectorAll("[data-attempt]")).toHaveLength(2));
+  await vi.waitFor(() => expect(pane("progress").querySelector("[data-credits]")).not.toBeNull());
+
+  expect(brokenAcross(host!, host!, { from: 320, to: 390 })).toEqual([]);
 });

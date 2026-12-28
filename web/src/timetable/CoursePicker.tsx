@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { courseName, type Offering } from "./catalog.ts";
 import { isYearLongCourse, YearLongTag } from "./CourseList.tsx";
 import { lessonTypeName } from "./lessonType.ts";
@@ -78,10 +79,10 @@ export function CoursePicker({
               <li key={courseNumber} data-catalog-course={courseNumber} className="flex items-center pe-3">
                 <button type="button" onClick={() => onOpen(courseNumber)} className="card-row min-w-0 flex-1">
                   <span className="min-w-0">
-                    <span className="font-semibold">{name}</span>{" "}
+                    <span className="font-semibold">{whole(name)}</span>{" "}
                     {isYearLongCourse(given) && <YearLongTag language={language} />}
                     <span className="block text-sm text-ink-soft">
-                      {courseNumber} ·{" "}
+                      {whole(courseNumber)} ·{" "}
                       {groupCount(language, given.reduce((sum, offering) => sum + offering.groups.length, 0))}
                     </span>
                     {chosen === undefined ? null : (

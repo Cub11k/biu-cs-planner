@@ -36,18 +36,19 @@ export function fetchCandidates(client: ApiClient, query: TimetableQuery): Promi
 /** Every answer a Timetable edit can have, and one more: this candidate cannot be made any longer. */
 export type GenerateAnswer = TimetableResult | { kind: "candidate-gone" };
 
-/** A new Variant of the candidate, beside the Variant `query` names, which it was generated for. */
+/** A new Variant of the candidate, beside the Variant `query` names, which it was generated for, and named with `word`. */
 export function generateVariant(
   client: ApiClient,
   query: TimetableQuery,
   choices: Candidate["choices"],
+  word: string,
   basedOn: StateFileVersion,
 ): Promise<GenerateAnswer> {
   return askApi(
     () =>
       client.api.timetable[":year"][":semester"].variants.generated.$post({
         param: pathOf(query),
-        json: { variant: query.variant ?? "", ...positionOf(query), choices, basedOn },
+        json: { variant: query.variant ?? "", ...positionOf(query), choices, word, basedOn },
       }),
     {
       ...timetable,

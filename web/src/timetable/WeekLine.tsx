@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { missingLessonType, type NamedClash } from "./courses.ts";
 import { inSentence } from "./CourseList.tsx";
@@ -30,6 +32,9 @@ export type WeekLineProps = {
  * The line under the week (#484): its Warnings, each opening the Course or the Exam Timeline it is
  * about (#485), and that the Exams could not be read. An edit's refusal is never here. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
+ *
+ * On a phone it stays in sight over the week, so several entries are the first and how many there are,
+ * until they are opened (#499). The style sheet is what folds them, and only at that width.
  */
 export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {
   const groupSaid = ({ courseNumber, lessonType, number }: NamedClash["group"]): string =>
@@ -51,8 +56,26 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
     tight === 0 &&
     // "nothing clashes" is said of the Exams too, so not before they are read (#184)
     (!ready || period !== undefined || exams?.kind === "none-picked");
+  const [unfolded, setUnfolded] = useState(false);
+  const count =
+    clashes.length +
+    examClashes.length +
+    variantWarnings.length +
+    [first !== undefined, tight > 0, exams?.kind === "unread"].filter(Boolean).length;
+  // drawn to be looked at alone, as on the Overview, it is not over the week and has nothing to press
+  const folds = count > 1 && onOpen !== undefined;
   return (
-    <div role="group" aria-label={t(language, "weekLine")} aria-live="polite" className="week-line">
+    <div
+      role="group"
+      aria-label={t(language, "weekLine")}
+      aria-live="polite"
+      className={`week-line ${folds && !unfolded ? "is-folded" : ""}`}
+    >
+      {folds && (
+        <button type="button" data-week-line-fold="" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)} className="link-button">
+          {unfolded ? t(language, "weekLineFold") : t(language, "weekLineUnfold", { count })}
+        </button>
+      )}
       {clashes.map((clash) => (
         <Pressable
           key={clash.key}
@@ -60,20 +83,24 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
           onClick={onOpen && (() => onOpen(clash.group.courseNumber))}
           className="text-red-pen"
         >
-          {"group" in clash.with
-            ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
-            : t(language, "clashWithBlocked", {
-                group: groupSaid(clash.group),
-                label: clash.with.label || t(language, "blockedUnlabelled"),
-              })}
+          {whole(
+            "group" in clash.with
+              ? t(language, "clashWithGroup", { group: groupSaid(clash.group), other: groupSaid(clash.with.group) })
+              : t(language, "clashWithBlocked", {
+                  group: groupSaid(clash.group),
+                  label: clash.with.label || t(language, "blockedUnlabelled"),
+                }),
+          )}
         </Pressable>
       ))}
       {examClashes.map((day) => (
         <Pressable key={day.date} data-exam-clash={day.date} onClick={onExams} className="text-red-pen">
-          {t(language, "weekExamClash", {
-            date: dateSaid(language, day.date),
-            courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
-          })}
+          {whole(
+            t(language, "weekExamClash", {
+              date: dateSaid(language, day.date),
+              courses: listed(language, day.sittings.map((sitting) => nameOf(sitting.courseNumber))),
+            }),
+          )}
         </Pressable>
       ))}
       {/* a Warning about the Variants and never a refusal: the edit that made it went through */}
@@ -84,12 +111,14 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
       ))}
       {first !== undefined && (
         <Pressable data-needs-group={need.length} onClick={onOpen && (() => onOpen(first.courseNumber))} className="text-warn">
-          {need.length > 1
-            ? t(language, "weekNeedGroups", { count: need.length })
-            : t(language, "weekNeedsGroup", {
-                course: nameOf(first.courseNumber),
-                lessonType: inSentence(language, first.lessonType),
-              })}
+          {whole(
+            need.length > 1
+              ? t(language, "weekNeedGroups", { count: need.length })
+              : t(language, "weekNeedsGroup", {
+                  course: nameOf(first.courseNumber),
+                  lessonType: inSentence(language, first.lessonType),
+                }),
+          )}
         </Pressable>
       )}
       {period !== undefined && tight > 0 && (

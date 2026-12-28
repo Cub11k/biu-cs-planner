@@ -1,4 +1,5 @@
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { whole } from "../i18n/whole.tsx";
 import type { Semester } from "./catalog.ts";
 import type { PlanDiff } from "./picks.ts";
 import { isActionable, type ActionablePlanDiff } from "./planDiffs.ts";
@@ -116,7 +117,7 @@ export function PlanDiffsPanel({ language, planDiffs, nameOf, onApply }: PlanDif
             data-plan-diff-entry={planDiffKey(diff)}
           >
             <span id={`plan-diff-${planDiffKey(diff)}`} className="min-w-0 flex-1">
-              <span className="block font-semibold">{nameOf(diff.courseNumber)}</span>
+              <span className="block font-semibold">{whole(nameOf(diff.courseNumber))}</span>
               {planDiffBadge(language, diff)}
             </span>
             {isActionable(diff) && (

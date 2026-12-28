@@ -15,6 +15,7 @@ const LANGUAGES = [
     core: "Invented core",
     electives: "Invented electives",
     requirement: "Workshop requirement",
+    suggested: "A (generated 1)",
   },
   {
     language: "he",
@@ -26,12 +27,13 @@ const LANGUAGES = [
     core: "ליבה מומצאת",
     electives: "בחירה מומצאת",
     requirement: "דרישת סדנה",
+    suggested: "A (מוצעת 1)",
   },
 ] as const;
 
 it.each(LANGUAGES)(
   "takes a student from an empty folder to a registered Timetable, and keeps it over a restart ($language)",
-  ({ language, locale, programming, algebra, workshop, program, core, electives, requirement }) =>
+  ({ language, locale, programming, algebra, workshop, program, core, electives, requirement, suggested }) =>
     withApp(
       async ({ page, stateFile, restart, picture }) => {
         const say = speak(language);
@@ -92,6 +94,7 @@ it.each(LANGUAGES)(
         await week.suggest();
         await week.takeFirstSuggestion();
         await see(week.variants).toHaveCount(2);
+        await see(week.variants.last()).toContainText(suggested);
         await week.register();
         await see(week.variants.last()).toContainText(say("registered"));
 
@@ -126,6 +129,7 @@ it.each(LANGUAGES)(
           await shot("files");
 
           await open(page, "Overview", language);
+          await see(pane("Week")).toContainText(suggested);
           await see(pane("Week")).toContainText(`89-140 · ${say("Workshop")} · 02`);
           await see(pane("Exams")).toContainText(algebra);
           for (const course of [programming, algebra, workshop]) await see(pane("Plan")).toContainText(course);
@@ -150,7 +154,7 @@ it.each(LANGUAGES)(
         expect(saved.timetables).toHaveLength(1);
         expect(saved.timetables[0].variants).toMatchObject([
           { primary: false, picks: [{ courseNumber: "89-140", groupNumber: "02" }] },
-          { primary: true, registered: true },
+          { name: suggested, primary: true, registered: true },
         ]);
         const picks = saved.timetables[0].variants[1].picks as { courseNumber: string; lessonType: string; groupNumber: string }[];
         expect(picks.map((pick) => `${pick.courseNumber} ${pick.lessonType} ${pick.groupNumber}`).sort()).toEqual([
