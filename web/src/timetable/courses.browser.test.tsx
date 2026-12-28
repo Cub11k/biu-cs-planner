@@ -108,7 +108,8 @@ function drawnLines(element: HTMLElement): string[] {
       range.setEnd(text, at + 1);
       const { left, top, width, height } = range.getBoundingClientRect();
       const hit = width > 0 ? document.elementFromPoint(left + width / 2, top + height / 2) : null;
-      if (hit === null || !element.contains(hit)) continue;
+      // the text's own element, since text that is clipped away may have other text drawn where it is
+      if (hit === null || hit !== text.parentElement) continue;
       const middle = top + height / 2;
       // the times may be drawn smaller than what is on their line
       const line = [...lines.keys()].find((other) => Math.abs(other - middle) < 4) ?? middle;
@@ -606,6 +607,74 @@ it("cuts a name in the other language at its end and not at its beginning (#521)
   const drawn = drawnLines(mounted.querySelector<HTMLElement>(".day-column .tile-name")!).join("");
   expect(drawn).not.toBe(nameHebrew);
   expect([...drawn].sort().join("")).toBe([...nameHebrew.slice(0, drawn.length)].sort().join(""));
+
+  // and on a wide screen it stands where the line under it does
+  await page.viewport(1440, 900);
+  const alone = { ...long(3, "12:00", "15:00"), nameHebrew: "אלגברה", nameEnglish: undefined };
+  root!.unmount();
+  host!.remove();
+  fake.restore();
+  const wide = await openWeek({ offerings: [alone], variants: [variant({ picks: [lectureOf(alone)] })] });
+  await until(() => expect(wide.querySelectorAll(".day-column .tile")).toHaveLength(1));
+  const left = (selector: string) => {
+    const range = document.createRange();
+    range.selectNodeContents(wide.querySelector(selector)!);
+    return range.getBoundingClientRect().left;
+  };
+  expect(Math.abs(left(".tile-name") - left(".tile-detail > span"))).toBeLessThan(2);
+});
+
+const LANGUAGES_AND_SCREENS = (["en", "he"] as const).flatMap((language) =>
+  ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height })),
+);
+
+/** Three Groups side by side, two, and one alone, each with a word no narrow tile holds, and one in the strip. */
+async function crowdedDay(language: Language): Promise<HTMLElement> {
+  const names = { nameHebrew: "אינפיניטסימליים מתקדמים", nameEnglish: "Incomprehensibilities Explained" };
+  const hours = [["08:00", "11:00"], ["11:00", "14:00"], ["11:00", "14:00"], ["14:00", "17:00"], ["14:00", "17:00"], ["14:00", "17:00"]] as const;
+  const timed = hours.map(([start, end], index) => ({ ...long(index, start, end), ...names }));
+  const untimed = { ...course(7), ...names, groups: [{ ...course(7).groups[0]!, meetings: [] }] };
+  const offerings = [...timed, untimed];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".tile")).toHaveLength(offerings.length));
+  return mounted;
+}
+
+it.each(LANGUAGES_AND_SCREENS)("never starts or ends a line of a tile with a separator, in $language at $width (#526)", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  const mounted = await crowdedDay(language);
+
+  const lines = [...mounted.querySelectorAll<HTMLElement>(".tile-detail")].flatMap(drawnLines).map((line) => line.trim());
+  expect(lines.filter((line) => /^·|·$/.test(line))).toEqual([]);
+  // the strip has the room for one, so there are separators to be drawn
+  expect(lines.some((line) => line.includes("·"))).toBe(true);
+  // and what is said has all of them
+  for (const detail of mounted.querySelectorAll(".day-column .tile-detail")) expect(detail.textContent).toMatch(/^89-11\d · \S+ · 01 · \S+–\S+$/);
+});
+
+it.each(LANGUAGES_AND_SCREENS)("marks a word of a Course name that a tile cuts, in $language at $width (#526)", async ({ language, width, height }) => {
+  await page.viewport(width, height);
+  const mounted = await crowdedDay(language);
+
+  let cut = 0;
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    const upright = getComputedStyle(name).writingMode === "horizontal-tb";
+    const word = document.createRange();
+    word.setStart(name.firstChild!, 0);
+    word.setEnd(name.firstChild!, name.textContent!.indexOf(" "));
+    const marked = await page.screenshot({ element: name, base64: true, save: false });
+    // without its mark a word is one rectangle, unless it is broken in two, which would need a mark of its own
+    name.style.textOverflow = "clip";
+    const parts = word.getClientRects();
+    expect(parts).toHaveLength(1);
+    if (upright ? parts[0]!.width > name.clientWidth + 1 : parts[0]!.height > name.clientHeight + 1) {
+      cut += 1;
+      // the mark is in no text and no rectangle: it is there if taking it away changes what is drawn
+      expect(await page.screenshot({ element: name, base64: true, save: false })).not.toBe(marked);
+    }
+    name.style.textOverflow = "";
+  }
+  expect(cut).toBeGreaterThanOrEqual(width === 1440 ? 3 : 1);
 });
 
 it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {
