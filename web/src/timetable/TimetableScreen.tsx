@@ -1119,7 +1119,7 @@ function SemesterTimetable({
   ): Promise<MadeAnswer> => {
     let gone = false;
     const answer = await sendEdit(async (query) => {
-      const made = await generateVariant(api, query, choices, basedOn);
+      const made = await generateVariant(api, query, choices, t(language, "generatorVariantWord"), basedOn);
       if (made.kind !== "candidate-gone") return made;
       gone = true;
       if (left.current) onUnsent();

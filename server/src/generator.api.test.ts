@@ -74,6 +74,7 @@ const candidate = async (over: Record<string, unknown> = {}) => ({
   variant: "A",
   position: 0,
   choices: [CHOICE],
+  word: "generated",
   basedOn: (await week()).version,
   ...over,
 });
@@ -114,6 +115,12 @@ it("makes a Variant of one, answering with it, and one undo removes it", async (
   expect((await week()).variants.map((variant) => variant.name)).toEqual(["A"]);
 });
 
+it("names it with the page's own word (#517)", async () => {
+  const made = await post(GENERATED, await candidate({ word: "מוצעת" }));
+
+  expect(await made.json()).toMatchObject({ variantName: "A (מוצעת 1)" });
+});
+
 it("refuses a stale revision, a Group the Catalog does not hold and a Variant the file does not", async () => {
   const before = await week();
   const refusals = [
@@ -138,6 +145,7 @@ it("refuses a request that is not the shape of one", async () => {
     ['{"__proto__":{}}', "unsafe-keys"],
     [await candidate({ choices: [] }), "not-a-candidate"],
     [await candidate({ variant: undefined }), "not-a-candidate"],
+    ...(await Promise.all([undefined, 7, "", "  ", "x".repeat(41)].map(async (word) => [await candidate({ word }), "not-a-candidate"] as const))),
     [await candidate({ choices: [{ ...CHOICE, semesters: ["autumn"] }] }), "not-a-candidate"],
     // two Groups for one Lesson Type of one Course is not a set of Picks
     [await candidate({ choices: [CHOICE, { ...CHOICE, groupNumber: "02" }] }), "not-a-candidate"],

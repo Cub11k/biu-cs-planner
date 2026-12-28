@@ -37,6 +37,8 @@ export const generatorEnglish = {
   generatorMake: "Use this week",
   generatorKeeps: "Using one makes a new variant. The one you have stays.",
   generatorGone: "That variant was not made: the catalog or your variants changed. The suggestions were worked out again.",
+  /** In the name of the Variant made, before a number: "A (generated 1)". At most 40 characters. */
+  generatorVariantWord: "generated",
   /** The undo stack's name for it, said by the shell. */
   editGenerateVariant: "making a suggested variant",
 } as const;
@@ -70,5 +72,6 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorMake: "שימוש בשבוע הזה",
   generatorKeeps: "השימוש יוצר חלופה חדשה. הקיימת נשארת.",
   generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
+  generatorVariantWord: "מוצעת",
   editGenerateVariant: "יצירת חלופה מוצעת",
 };

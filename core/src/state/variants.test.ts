@@ -495,9 +495,18 @@ describe("a Variant the Generator makes (#444)", () => {
     const once = createVariant(held(), at("A (generated 1)"));
     const long = "x".repeat(200);
 
-    expect(generatedVariantName(held(), at("A"))).toBe("A (generated 1)");
-    expect(generatedVariantName(once, at("A"))).toBe("A (generated 2)");
-    expect(generatedVariantName(once, at("B"))).toBe("B (generated 1)");
-    expect(generatedVariantName(held(), at(long))).toBe(`${"x".repeat(186)} (generated 1)`);
+    expect(generatedVariantName(held(), at("A"), "generated")).toBe("A (generated 1)");
+    expect(generatedVariantName(once, at("A"), "generated")).toBe("A (generated 2)");
+    expect(generatedVariantName(once, at("B"), "generated")).toBe("B (generated 1)");
+    expect(generatedVariantName(held(), at(long), "generated")).toBe(`${"x".repeat(186)} (generated 1)`);
+  });
+
+  it("is named with the word it is given, whose numbers are its own", () => {
+    const english = createVariant(held(), at("A (generated 1)"));
+    const both = createVariant(english, at("A (מוצעת 1)"));
+
+    expect(generatedVariantName(english, at("A"), "מוצעת")).toBe("A (מוצעת 1)");
+    expect(generatedVariantName(both, at("A"), "מוצעת")).toBe("A (מוצעת 2)");
+    expect(generatedVariantName(held(), at("x".repeat(200)), "מוצעת")).toBe(`${"x".repeat(190)} (מוצעת 1)`);
   });
 });

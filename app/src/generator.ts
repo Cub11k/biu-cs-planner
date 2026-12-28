@@ -104,6 +104,8 @@ export async function generateVariantOf(
   workspace: Workspace,
   at: TimetableRef,
   choices: readonly GroupChoice[],
+  /** What the new Variant's name says of it, in the page's language (`generatedVariantName`). */
+  word: string,
   options: PickOptions,
 ): Promise<GenerateVariantResult> {
   const catalog = await listOfferings(workspace, { academicYear: at.academicYear, semester: at.semester });
@@ -139,7 +141,7 @@ export async function generateVariantOf(
           refusal = "group-not-in-catalog";
           return state;
         }
-        const name = generatedVariantName(state, source);
+        const name = generatedVariantName(state, source, word);
         const next = generateVariant(state, source, name, picks);
         // right after its source, which is what reaches it should its name be shared (#322)
         made = { variant: name, position: (variantPosition(next, source) ?? 0) + 1 };
