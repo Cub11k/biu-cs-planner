@@ -240,7 +240,7 @@ describe("what following a chain is not", () => {
       "}",
     );
 
-    expect(followers({ "tools/pr-report/one.ts": oneStep })).toEqual([]);
+    expect(followers({ "tools/pr-review/one.ts": oneStep })).toEqual([]);
   });
 
   it("is not any old recursion", () => {
@@ -252,7 +252,7 @@ describe("what following a chain is not", () => {
       "}",
     );
 
-    expect(followers({ "tools/pr-report/walk.ts": walkTree })).toEqual([]);
+    expect(followers({ "tools/pr-review/walk.ts": walkTree })).toEqual([]);
   });
 });
 

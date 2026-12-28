@@ -44,7 +44,7 @@ import {
  *   declaring it. A node here is a function where it is written, so a path through the code
  *   stays connected across a re-export instead of ending at a file that holds no code. The
  *   walk itself is `surface.ts`'s `declaringModule`, which moved there when the surface pass
- *   needed the same chain for a signature and the codebase was to keep one follower (#124).
+ *   needed the same chain and the codebase was to keep one follower (#124).
  * - **A cross-workspace call lands inside the other workspace**, by way of that package's
  *   entry module, which `collect.ts` reads from the workspace's `package.json`.
  * - **Type-only bindings are skipped.** A type cannot be called, so neither `import type { X }`

@@ -164,7 +164,7 @@ export function renderGraphs({ headSha, graphs, judgement }: GraphsComment): str
   out.push("");
 
   out.push(
-    "Mechanical, not a judgement: the module and call graphs `tools/pr-report` derives " +
+    "Mechanical, not a judgement: the module and call graphs `tools/pr-review` derives " +
       "from the source, checked for cycles and against the layering rule. Derived from " +
       `${scope.map((d) => `\`${d}\``).join(", ")} and nowhere else — an edge outside those is ` +
       "not covered by anything below.",

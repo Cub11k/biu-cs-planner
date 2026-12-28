@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import ts from "typescript";
@@ -8,7 +8,6 @@ import {
   packageWorkspace,
   readModule,
   resolveReExports,
-  RE_EXPORTED,
   specifierTarget,
   type ImportKind,
   type ImportRef,
@@ -387,7 +386,7 @@ describe("packageWorkspace", () => {
 /**
  * A specifier says what it points at, and one rule answers for both consumers: `readModule`
  * sorts an import into `Module.imports` or `Module.packages` by it, and
- * `tools/pr-report/calls.ts` asks the same question of the specifier a *name* arrived on, to
+ * `tools/pr-review/calls.ts` asks the same question of the specifier a *name* arrived on, to
  * find the module that declares it. Two readings of that rule were two places for it to
  * drift.
  */
@@ -419,9 +418,9 @@ describe("specifierTarget", () => {
 });
 
 /**
- * Where a name comes from, as data rather than as the rendered `"(re-exported)"`.
+ * Where a name comes from, as data.
  *
- * `tools/pr-report/calls.ts` resolves a call to the module that **declares** the function, so
+ * `tools/pr-review/calls.ts` resolves a call to the module that **declares** the function, so
  * a barrel is the one thing between a caller's import and that module. Before #86 it had no
  * way to tell a re-export from a declaration, and the call graph ended paths at whichever of
  * the two the alphabet handed it.
@@ -480,11 +479,20 @@ describe("where an exported name comes from", () => {
     // a count in a ticket body is exactly the thing that goes stale. What is pinned is that
     // none of them claims to declare the name.
     const files = ["core/src/shoham/meta.ts", "core/src/shoham/details.ts", "core/src/shoham/import.ts"];
-    const unattributed = files.flatMap((file) =>
-      readModule(resolve(ROOT, file), ROOT)
-        .exports.filter((e) => e.from === undefined && e.signature === RE_EXPORTED)
-        .map((e) => `${file}#${e.name}`),
-    );
+    const unattributed = files.flatMap((file) => {
+      const path = resolve(ROOT, file);
+      // the names in its `export { … }` clauses, since `readModule` does not say how a name is exported
+      const clauses = ts
+        .createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest)
+        .statements.filter(ts.isExportDeclaration)
+        .flatMap(({ exportClause }) =>
+          exportClause && ts.isNamedExports(exportClause) ? exportClause.elements.map((el) => el.name.text) : [],
+        );
+      expect(clauses).not.toEqual([]);
+      return readModule(path, ROOT)
+        .exports.filter((e) => e.from === undefined && clauses.includes(e.name))
+        .map((e) => `${file}#${e.name}`);
+    });
 
     expect(unattributed).toEqual([]);
   });
@@ -612,20 +620,6 @@ describe("what kind a re-exported name is", () => {
     expect(kindsOf([line])).toEqual(["Variant:type"]);
   });
 
-  it("leaves the signature a placeholder, because `readModule` has only this one file", () => {
-    // About `readModule` alone, and no longer about the report: `resolveReExports` runs over
-    // every module afterwards and replaces both of these with the declaration's signature, so
-    // what is pinned here is that the first pass does not guess. Following `from` needs every
-    // module already read and the package-entry map, neither of which exists while one file is
-    // being parsed. `ExportedSymbol.signature` carries the reasoning.
-    expect(
-      moduleFromSource("core/src/index.ts", [
-        'export type { Variant } from "./state/schema.ts";',
-        'export { importRawCrawl } from "./shoham/import.ts";',
-      ]).exports.map((e) => `${e.name}:${e.signature}`),
-    ).toEqual([`Variant:${RE_EXPORTED}`, `importRawCrawl:${RE_EXPORTED}`]);
-  });
-
   it("reads a declared alias, interface, class, function and const as itself", () => {
     // The declaration branch, which this change does not touch, and which always answered
     // correctly. Here so that the word the two branches now agree on is asserted on both
@@ -651,17 +645,12 @@ describe("what kind a re-exported name is", () => {
 });
 
 /**
- * The second pass: what a re-exported name *is* and what shape it has, which is knowable only
- * once every module has been read.
- *
- * #92 left both as placeholders deliberately and said so. What a reader actually saw was a
- * list of types with their signatures: so
- * `core`'s block listed `type Variant = (re-exported)` and 87 more like it, under the heading
- * for the file a reader goes to precisely to learn what a workspace offers. #124 is that
- * follow-up. The function and class kinds it also corrects matter to `collect.ts`'s call targets instead.
+ * The second pass: what a re-exported name *is*, which is knowable only once every module has been
+ * read. `collect.ts` reads it to decide what a call can land on (#124), and a name that ends up a
+ * `function` or a `class` here got there by the walk, since the first pass calls every value `const`.
  */
 describe("a re-exported name's declaration", () => {
-  /** `name:kind:signature` for every export of the module at `path`, after the second pass. */
+  /** `name:kind` for every export of the module at `path`, after the second pass. */
   const resolvedIn = (
     path: string,
     files: Readonly<Record<string, readonly string[]>>,
@@ -669,24 +658,14 @@ describe("a re-exported name's declaration", () => {
   ): string[] =>
     resolveReExports(modulesFromSources(files), entries)
       .filter((m) => m.path === path)
-      .flatMap((m) => m.exports.map((e) => `${e.name}:${e.kind}:${e.signature}`));
+      .flatMap((m) => m.exports.map((e) => `${e.name}:${e.kind}`));
 
-  /** A function to be at the far end of a chain, and the signature it should arrive with. */
+  /** A function to be at the far end of a chain, which the walk has to reach to say `function`. */
   const DECLARED = [
     "export function importRawCrawl(crawl: string, root: string): number {",
     "  return crawl.length + root.length;",
     "}",
   ];
-  const SIGNATURE = "(crawl: string, root: string) => number";
-
-  it("reads a re-exported function's signature off its declaration", () => {
-    expect(
-      resolvedIn("core/src/index.ts", {
-        "core/src/index.ts": ['export { importRawCrawl } from "./shoham/import.ts";'],
-        "core/src/shoham/import.ts": DECLARED,
-      }),
-    ).toEqual([`importRawCrawl:function:${SIGNATURE}`]);
-  });
 
   it("records a re-exported function as a function, where it used to say `const`", () => {
     // The consequence #92 measured and left: the kind fix told a type from a value and stopped
@@ -704,25 +683,9 @@ describe("a re-exported name's declaration", () => {
         "core/src/config.ts": ["export const DEFAULT_PORT = 4317;"],
       }),
     ).toEqual([
-      `importRawCrawl:function:${SIGNATURE}`,
-      "StateFileUnwritableError:class:class",
-      "DEFAULT_PORT:const:",
-    ]);
-  });
-
-  it("reads a re-exported type's shape, which is the whole of what the shapes fold prints", () => {
-    expect(
-      resolvedIn("core/src/index.ts", {
-        "core/src/index.ts": [
-          'export type { Variant } from "./state/schema.ts";',
-          'export type { Workspace } from "./workspace.ts";',
-        ],
-        "core/src/state/schema.ts": ["export type Variant = { name: string; primary: boolean };"],
-        "core/src/workspace.ts": ["export interface Workspace { root: string }"],
-      }),
-    ).toEqual([
-      "Variant:type:{ name: string; primary: boolean }",
-      "Workspace:type:interface",
+      "importRawCrawl:function",
+      "StateFileUnwritableError:class",
+      "DEFAULT_PORT:const",
     ]);
   });
 
@@ -741,7 +704,7 @@ describe("a re-exported name's declaration", () => {
           "export class Thrown extends Error {}",
         ],
       }),
-    ).toEqual(["Refused:type:class", "Thrown:type:class"]);
+    ).toEqual(["Refused:type", "Thrown:type"]);
   });
 
   it("follows a rename, because the far module has never heard of the exported name", () => {
@@ -752,7 +715,7 @@ describe("a re-exported name's declaration", () => {
         "core/src/index.ts": ['export { importRawCrawl as importCrawl } from "./shoham/import.ts";'],
         "core/src/shoham/import.ts": DECLARED,
       }),
-    ).toEqual([`importCrawl:function:${SIGNATURE}`]);
+    ).toEqual(["importCrawl:function"]);
   });
 
   it("follows a chain of barrels to the end of it", () => {
@@ -762,7 +725,7 @@ describe("a re-exported name's declaration", () => {
         "core/src/shoham/index.ts": ['export { importRawCrawl } from "./import.ts";'],
         "core/src/shoham/import.ts": DECLARED,
       }),
-    ).toEqual([`importRawCrawl:function:${SIGNATURE}`]);
+    ).toEqual(["importRawCrawl:function"]);
   });
 
   it("crosses a workspace by the package entry, as a call does", () => {
@@ -778,10 +741,10 @@ describe("a re-exported name's declaration", () => {
         },
         new Map([["@biu-cs-planner/core", "core/src/index.ts"]]),
       ),
-    ).toEqual([`importRawCrawl:function:${SIGNATURE}`]);
+    ).toEqual(["importRawCrawl:function"]);
   });
 
-  it("terminates on a re-export cycle, leaving the placeholder rather than hanging", () => {
+  it("terminates on a re-export cycle, leaving the kind as it was read rather than hanging", () => {
     // `a.ts` re-exporting from `b.ts` and back. The `seen` guard is what makes this a gap in
     // the record instead of a stack overflow; the cycle itself is a defect and
     // `tools/pr-review/cycles.ts` is what reports one.
@@ -790,8 +753,8 @@ describe("a re-exported name's declaration", () => {
       "core/src/b.ts": ['export { thing } from "./a.ts";'],
     };
 
-    expect(resolvedIn("core/src/a.ts", cycle)).toEqual([`thing:const:${RE_EXPORTED}`]);
-    expect(resolvedIn("core/src/b.ts", cycle)).toEqual([`thing:const:${RE_EXPORTED}`]);
+    expect(resolvedIn("core/src/a.ts", cycle)).toEqual(["thing:const"]);
+    expect(resolvedIn("core/src/b.ts", cycle)).toEqual(["thing:const"]);
   });
 
   it("terminates on a one-module cycle too, where a barrel re-exports from itself", () => {
@@ -799,13 +762,12 @@ describe("a re-exported name's declaration", () => {
       resolvedIn("core/src/a.ts", {
         "core/src/a.ts": ['export { thing } from "./a.ts";'],
       }),
-    ).toEqual([`thing:const:${RE_EXPORTED}`]);
+    ).toEqual(["thing:const"]);
   });
 
-  it("keeps the placeholder where the chain leaves this repository", () => {
+  it("keeps `const` where the chain leaves this repository", () => {
     // `node:path` and a third-party package are in no graph, so there is no declaration to
-    // read. `surface.ts` itself ends with `export { join }`. Saying `(re-exported)` here is
-    // the truth — a shape this report never read — rather than the claim #124 was about.
+    // read. `surface.ts` itself ends with `export { join }`.
     expect(
       resolvedIn("core/src/index.ts", {
         "core/src/index.ts": [
@@ -813,10 +775,10 @@ describe("a re-exported name's declaration", () => {
           'export { z } from "zod";',
         ],
       }),
-    ).toEqual([`join:const:${RE_EXPORTED}`, `z:const:${RE_EXPORTED}`]);
+    ).toEqual(["join:const", "z:const"]);
   });
 
-  it("keeps the placeholder where the far module does not export the name", () => {
+  it("keeps `const` where the far module does not export the name", () => {
     // A barrel that re-exports a name the target stopped declaring. `calls.ts`'s `UNRESOLVED`
     // is the same situation seen from the call graph.
     expect(
@@ -824,7 +786,7 @@ describe("a re-exported name's declaration", () => {
         "core/src/index.ts": ['export { gone } from "./shoham/import.ts";'],
         "core/src/shoham/import.ts": DECLARED,
       }),
-    ).toEqual([`gone:const:${RE_EXPORTED}`]);
+    ).toEqual(["gone:const"]);
   });
 
   it("leaves a declared name exactly as it was read", () => {
@@ -833,7 +795,7 @@ describe("a re-exported name's declaration", () => {
         "core/src/index.ts": ['export { importRawCrawl } from "./shoham/import.ts";'],
         "core/src/shoham/import.ts": DECLARED,
       }),
-    ).toEqual([`importRawCrawl:function:${SIGNATURE}`]);
+    ).toEqual(["importRawCrawl:function"]);
   });
 
   it("mutates nothing it was given, so two readers of the report see one answer", () => {
@@ -848,80 +810,6 @@ describe("a re-exported name's declaration", () => {
     resolveReExports(read, new Map());
 
     expect(JSON.stringify(read)).toBe(before);
-  });
-
-  /** `name -> declaredIn` for every export of the module at `path`, after the second pass. */
-  const declaredInOf = (
-    path: string,
-    files: Readonly<Record<string, readonly string[]>>,
-    entries: ReadonlyMap<string, string> = new Map(),
-  ): string[] =>
-    resolveReExports(modulesFromSources(files), entries)
-      .filter((m) => m.path === path)
-      .flatMap((m) =>
-        m.exports.map(
-          (e) =>
-            `${e.name} -> ${e.declaredIn ? `${e.declaredIn.path}#${e.declaredIn.name}` : "nowhere"}`,
-        ),
-      );
-
-  it("writes down which module the walk ended at, so no other reader has to walk it", () => {
-    // #202. Telling a declaration from a barrel that carries it needs the far end of the chain. A
-    // reader without this field would have to be a second barrel-follower, which is what #124 put
-    // the walk in one place to prevent.
-    expect(
-      declaredInOf("core/src/index.ts", {
-        "core/src/index.ts": ['export { importRawCrawl } from "./shoham/import.ts";'],
-        "core/src/shoham/import.ts": DECLARED,
-      }),
-    ).toEqual(["importRawCrawl -> core/src/shoham/import.ts#importRawCrawl"]);
-  });
-
-  it("names the far module's own spelling of a name a clause renamed", () => {
-    expect(
-      declaredInOf("core/src/index.ts", {
-        "core/src/index.ts": ['export { importRawCrawl as readCrawl } from "./shoham/import.ts";'],
-        "core/src/shoham/import.ts": DECLARED,
-      }),
-    ).toEqual(["readCrawl -> core/src/shoham/import.ts#importRawCrawl"]);
-  });
-
-  it("records the end of the chain and not the step, where a barrel re-exports a barrel", () => {
-    expect(
-      declaredInOf(
-        "app/src/index.ts",
-        {
-          "app/src/index.ts": ['export { importRawCrawl } from "@biu-cs-planner/core";'],
-          "core/src/index.ts": ['export { importRawCrawl } from "./shoham/import.ts";'],
-          "core/src/shoham/import.ts": DECLARED,
-        },
-        new Map([["@biu-cs-planner/core", "core/src/index.ts"]]),
-      ),
-      // Not `core/src/index.ts`, which is where `from` points.
-    ).toEqual(["importRawCrawl -> core/src/shoham/import.ts#importRawCrawl"]);
-  });
-
-  it("leaves it absent wherever the signature stays the placeholder", () => {
-    // The two fields answer one question — was the chain walked to a declaration this report
-    // read — so they are written together and cannot disagree. A declaration has no chain and
-    // so no site either; the rest are the ways a chain ends at nothing.
-    expect(
-      declaredInOf("core/src/index.ts", {
-        "core/src/index.ts": [
-          'export { join } from "node:path";',
-          'export { gone } from "./shoham/import.ts";',
-          "export const here = 1;",
-        ],
-        "core/src/shoham/import.ts": DECLARED,
-      }),
-    ).toEqual(["join -> nowhere", "gone -> nowhere", "here -> nowhere"]);
-
-    expect(
-      declaredInOf("core/src/a.ts", {
-        "core/src/a.ts": ['export { thing } from "./b.ts";'],
-        "core/src/b.ts": ['export { thing } from "./a.ts";'],
-      }),
-    ).toEqual(["thing -> nowhere"]);
   });
 
   // The canary that stood here — five hard-coded filenames read and searched for the literal

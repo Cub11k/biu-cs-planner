@@ -10,7 +10,7 @@ import {
 } from "./surface.ts";
 import { readTestFile, type TestFile } from "./tests.ts";
 
-/** What the source says, read out of it: what the PR review (`tools/pr-review`) judges. */
+/** What the source says, read out of it: what the PR review judges. */
 export type Report = {
   modules: Module[];
   tests: TestFile[];
@@ -68,7 +68,7 @@ function walk(dir: string): string[] {
  * conditional object, or anything but a string simply has no entry, and a call across that
  * boundary is unresolved rather than guessed at.
  *
- * `tools/pr-report` resolving a package specifier to a module is deliberately narrower than
+ * `packageEntries` resolving a package specifier to a module is deliberately narrower than
  * it sounds, and narrower than what #83 turned down for the *module* graph: there an arrow
  * could stop at the workspace's box, which is what the source says and all it says. A call
  * edge has no box to end at — a node is `module#function` — and stopping at the boundary
@@ -169,9 +169,9 @@ export function collect(root: string): Report {
   const entries = packageEntries(root);
 
   // Two passes, because the first cannot answer the second's question. `readModule` sees one
-  // file, so a re-exported name comes out of it with a placeholder signature and `const` for a
-  // kind; `resolveReExports` has every module and the package entries, follows each `from` to
-  // the module that declares the name, and fills both in (#124). The call graph and the
+  // file, so a re-exported name comes out of it with `const` for a kind;
+  // `resolveReExports` has every module and the package entries, follows each `from` to the
+  // module that declares the name, and fills it in (#124). The call graph and the
   // review's own checks read the resolved modules, so there is one answer rather than one per
   // reader.
   const modules = resolveReExports(

@@ -1,5 +1,5 @@
-import type { ImportRef, Module } from "../pr-report/surface.ts";
-import type { TestFile } from "../pr-report/tests.ts";
+import type { ImportRef, Module } from "./surface.ts";
+import type { TestFile } from "./tests.ts";
 
 /**
  * Which way the dependencies point. The other mechanical check
@@ -10,7 +10,7 @@ import type { TestFile } from "../pr-report/tests.ts";
  * So the rule is stated here the way `CLAUDE.md` and `docs/design.md` state it — as a
  * direction, and for one edge as a direction, a kind and a spelling — and every edge
  * outside it is a finding. Nothing here re-reads the source: the modules come from
- * `tools/pr-report/collect.ts`, the same ones the cycle check describes.
+ * `tools/pr-review/collect.ts`, the same ones the cycle check describes.
  */
 
 /**
@@ -78,7 +78,7 @@ export type WorkspaceName = (typeof WORKSPACES)[number];
  * `export type { ApiType } from "…"` satisfy it; `import { serve }` does not, and neither
  * does the inline `import { type ApiType }`, which carries only types but leaves a
  * specifier behind for a bundler to resolve (see `ImportKind` in
- * `tools/pr-report/surface.ts` for what each spelling emits).
+ * `tools/pr-review/surface.ts` for what each spelling emits).
  *
  * **There is only one strength of narrowing, and it is this one.** An entry could have
  * carried a choice — types-only, or types-only-and-erasable — and deliberately does not.
@@ -157,7 +157,7 @@ export const LAYERS: readonly Layer[] = [
     // `web/src/api.ts` writes `import type { ApiType } from "@biu-cs-planner/server"` and
     // nothing else of `server` is meant to be known here — nor, since the entry asks for
     // the erasable spelling, to be left in the emit for a bundler to resolve. What each
-    // spelling emits is in `ImportKind` in `tools/pr-report/surface.ts`. See #51, #59.
+    // spelling emits is in `ImportKind` in `tools/pr-review/surface.ts`. See #51, #59.
     workspace: "web",
     mayImport: [{ workspace: "server", erasable: true }],
     rule:
@@ -194,7 +194,7 @@ export type Importer = WorkspaceName | "tools";
  * **What `tools/` may import: none of the four workspaces** (#255).
  *
  * `tools/` holds the checks over the code and the scripts that package it, and it has every
- * reason to *read* the four — `tools/pr-report` walks them as data, `tools/ci` greps them,
+ * reason to *read* the four — `tools/pr-review` walks them as data, `tools/ci` greps them,
  * `tools/package` and `tools/package/shipped.test.ts` drive `web`'s build — and none to import
  * them. Reading a file off disk is not an import and puts no edge in any graph, and neither
  * does a build tool resolving `web/vite.config.ts`, so everything `tools/` does today is
@@ -329,7 +329,7 @@ function workspaceOfPackage(specifier: string): WorkspaceName | undefined {
  * other guard on the same failure is `web/package.json`, where `@biu-cs-planner/server` is
  * a *devDependency*.
  *
- * Both flags are read from the syntax by `tools/pr-report/surface.ts`, not from a type
+ * Both flags are read from the syntax by `tools/pr-review/surface.ts`, not from a type
  * checker, so an import that *could* have been written `import type` but was not is a
  * value import here. That is the safe direction to err in: the fix is to write what was
  * meant.
@@ -346,7 +346,7 @@ function workspaceOfPackage(specifier: string): WorkspaceName | undefined {
  * `npm test` judges both; the pull request comment, built from `collect` alone, judges the
  * tests.
  *
- * What it sees is what `tools/pr-report` records, and no more. Two blind spots come with
+ * What it sees is what `./collect.ts` records, and no more. Two blind spots come with
  * that, and both are the price of deriving the graphs once rather than three times:
  *
  * - Only the static `import` and `export … from` statements at the top of a file are

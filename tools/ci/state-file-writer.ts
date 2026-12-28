@@ -10,11 +10,11 @@
  * #90 the guard it protects.
  *
  * **Why a source scan here rather than an entry in `tools/pr-review/layering.ts`.** The
- * layering rule judges *imports*, over the graphs `tools/pr-report/collect.ts` derives, and
+ * layering rule judges *imports*, over the graphs `tools/pr-review/collect.ts` derives, and
  * it was the other candidate home: "who may call this function" is an edge rule. It cannot
  * be asked there. `saveStateFile` is a method on the Workspace port, so the one call reads
  * `workspace.saveStateFile(...)` -- a property access on a parameter, not a call to an
- * imported name. `tools/pr-report/calls.ts` resolves every call through the calling module's
+ * imported name. `tools/pr-review/calls.ts` resolves every call through the calling module's
  * own import statements and says so ("a namespace or default import is not read: `ns.foo()`
  * is a property access rather than an identifier"), so the port's methods are in no call
  * graph at all. Measured on `dev` at `8284a25`: of the 162 call edges `collect()` returns,
@@ -140,7 +140,7 @@ export const WRITER = "app/src/edit.ts";
 export const CONTRACT = "app/src/workspace.contract.ts";
 
 /**
- * The trees that hold the code this rule governs. The same four `tools/pr-report/collect.ts`
+ * The trees that hold the code this rule governs. The same four `tools/pr-review/collect.ts`
  * calls `SOURCE_DIRS`, and the test pins that the two agree, so a fifth workspace cannot
  * appear in one and be missed by the other. `tools/` is not here: nothing in it reaches a
  * Workspace.

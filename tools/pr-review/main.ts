@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { collect } from "../pr-report/collect.ts";
+import { collect } from "./collect.ts";
 import { readSources } from "./followers.ts";
 import { graphsOf } from "./graphs.ts";
 import { explain } from "./layering.ts";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CallEdge } from "../pr-report/calls.ts";
-import type { ImportRef, Module } from "../pr-report/surface.ts";
+import type { CallEdge } from "./calls.ts";
+import type { ImportRef, Module } from "./surface.ts";
 import { callCycles, findCycles, moduleCycles } from "./cycles.ts";
 
 const graph = (entries: Record<string, string[]>): Map<string, string[]> =>
