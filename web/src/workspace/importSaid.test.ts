@@ -19,6 +19,7 @@ const CATALOG_WARNINGS: { [K in (CatalogImportWarning | StoredCatalogWarning)["k
   "course-number-unreadable": { code: "8" },
   "detail-key-unreadable": { key: "89110|?" },
   "detail-without-offering": { courseNumber: "89-110", semesters: ["fall", "spring"] },
+  "detail-before-offering": { courseNumber: "89-110", semesters: ["fall", "spring"] },
   "weekly-hours-unreadable": { courseNumber: "89-110" },
   "detail-group-unknown": { courseNumber: "89-110" },
   "detail-group-ambiguous": { courseNumber: "89-110", group: "01" },

@@ -127,6 +127,8 @@ export const workspaceEnglish = {
   importWarnNumberUnreadable: "“{code}” could not be read as a course number.",
   importWarnDetailKey: "Course details under “{key}” could not be matched to a course.",
   importWarnDetailWithoutOffering: "There are details for {course} ({semesters}), which the catalog does not hold, so they were left out.",
+  importWarnDetailBeforeOffering:
+    "The details for {course} ({semesters}) in this file were left out, because only a file merged after it has the course.",
   importWarnWeeklyHours: "{course}: its weekly hours could not be read.",
   importWarnDetailGroupUnknown: "{course}: its weekly hours could not be matched to one of its groups, so they were left out.",
   importWarnDetailGroupAmbiguous: "{course}: its weekly hours are for group {group}, and there is more than one, so they were left out.",
@@ -314,6 +316,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importWarnNumberUnreadable: "לא ניתן היה לקרוא את ״{code}״ כמספר קורס.",
   importWarnDetailKey: "לא ניתן היה להתאים לקורס את הפרטים שתחת ״{key}״.",
   importWarnDetailWithoutOffering: "יש פרטים על {course} ({semesters}), שאינו בקטלוג, ולכן הם הושמטו.",
+  importWarnDetailBeforeOffering:
+    "הפרטים על {course} ({semesters}) שבקובץ הזה הושמטו, כי הקורס נמצא רק בקובץ שמוזג אחריו.",
   importWarnWeeklyHours: "{course}: לא ניתן היה לקרוא את השעות השבועיות.",
   importWarnDetailGroupUnknown: "{course}: לא ניתן היה להתאים את השעות השבועיות לאחת מהקבוצות שלו, ולכן הן הושמטו.",
   importWarnDetailGroupAmbiguous: "{course}: השעות השבועיות הן של קבוצה {group}, ויש יותר מאחת כזו, ולכן הן הושמטו.",
