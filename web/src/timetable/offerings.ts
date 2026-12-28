@@ -5,7 +5,7 @@
  * It sits beside the components rather than inside one so that the request, and every
  * answer the API can give, can be tested against a fake fetch.
  */
-import type { InferRequestType, InferResponseType } from "hono/client";
+import type { InferResponseType } from "hono/client";
 import type { createApiClient } from "../api.ts";
 import { askApi } from "../body.ts";
 import type { Offering, Semester } from "./catalog.ts";
@@ -55,15 +55,10 @@ export async function fetchOfferings(
   client: ApiClient,
   query: { academicYear: number; semester: Semester },
 ): Promise<OfferingsResult> {
-  // The route reads `semester` with `c.req.query()` rather than through a validator, so
-  // the contract types the path parameter and not the query. The query is still required
-  // by the route, so it is sent; typing it in server/src/api.ts would remove this cast.
-  const request = {
-    param: { year: String(query.academicYear) },
-    query: { semester: query.semester },
-  } as InferRequestType<OfferingsRoute>;
+  const { academicYear, semester } = query;
+  const ask = () => client.api.catalog[":year"].offerings.$get({ param: { year: String(academicYear) }, query: { semester } });
 
-  return askApi(() => client.api.catalog[":year"].offerings.$get(request), {
+  return askApi(ask, {
     // `Answer` named whole, so the refusal and the Warnings arm are both in it. Nothing is read
     // off it but `kind` and `"warnings" in body`, and `ServedCatalog` has no `warnings`, so the
     // served arm in the union cannot make this branch claim a Warning that is not there.

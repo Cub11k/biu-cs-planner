@@ -11,7 +11,7 @@ import {
   type Workspace,
 } from "@biu-cs-planner/app";
 import { rawCrawlSchema, semesterSchema, type RawCrawl } from "@biu-cs-planner/core";
-import { capped, hasDangerousKey, yearSchema } from "./api.shared.ts";
+import { capped, hasDangerousKey, queries, yearSchema } from "./api.shared.ts";
 
 /**
  * A Catalog query's answer when it has no Catalog to serve. A refusal is a conflict with the
@@ -101,9 +101,9 @@ export function catalogRoutes(workspace: Workspace) {
      */
     .get("/api/courses", async (c) => c.json(await readCourses(workspace)))
 
-    .get("/api/catalog/:year/offerings", async (c) => {
+    .get("/api/catalog/:year/offerings", queries("semester"), async (c) => {
       const year = yearSchema.safeParse(c.req.param("year"));
-      const semester = semesterSchema.safeParse(c.req.query("semester"));
+      const semester = semesterSchema.safeParse(c.req.valid("query").semester);
       if (!year.success || !semester.success) return c.json({ error: "bad-query" }, 400);
 
       const result = await listOfferings(workspace, {
