@@ -60,6 +60,7 @@ export function onlyTheLauncher({ token, openPaths = [] }: GuardOptions) {
     }
 
     await next();
+    return undefined;
   });
 }
 

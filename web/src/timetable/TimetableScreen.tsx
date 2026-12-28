@@ -1700,10 +1700,12 @@ function SemesterTimetable({
 }
 
 /** Why a form's edit did not land, said beside the form (#324). */
-function notSavedSaid(language: Language, answer: TimetableResult, tokenHeld: boolean): string | undefined {
+function notSavedSaid(
+  language: Language,
+  answer: Exclude<TimetableResult, { kind: "served" | "no-view" }>,
+  tokenHeld: boolean,
+): string | undefined {
   switch (answer.kind) {
-    case "served":
-      return undefined;
     // a refusal with no reason claims no read (#436): `blockedNotSaved` alone says what is true
     case "refused":
       return answer.reason === undefined ? undefined : t(language, REFUSAL_STRING[answer.reason]);

@@ -123,7 +123,7 @@ let fake: FakeApi;
 let attempts: Array<ReturnType<typeof attempt>>;
 let programs: Array<ReturnType<typeof program>>;
 /** A route answered with a page of HTML, or that the State File cannot be read. */
-let broken: { route: string; refused?: true } | undefined;
+let broken: { route: string; refused?: true; noView?: true } | undefined;
 let written: string[];
 let host: HTMLElement | undefined;
 let root: Root | undefined;
@@ -155,6 +155,7 @@ beforeEach(() => {
     const method = (input instanceof Request ? input.method : init?.method) ?? "GET";
     if (pathname.startsWith("/api/") && method !== "GET") written.push(`${method} ${pathname}`);
     if (broken !== undefined && pathname.startsWith(broken.route)) {
+      if (broken.noView) return json({ noView: true, version: "v0", warnings: [] });
       return broken.refused ? json({ reason: "state-file-unreadable", warnings: [] }, 422) : new Response("<html>500</html>", { status: 500 });
     }
     if (pathname === "/api/plan") return json(planBody());
@@ -357,6 +358,16 @@ it.each([
       expect(pane(name).querySelectorAll("a")).toHaveLength(1);
     } else await shows(name, drawn[name]);
   }
+});
+
+// an edit's answer, which our server gives no read; it used to leave the pane with nothing said (#235)
+it.each([
+  ["/api/timetable", "week", "picksAnswerUnreadable"],
+  ["/api/progress", "progress", "progressAnswerUnreadable"],
+] as const)("says a read of %s answered with no view could not be read", async (route, name, said) => {
+  broken = { route, noView: true };
+  await mount();
+  await shows(name, t("en", said));
 });
 
 it("says in the Week that the Catalog could not be read, and draws the Picks by number", async () => {

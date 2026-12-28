@@ -647,7 +647,9 @@ export function statusSaid(language: Language, progress: ProgressState, tokenHel
       return t(language, progress.reason === undefined ? "progressFileUnreadable" : REFUSAL_STRING[progress.reason]);
     case "unauthorized":
       return unauthorizedSaid(language, tokenHeld);
+    // `no-view` answers an edit alone, and a read answered with one brought no Progress
     case "unreadable-answer":
+    case "no-view":
       return t(language, "progressAnswerUnreadable");
     case "unreachable":
       return t(language, "apiUnreachable");
