@@ -35,7 +35,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
-import { askApi } from "./body.ts";
+import { askApi, type AnswerOf } from "./body.ts";
 import type { ApiClient } from "./changes.ts";
 import { LANGUAGES, type Language } from "./i18n/strings.ts";
 import type { InferRequestType, InferResponseType } from "hono/client";
@@ -143,9 +143,9 @@ export const guessLanguage = (preferred: readonly string[]): Language =>
  * that is not JSON comes back as `unreadable-answer` (see `SettingsResult`) rather than as either a
  * rejection or a lie about where the server is.
  */
-const ask = (send: () => Promise<Response>): Promise<SettingsResult> =>
+const ask = (send: () => Promise<AnswerOf<ReadRoute | SaveRoute>>): Promise<SettingsResult> =>
   askApi(send, {
-    refused: (body: { reason?: SettingsRefusal; warnings?: SettingsWarning[] }): SettingsResult => ({
+    refused: (body: { reason?: SettingsRefusal; error?: unknown; warnings?: SettingsWarning[] }): SettingsResult => ({
       kind: "refused",
       reason: body.reason,
       warnings: body.warnings ?? [],

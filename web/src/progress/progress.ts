@@ -7,7 +7,7 @@
  * redeclared here: `web` reaches the domain through the typed client alone (CLAUDE.md).
  */
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { askApi, askFor, type AnswerReaders } from "../body.ts";
+import { askApi, askFor, type AnswerOf, type AnswerReaders } from "../body.ts";
 import type { ApiClient } from "../changes.ts";
 
 type ProgressRoutes = ApiClient["api"]["progress"];
@@ -81,7 +81,7 @@ const noView = (body: NoViewed): NoViewProgress => ({
 });
 
 /** Every Progress answer read the same way: its refusal's `reason`, and served Progress. */
-const progress: AnswerReaders<ProgressResult, { reason?: ProgressRefusal }, ServedProgress, NoViewed> = {
+const progress: AnswerReaders<ProgressResult, { reason?: ProgressRefusal; error?: unknown }, ServedProgress, NoViewed> = {
   refused: (body) => ({ kind: "refused", reason: body.reason }),
   served: (body) =>
     // the screen loops over the Programs, and an answer without them is not Progress (#382)
@@ -102,7 +102,7 @@ const progress: AnswerReaders<ProgressResult, { reason?: ProgressRefusal }, Serv
   noView,
 };
 
-const ask = (send: () => Promise<Response>): Promise<ProgressResult> => askApi(send, progress);
+const ask = (send: () => Promise<AnswerOf<ReadRoute | PinRoute>>): Promise<ProgressResult> => askApi(send, progress);
 
 /**
  * Progress for the student's chosen Programs, recomputed by the server now — or, given `whatIf`,
@@ -110,10 +110,9 @@ const ask = (send: () => Promise<Response>): Promise<ProgressResult> => askApi(s
  * `version` is still the file's and so what adopting the what-if is based on.
  */
 export function fetchProgress(client: ApiClient, whatIf?: ProgramChoice[]): Promise<ProgressResult> {
-  if (whatIf === undefined) return ask(() => client.api.progress.$get());
-  // the route reads `whatIf` itself (`server/src/api.ts`, `whatIfOf`), so the contract types no query
-  const request = { query: { whatIf: JSON.stringify(whatIf) } } as unknown as InferRequestType<ReadRoute>;
-  return ask(() => client.api.progress.$get(request));
+  return ask(() =>
+    client.api.progress.$get({ query: whatIf === undefined ? {} : { whatIf: JSON.stringify(whatIf) } }),
+  );
 }
 
 /** A Course and the Requirement of one Requirements File it is pinned to. */
@@ -199,9 +198,9 @@ export type ProgramsChoice =
  * A save whose answer is not Progress: saved, or why not. Progress is read again after it, so the
  * served body is read for being readable and nothing else.
  */
-const saved = (send: () => Promise<Response>): Promise<ProgramsChoice> =>
+const saved = (send: () => Promise<AnswerOf<ProgramsRoute | CohortRoute>>): Promise<ProgramsChoice> =>
   askApi(send, {
-    refused: (body: { reason?: ProgressRefusal }): ProgramsChoice => ({ kind: "refused", reason: body.reason }),
+    refused: (body: { reason?: ProgressRefusal; error?: unknown }): ProgramsChoice => ({ kind: "refused", reason: body.reason }),
     served: (): ProgramsChoice => ({ kind: "saved" }),
     noView,
   });

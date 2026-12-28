@@ -8,7 +8,7 @@
  * "Architecture").
  */
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { askApi, type AnswerReaders } from "../body.ts";
+import { askApi, type AnswerOf, type AnswerReaders } from "../body.ts";
 import type { ApiClient } from "./offerings.ts";
 import type { Semester } from "./catalog.ts";
 
@@ -155,15 +155,19 @@ export type TimetableQuery = {
 };
 
 /**
- * The routes read their parameters with `c.req.param()` rather than through a validator,
- * so the contract types the path and not the body. The body is still what the route parses,
- * so it is sent; typing it in server/src/api.ts would remove these casts, exactly as
- * `offerings.ts` says of its query.
+ * The Semester, as every Timetable route's path names it. An edit's route reads its body with
+ * `bodyAs` rather than through a validator, so the contract types the path and not the body, and
+ * each edit casts its request.
  */
-export const asRead = (query: TimetableQuery): InferRequestType<ReadRoute> =>
-  ({
-    param: { year: String(query.academicYear), semester: query.semester },
-  }) as InferRequestType<ReadRoute>;
+export const asRead = (query: TimetableQuery) => ({
+  param: { year: String(query.academicYear), semester: query.semester },
+});
+
+/** The Variant a read is about, as the query the routes declare: nothing at all for the primary. */
+export const variantAsked = (query: TimetableQuery): NonNullable<InferRequestType<ReadRoute>["query"]> =>
+  query.variant === undefined
+    ? {}
+    : { variant: query.variant, ...(query.position === undefined ? {} : { position: String(query.position) }) };
 
 /** The position an edit names beside its Variant, spread into its body: nothing when it has none. */
 export const positionOf = (query: TimetableQuery): { position?: number } =>
@@ -180,7 +184,7 @@ export const variantOf = (query: TimetableQuery): { variant?: string; position?:
  */
 export const timetable: AnswerReaders<
   TimetableResult,
-  { reason?: unknown; warnings?: StateWarning[]; reapply?: unknown },
+  { reason?: unknown; error?: unknown; warnings?: StateWarning[]; reapply?: unknown },
   ServedTimetable,
   NoViewed
 > = {
@@ -231,25 +235,14 @@ export const timetable: AnswerReaders<
  * the server not being there, and a body that is not JSON comes back as `unreadable-answer`
  * rather than as either a rejection or a lie about where the server is.
  */
-export const ask = (send: () => Promise<Response>): Promise<TimetableResult> => askApi(send, timetable);
+export const ask = (send: () => Promise<AnswerOf<ReadRoute | PickRoute>>): Promise<TimetableResult> => askApi(send, timetable);
 
 /** What the student has picked in this Semester, and the Clashes among those Picks. */
 export async function fetchTimetable(
   client: ApiClient,
   query: TimetableQuery,
 ): Promise<TimetableResult> {
-  const request = {
-    ...asRead(query),
-    ...(query.variant === undefined
-      ? {}
-      : {
-          query: {
-            variant: query.variant,
-            ...(query.position === undefined ? {} : { position: String(query.position) }),
-          },
-        }),
-  } as InferRequestType<ReadRoute>;
-  return ask(() => client.api.timetable[":year"][":semester"].$get(request));
+  return ask(() => client.api.timetable[":year"][":semester"].$get({ ...asRead(query), query: variantAsked(query) }));
 }
 
 /**

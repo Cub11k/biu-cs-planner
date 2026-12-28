@@ -1,4 +1,4 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { EditHistory, Workspace } from "@biu-cs-planner/app";
 import { z } from "zod";
@@ -98,6 +98,23 @@ export async function bodyAs<T>(
 
   return { ok: true, value: parsed.data };
 }
+
+/**
+ * Declares a route's optional queries in `ApiType` by name (#339), so the client sends them uncast and
+ * the route reads the same names off `c.req.valid("query")`. Each is still text that nobody has
+ * checked: checking it stays the route's.
+ */
+export const queries =
+  <Name extends string>(..._names: Name[]): MiddlewareHandler<
+    object,
+    string,
+    { in: { query: { [N in Name]?: string | undefined } }; out: { query: { [N in Name]?: string | undefined } } }
+  > =>
+  async (c, next) => {
+    c.req.addValidatedData("query", c.req.query());
+    await next();
+    return undefined;
+  };
 
 /**
  * A use case's result with its refused arm taken off, and the `no-view` of an edit whose view

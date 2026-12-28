@@ -4,11 +4,11 @@
  * is `core`'s (`checkExams`, through `readExams` in `app`); this only reads its answer, and works out
  * where the Exam Timeline puts it.
  */
-import type { InferRequestType, InferResponseType } from "hono/client";
+import type { InferResponseType } from "hono/client";
 import { askFor } from "../body.ts";
 import type { ApiClient } from "./offerings.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
-import { asRead, type TimetableQuery } from "./picks.ts";
+import { asRead, variantAsked, type TimetableQuery } from "./picks.ts";
 
 type ExamsRoute = ApiClient["api"]["timetable"][":year"][":semester"]["exams"]["$get"];
 type ServedExams = Extract<InferResponseType<ExamsRoute>, { exams: unknown }>;
@@ -48,19 +48,8 @@ export type ExamsState =
  * nothing about the student's Exams (#184's ruling).
  */
 export function fetchExams(client: ApiClient, query: TimetableQuery): Promise<ExamPeriod | undefined> {
-  const request = {
-    ...asRead(query),
-    ...(query.variant === undefined
-      ? {}
-      : {
-          query: {
-            variant: query.variant,
-            ...(query.position === undefined ? {} : { position: String(query.position) }),
-          },
-        }),
-  } as InferRequestType<ExamsRoute>;
   return askFor(
-    () => client.api.timetable[":year"][":semester"].exams.$get(request),
+    () => client.api.timetable[":year"][":semester"].exams.$get({ ...asRead(query), query: variantAsked(query) }),
     (body: ServedExams): ExamPeriod | undefined =>
       // the screen loops over the lists, so an answer without them is not an exam period (#275)
       Array.isArray(body.exams?.sittings) && Array.isArray(body.exams.warnings) && Array.isArray(body.coursesWithoutExams)

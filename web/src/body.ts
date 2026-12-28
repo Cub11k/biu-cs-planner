@@ -76,7 +76,7 @@ export type AnswerBody<T> = { readable: true; body: T } | { readable: false };
  *
  * It takes the read as a thunk rather than the answer, so it never sees a client or a status.
  * Its one production caller is `askApi` below, which reads every body as `unknown` and hands it
- * to the callback that claims its shape.
+ * to the reader's callback as the type the contract gives it.
  */
 export async function readBody<T>(read: () => Promise<T>): Promise<AnswerBody<T>> {
   let body: T;
@@ -116,10 +116,11 @@ export const UNAUTHORIZED = 401;
 export type Transport = { kind: "unauthorized" } | { kind: "unreadable-answer" } | { kind: "unreachable" };
 
 /**
- * What a reader makes of a body: a refusal in its area's own shape, a served body, and — for an
+ * What a reader makes of a body: a refusal in its area's own shape (with the `error` a route names a
+ * bad request by, which no reader but the imports' says), a served body, and — for an
  * area whose edits can answer it — the 200 of an edit that landed with no view (#395, #414).
  */
-export type AnswerReaders<R, Refused, Served, NoViewed = never> = {
+export type AnswerReaders<R, Refused, Served, NoViewed> = {
   /** A refusal's body, and its status for the two readers that tell one 409 from another. */
   refused: (body: Refused, status: number) => R;
   /** A served body, normalised; `undefined` when it lacks a field the render needs (#275). */
@@ -127,6 +128,17 @@ export type AnswerReaders<R, Refused, Served, NoViewed = never> = {
   /** A 200 marked `noView`: the save landed at its `version`, and the page reads again. */
   noView?: ((body: NoViewed) => R) | undefined;
 };
+
+/** As much of an answer as this module reads: a `Response`, or the client's typed one. */
+type Answered = { ok: boolean; status: number; json(): Promise<unknown> };
+
+/** What a route, or any of several, answers with: what a `send` shared by them promises. */
+export type AnswerOf<Route extends (...args: never[]) => Promise<Answered>> = Awaited<ReturnType<Route>>;
+
+type BodyOf<A extends Answered> = Awaited<ReturnType<A["json"]>>;
+type RefusedBody<A extends Answered> = BodyOf<Extract<A, { ok: false }>>;
+type NoViewBody<A extends Answered> = Extract<BodyOf<Exclude<A, { ok: false }>>, { noView: true }>;
+type ServedBody<A extends Answered> = Exclude<BodyOf<Exclude<A, { ok: false }>>, { noView: true }>;
 
 /**
  * Sends one request and reads its answer, owning the three outcomes every reader shares (#382).
@@ -138,14 +150,15 @@ export type AnswerReaders<R, Refused, Served, NoViewed = never> = {
  * The status is widened to `number` deliberately: the launch token guard answers before the route
  * does, so 401 is not among the answers the contract knows about (`UNAUTHORIZED`).
  *
- * The bodies are cast to the callbacks' types and nothing more: `readBody` promises an object and
- * no shape, and each `served` checks the one field it loops over.
+ * The bodies' types are the contract's, read off what `send` answers with, so a callback that claims
+ * a field no route sends does not compile (#339). They are cast to and nothing more: `readBody`
+ * promises an object and no shape, and each `served` checks the one field it loops over.
  */
-export async function askApi<R, Refused, Served, NoViewed = never>(
-  send: () => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,
-  readers: AnswerReaders<R, Refused, Served, NoViewed>,
+export async function askApi<R, A extends Answered>(
+  send: () => Promise<A>,
+  readers: AnswerReaders<R, RefusedBody<A>, ServedBody<A>, NoViewBody<A>>,
 ): Promise<R | Transport> {
-  let answer: Awaited<ReturnType<typeof send>>;
+  let answer: A;
   try {
     answer = await send();
   } catch {
@@ -155,11 +168,11 @@ export async function askApi<R, Refused, Served, NoViewed = never>(
   if (status === UNAUTHORIZED) return { kind: "unauthorized" };
   const read = await readBody(() => answer.json());
   if (!read.readable) return { kind: "unreadable-answer" };
-  if (!answer.ok) return readers.refused(read.body as Refused, status);
+  if (!answer.ok) return readers.refused(read.body as RefusedBody<A>, status);
   if (readers.noView !== undefined && (read.body as { noView?: unknown }).noView === true) {
-    return readers.noView(read.body as NoViewed);
+    return readers.noView(read.body as NoViewBody<A>);
   }
-  return readers.served(read.body as Served) ?? { kind: "unreadable-answer" };
+  return readers.served(read.body as ServedBody<A>) ?? { kind: "unreadable-answer" };
 }
 
 /**
@@ -167,13 +180,13 @@ export async function askApi<R, Refused, Served, NoViewed = never>(
  * never acts through: the value `served` makes of the body, or `undefined` for a refusal, the
  * guard, no server, a body that could not be read, or one `served` could not use.
  */
-export async function askFor<T, Served>(
-  send: () => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>,
-  served: (body: Served) => T | undefined,
+export async function askFor<T, A extends Answered>(
+  send: () => Promise<A>,
+  served: (body: ServedBody<A>) => T | undefined,
 ): Promise<T | undefined> {
-  const answer = await askApi<{ kind: "had"; value: T } | undefined, unknown, Served>(send, {
+  const answer = await askApi(send, {
     refused: () => undefined,
-    served: (body) => {
+    served: (body): { kind: "had"; value: T } | undefined => {
       const value = served(body);
       return value === undefined ? undefined : { kind: "had", value };
     },

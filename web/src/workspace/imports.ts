@@ -9,7 +9,6 @@ import type { InferRequestType, InferResponseType } from "hono/client";
 import { askApi, type Transport } from "../body.ts";
 import type { ApiClient } from "../changes.ts";
 
-type CatalogsRoute = ApiClient["api"]["catalogs"]["$get"];
 type CatalogImportRoute = ApiClient["api"]["catalog"][":year"]["import"]["$post"];
 type CatalogPreviewRoute = ApiClient["api"]["catalog"][":year"]["preview"]["$post"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
@@ -93,11 +92,11 @@ export type Held<T> = { kind: "served"; held: T[] } | { kind: "refused" } | Tran
 
 /** The Academic Years the Workspace holds a Catalog for. */
 export function fetchCatalogs(client: ApiClient): Promise<Held<number>> {
-  return askApi<Held<number>, unknown, Extract<InferResponseType<CatalogsRoute>, { catalogs: unknown }>>(
+  return askApi(
     () => client.api.catalogs.$get(),
     {
-      refused: () => ({ kind: "refused" }),
-      served: ({ catalogs }) =>
+      refused: (): Held<number> => ({ kind: "refused" }),
+      served: ({ catalogs }): Held<number> | undefined =>
         Array.isArray(catalogs) ? { kind: "served", held: catalogs.map((catalog) => catalog.academicYear) } : undefined,
     },
   );
@@ -105,9 +104,9 @@ export function fetchCatalogs(client: ApiClient): Promise<Held<number>> {
 
 /** Every file in `requirements/`. */
 export function fetchRequirements(client: ApiClient): Promise<Held<ListedRequirements>> {
-  return askApi<Held<ListedRequirements>, unknown, { files: ListedRequirements[] }>(() => client.api.requirements.$get(), {
-    refused: () => ({ kind: "refused" }),
-    served: ({ files }) => (Array.isArray(files) ? { kind: "served", held: files } : undefined),
+  return askApi(() => client.api.requirements.$get(), {
+    refused: (): Held<ListedRequirements> => ({ kind: "refused" }),
+    served: ({ files }): Held<ListedRequirements> | undefined => (Array.isArray(files) ? { kind: "served", held: files } : undefined),
   });
 }
 
@@ -131,16 +130,16 @@ function sendCrawls<Kind extends string>(
   crawls: unknown[],
 ): Promise<CatalogAnswered<Kind>> {
   const request = { param: { year: String(academicYear) }, json: crawls } as InferRequestType<CatalogImportRoute>;
-  return askApi<CatalogAnswered<Kind>, Refused<CatalogImportRefusal, StoredCatalogWarning>, ServedCatalog>(
+  return askApi(
     () => post(request),
     {
-      refused: ({ reason, error, crawl, warnings }) => ({
+      refused: ({ reason, error, crawl, warnings }: Refused<CatalogImportRefusal, StoredCatalogWarning>): CatalogAnswered<Kind> => ({
         kind: "refused",
         reason: reason ?? error,
         ...(crawl === undefined ? {} : { crawl }),
         warnings: warnings ?? [],
       }),
-      served: ({ summary, warnings, changes }) => {
+      served: ({ summary, warnings, changes }): CatalogAnswered<Kind> | undefined => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
         if (changes !== undefined && !Array.isArray(changes)) return undefined;
         return warnings.some((warning) => warning.kind === "academic-year-mismatch")
@@ -155,11 +154,15 @@ function sendCrawls<Kind extends string>(
 export function importRequirements(client: ApiClient, name: string, file: unknown): Promise<RequirementsImport> {
   // the server takes one `.json` off, so a name that itself ends in `.json` is stored as it is
   const request = { json: { name: `${name}.json`, file } } as InferRequestType<RequirementsImportRoute>;
-  return askApi<RequirementsImport, Refused<RequirementsImportRefusal, RequirementsImportWarning>, ServedRequirements>(
+  return askApi(
     () => client.api.requirements.import.$post(request),
     {
-      refused: ({ reason, error, warnings }) => ({ kind: "refused", reason: reason ?? error, warnings: warnings ?? [] }),
-      served: ({ listed, replaced }) =>
+      refused: ({ reason, error, warnings }: Refused<RequirementsImportRefusal, RequirementsImportWarning>): RequirementsImport => ({
+        kind: "refused",
+        reason: reason ?? error,
+        warnings: warnings ?? [],
+      }),
+      served: ({ listed, replaced }): RequirementsImport | undefined =>
         listed?.program !== undefined && Array.isArray(listed.warnings)
           ? { kind: "imported", program: listed.program, replaced, warnings: listed.warnings }
           : undefined,

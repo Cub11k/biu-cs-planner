@@ -86,11 +86,11 @@ export function workspaceChangePoll(
     if (asking) return; // a slow answer must not queue a second ask behind it
     asking = true;
     try {
-      const answer = await askApi<Count, unknown, { changeCount: unknown }>(
+      const answer = await askApi(
         () => client.api.workspace.changes.$get(),
         {
-          refused: () => ({ kind: "refused" }),
-          served: (body) =>
+          refused: (): Count => ({ kind: "refused" }),
+          served: (body): Count | undefined =>
             typeof body.changeCount === "number" ? { kind: "counted", changeCount: body.changeCount } : undefined,
         },
       );

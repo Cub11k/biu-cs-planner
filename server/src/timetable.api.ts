@@ -32,6 +32,7 @@ import {
   yearSchema,
   type RouteDependencies,
   type Served,
+  queries,
 } from "./api.shared.ts";
 
 /**
@@ -218,13 +219,13 @@ function timetableRef(
  * primary (`app/src/picks.ts`, `variantShownIn`).
  */
 function variantQuery(
-  c: Context,
+  query: { variant?: string | undefined; position?: string | undefined },
 ):
   | { ok: true; variant: string | undefined; position: number | undefined }
   | { ok: false; error: "bad-variant" } {
-  const variant = variantSchema.safeParse(c.req.query("variant"));
+  const variant = variantSchema.safeParse(query.variant);
   // `?position=` beside it, for the second of two Variants sharing a name (#322)
-  const asked = c.req.query("position");
+  const asked = query.position;
   // an empty `?position=` is not position 0: `Number("")` is 0, so it is refused as text that
   // is no number would be
   const position = positionSchema.safeParse(
@@ -265,10 +266,10 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * is about the primary one (#281); every Variant of the Timetable comes back as `variants`,
      * for the tabs.
      */
-    .get("/api/timetable/:year/:semester", async (c) => {
+    .get("/api/timetable/:year/:semester", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const variant = variantQuery(c);
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readTimetable(workspace, {
@@ -313,11 +314,11 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * (#149), and rides inside the 200 as `catalogRefused`, apart from `catalogWarnings`; it is
      * `null` whenever the Catalog was read or looked for.
      */
-    .get("/api/timetable/:year/:semester/exams", async (c) => {
+    .get("/api/timetable/:year/:semester/exams", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
       // the same `?variant=` the week takes, so the Exam Timeline can follow the tab the week shows
-      const variant = variantQuery(c);
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readExams(workspace, {
@@ -541,10 +542,10 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * Variant another writer deleted moved the file, and the mark is refused `state-file-changed`
      * first. What reaches this names a Variant the file never had.
      */
-    .get("/api/timetable/:year/:semester/registration", async (c) => {
+    .get("/api/timetable/:year/:semester/registration", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const variant = variantQuery(c);
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readRegistration(workspace, {
