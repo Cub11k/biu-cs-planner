@@ -84,10 +84,10 @@
   --dark-rule-soft: #212b36;
   --dark-hint: #141d26;
 
-  --dark-lesson-lecture: #7fa8d8;
-  --dark-lesson-tirgul: #46b3a2;
-  --dark-lesson-lab: #d3a45c;
-  --dark-lesson-other: #a093e0;
+  --dark-lesson-lecture: #92b7db;
+  --dark-lesson-tirgul: #6db8a1;
+  --dark-lesson-lab: #c6a36f;
+  --dark-lesson-other: #b29cd3;
 
   --dark-red-pen: #f2857c;
 
@@ -108,12 +108,12 @@
 
   --dark-not-saved: #f4a77a;
 
-  --dark-status-planned: #9fb1c6;
-  --dark-status-registered: #7fb0ea;
-  --dark-status-passed: #5fc47e;
-  --dark-status-failed: #f0a06a;
-  --dark-status-exempt: #b9a2ea;
-  --dark-status-credited: #4fc0c0;
+  --dark-status-planned: #a1b0c1;
+  --dark-status-registered: #84acd6;
+  --dark-status-passed: #81ba88;
+  --dark-status-failed: #dd9b79;
+  --dark-status-exempt: #bba3d9;
+  --dark-status-credited: #71b3b7;
 
   /**
    * No choice made: the browser is told both schemes are available, so the operating
