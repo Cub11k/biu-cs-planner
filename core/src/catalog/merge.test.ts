@@ -145,6 +145,12 @@ it("warns once of each query the stored Catalog has from a later crawl, naming b
   expect(merged.catalog.sources).toEqual([...into.sources, ...part.sources]);
 });
 
+it("goes by the dates that can be read, whatever is listed before them (#544)", () => {
+  const into = crawled({ query: "cs", crawledAt: "last week" }, { query: "cs", crawledAt: FEBRUARY });
+  const part = crawled({ query: "cs", crawledAt: "last year" }, { query: "cs", crawledAt: JANUARY });
+  expect(mergeCatalog(part, { into }).warnings).toEqual([{ kind: "source-older", query: "cs", crawledAt: JANUARY, stored: FEBRUARY }]);
+});
+
 it("compares when two crawls were made and not how that is written (#544)", () => {
   const into = crawled({ query: "cs", crawledAt: "2027-01-01T01:00:00+02:00" });
   expect(mergeCatalog(crawled({ query: "cs", crawledAt: JANUARY }), { into }).warnings).toEqual([]);

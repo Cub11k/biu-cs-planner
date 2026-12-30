@@ -532,10 +532,12 @@ it.each(["en", "he"] as const)("never breaks a course number or an Academic Year
   expect(brokenAcross(host!, host!, { from: 320, to: 390 })).toEqual([]);
 });
 
-it.each(["en", "he"] as const)("cuts no letter of a Course name across its line, in six Picks side by side on a wide screen, in %s (#546)", async (language) => {
-  fake.variants[1]!.picks = [1, 2, 3, 4, 5, 6].map((number) => ({ ...pickOf(LOGIC), groupNumber: `0${number}` }));
+it.each(
+  (["en", "he"] as const).flatMap((language) => [5, 6].map((abreast) => ({ language, abreast }))),
+)("cuts no letter of a Course name across its line, in $abreast Picks side by side on a wide screen, in $language (#546)", async ({ language, abreast }) => {
+  fake.variants[1]!.picks = Array.from({ length: abreast }, (_, index) => ({ ...pickOf(LOGIC), groupNumber: `0${index + 1}` }));
   await mount({ language, width: 1040 });
-  await vi.waitFor(() => expect(pane("week").querySelectorAll(".day-column .tile")).toHaveLength(6));
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".day-column .tile")).toHaveLength(abreast));
   for (const name of pane("week").querySelectorAll<HTMLElement>(".day-column .tile-name")) {
     expect(cutAcross(name)).toBeLessThan(0.5);
     expect(getComputedStyle(name).clipPath).toBe("none");
