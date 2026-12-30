@@ -8,9 +8,7 @@
  * the Tailwind cascade, and the Unicode bidirectional algorithm (issue #45).
  *
  * Every assertion here states what should be true of the design rather than what the page
- * currently does. Nobody has opened this screen yet and the dark Lesson Type hues are
- * known to read as too neon, so a test that recorded today's output would enshrine that
- * instead of catching it. These go red when the layout is wrong, which is the point.
+ * currently does. These go red when the layout is wrong, which is the point.
  *
  * Fixture data is invented: 89-110 is a real BIU course number, the name and the times
  * are not, and no crawled data is committed to this repo.
@@ -351,8 +349,7 @@ describe.each(LANGUAGES)("the week in %s", (language) => {
     const darkInk = luminance(getComputedStyle(one(dark, ".tile-name")).color);
 
     // and in the dark the two have swapped, which is the whole claim: the tokens were
-    // redefined, not filtered. Which hues they were redefined to is deliberately not
-    // asserted -- docs/design.md still defers refining them.
+    // redefined, not filtered. How the hues read is `hues.browser.test.tsx`'s
     expect(darkPaper).toBeLessThan(darkInk);
     expect(darkPaper).toBeLessThan(lightPaper);
 

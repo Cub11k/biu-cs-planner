@@ -8,8 +8,7 @@
  *
  * The hues are the ones the prototype settled on: a light desk with paper on it, and in
  * the dark a dark desk with a raised surface, each Lesson Type lifted until it reads on
- * it. Refining the dark Lesson Type hues, which read as too neon, is deferred by
- * docs/design.md and is deliberately not attempted here.
+ * it, and less saturated than a Clash, a Warning or what can be pressed (#569).
  */
 :root {
   --desk: #eef1f4;
