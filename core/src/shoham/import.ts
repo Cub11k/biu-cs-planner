@@ -85,6 +85,8 @@ export type Warning =
   | { kind: "lid-not-unique"; lid: string }
   | { kind: "exam-unreadable"; courseNumber: string }
   | { kind: "academic-year-mismatch"; catalog: number; part: number }
+  /** What is being imported has a query as crawled at `crawledAt`, and the stored Catalog as crawled later. */
+  | { kind: "source-older"; query: string; crawledAt: string; stored: string }
   | { kind: "provenance-missing" };
 
 /**

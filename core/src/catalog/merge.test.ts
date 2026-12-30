@@ -126,3 +126,42 @@ it("hands a stored Catalog that says it is another year's back as it was", () =>
   expect(merged.changes).toEqual([]);
   expect(merged.warnings).toEqual([{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }]);
 });
+
+/** A Catalog of no Offerings, made of these crawls. */
+const crawled = (...sources: Catalog["sources"]): Catalog => ({ ...catalog("none"), sources });
+const [DECEMBER, JANUARY, FEBRUARY] = ["2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z"];
+
+it("warns once of each query the stored Catalog has from a later crawl, naming both dates, and stores what it did (#544)", () => {
+  // the newest crawl of a query counts, wherever it stands in the list
+  const into = { ...catalog("none", offering("89-100")), sources: [{ query: "cs", crawledAt: JANUARY }, { query: "cs", crawledAt: FEBRUARY }, { query: "cs", crawledAt: DECEMBER }, { query: "maths", crawledAt: JANUARY }] };
+  const part = { ...catalog("none", offering("89-100", ["fall"], { groups: [group("02")] })), sources: [{ query: "cs", crawledAt: JANUARY }, { query: "cs", crawledAt: DECEMBER }, { query: "maths", crawledAt: DECEMBER }, { query: "physics", crawledAt: DECEMBER }] };
+  const merged = mergeCatalog(part, { into });
+  expect(merged.warnings).toEqual([
+    { kind: "source-older", query: "cs", crawledAt: JANUARY, stored: FEBRUARY },
+    { kind: "source-older", query: "maths", crawledAt: DECEMBER, stored: JANUARY },
+    { kind: "group-superseded", courseNumber: "89-100", semesters: ["fall"], group: "01", lessonType: "הרצאה" },
+  ]);
+  expect(merged.catalog.offerings).toEqual(part.offerings);
+  expect(merged.catalog.sources).toEqual([...into.sources, ...part.sources]);
+});
+
+it("compares when two crawls were made and not how that is written (#544)", () => {
+  const into = crawled({ query: "cs", crawledAt: "2027-01-01T01:00:00+02:00" });
+  expect(mergeCatalog(crawled({ query: "cs", crawledAt: JANUARY }), { into }).warnings).toEqual([]);
+});
+
+it("warns of no source that is newer, of the same date or not known, on either side (#544)", () => {
+  const stored = crawled({ query: "cs", crawledAt: JANUARY });
+  const pairs: [Catalog["sources"], Catalog | undefined][] = [
+    [[{ query: "cs", crawledAt: FEBRUARY }], stored],
+    [[{ query: "cs", crawledAt: JANUARY }], stored],
+    // brought up to date, and still naming the crawl it was first made of
+    [[{ query: "cs", crawledAt: DECEMBER }, { query: "cs", crawledAt: JANUARY }], stored],
+    [[{ query: "maths", crawledAt: DECEMBER }], stored],
+    [[{ crawledAt: DECEMBER }], crawled({ crawledAt: JANUARY })],
+    [[{ query: "cs" }, { query: "cs", crawledAt: "last week" }], stored],
+    [[{ query: "cs", crawledAt: DECEMBER }], crawled({ query: "cs" }, { query: "cs", crawledAt: "last week" })],
+    [[{ query: "cs", crawledAt: DECEMBER }], undefined],
+  ];
+  for (const [sources, into] of pairs) expect(mergeCatalog(crawled(...sources), into && { into }).warnings).toEqual([]);
+});

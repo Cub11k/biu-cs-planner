@@ -216,6 +216,15 @@ it("merges a published Catalog into the one stored for its year, as its preview 
   });
 });
 
+it("warns of a published Catalog older than the stored one before it is confirmed, and imports it all the same (#544)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const [source] = PUBLISHED.sources;
+  await importCatalog(workspace, { ...PUBLISHED, sources: [{ ...source, crawledAt: "2027-02-01T00:00:00.000Z" }] });
+  const older = { kind: "source-older", query: "2027-maths", crawledAt: "2027-01-01T00:00:00.000Z", stored: "2027-02-01T00:00:00.000Z" };
+  expect(await previewCatalog(workspace, PUBLISHED)).toMatchObject({ warnings: [older] });
+  expect(await importCatalog(workspace, PUBLISHED)).toMatchObject({ stored: true, warnings: [older] });
+});
+
 it("refuses a published Catalog, and its preview, where a Raw Crawl would be refused, and writes nothing", async () => {
   const unreadable = memoryWorkspace({ created: true });
   unreadable.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });

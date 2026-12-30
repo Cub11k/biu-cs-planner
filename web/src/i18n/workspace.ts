@@ -176,6 +176,8 @@ export const workspaceEnglish = {
   importWarnLidNotUnique: "Two rows of the crawl share the Shoham id {lid}.",
   importWarnExamUnreadable: "{course}: an exam could not be read.",
   importWarnYearMismatch: "The file stored for {part} says it is the catalog for {catalog}, so it was left as it is.",
+  importWarnSourceOlder:
+    "{query}: what is being imported was crawled on {date}, and what is stored on {stored}. Where both have a course, the import replaces the newer data with the older.",
   importWarnProvenanceMissing: "The crawl does not say when or where it was made.",
 
   requirementsWarnFileUnreadable: "It has no readable version and program.",
@@ -410,6 +412,8 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   importWarnLidNotUnique: "לשתי שורות בזחילה יש אותו מזהה שוהם, {lid}.",
   importWarnExamUnreadable: "{course}: לא ניתן היה לקרוא בחינה.",
   importWarnYearMismatch: "הקובץ השמור לשנת {part} מציין שהוא הקטלוג לשנת {catalog}, ולכן הוא נשאר כפי שהוא.",
+  importWarnSourceOlder:
+    "{query}: מה שמיובא נזחל ב-{date}, ומה ששמור נזחל ב-{stored}. בקורס שנמצא בשניהם, הייבוא מחליף את הנתונים החדשים בישנים יותר.",
   importWarnProvenanceMissing: "הזחילה אינה מציינת מתי והיכן נוצרה.",
 
   requirementsWarnFileUnreadable: "אין בו גרסה ותוכנית לימודים שאפשר לקרוא.",
