@@ -24,6 +24,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import "./index.css";
 import { App } from "./App.tsx";
+import { Settings, type SettingsProps } from "./workspace/Settings.tsx";
 import { t, type Language } from "./i18n/strings.ts";
 import type { Offering } from "./timetable/catalog.ts";
 import { openCourse } from "./timetable/driving.ts";
@@ -1014,6 +1015,53 @@ it("sends two numbers confirmed during one save one after the other (#542)", asy
   await vi.waitFor(() => expect([examSpacingDays, creditLoadLimit]).toEqual([8, 30]));
   expect(changesSent()).toMatchObject([{ basedOn: "v1" }, { basedOn: "v2" }, { basedOn: "v3" }]);
   await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["8", "30"]));
+});
+
+it("keeps what is typed in either field as a save is answered, and sends it once confirmed (#542)", async () => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  const mounted = host;
+  // busy from the send on, as `useSettings` is
+  const onChange = vi.fn(() => draw(3, undefined));
+  /** The settings, with a line beside them that moves with the answer. */
+  const draw = (examSpacingDays: number, choose: SettingsProps["onChange"]): void =>
+    root!.render(
+      <>
+        <p>{examSpacingDays}</p>
+        <Settings language="en" held={{ examSpacingDays, creditLoadLimit: 24 }} onChange={choose} notSaved={false} />
+      </>,
+    );
+  draw(3, onChange);
+  const [spacing, limit] = await vi.waitFor(() => {
+    const found = [...mounted.querySelectorAll<HTMLInputElement>("[data-setting]")];
+    if (found.length < 2) throw new Error("not drawn yet");
+    return found as [HTMLInputElement, HTMLInputElement];
+  });
+  await userEvent.fill(spacing, "7");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith({ examSpacingDays: 7 }));
+  expect(spacing.value).toBe("7");
+
+  // typed once the answer is drawn and before React has run its effects, which is when an observer hears of it
+  const typed = new Promise<void>((done) => {
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      for (const [field, text] of [[spacing, "8"], [limit, "30"]] as const) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      done();
+    }).observe(mounted.querySelector("p")!, { characterData: true, subtree: true });
+  });
+  draw(7, onChange);
+  await typed;
+  await new Promise((resolve) => setTimeout(resolve));
+  await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["8", "30"]));
+
+  // which leaves the other field
+  limit.focus();
+  await vi.waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ examSpacingDays: 8 }));
 });
 
 it("gives up a number that waited for a save that failed, so that what is said of it stays (#542)", async () => {

@@ -32,7 +32,7 @@ export type SettingsProps = {
  */
 export function Settings({ language, held, onChange, notSaved }: SettingsProps): React.JSX.Element {
   const headingId = useId();
-  const [typed, setTyped] = useState<{ [K in keyof NumberSettings]?: Typed }>({});
+  const [typed, setTyped] = useState<{ [K in keyof NumberSettings]?: Typed | undefined }>({});
   /** A number was due while a change was in flight, whose answer it waits for. */
   const waited = useRef(false);
 
@@ -50,19 +50,23 @@ export function Settings({ language, held, onChange, notSaved }: SettingsProps):
     // sending one after a save that failed would take down the sentence about it
     const givenUp = waited.current && notSaved;
     waited.current = false;
-    const next = { ...typed };
+    const next: typeof typed = {};
     let change: SettingsChange | undefined;
     for (const { setting } of due) {
       const { text, is } = typed[setting]!;
       const count = countOf(text)!;
       // answered, whatever the answer: the field shows what the file holds again
-      if (is === "sent" || givenUp || count === held[setting]) delete next[setting];
+      if (is === "sent" || givenUp || count === held[setting]) next[setting] = undefined;
       else if (change === undefined) {
         next[setting] = { text, is: "sent" };
         change = { [setting]: count };
       }
     }
-    setTyped(next);
+    // only over what this render saw: a student may have typed since, before this effect ran
+    setTyped((now) => ({
+      ...now,
+      ...Object.fromEntries(Object.entries(next).filter(([setting]) => now[setting as keyof NumberSettings] === typed[setting as keyof NumberSettings])),
+    }));
     if (change !== undefined) onChange(change);
   });
 

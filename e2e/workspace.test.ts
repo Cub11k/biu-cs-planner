@@ -79,6 +79,8 @@ it("changes the Warnings of the Exams and of the Plan with the two settings that
       await open(page, "Progress");
       await progress(page).setCohort("2026-27", "Semester A");
       await progress(page).chooseProgram(`Invented Program (${REQUIREMENTS_NAME})`);
+      // the layout is the saved Program's, and leaving before that is saved finds none
+      await see(progress(page).requirement("Still to choose", "Invented core")).toBeVisible();
       await open(page, "Plan");
       await plan(page).fromSuggestedLayout();
       await see(plan(page).card("Invented Workshop")).toBeVisible();
