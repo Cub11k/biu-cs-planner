@@ -1,6 +1,7 @@
 import { canonicalSemesters, groupKey, offeringChanges, offeringKey, semesterSpelling } from "../shoham/changes.ts";
 import { creditsOf, summarise, type Imported, type Warning } from "../shoham/import.ts";
-import { CURRENT_CATALOG_SCHEMA_VERSION, type Catalog, type Group, type Offering, type Provenance } from "./schema.ts";
+import { olderSources } from "./older.ts";
+import { CURRENT_CATALOG_SCHEMA_VERSION, type Catalog, type Group, type Offering } from "./schema.ts";
 
 /**
  * A published Catalog merged into the stored one of its Academic Year (#538), with what a Raw Crawl's
@@ -58,31 +59,8 @@ export function mergeCatalog(part: Catalog, { into }: { into?: Catalog } = {}): 
     removed.map(({ number, lessonType }): Warning => ({ kind: "group-superseded", courseNumber, semesters: canonicalSemesters(semesters), group: number, lessonType })),
   );
   // the older sources first: there can be a Group removed for every line of a long list
-  const warnings = [...olderSources(part, into), ...superseded];
+  const warnings = [...olderSources(part.sources, into?.sources ?? []), ...superseded];
   return { catalog, warnings, summary: summarise(catalog), changes };
-}
-
-/**
- * One Warning per query the part has older than the stored Catalog does. The newest crawl of a query counts
- * on both sides: a Catalog names every crawl it was merged from, so one that was brought up to date names an old one too.
- */
-function olderSources(part: Catalog, stored: Catalog | undefined): Warning[] {
-  const held = newestCrawls(stored?.sources ?? []);
-  return [...newestCrawls(part.sources)].flatMap(([query, crawledAt]): Warning[] => {
-    const other = held.get(query);
-    return other !== undefined && Date.parse(other) > Date.parse(crawledAt) ? [{ kind: "source-older", query, crawledAt, stored: other }] : [];
-  });
-}
-
-/** When each query was last crawled, of the sources that name one and a date that can be read. */
-function newestCrawls(sources: readonly Provenance[]): Map<string, string> {
-  const newest = new Map<string, string>();
-  for (const { query, crawledAt } of sources) {
-    if (query === undefined || crawledAt === undefined || Number.isNaN(Date.parse(crawledAt))) continue;
-    const other = newest.get(query);
-    if (other === undefined || Date.parse(crawledAt) > Date.parse(other)) newest.set(query, crawledAt);
-  }
-  return newest;
 }
 
 /** An Offering as a part gives it, with what only the stored one knows. */

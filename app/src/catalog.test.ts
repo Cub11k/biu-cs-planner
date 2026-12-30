@@ -166,6 +166,16 @@ it("imports into the Catalog as it stands then, not as it stood at the preview, 
   });
 });
 
+it("warns of a Raw Crawl older than the stored one before it is confirmed, and imports it all the same (#551)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const crawled = (scraped_at: string) => ({ ...CRAWL, meta: { label: "2027-cs", scraped_at } });
+  const [january, february] = ["2027-01-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z"];
+  await importCrawl(workspace, [crawled(february)], { academicYear: 2027 });
+  const older = { kind: "source-older", query: "2027-cs", crawledAt: january, stored: february, crawl: 0 };
+  expect(await previewCrawl(workspace, [crawled(january)], { academicYear: 2027 })).toMatchObject({ warnings: [older] });
+  expect(await importCrawl(workspace, [crawled(january)], { academicYear: 2027 })).toMatchObject({ stored: true, warnings: [older] });
+});
+
 it("refuses a preview for every reason its import would be refused before writing", async () => {
   expect(await previewCrawl(memoryWorkspace(), [CRAWL], { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-not-ready" });
 

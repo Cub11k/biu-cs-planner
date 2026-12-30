@@ -568,6 +568,23 @@ it("previews several crawls together, imports them in one press and one request,
   ]);
 });
 
+it.each(["en", "he"] as const)("says in the preview which of the crawls chosen is older than what is stored, with both dates, in %s (#551)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const older = { kind: "source-older", query: "2027-cs", crawledAt: "2026-09-13T12:00:00.000Z", stored: "2026-12-23T12:00:00.000Z", crawl: 1 };
+  importAnswer = json({ summary: { offerings: 2027, groups: 7, meetings: 0, exams: 0 }, warnings: [older], changes: [] });
+  const crawls = ["maths", "cs"].map((name) => jsonFile(`${name}.json`, { meta: { label: `2027-${name}` }, rows: [] }));
+  await choose(mounted, "catalogs", ...crawls);
+  await previews(mounted, "2026-27", 2027, language);
+
+  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  expect([...section(mounted, "catalogs").querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
+    `${nameSaid("cs.json")}: ${t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: date!, stored: stored! })}`,
+  ]);
+  expect(imports()).toEqual([]);
+  // a Warning, so it can be confirmed
+  expect(submit(mounted, "catalogs").disabled).toBe(false);
+});
+
 it("sends nothing of files that state different years, or beside one that is not JSON, and names them", async () => {
   const mounted = mount({ today: new Date(2026, 11, 24) });
   const cs = jsonFile("cs.json", { meta: { label: "2027-cs" }, rows: [] });

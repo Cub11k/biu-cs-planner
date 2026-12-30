@@ -20,6 +20,7 @@ import {
   type EmptyRangeShape,
 } from "./overlaps.ts";
 import type { RawCrawl, RawCrawlRow } from "./raw-crawl.ts";
+import { olderSources, type OlderSource } from "../catalog/older.ts";
 
 export type { RawCrawl, RawCrawlRow };
 export type { GroupChange, GroupMove, ImportChanges, OfferingChange } from "./changes.ts";
@@ -85,8 +86,7 @@ export type Warning =
   | { kind: "lid-not-unique"; lid: string }
   | { kind: "exam-unreadable"; courseNumber: string }
   | { kind: "academic-year-mismatch"; catalog: number; part: number }
-  /** What is being imported has a query as crawled at `crawledAt`, and the stored Catalog as crawled later. */
-  | { kind: "source-older"; query: string; crawledAt: string; stored: string }
+  | OlderSource
   | { kind: "provenance-missing" };
 
 /**
@@ -292,7 +292,7 @@ function mergePart(
   // where it came from is worth saying so about. The meta block is where a crawl really
   // records it; a Provenance handed in already shaped is the older way and gives way to it.
   const sources = [...(options.into?.sources ?? [])];
-  const provenance = provenanceFromMeta(crawl.meta) ?? crawl.provenance;
+  const provenance = provenanceOf(crawl);
   if (provenance) sources.push(provenance);
   else warnings.push({ kind: "provenance-missing" });
 
@@ -549,6 +549,9 @@ function mergePart(
  * because nothing says for certain that nothing was lost. Details left out for want of an Offering that a
  * later part brought are said to be just that, and not merged after all: the result is what importing the
  * parts one after another gives.
+ *
+ * A query the Catalog before the first part has from a later crawl is warned of first (#551), as a published
+ * Catalog's is, on the newest of the crawls given that was made of it.
  */
 export function importRawCrawls(
   crawls: readonly RawCrawl[],
@@ -574,8 +577,14 @@ export function importRawCrawls(
   const held = rowsOf(merged.catalog);
   const heldBefore = rowsOf(options.into);
   const finished = new Map(merged.catalog.offerings.map((o) => [offeringKey(o.courseNumber, o.semesters), o]));
-  return imported(
-    parts.flatMap(({ warnings, rowOf, lostOf, place, at }, index) => {
+  const sources = crawls.map((crawl) => provenanceOf(crawl) ?? {});
+  const older = olderSources(sources, options.into?.sources ?? []).map((warning): CrawlWarning => ({
+    ...warning,
+    crawl: sources.findIndex(({ query, crawledAt }) => query === warning.query && crawledAt === warning.crawledAt),
+  }));
+  return imported([
+    ...older,
+    ...parts.flatMap(({ warnings, rowOf, lostOf, place, at }, index) => {
       const carriedLater = (row: string): boolean => parts.slice(index + 1).some((later) => later.carriedRows.has(row));
       const settledSince = (what: string): boolean =>
         parts.some((other, i) => (other.at > at || (other.at === at && i > index)) && other.settled.has(what));
@@ -608,12 +617,14 @@ export function importRawCrawls(
             : { ...warning, crawl: place },
         );
     }),
-  );
+  ]);
 }
+
+const provenanceOf = (crawl: RawCrawl): Provenance | undefined => provenanceFromMeta(crawl.meta) ?? crawl.provenance;
 
 /** When a crawl was made, and 0 for one that does not say: before those that do. */
 const crawledAt = (crawl: RawCrawl): number =>
-  Date.parse((provenanceFromMeta(crawl.meta) ?? crawl.provenance)?.crawledAt ?? "") || 0;
+  Date.parse(provenanceOf(crawl)?.crawledAt ?? "") || 0;
 
 /** Every Group a Catalog holds, as `rowKey` writes it. */
 function rowsOf(catalog: Catalog | undefined): Set<string> {
