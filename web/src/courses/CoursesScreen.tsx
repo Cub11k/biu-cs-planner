@@ -22,8 +22,9 @@ import { COURSES_PATH, coursesUrl, DAYS, goTo, leaveListAt, listLeft, placeInUrl
 
 /**
  * The Courses screen (`docs/design.md`, "Screens"): the Courses of one Semester of an Academic Year there
- * is a Catalog for, found by a search and by filters about their Groups (#564). It is to look at, and
- * saves nothing. A Course found opens its page in the same screen (`./CoursePage.tsx`, #565). What is shown is in the URL (`./url.ts`), and which Courses match is `./search.ts`'s.
+ * is a Catalog for, found by a search and by filters about their Groups (#564). A Course found opens its
+ * page in the same screen (`./CoursePage.tsx`, #565). It is to look at, and saves nothing. What is shown
+ * is in the URL (`./url.ts`), and which Courses match is `./search.ts`'s.
  */
 export function CoursesScreen(props: ScreenProps): React.JSX.Element {
   const { language, tokenHeld, today, workspaceChanges, stepRereads, notices } = props;
