@@ -88,10 +88,10 @@ export const workspaceEnglish = {
 
   workspaceCatalogs: "Catalogs",
   workspaceCatalogsAbout:
-    "A catalog holds the courses of one academic year. Import a crawl of Shoham to fill it; importing another crawl for the same year updates it. Several crawls of one year can be chosen and imported together.",
+    "A catalog holds the courses of one academic year. Import a crawl of Shoham to fill it; importing another crawl for the same year updates it. Several crawls of one year can be chosen and imported together. A finished catalog, made by the app or got from someone else, is imported the same way, one at a time.",
   workspaceCatalogsNone: "No catalogs yet.",
   workspaceCatalogsUnlisted: "The catalogs in your workspace could not be listed.",
-  workspaceCatalogChoose: "Choose crawl files…",
+  workspaceCatalogChoose: "Choose crawl files or a catalog…",
   workspaceCatalogYear: "Academic year",
   workspaceCatalogImport: "Import the catalog",
   /** The counts are of the whole year's Catalog, every part merged, not of the file alone. */
@@ -100,6 +100,8 @@ export const workspaceEnglish = {
   workspaceCatalogTogether: "These files go in together, so either all of them were imported or none was: {files}.",
   workspaceCatalogYearsDiffer:
     "The files are of different academic years, so nothing was imported: {files}. Choose files of one year together.",
+  /** A finished Catalog chosen with another file (#550), after the Catalog's name. */
+  workspaceCatalogNotAlone: "A finished catalog is imported alone, so nothing was imported. Choose it again without the other files.",
   /** Said before anything is written (#478), with the same counts as the sentence above. */
   workspaceCatalogPreviewed:
     "Nothing is imported yet. With this import, the catalog for {year} would hold {offerings} offerings and {groups} groups.",
@@ -107,7 +109,7 @@ export const workspaceEnglish = {
   workspaceCatalogDecline: "Don't import",
   workspacePreviewAnswerUnreadable: "The answer about what you chose could not be read. Nothing was imported.",
   workspaceCatalogNotACrawl: "That file is not a crawl of Shoham, so nothing was imported.",
-  /** A published Catalog (#539), refused by its import. */
+  /** A finished Catalog, fetched (#539) or chosen by hand (#550), refused by its import. */
   workspaceCatalogNotOne: "That file is not a catalog this version can read, so nothing was imported.",
   workspaceCatalogOtherYear: "The source lists that catalog under {year}, but it is for another year, so nothing was imported.",
   workspaceCatalogBadYear: "That is not an academic year the app can use, so nothing was imported.",
@@ -337,15 +339,16 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
 
   workspaceCatalogs: "קטלוגים",
   workspaceCatalogsAbout:
-    "קטלוג מכיל את הקורסים של שנה אקדמית אחת. ייבאו זחילה משוהם כדי למלא אותו; ייבוא של זחילה נוספת לאותה שנה מעדכן אותו. אפשר לבחור כמה זחילות של אותה שנה ולייבא אותן יחד.",
+    "קטלוג מכיל את הקורסים של שנה אקדמית אחת. ייבאו זחילה משוהם כדי למלא אותו; ייבוא של זחילה נוספת לאותה שנה מעדכן אותו. אפשר לבחור כמה זחילות של אותה שנה ולייבא אותן יחד. גם קטלוג מוכן, שנוצר באפליקציה או התקבל ממישהו אחר, מיובא כך, אחד בכל פעם.",
   workspaceCatalogsNone: "אין עדיין קטלוגים.",
   workspaceCatalogsUnlisted: "לא ניתן היה להציג את הקטלוגים שבסביבת העבודה שלכם.",
-  workspaceCatalogChoose: "בחירת קובצי זחילה…",
+  workspaceCatalogChoose: "בחירת קובצי זחילה או קטלוג…",
   workspaceCatalogYear: "שנה אקדמית",
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם: {files}. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
   workspaceCatalogTogether: "הקבצים האלה נכנסים יחד, ולכן או שכולם יובאו או שאף אחד מהם לא יובא: {files}.",
   workspaceCatalogYearsDiffer: "הקבצים הם של שנים אקדמיות שונות, ולכן דבר לא יובא: {files}. בחרו יחד קבצים של שנה אחת.",
+  workspaceCatalogNotAlone: "קטלוג מוכן מיובא לבדו, ולכן דבר לא יובא. בחרו אותו שוב בלי הקבצים האחרים.",
   workspaceCatalogPreviewed:
     "עדיין לא יובא דבר. עם הייבוא הזה יהיו {offerings} היצעי קורסים ו-{groups} קבוצות בקטלוג לשנת {year}.",
   workspaceCatalogPreviewWarnings: "מה עלה במה שבחרתם ({count})",

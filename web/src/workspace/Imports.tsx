@@ -52,8 +52,12 @@ export type Fetched = {
 /** What a kind of import takes from the data source, through the import a chosen file goes through. */
 export type TakesFetched<More = unknown> = { take: (fetched: Fetched & More) => void };
 
-/** The files chosen, and what was read of each; or a published Catalog, which is one file and no Raw Crawl. */
+/** The files chosen, and what was read of each; or the one Catalog fetched from the data source. */
 type Chosen = { files: { name: string }[]; reads: JsonFile[]; fetched?: Fetched };
+
+/** What there is to import in what was chosen, or why there is nothing. */
+const contentOf = ({ reads, fetched }: Chosen): ReturnType<typeof crawlsIn> =>
+  fetched === undefined ? crawlsIn(reads) : { published: fetched.content };
 
 const crawlFiles = ({ files, reads }: Chosen): CrawlFile[] =>
   files.map(({ name }, at) => {
@@ -113,12 +117,12 @@ export function CatalogImport({
     setPreview(undefined);
   };
 
-  const look = ({ files, reads, fetched }: Chosen, academicYear: number): void => {
+  const look = (choice: Chosen, academicYear: number): void => {
     forget();
     const mine = asked.current;
     setPreviewing(true);
     onPreview(async () => {
-      const found = fetched === undefined ? crawlsIn(reads) : { published: fetched.content };
+      const found = contentOf(choice);
       const answer =
         "refused" in found
           ? found.refused
@@ -127,7 +131,7 @@ export function CatalogImport({
             : await previewCatalog(api, academicYear, found.crawls);
       if (asked.current !== mine) return undefined;
       setPreviewing(false);
-      const said: Imported = { of: "catalog-preview", academicYear, files: crawlFiles({ files, reads }), answer };
+      const said: Imported = { of: "catalog-preview", academicYear, files: crawlFiles(choice), answer };
       if ("refused" in found || answer.kind !== "previewed") return said;
       const imports = (): Promise<CatalogAnswer> =>
         "published" in found ? importPublished(api, academicYear, found.published) : importCatalog(api, academicYear, found.crawls);
@@ -235,8 +239,8 @@ export function CatalogImport({
           id={yearId}
           data-import-year
           value={year}
-          // a published Catalog is of the one year it says
-          disabled={disabled || chosen.fetched !== undefined}
+          // a finished Catalog is of the one year it says
+          disabled={disabled || "published" in contentOf(chosen)}
           onChange={(event) => {
             const academicYear = Number(event.target.value);
             pick(academicYear);

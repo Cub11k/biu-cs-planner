@@ -44,6 +44,7 @@ const CATALOG_REFUSAL_STRING = {
   "file-not-readable": "workspaceImportFileUnreadable",
   "stored-catalog-other-year": "workspaceImportNotDone",
   "academic-years-differ": "workspaceCatalogYearsDiffer",
+  "catalog-not-alone": "workspaceCatalogNotAlone",
 } as const satisfies Record<CatalogImportRefusal, StringKey>;
 
 const REQUIREMENTS_REFUSAL_STRING = {

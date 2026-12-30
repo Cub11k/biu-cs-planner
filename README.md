@@ -25,8 +25,8 @@ Semesters, and build the weekly Timetable for an Academic Year.
   Variant and the Plan disagree.
 - **The Overview** shows a Semester's week and Exam Timeline, the Plan and Progress on one
   screen, to look at and not to edit.
-- **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham
-  and a Requirements File, and lists backups to restore from. "Check for data updates" gets new
+- **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham,
+  a finished Catalog or a Requirements File, and lists backups to restore from. "Check for data updates" gets new
   ones from a data source, if you start the app with one. Edits can be undone and redone.
   Under "Settings" there you choose how far apart exams should be and how many credits a semester
   may hold, which undo leaves alone.
