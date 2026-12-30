@@ -114,8 +114,11 @@ it("lists another Semester, of the years there is a Catalog for, and opens a rel
   await lists("89-140");
   await userEvent.selectOptions(semesterField(), "2026/spring");
   await lists("89-900");
+  const entries = history.length;
   await page.getByLabelText("Search by name or number").fill("old");
   await vi.waitFor(() => expect(location.search).toBe("?year=2026&semester=spring&search=old"));
+  // typing is no step for back to undo
+  expect(history.length).toBe(entries);
 
   await mount();
   await lists("89-900");

@@ -38,8 +38,10 @@ const WORKSHOP = [
     exams: { known: true, sittings: [sitting("מועד א'", "2027-02-01", "09:00")] },
   }),
 ];
-/** Enough of them for the list to be scrolled. */
-const OTHERS = Array.from({ length: 40 }, (_, index) => offering(`89-${1000 + index}`, `Invented Other ${index}`, [group("01", LECTURE)]));
+/** Enough of them for the list to be scrolled, and enough Groups for a page of one to be. */
+const OTHERS = Array.from({ length: 40 }, (_, index) =>
+  offering(`89-${1000 + index}`, `Invented Other ${index}`, Array.from({ length: 60 }, (_, at) => group(String(at + 1), LECTURE))),
+);
 
 const text = (en: string) => ({ he: `${en} בעברית`, en });
 const program = (requirementsFile: string, extra: object = {}) => ({
