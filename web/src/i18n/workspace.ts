@@ -56,7 +56,7 @@ export const workspaceEnglish = {
   dataCheck: "Check for data updates",
   dataChecking: "Looking for data updates…",
   dataFetching: "Getting the file…",
-  dataFrom: "From {source}",
+  dataFrom: "From {source}. What you have is shown as it was when you checked.",
   dataFound: "New or changed files: {count}. Choose one to import it.",
   dataNothingNew: "Nothing new: you already have every file listed.",
   dataNothingListed: "The source lists no files.",
@@ -109,7 +109,7 @@ export const workspaceEnglish = {
   workspaceCatalogNotACrawl: "That file is not a crawl of Shoham, so nothing was imported.",
   /** A published Catalog (#539), refused by its import. */
   workspaceCatalogNotOne: "That file is not a catalog this version can read, so nothing was imported.",
-  workspaceCatalogOtherYear: "That catalog is not for {year}, as it was listed, so nothing was imported.",
+  workspaceCatalogOtherYear: "The source lists that catalog under {year}, but it is for another year, so nothing was imported.",
   workspaceCatalogBadYear: "That is not an academic year the app can use, so nothing was imported.",
   workspaceCatalogStoredUnreadable:
     "The catalog for {year} already in your workspace could not be read, so nothing was imported and that catalog was left as it is. Move it out of the catalogs folder to import a new one.",
@@ -296,7 +296,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   dataCheck: "חיפוש עדכוני נתונים",
   dataChecking: "מחפש עדכוני נתונים…",
   dataFetching: "מוריד את הקובץ…",
-  dataFrom: "מתוך {source}",
+  dataFrom: "מתוך {source}. מה שכבר אצלכם מוצג כפי שהיה בזמן החיפוש.",
   dataFound: "קבצים חדשים או שונים: {count}. בחרו קובץ כדי לייבא אותו.",
   dataNothingNew: "אין חדש: כל הקבצים שברשימה כבר אצלכם.",
   dataNothingListed: "אין קבצים ברשימה של המקור.",
@@ -342,7 +342,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspacePreviewAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לגבי מה שבחרתם. דבר לא יובא.",
   workspaceCatalogNotACrawl: "הקובץ הזה אינו זחילה משוהם, ולכן דבר לא יובא.",
   workspaceCatalogNotOne: "הקובץ הזה אינו קטלוג שגרסה זו יודעת לקרוא, ולכן דבר לא יובא.",
-  workspaceCatalogOtherYear: "הקטלוג הזה אינו לשנת {year}, כפי שנרשם, ולכן דבר לא יובא.",
+  workspaceCatalogOtherYear: "המקור רשם את הקטלוג הזה תחת {year}, אבל הוא של שנה אחרת, ולכן דבר לא יובא.",
   workspaceCatalogBadYear: "זו אינה שנה אקדמית שהאפליקציה יכולה להשתמש בה, ולכן דבר לא יובא.",
   workspaceCatalogStoredUnreadable:
     "לא ניתן היה לקרוא את הקטלוג לשנת {year} שכבר נמצא בסביבת העבודה, ולכן דבר לא יובא והקטלוג ההוא נשאר כפי שהוא. כדי לייבא קטלוג חדש, הוציאו אותו מתיקיית הקטלוגים.",

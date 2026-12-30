@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   CURRENT_DATA_INDEX_SCHEMA_VERSION,
   findUnsafeKey,
+  isRequirementsFileName,
   jsonSha256,
   MAX_DATA_FILE_BYTES,
   parseCatalogFile,
@@ -33,6 +34,7 @@ function readCatalog(content: unknown, file: FileFacts): Read {
 }
 
 async function readRequirements(content: unknown, file: FileFacts): Promise<Read> {
+  if (!isRequirementsFileName(file.name)) return { why: "the app takes no Requirements File of that name", warnings: [] };
   const { file: rules, warnings } = parseRequirementsFile(content);
   if (rules === undefined) return { why: "not a Requirements File", warnings };
   return { entry: { kind: "requirements", ...file, jsonSha256: await jsonSha256(content) }, warnings };

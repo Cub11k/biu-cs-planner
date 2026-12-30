@@ -7,7 +7,8 @@ import { CURRENT_CATALOG_SCHEMA_VERSION, type Catalog, type Group, type Offering
  * merge answers. It is a part like a crawl (ADR-0010): an Offering it holds replaces the stored one of
  * the same Course and Semesters, and one it does not hold stays, so another department's are never lost.
  *
- * What it does not know does not replace what is known: Exams, a Group's weekly hours, an English name.
+ * What it does not know does not replace what is known: Exams, Groups when it has none, a Group's weekly
+ * hours, an English name.
  *
  * **A Course that moved to other Semesters** leaves a stored Offering the part does not hold. ADR-0011
  * takes it out when the part covered its Semesters, and that is read off one crawl's own rows. So it is
@@ -30,8 +31,11 @@ export function mergeCatalog(part: Catalog, { into }: { into?: Catalog } = {}): 
   const queries = new Set(part.sources.map((source) => source.query));
   if (queries.size === 1 && !queries.has(undefined)) {
     const held = new Set(part.offerings.map(key));
-    const courses = new Set(part.offerings.map((offering) => offering.courseNumber));
-    const covered = new Set(part.offerings.map((offering) => semesterSpelling(offering.semesters)));
+    // an Offering with no Group speaks for nothing, and a Course with one in no Semester is superseded from none (ADR-0011)
+    const unread = new Set(part.offerings.filter(({ semesters }) => semesters.length === 0).map(({ courseNumber }) => courseNumber));
+    const speaking = part.offerings.filter(({ groups, courseNumber }) => groups.length > 0 && !unread.has(courseNumber));
+    const courses = new Set(speaking.map(({ courseNumber }) => courseNumber));
+    const covered = new Set(speaking.map(({ semesters }) => semesterSpelling(semesters)));
     for (const [its, offering] of stored) {
       const { courseNumber, semesters, groups } = offering;
       // one that already held no Group had nothing taken from it, and stays (ADR-0011)
@@ -58,7 +62,8 @@ function over(stored: Offering | undefined, offering: Offering): Offering {
   if (stored === undefined) return offering;
   const id = (group: Group): string => groupKey(group.number, group.lessonType);
   const hours = new Map(stored.groups.map((group) => [id(group), group.weeklyHours]));
-  const groups = offering.groups.map((group) => {
+  // a part that has no Group of it yet, only its Exams say, takes none away (ADR-0011)
+  const groups = (offering.groups.length === 0 ? stored : offering).groups.map((group) => {
     const weeklyHours = group.weeklyHours ?? hours.get(id(group));
     return weeklyHours === undefined ? group : { ...group, weeklyHours };
   });

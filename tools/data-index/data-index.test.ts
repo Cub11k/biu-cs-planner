@@ -55,6 +55,7 @@ it.each([
   ["a Catalog with a source that does not say what", "catalogs/a.json", { ...CATALOG, sources: [{ crawledAt: SOURCE.crawledAt }] }, "a source lacks"],
   ["a Catalog whose source says when in words", "catalogs/a.json", { ...CATALOG, sources: [{ ...SOURCE, crawledAt: "lately" }] }, "would not take"],
   ["a Catalog with a name the app refuses", "catalogs/a.json", '{"__proto__":{}}', "refuses a name"],
+  ["a Requirements File the app takes under no such name", "requirements/con.json", RULES, "of that name"],
   ["a name the index may not hold", "requirements/a..b.json", RULES, "would not take"],
   ["a file too large to import", "requirements/large.json", " ".repeat(MAX_DATA_FILE_BYTES + 1), "larger than"],
 ])("builds nothing over %s, and names it", async (_, path, content, why) => {

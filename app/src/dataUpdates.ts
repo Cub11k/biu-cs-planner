@@ -1,5 +1,6 @@
 import {
   dataStatus,
+  isRequirementsFileName,
   jsonSha256,
   parseCatalogFile,
   type DataEntry,
@@ -7,7 +8,7 @@ import {
   type DataStatus,
   type Provenance,
 } from "@biu-cs-planner/core";
-import { isRequirementsFileName, WorkspaceRefusedError, type Workspace } from "./workspace.ts";
+import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 /** One published file as a student chooses it: what the index calls it, and whether they have it. No path. */
 export type DataUpdate = { status: DataStatus } & (

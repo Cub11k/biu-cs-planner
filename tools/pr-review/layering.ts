@@ -195,15 +195,15 @@ export type Importer = WorkspaceName | "tools";
  *
  * `tools/` holds the checks over the code and the scripts that package it, and it has every
  * reason to *read* the four — `tools/pr-review` walks them as data, `tools/ci` greps them,
- * `tools/package` and `tools/package/shipped.test.ts` drive `web`'s build — and none to import
+ * `tools/package` and `tools/package/shipped.test.ts` drive `web`'s build — and little to import
  * them. Reading a file off disk is not an import and puts no edge in any graph, and neither
- * does a build tool resolving `web/vite.config.ts`, so everything `tools/` does today is
- * outside this rule; measured on the tree #255 landed on, no file under `tools/` imported any
- * of the four. What it may import is itself and third-party packages — `typescript`, `vite`,
- * `vitest`, `node:` builtins — and neither is a workspace, so neither is judged.
+ * does a build tool resolving `web/vite.config.ts`, so all of that is
+ * outside this rule; on the tree #255 landed on, no file under `tools/` imported any
+ * of the four. Its own modules and third-party packages — `typescript`, `vite`,
+ * `vitest`, `node:` builtins — are no workspace, so neither is judged.
  *
- * **Why all four, when the hole #255 names is `web`.** The ticket's question is what `tools/`
- * may import, and the answer the tree gives is "nothing of the four". An entry that forbade
+ * **Why all four were forbidden, when the hole #255 names is `web`.** The ticket's question is what `tools/`
+ * may import, and the answer the tree gave was "nothing of the four". An entry that forbade
  * `web` alone would allow `tools/` to start importing `core` without anyone deciding it
  * should, which is the quiet kind of widening this table exists to prevent; an entry that
  * forbids all four makes the first such import a finding, and allowing it then is one word
@@ -212,6 +212,8 @@ export type Importer = WorkspaceName | "tools";
  *
  * **`core` was allowed for #537**: `tools/data-index` has to refuse exactly the files the app would
  * refuse, so it reads them with `core`'s own readers. It is pure, and so brings no edge to the rest.
+ * The other way, `server/src/data.api.test.ts` imports that tool, to follow a file from it into a
+ * Workspace (#540); no production code imports anything of `tools/`.
  *
  * Kept apart from `LAYERS` rather than added to it, because `LAYERS` is the four workspaces
  * and their direction — `summarise` states it in the pull request comment as the layering

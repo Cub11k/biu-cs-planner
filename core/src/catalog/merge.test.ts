@@ -104,6 +104,21 @@ it("takes out an Offering whose Course moved, when one crawl covered its Semeste
   expect(named(mergeCatalog(catalog(["2027-cs", "2027-service"], ...moved), { into }))).toContain("89-100 fall");
 });
 
+it("takes nothing from a Course the part has in no Semester, whose row did not say which", () => {
+  const into = catalog("2027-cs", offering("89-100", ["fall"], { exams: EXAMS }));
+  const merged = mergeCatalog(catalog("2027-cs", offering("89-100", []), offering("89-100", ["spring"]), offering("89-200")), { into });
+  expect(merged.catalog.offerings[0]).toEqual(offering("89-100", ["fall"], { exams: EXAMS }));
+  expect(merged.warnings).toEqual([]);
+});
+
+it("takes no Group away with an Offering that has none, in its own Semester or another", () => {
+  const into = catalog("2027-cs", offering("89-100"));
+  const exams = mergeCatalog(catalog("2027-cs", offering("89-100", ["fall"], { groups: [], exams: EXAMS })), { into });
+  expect(exams.catalog.offerings).toEqual([offering("89-100", ["fall"], { exams: EXAMS })]);
+  const elsewhere = mergeCatalog(catalog("2027-cs", offering("89-100", ["spring"], { groups: [] }), offering("89-200")), { into });
+  expect(named(elsewhere)).toEqual(["89-100 fall", "89-100 spring", "89-200 fall"]);
+});
+
 it("hands a stored Catalog that says it is another year's back as it was", () => {
   const into = { ...catalog("2026-cs", offering("89-100")), academicYear: 2026 };
   const merged = mergeCatalog(catalog("2027-cs", offering("89-200")), { into });

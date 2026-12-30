@@ -3,6 +3,7 @@ import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { checkDataUpdates, entrySaid, fetchDataFile, type DataSaid, type DataUpdate, type DataUpdates as Listed } from "./dataUpdates.ts";
+import { ltr } from "./importSaid.ts";
 import type { Fetched } from "./Imports.tsx";
 
 const STATUS_STRING = { new: "dataStatusNew", changed: "dataStatusChanged", had: "dataStatusHad" } as const satisfies Record<DataUpdate["status"], StringKey>;
@@ -53,7 +54,7 @@ export function DataUpdates({
       const answer = await fetchDataFile(api, entry);
       if (answer.kind !== "served") return answer;
       const onImported = (): void =>
-        setListed((now) => now && { ...now, entries: now.entries.map((one) => (one === entry ? { ...one, status: "had" } : one)) });
+        setListed((now) => now && { ...now, entries: now.entries.map((one) => (entrySaid("en", one) === entrySaid("en", entry) ? { ...one, status: "had" } : one)) });
       return () => onFetched(entry, { name: entry.name, content: answer.content, onImported });
     });
   };
@@ -71,7 +72,7 @@ export function DataUpdates({
       {listed === undefined ? null : (
         <div className="mt-3">
           <p data-source className="mb-1.5 wrap-anywhere text-ink-soft">
-            {t(language, "dataFrom", { source: `\u2066${listed.source}\u2069` })}
+            {t(language, "dataFrom", { source: ltr(listed.source) })}
           </p>
           {listed.entries.length === 0 ? null : (
             <ul className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">

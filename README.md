@@ -26,9 +26,11 @@ Semesters, and build the weekly Timetable for an Academic Year.
 - **The Overview** shows a Semester's week and Exam Timeline, the Plan and Progress on one
   screen, to look at and not to edit.
 - **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham
-  and a Requirements File, and lists backups to restore from. Edits can be undone and redone.
+  and a Requirements File, and lists backups to restore from. "Check for data updates" gets new
+  ones from a data source, if you start the app with one. Edits can be undone and redone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
-  browser is only the screen. The planner is used mostly around registration windows.
+  browser is only the screen. It goes to the network only when you press "Check for data updates"
+  or choose a file it listed. The planner is used mostly around registration windows.
 - **Hebrew and English**, right-to-left supported from the first component.
 
 The vocabulary above is precise, and [`GLOSSARY.md`](GLOSSARY.md) defines every term in it.

@@ -133,7 +133,7 @@ async function fetchEntry(source: DataSource, key: string): Promise<{ content: u
 
 const nameSchema = z.string().min(1).max(200);
 
-/** An entry by what the index calls it, and never by an address (ADR-0002). */
+/** An entry by what the index calls it, and never by an address (`docs/design.md`, "API and data rules"). */
 const namedEntrySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("catalog"), academicYear: z.number().int(), name: nameSchema }),
   z.object({ kind: z.literal("requirements"), name: nameSchema }),

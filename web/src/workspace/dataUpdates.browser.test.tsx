@@ -159,6 +159,10 @@ it.each(["en", "he"] as const)("takes a Catalog through its preview, writes noth
   expect([year.value, year.disabled]).toEqual(["2026", true]);
   expect(document.activeElement).toBe(host.querySelector('[data-import="catalogs"] h2'));
 
+  // a list asked for again while the preview stands is marked too
+  await check();
+  await until("the list did not come back", () => entry("2026-invented") !== null);
+
   await pressImport();
   await says("workspaceCatalogImported", { year: "2025-26", offerings: 4, groups: 7, files: nameSaid("2026-invented") }, language);
   expect(to("/import")).toEqual([{ method: "POST", pathname: "/api/catalog/2026/published/import", body: CATALOG_FILE }]);
