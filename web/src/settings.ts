@@ -195,9 +195,9 @@ export async function saveSettings(
  * What happened to a change the student asked for, when what happened was *not that*.
  *
  * There is no `moved` arm and that is the point: a language that changed flips the whole document,
- * and a number that changed stands in its field, so neither needs a sentence beside it. What needs saying
- * is a change that did
- * not happen — and a preference change *can* fail, because it is a change to a guarded document.
+ * and a number that changed stands in its field, so neither needs a sentence beside it. What
+ * needs saying is a change that did not happen — and a preference change *can* fail, because it is a
+ * change to a guarded document.
  *
  * …with one arm that is not "did not happen" and must not be said as though it were:
  * `unreadable-answer` is a change whose answer this page could not read, and whether it landed is
