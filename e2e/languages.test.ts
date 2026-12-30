@@ -7,6 +7,7 @@ const SCREENS = [
   { english: "Timetable", said: "Time to keep free", hebrew: "מערכת שעות", saidHebrew: "זמן להשאיר פנוי" },
   { english: "Plan", said: "Fill from the Suggested Layout", hebrew: "תוכנית", saidHebrew: "מילוי מהפריסה המומלצת" },
   { english: "Progress", said: "You have not chosen your program yet", hebrew: "התקדמות", saidHebrew: "עדיין לא בחרת" },
+  { english: "Courses", said: "Invented Algebra", hebrew: "קורסים", saidHebrew: "אלגברה מומצאת" },
 ];
 
 /** The one the menu opens (#483), which is named the same way. */

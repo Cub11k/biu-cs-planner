@@ -49,6 +49,14 @@ export {
 } from "./plan.ts";
 // The Course names and credits the Plan screen's cards draw (#292).
 export { readCourses, type CourseFacts, type CoursesOptions, type CoursesView } from "./courses.ts";
+// What the student's Programs say of one Course (#563).
+export {
+  readCourse,
+  type CourseInProgram,
+  type CoursePrerequisite,
+  type CourseResult,
+  type CourseView,
+} from "./courses.ts";
 export {
   chooseCohort,
   choosePrograms,

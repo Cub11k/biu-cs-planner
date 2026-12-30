@@ -210,7 +210,7 @@ export type {
   SolvePin,
   SolverWarning,
 } from "./requirements/solve.ts";
-export { courseStatuses, equivalentCourse, requirementsAccepting } from "./requirements/candidates.ts";
+export { courseEntry, courseStatuses, equivalentCourse, requirementsAccepting } from "./requirements/candidates.ts";
 export { checkPlan } from "./plan/checks.ts";
 // What each Semester of the Plan adds up to, as the credit-load check counts it (#352).
 export { semesterCredits } from "./plan/credits.ts";

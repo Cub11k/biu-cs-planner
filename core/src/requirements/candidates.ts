@@ -1,6 +1,6 @@
 import type { AttemptFacts, Status } from "../state/schema.ts";
 import { compileProgram, leavesAccepting, standings } from "./program.ts";
-import type { RequirementsFile } from "./schema.ts";
+import type { RequirementsCourse, RequirementsFile } from "./schema.ts";
 
 /**
  * Which Requirements a Course can count toward, by id, in tree order (#288): every `course` leaf
@@ -26,6 +26,16 @@ export function requirementsAccepting(
 /** The course number the file's Equivalences read this one as, which is what the evaluation lists it under. */
 export function equivalentCourse(file: RequirementsFile, courseNumber: string): string {
   return compileProgram(file).canonical(courseNumber);
+}
+
+/**
+ * What the file says of one Course, read through its Equivalences (#563): of two entries for one
+ * Course the later, which is the one the Plan checks read (`../plan/checks.ts`).
+ */
+export function courseEntry(file: RequirementsFile, courseNumber: string): RequirementsCourse | undefined {
+  const { canonical } = compileProgram(file);
+  const course = canonical(courseNumber);
+  return file.courses.findLast((entry) => canonical(entry.number) === course);
 }
 
 /** Each attempted Course's one status under the file's policies (#490), by `equivalentCourse`'s number. */

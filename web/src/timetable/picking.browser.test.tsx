@@ -786,24 +786,25 @@ it.each([
   });
 });
 
-/** Two clicks can be in flight at once: the refusal said is the latest, so the offer is its or nobody's. */
-it("withdraws an offer when a click already in flight is refused without one", async () => {
+/** A click behind the refused one waits for it, lands on the re-read, and leaves the offer, which is not its own. */
+it("keeps the offer of a refused click while the click behind it lands", async () => {
   const mounted = await openWeek();
   const releaseSaves = holdTheSaves();
   tileFor(mounted, "01").click();
   tileFor(mounted, "03", "Tirgul").click();
-  await vi.waitFor(() => {
-    if (saves().length !== 2) throw new Error("the two clicks were never sent");
-  });
-  // the first is refused as still possible, the second on the same spent revision with nothing said
   changedUnderneath = true;
   reapplyNext = "still-possible";
   releaseSaves();
 
-  await waitForText(mounted, FILE_CHANGED);
-  await rereadDrawn(mounted);
-  expect(mounted.textContent).not.toContain(t("en", "picksStaleStillPossible"));
-  expect(reapplyButton(mounted)).toBeNull();
+  await vi.waitFor(() => {
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
+  });
+  expect(saves().map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+  ]);
+  expect(mounted.textContent).toContain(t("en", "picksStaleStillPossible"));
+  expect(reapplyButton(mounted)).not.toBeNull();
 });
 
 /** Two Variants may share a name (#322), so the second row is told apart by its position alone. */
@@ -2175,39 +2176,30 @@ it("sends the rest of the queue on the re-read after an answer with no view", as
 });
 
 /**
- * Two saves can be in flight at once — two quick clicks — and the second is refused because the first moved the file. If the success clears
- * the refusal's notice, the refused click is dropped with no account at all: #111's own
- * failure, arriving through #111's own machinery.
- *
- * The order that used to lose it is the one this drives: the refusal is read *before* the
- * success that caused it, which needs the accepted save's answer held open.
+ * Two quick clicks are two Picks (#566): the second used to go out on the revision the first was spending,
+ * and was refused as if somebody else had changed the file.
  */
-it("still says a click was refused when the save that refused it succeeds afterwards", async () => {
+it("holds a click made while another is being saved, and sends it on the revision that brings", async () => {
   const mounted = await openWeek();
   await waitForText(mounted, t("en", "picksNone"));
-
-  // the first click is accepted and moves the file to v1, but its answer is held back
   const releaseAnswer = holdTheAnswerFor("01");
   tileFor(mounted, "01").click();
-  await vi.waitFor(() => {
-    if (saves().length !== 1) throw new Error("the first click was never sent");
-  });
-
-  // another on the week still showing v0, so the file has moved under it
   tileFor(mounted, "03", "Tirgul").click();
-  await waitForText(mounted, FILE_CHANGED);
+  // one more on what is being picked already, which is still in pencil
+  tileFor(mounted, "01").click();
+  await waitForText(mounted, t("en", "picksHeldForReread"));
+  expect(saves()).toHaveLength(1);
 
   releaseAnswer();
-
   await vi.waitFor(() => {
-    if (!tileFor(mounted, "01").classList.contains("is-picked")) {
-      throw new Error("the first click never landed");
-    }
+    if (!tileFor(mounted, "03", "Tirgul").classList.contains("is-picked")) throw new Error(`not saved\n${traffic()}`);
   });
-  // the refusal is still on screen: the click that was refused is still unaccounted for
-  // otherwise, and a success is not an answer about it
-  expect(mounted.textContent).toContain(FILE_CHANGED);
-  expect(mounted.textContent).toContain(t("en", "picksCountOne"));
+  expect(tileFor(mounted, "01").classList.contains("is-picked"), traffic()).toBe(true);
+  expect(saves().map((request) => request.body)).toMatchObject([
+    { groupNumber: "01", basedOn: "v0" },
+    { groupNumber: "03", basedOn: "v1" },
+  ]);
+  expect(mounted.textContent).not.toContain(FILE_CHANGED);
 });
 
 /** A click made while one held for the first read is being saved waits its turn, rather than be refused by it. */

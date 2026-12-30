@@ -7,6 +7,7 @@ import {
   listOfferings,
   previewCatalog,
   previewCrawl,
+  readCourse,
   readCourses,
   type CatalogRefused,
   type ImportPreview,
@@ -16,7 +17,7 @@ import {
 } from "@biu-cs-planner/app";
 import { parseCatalogFile, rawCrawlSchema, semesterSchema, type RawCrawl } from "@biu-cs-planner/core";
 import { z } from "zod";
-import { bodyAs, capped, hasDangerousKey, queries, yearSchema } from "./api.shared.ts";
+import { answer, bodyAs, capped, hasDangerousKey, queries, yearSchema } from "./api.shared.ts";
 
 /**
  * A Catalog query's answer when it has no Catalog to serve. A refusal is a conflict with the
@@ -30,6 +31,9 @@ function catalogNotServed(c: Context, result: CatalogRefused | { kind: "read"; w
   }
   return c.json({ warnings: result.warnings }, 404);
 }
+
+/** A course number as an import spells it (`parseCourseNumber`): two characters, a hyphen, and the rest as it stood. */
+const courseNumberSchema = z.string().max(200).regex(/^\S{2}-\S+$/);
 
 /** Reads a request's year and Raw Crawls and answers with what `use` makes of them. */
 async function answerCrawl(c: Context, workspace: Workspace, use: typeof importCrawl | typeof previewCrawl) {
@@ -130,6 +134,16 @@ export function catalogRoutes(workspace: Workspace) {
      * A read and never a refusal — what cannot be read is only a Course less known. No path is named.
      */
     .get("/api/courses", async (c) => c.json(await readCourses(workspace)))
+
+    /**
+     * What the student's Programs say of one Course (#563): Prerequisites, credits, Offering Pattern and
+     * the Requirements it can count toward. A Course no file knows is a 200 that says so.
+     */
+    .get("/api/courses/:courseNumber", async (c) => {
+      const courseNumber = courseNumberSchema.safeParse(c.req.param("courseNumber"));
+      if (!courseNumber.success) return c.json({ error: "bad-course-number" }, 400);
+      return answer(c, await readCourse(workspace, courseNumber.data), ({ view, warnings }) => ({ ...view, warnings }));
+    })
 
     .get("/api/catalog/:year/offerings", queries("semester"), async (c) => {
       const year = yearSchema.safeParse(c.req.param("year"));

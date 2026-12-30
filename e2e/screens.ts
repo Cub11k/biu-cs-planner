@@ -21,7 +21,7 @@ export const speak =
     return said;
   };
 
-export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Workspace";
+export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Courses" | "Workspace";
 
 export const open = async (page: Page, screen: Screen, language: Language = "en"): Promise<void> => {
   const say = speak(language);
@@ -130,6 +130,19 @@ export const progress = (page: Page, language: Language = "en") => {
         .locator("details")
         // by its own row, because what it opens to can offer the names of others to Pin to
         .filter({ has: page.locator("summary", { hasText: name }) }),
+  };
+};
+
+export const courses = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  return {
+    search: page.getByRole("searchbox", { name: say("Search by name or number") }),
+    day: page.getByRole("combobox", { name: say("Day"), exact: true }),
+    /** The Courses listed, each a link by its name. */
+    listed: page.getByRole("main").getByRole("listitem").getByRole("link"),
+    allCourses: () => page.getByRole("link", { name: say("All courses") }).click(),
+    /** A part of a Course's page, by its heading. */
+    part: (name: "Groups" | "Exams" | "Prerequisites" | "Counts toward") => page.getByRole("region", { name: say(name), exact: true }),
   };
 };
 

@@ -124,8 +124,8 @@ export const timetableEnglish = {
   picksHeldLost: "Your click was not saved.",
   /**
    * An edit made while the page re-reads a file that changed or may have (#334, #440), while an undo or
-   * redo is on its way (#455), or while edits held
-   * for that are still being saved (#345): it is held, and sent once the page has caught up.
+   * redo is on its way (#455), or while an earlier
+   * edit is still being saved (#345, #566): it is held, and sent once the page has caught up.
    */
   picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
   /**
