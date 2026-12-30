@@ -139,6 +139,8 @@ export const plan = (page: Page, language: Language = "en") => {
   return {
     fromSuggestedLayout: () => page.getByRole("button", { name: say("Fill from the Suggested Layout") }).click(),
     semester: (name: string) => page.getByRole("region", { name }),
+    /** A group of columns by its heading: an Academic Year, or a study year. */
+    year: (name: string) => page.getByRole("region", { name, exact: true }),
     card,
     /** Opens the editor at the card, sets the status in it, and shuts it. */
     setStatus: async (course: string, status: string) => {

@@ -7,7 +7,7 @@ import { whole } from "../i18n/whole.tsx";
 import { localized, namesFor, type Names } from "../progress/names.ts";
 import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { columnCredits, gradeOf, planYears, retakeSemester, type PlanYear } from "./columns.ts";
+import { columnCredits, gradeOf, planYears, retakeSemester, semestersOf, type PlanYear } from "./columns.ts";
 import {
   addAttempt,
   fetchChoices,
@@ -35,7 +35,7 @@ import { readCourses, useRead } from "./useRead.ts";
 
 /**
  * The Plan screen (#292, #482, `docs/design.md` "Screens"): the student's Attempts laid out across
- * Semesters (ADR-0009), a column per Semester grouped by Academic Year, from their Cohort onward.
+ * Semesters (ADR-0009), a column per Semester grouped by year, from their Cohort onward.
  * Summer is collapsed unless it holds an Attempt or a Warning, or the student opens it. Each Attempt is a card:
  * its Course, and its grade, its status or its Warning mark when it has one. It drags to another
  * column, and pressing it opens the one editor at the card, over the columns rather than among them:
@@ -291,7 +291,7 @@ export function planShown({
   const said = (which: (target: AnyWarning["target"]) => boolean): WarningWords[] =>
     warnings.filter(({ target }) => which(target)).map((warning) => warningWords(language, warning, byId, names));
   const years = planYears({ cohort, attempts, thisYear: academicYearOf(today), extraYears });
-  const semesters = years.flatMap(({ academicYear, semesters }) => semesters.map((semester) => ({ academicYear, semester })));
+  const semesters = years.flatMap(semestersOf);
   const shownKeys = new Set(semesters.map(keyOf));
   return {
     served,
@@ -358,7 +358,7 @@ type FaceProps = {
 };
 
 /**
- * The Plan's columns: the Semesters by Academic Year, and a card per Attempt in its own. What edits
+ * The Plan's columns: the Semesters by year (`planYears`), and a card per Attempt in its own. What edits
  * them is handed in; without it they are drawn and hold no control (#488).
  */
 export function PlanYears({
@@ -373,11 +373,11 @@ export function PlanYears({
 }: {
   language: Language;
   shown: PlanShown;
-  /** An Academic Year's; its Semesters' are the next one down. */
+  /** A year's; its Semesters' are the next one down. */
   heading?: "h2" | "h3";
-  /** How the Academic Years stand beside one another. */
+  /** How the years stand beside one another. */
   className: string;
-  /** The empty Summers the student opened, and opening one; without it an empty Summer is left out. */
+  /** The empty Summers the student opened, by Academic Year, and opening one; without it an empty Summer is left out. */
   summers?: { open: ReadonlySet<number>; onToggle: (academicYear: number) => void };
   /** A card was dropped on a column. */
   onMove?: (id: string, to: SemesterAt) => void;
@@ -390,29 +390,39 @@ export function PlanYears({
   const { attempts } = served;
   return (
     <div className={`grid items-start gap-4 ${className}`}>
-      {years.map(({ academicYear, semesters }) => {
-        const summer: SemesterAt = { academicYear, semester: "summer" };
+      {years.map((year) => {
+        const { academicYear, studyYear } = year;
+        const semesters = semestersOf(year);
+        const said =
+          studyYear === undefined
+            ? t(language, "academicYear", academicYearSpan(academicYear))
+            : t(language, "planStudyYear", { year: studyYear });
+        // the years before a Spring Cohort can end short of their Summer
+        const summer = semesters.find(({ semester }) => semester === "summer");
         // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
         const collapsible =
-          !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) && onColumn(summer).length === 0;
-        const summerOpen = summers?.open.has(academicYear) === true;
+          summer !== undefined &&
+          !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) &&
+          onColumn(summer).length === 0;
+        const summerOpen = summer !== undefined && summers?.open.has(summer.academicYear) === true;
         return (
           <section
-            key={academicYear}
-            data-year={academicYear}
-            aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
+            key={studyYear === undefined ? academicYear : `study-${studyYear}`}
+            data-year={studyYear === undefined ? academicYear : undefined}
+            data-study-year={studyYear}
+            aria-label={said}
           >
             <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
-              <Heading className="font-semibold">{whole(t(language, "academicYear", academicYearSpan(academicYear)))}</Heading>
+              <Heading className="font-semibold">{whole(said)}</Heading>
               {!collapsible || summers === undefined ? null : (
                 <button
                   type="button"
-                  data-summer-toggle={academicYear}
+                  data-summer-toggle={summer.academicYear}
                   aria-expanded={summerOpen}
                   aria-label={t(language, summerOpen ? "planSummerHideOf" : "planSummerShowOf", {
                     semester: semesterSaid(language, summer),
                   })}
-                  onClick={() => summers.onToggle(academicYear)}
+                  onClick={() => summers.onToggle(summer.academicYear)}
                   className={`text-sm ${LINK}`}
                 >
                   {t(language, summerOpen ? "planSummerHide" : "planSummerShow")}
@@ -421,16 +431,16 @@ export function PlanYears({
             </div>
             <div className="grid gap-2.5 md:grid-cols-2">
               {semesters
-                .filter((semester) => semester !== "summer" || !collapsible || summerOpen)
-                .map((semester, index) => {
-                  const at = { academicYear, semester };
+                .filter(({ semester }) => semester !== "summer" || !collapsible || summerOpen)
+                .map((at, index) => {
                   // what opens in the second of two columns grows back over the first, so it stays on screen
                   const atEnd = index % 2 === 1;
                   return (
                     <Column
-                      key={semester}
+                      key={at.semester}
                       language={language}
                       at={at}
+                      yearSaid={studyYear !== undefined}
                       heading={Heading === "h2" ? "h3" : "h4"}
                       total={columnCredits(served.semesterCredits, at)}
                       warnings={onColumn(at)}
@@ -818,6 +828,7 @@ const addAt = (at: SemesterAt): string => `add:${keyOf(at)}`;
 function Column({
   language,
   at,
+  yearSaid,
   heading: Heading,
   total,
   warnings,
@@ -826,6 +837,8 @@ function Column({
 }: {
   language: Language;
   at: SemesterAt;
+  /** Whether it names its Academic Year, which the heading over it does not when that is a study year. */
+  yearSaid: boolean;
   heading: "h3" | "h4";
   /** What the column adds up to, as the Plan answer serves it. */
   total: { credits: number; unknown: number };
@@ -859,7 +872,9 @@ function Column({
       className={`min-w-0 rounded-lg border bg-paper p-1.5 text-sm ${over ? "border-ink" : "border-rule"}`}
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5 text-ink-soft">
-        <Heading className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</Heading>
+        <Heading className="font-semibold">
+          {yearSaid ? whole(semesterSaid(language, at)) : t(language, SEMESTER_STRING[at.semester])}
+        </Heading>
         <span data-column-credits>
           {t(language, "planColumnCredits", { credits })}
           {unknown === 0 ? "" : `${t(language, "planColumnJoin")}${t(language, "planColumnUnknown", { count: unknown })}`}

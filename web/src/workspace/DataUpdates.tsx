@@ -8,6 +8,12 @@ import type { Fetched } from "./Imports.tsx";
 
 const STATUS_STRING = { new: "dataStatusNew", changed: "dataStatusChanged", had: "dataStatusHad" } as const satisfies Record<DataUpdate["status"], StringKey>;
 
+/** What an entry's button says, and its accessible name, which has the entry in it: of one that is had, that it is again (#555). */
+const CHOOSE_STRING = {
+  catalog: { first: ["dataPreview", "dataPreviewLabel"], again: ["dataPreviewAgain", "dataPreviewAgainLabel"] },
+  requirements: { first: ["dataImport", "dataImportLabel"], again: ["dataImportAgain", "dataImportAgainLabel"] },
+} as const satisfies Record<DataUpdate["kind"], Record<"first" | "again", readonly [StringKey, StringKey]>>;
+
 /**
  * "Check for data updates" (#539). The button is always there, also with no source configured, and
  * nothing is asked for until it is pressed. It lists what the source has; a file chosen is fetched and
@@ -60,6 +66,8 @@ export function DataUpdates({
   };
 
   const button = "rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40";
+  // as tall and as wide as the others, so the list stays in line
+  const quiet = "rounded-lg border border-transparent px-3 py-1.5 text-ink-soft underline underline-offset-2 enabled:hover:bg-hint disabled:opacity-40";
   return (
     <section data-data-updates aria-labelledby={headingId} className="mt-6">
       <h2 id={headingId} ref={heading} tabIndex={-1} className="font-semibold">
@@ -78,24 +86,23 @@ export function DataUpdates({
             <ul className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">
               {listed.entries.map((entry) => {
                 const said = entrySaid(language, entry);
-                const preview = entry.kind === "catalog";
+                const had = entry.status === "had";
+                const [words, label] = CHOOSE_STRING[entry.kind][had ? "again" : "first"];
                 return (
                   <li key={said} data-entry={entry.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3 py-2.5">
                     <span className="min-w-0 wrap-anywhere">
                       {whole(said)} <span className="text-ink-soft">{t(language, STATUS_STRING[entry.status])}</span>
                     </span>
-                    {entry.status === "had" ? null : (
-                      <button
-                        type="button"
-                        disabled={importOff}
-                        aria-describedby={notReady ? offId : undefined}
-                        aria-label={t(language, preview ? "dataPreviewLabel" : "dataImportLabel", { entry: said })}
-                        onClick={() => choose(entry)}
-                        className={button}
-                      >
-                        {t(language, preview ? "dataPreview" : "dataImport")}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      disabled={importOff}
+                      aria-describedby={notReady ? offId : undefined}
+                      aria-label={t(language, label, { entry: said })}
+                      onClick={() => choose(entry)}
+                      className={had ? quiet : button}
+                    >
+                      {t(language, words)}
+                    </button>
                   </li>
                 );
               })}

@@ -9,7 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import "../index.css";
 import { AppShell } from "../AppShell.tsx";
 import { DIRECTION, t, type Language, type StringKey } from "../i18n/strings.ts";
-import type { DataUpdate } from "./dataUpdates.ts";
+import { entrySaid, type DataUpdate } from "./dataUpdates.ts";
 import { nameSaid } from "./importSaid.ts";
 import { WORKSPACE_SCREEN } from "./WorkspaceScreen.tsx";
 
@@ -18,6 +18,7 @@ const SOURCE = "https://data.invalid/a-long-folder-name-that-does-not-fit-a-phon
 const CATALOG: DataUpdate = { kind: "catalog", academicYear: 2026, name: "2026-invented", crawledAt: "2026-01-05T12:00:00.000Z", status: "new" };
 const RULES: DataUpdate = { kind: "requirements", name: "invented-2027", status: "changed" };
 const HAD: DataUpdate = { kind: "requirements", name: "older", status: "had" };
+const HAD_CATALOG: DataUpdate = { ...CATALOG, name: "2026-had", status: "had" };
 const CATALOG_FILE = { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] };
 const RULES_FILE = { schemaVersion: 1, program: { id: "invented", name: { he: "תוכנית מומצאת", en: "Invented Program" } } };
 
@@ -89,6 +90,7 @@ const says = (key: StringKey, values?: Record<string, string | number>, language
   until(`${key} was not said`, () => said().includes(t(language, key, values)));
 const to = (ending: string) => sent.filter(({ pathname }) => pathname.endsWith(ending));
 const entry = (name: string): HTMLElement => host.querySelector<HTMLElement>(`[data-entry="${name}"]`)!;
+const isHad = (name: string, language: Language = "en"): boolean => entry(name).textContent!.includes(t(language, "dataStatusHad"));
 
 async function check(): Promise<void> {
   const button = (): HTMLButtonElement | null => host.querySelector("button[data-check]");
@@ -123,13 +125,57 @@ it("asks for no updates until the button is pressed, and says no source is confi
   await until("the button stayed off", () => !host.querySelector<HTMLButtonElement>("button[data-check]")!.disabled);
 });
 
-it("says nothing is new, and lists what is had with nothing to choose", async () => {
+it.each(["en", "he"] as const)("says nothing is new, and offers what is had again, less prominently and by name, in %s (#555)", async (language) => {
+  updates = lists(HAD_CATALOG, HAD, CATALOG);
+  mount(language);
+  await check();
+  await says("dataFound", { count: 1 }, language);
+  const button = (name: string): HTMLButtonElement => entry(name).querySelector("button")!;
+  for (const [listed, words, label] of [
+    [HAD_CATALOG, "dataPreviewAgain", "dataPreviewAgainLabel"],
+    [HAD, "dataImportAgain", "dataImportAgainLabel"],
+  ] as const) {
+    expect(isHad(listed.name, language)).toBe(true);
+    expect(button(listed.name).textContent).toBe(t(language, words));
+    expect(button(listed.name).getAttribute("aria-label")).toBe(t(language, label, { entry: entrySaid(language, listed) }));
+    expect(getComputedStyle(button(listed.name)).borderColor).toBe("rgba(0, 0, 0, 0)");
+  }
+  expect(getComputedStyle(button(CATALOG.name)).borderColor).not.toBe("rgba(0, 0, 0, 0)");
+
+  updates = lists(HAD_CATALOG, HAD);
+  await check();
+  await says("dataNothingNew", {}, language);
+});
+
+it("takes a Catalog that is had through the same preview, imports it again, and lists it as had still (#555)", async () => {
+  updates = lists(HAD_CATALOG);
+  mount();
+  await check();
+  await choose("2026-had");
+  await until("there was no preview", () => host.querySelector("[data-import-preview]") !== null);
+  expect(to("/api/data/file").map(({ body }) => body)).toEqual([{ kind: "catalog", academicYear: 2026, name: "2026-had" }]);
+  expect(to("/import")).toEqual([]);
+
+  await pressImport();
+  await says("workspaceCatalogImported", { year: "2025-26", offerings: 4, groups: 7, files: nameSaid("2026-had") });
+  expect(to("/import")).toEqual([{ method: "POST", pathname: "/api/catalog/2026/published/import", body: CATALOG_FILE }]);
+  expect(isHad("2026-had")).toBe(true);
+});
+
+it("asks before it imports a Requirements File that is had again, and lists it as had still (#555)", async () => {
+  file = () => json({ content: RULES_FILE });
+  held = ["older"];
   updates = lists(HAD);
   mount();
   await check();
-  await says("dataNothingNew");
-  expect(entry("older").textContent).toContain(t("en", "dataStatusHad"));
-  expect(entry("older").querySelector("button")).toBeNull();
+  await choose("older");
+  const yes = () => host.querySelector<HTMLButtonElement>('[data-replace="yes"]');
+  await until("it did not ask", () => yes()?.disabled === false);
+  expect(to("/import")).toEqual([]);
+  yes()!.click();
+  await says("workspaceRequirementsReplaced", { program: "Invented Program", name: nameSaid("older") });
+  expect(to("/import").map(({ body }) => body)).toEqual([{ name: "older.json", file: RULES_FILE }]);
+  expect(isHad("older")).toBe(true);
 });
 
 it("says it is looking, holds every other act off, and says a failure when there is one", async () => {
@@ -157,7 +203,7 @@ it.each(["en", "he"] as const)("takes a Catalog through its preview, writes noth
   expect(to("/api/data/file").map(({ body }) => body)).toEqual([{ kind: "catalog", academicYear: 2026, name: "2026-invented" }]);
   expect(to("/published/preview")).toEqual([{ method: "POST", pathname: "/api/catalog/2026/published/preview", body: CATALOG_FILE }]);
   expect(to("/import")).toEqual([]);
-  expect(entry("2026-invented").querySelector("button")).not.toBeNull();
+  expect(isHad("2026-invented", language)).toBe(false);
   const year = host.querySelector<HTMLSelectElement>("[data-import-year]")!;
   expect([year.value, year.disabled]).toEqual(["2026", true]);
   expect(document.activeElement).toBe(host.querySelector('[data-import="catalogs"] h2'));
@@ -169,8 +215,8 @@ it.each(["en", "he"] as const)("takes a Catalog through its preview, writes noth
   await pressImport();
   await says("workspaceCatalogImported", { year: "2025-26", offerings: 4, groups: 7, files: nameSaid("2026-invented") }, language);
   expect(to("/import")).toEqual([{ method: "POST", pathname: "/api/catalog/2026/published/import", body: CATALOG_FILE }]);
-  await until("it was still offered", () => entry("2026-invented").querySelector("button") === null);
-  expect(entry("invented-2027").querySelector("button")).not.toBeNull();
+  await until("it was not listed as had", () => isHad("2026-invented", language));
+  expect(isHad("invented-2027", language)).toBe(false);
   expect(year.disabled).toBe(false);
 });
 
@@ -209,7 +255,7 @@ it("sends nothing of a declined Catalog, and offers it still; nor marks it had f
   await until("nothing was imported", () => said().includes("mine.json"));
   // a Raw Crawl goes where Raw Crawls go
   expect(to("/import").map(({ pathname }) => pathname)).toEqual([expect.stringMatching(/^\/api\/catalog\/\d+\/import$/)]);
-  expect(entry("2026-invented").querySelector("button")).not.toBeNull();
+  expect(isHad("2026-invented")).toBe(false);
 });
 
 it("says why a Catalog was refused, and goes on offering it", async () => {
@@ -219,7 +265,7 @@ it("says why a Catalog was refused, and goes on offering it", async () => {
   await choose("2026-invented");
   await pressImport();
   await says("workspaceCatalogStoredUnreadable", { year: "2025-26" });
-  expect(entry("2026-invented").querySelector("button")).not.toBeNull();
+  expect(isHad("2026-invented")).toBe(false);
 });
 
 it("imports a Requirements File, and asks before it replaces one", async () => {
@@ -242,7 +288,7 @@ it("imports a Requirements File, and asks before it replaces one", async () => {
   answer("yes")!.click();
   await says("workspaceRequirementsReplaced", { program: "Invented Program", name: nameSaid("invented-2027") });
   expect(to("/import").map(({ body }) => body)).toEqual([{ name: "invented-2027.json", file: RULES_FILE }]);
-  await until("it was still offered", () => entry("invented-2027").querySelector("button") === null);
+  await until("it was not listed as had", () => isHad("invented-2027"));
 });
 
 it("says why a file could not be had, and imports nothing", async () => {

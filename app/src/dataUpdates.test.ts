@@ -42,6 +42,39 @@ it("says a Catalog is had once imported, and so is one with older sources of the
   expect(await statuses(workspace, index)).toEqual({ now: "had", before: "had", wider: "changed" });
 });
 
+it("still says a newer Catalog is had after an older one replaced its data, and importing it again puts that back (#549, #555)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const index = listing(crawled("newer", FEBRUARY), crawled("older", JANUARY));
+  const published = (crawledAt: string, group: string): Catalog => ({
+    schemaVersion: 1,
+    academicYear: 2027,
+    sources: [{ query: "query-0", crawledAt }],
+    offerings: [
+      {
+        courseNumber: "89-110",
+        nameHebrew: "קורס מומצא",
+        credits: { known: true, total: 4 },
+        semesters: ["fall"],
+        groups: [{ number: group, lessonType: "הרצאה", lecturers: [], meetings: [] }],
+        exams: { known: false, sittings: [] },
+      },
+    ],
+  });
+  const groups = async () => {
+    const stored = await workspace.read({ kind: "catalog", academicYear: 2027 });
+    return (stored as { offerings: Catalog["offerings"] }).offerings.flatMap((offering) => offering.groups.map((group) => group.number));
+  };
+
+  await importCatalog(workspace, published(FEBRUARY, "02"));
+  await importCatalog(workspace, published(JANUARY, "01"));
+  expect(await groups()).toEqual(["01"]);
+  expect(await statuses(workspace, index)).toEqual({ newer: "had", older: "had" });
+
+  await importCatalog(workspace, published(FEBRUARY, "02"));
+  expect(await groups()).toEqual(["02"]);
+  expect(await statuses(workspace, index)).toEqual({ newer: "had", older: "had" });
+});
+
 it("does not call a Catalog new or had over a stored one it cannot read", async () => {
   const workspace = memoryWorkspace({ created: true });
   workspace.seed({ kind: "catalog", academicYear: 2027 }, { schemaVersion: 99 });

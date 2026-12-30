@@ -84,6 +84,10 @@ _Avoid_: specialization, concentration, sub-major
 The Academic Year and Semester in which a student started; it selects which Requirements File applies.
 _Avoid_: class of, shnaton
 
+**Study Year**:
+A year of a student's degree, counted from the Cohort's own Semester: that Semester and the two after it, then the next three. A Fall Cohort's is an Academic Year; a Spring one's spans two, so Spring 2027 to Fall 2028 is the first of a Spring 2027 Cohort. The Plan groups the Semesters of a Cohort that did not start in the Fall by it (#553).
+_On screen_: "Year 1".
+
 **Requirements File**:
 The rules of one Program for one or more Cohorts, converted by hand from the department's published PDF or Excel. It sits in the Workspace's `requirements/` folder and is named by its file name there without the `.json` — `cs-2027` for `requirements/cs-2027.json` — which is what a student's Programs and Pins refer to it by.
 _Avoid_: yedion, curriculum
