@@ -8,8 +8,8 @@ import { promisify } from "node:util";
  * Per-file test counts (#371), so a merge that lands short of its predicted count is diagnosed by
  * one command: lost tests, or a branch measured from a different base.
  *
- * The counts are what a run collects, read from Vitest's JSON report. The PR report's static
- * count (`tools/pr-report/tests.ts`) was the first choice, but on `dev` at 22ea4aa it read 2569
+ * The counts are what a run collects, read from Vitest's JSON report. A static count of the
+ * source was the first choice, but on `dev` at 22ea4aa it read 2569
  * tests where the run collected 2604 — `app/src/workspace.contract.ts` is one suite two files
  * run — and `vitest list` read 2403. Only the run agrees with the run.
  */

@@ -70,6 +70,9 @@ export function formatClock(minutes: number): string {
   return `${String(hours).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** What already takes a time: a Pick, or a Blocked Time by its label. */
+export type BusyWith = { courseName: string; lessonType: string } | { label: string };
+
 /**
  * A Group as the week draws it.
  *
@@ -95,13 +98,15 @@ export type WeekGroup = {
    * between recording and removing on a guess (#111).
    */
   picked: boolean | undefined;
+  /** Who teaches it, for a Group of the Course that is open; a Pick keeps no lecturers of its own. */
+  lecturers?: readonly string[];
   /**
-   * An option that would Clash if picked — with a Blocked Time, or with a Pick of another Lesson
-   * Type or Course — which the week hatches (docs/design.md, "Visual language": hatching is time
-   * already taken). Never set on a Pick, whose Clashes the server reports and red pen draws, and
-   * never while the Picks are unread, when what it would Clash with is not known.
+   * What this Group Clashes with, or an option would if picked: a Blocked Time, or a Pick of another
+   * Lesson Type or Course. The week hatches an option that has any, and the Course panel says them in
+   * words (docs/design.md, "Visual language"). Red pen is the server's Clashes and not this. Absent
+   * while the Picks are unread, when what it would Clash with is not known.
    */
-  wouldClash?: boolean;
+  clashesWith?: readonly BusyWith[];
 };
 
 /**
@@ -162,17 +167,22 @@ export function weekGroups(input: {
   /** The Course as the student should read it; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
 }): WeekGroup[] {
-  const picked: WeekGroup[] = (input.picks ?? []).map((pick) => ({
-    courseNumber: pick.courseNumber,
-    courseName: input.nameOf(pick.courseNumber),
-    lessonType: pick.lessonType,
-    number: pick.groupNumber,
-    meetings: pick.meetings,
-    picked: true,
-  }));
-
-  const already = new Set(picked.map(groupKey));
   const offering = input.offering;
+  const picked: WeekGroup[] = (input.picks ?? []).map((pick) => {
+    const group = { courseNumber: pick.courseNumber, lessonType: pick.lessonType, number: pick.groupNumber };
+    const listed =
+      offering?.courseNumber === pick.courseNumber
+        ? offering.groups.find((held) => groupKey({ ...group, ...held }) === groupKey(group))
+        : undefined;
+    return {
+      ...group,
+      courseName: input.nameOf(pick.courseNumber),
+      meetings: pick.meetings,
+      picked: true,
+      ...(listed === undefined ? {} : { lecturers: listed.lecturers }),
+    };
+  });
+  const already = new Set(picked.map(groupKey));
   // An option is only known *not* to be a Pick once the Picks are known. Before that the
   // Group is on the week — it is in the Catalog, which has been read — with its pick state
   // left unsaid rather than answered `false`.
@@ -186,6 +196,7 @@ export function weekGroups(input: {
           lessonType: group.lessonType,
           number: group.number,
           meetings: group.meetings,
+          lecturers: group.lecturers,
           picked: pickedIfKnown,
         }));
 
@@ -193,23 +204,23 @@ export function weekGroups(input: {
   if (input.picks === undefined || input.semester === undefined) return [...picked, ...shown];
 
   const semester = input.semester;
-  const taken = [
-    ...(input.blockedTimes ?? []).filter((blocked) => blocked.semester === semester),
-  ];
-  return [
-    ...picked,
-    ...shown.map((option) => {
-      // a Pick of the option's own slot is what picking it would replace, so it is not a Clash
-      const others = picked.filter(
-        (pick) => pick.courseNumber !== option.courseNumber || pick.lessonType !== option.lessonType,
-      );
-      const busy = [...taken, ...others.flatMap((pick) => meetingsInSemester(pick, semester))];
-      const wouldClash = meetingsInSemester(option, semester).some((meeting) =>
-        busy.some((span) => spansOverlap(meeting, span)),
-      );
-      return { ...option, wouldClash };
-    }),
-  ];
+  const blocked = (input.blockedTimes ?? []).filter((each) => each.semester === semester);
+  const open = offering?.courseNumber;
+  return [...picked, ...shown].map((group) => {
+    // only the open Course's Groups say it
+    if (group.courseNumber !== open) return group;
+    const meets = (span: { day: Day; start: string; end: string }): boolean =>
+      meetingsInSemester(group, semester).some((meeting) => spansOverlap(meeting, span));
+    const clashesWith: BusyWith[] = [
+      // a Pick of its own slot is what picking this would replace, or this one itself
+      ...picked
+        .filter((pick) => pick.courseNumber !== group.courseNumber || pick.lessonType !== group.lessonType)
+        .filter((pick) => meetingsInSemester(pick, semester).some(meets))
+        .map(({ courseName, lessonType }) => ({ courseName, lessonType })),
+      ...blocked.filter(meets).map(({ label }) => ({ label })),
+    ];
+    return { ...group, clashesWith };
+  });
 }
 
 /**
@@ -469,15 +480,17 @@ export const ONE_LINE_BELOW_PX = 86;
 export type TileText = {
   /** The Course name, first, because that is what a student scans for. */
   name: string;
-  /** course number · Lesson Type · Group. */
-  detail: string;
+  /** The course number, the Lesson Type and the Group, which the week draws with " · " between them. */
+  detail: string[];
   /**
-   * The times, once the block is tall enough to hold them. Separate from `detail` because
+   * The times. Separate from `detail` because
    * they have to be rendered inside their own direction isolate: the dash between two
    * clock times is bidi-neutral, so in a Hebrew paragraph "15:00–18:00" would otherwise
    * be reordered into "18:00–15:00".
    */
-  times: string | undefined;
+  times: string;
+  /** Whether the block is tall enough to draw them; in one that is not they are only read out (#529). */
+  timesFit: boolean;
   nameLines: 1 | 2;
 };
 
@@ -490,14 +503,11 @@ export function tileText(input: {
   endMinutes: number;
   heightPx: number;
 }): TileText {
-  const fits = input.heightPx >= TIMES_FIT_ABOVE_PX;
-
   return {
     name: input.name,
-    detail: [input.courseNumber, input.lessonTypeName, input.groupNumber].join(" · "),
-    times: fits
-      ? `${formatClock(input.startMinutes)}–${formatClock(input.endMinutes)}`
-      : undefined,
+    detail: [input.courseNumber, input.lessonTypeName, input.groupNumber],
+    times: `${formatClock(input.startMinutes)}–${formatClock(input.endMinutes)}`,
+    timesFit: input.heightPx >= TIMES_FIT_ABOVE_PX,
     nameLines: input.heightPx < ONE_LINE_BELOW_PX ? 1 : 2,
   };
 }

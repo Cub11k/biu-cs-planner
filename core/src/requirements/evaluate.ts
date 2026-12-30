@@ -75,7 +75,9 @@ export type ProgressWarning =
   | { kind: "assignment-requirement-unknown"; courseNumber: string; requirementId: string }
   | { kind: "assignment-not-accepted"; courseNumber: string; requirementId: string }
   /** A second Requirement for one Course where the file allows no double counting. */
-  | { kind: "assignment-double-count"; courseNumber: string; requirementId: string };
+  | { kind: "assignment-double-count"; courseNumber: string; requirementId: string }
+  /** A Course on a Requirement that takes the surplus of another, which is not met without it. */
+  | { kind: "assignment-not-surplus"; courseNumber: string; requirementId: string };
 
 export interface Progress {
   /** The base rule set's top-level Requirements, then the chosen Track's. */
@@ -87,6 +89,14 @@ export interface Progress {
    * everything (`docs/design.md`, "Assignment"), so neither a cap nor an exclusive reduces them.
    */
   totalCredits: Lenses<number>;
+  /**
+   * The credits the degree asks for (#483): the `min` of the top-level `total` that names no Pool,
+   * the largest when a Track adds one of its own. With none, the `min` of the one that names a Pool
+   * (#489). Absent when the file has neither, or several that name a Pool and none that does not.
+   */
+  degreeCredits?: number;
+  /** The Pool that total names, when it names one, and the credits it counts: only its Courses'. */
+  degreePool?: { id: string; name?: LocalizedText; credits: Lenses<number> };
   warnings: ProgressWarning[];
 }
 
@@ -215,6 +225,33 @@ function courseWarnings(
   return warnings;
 }
 
+/** Which top-level `total` is the degree's, as `Progress.degreeCredits` says, and what it counts. */
+function degreeTotal(
+  program: CompiledProgram,
+  outcomes: Lenses<NodeOutcome[]>,
+): Pick<Progress, "degreeCredits" | "degreePool"> {
+  const totals = program.nodes[0]!.children.flatMap((index) => {
+    const requirement = program.nodes[index]!.requirement;
+    return requirement?.kind === "total" ? [{ index, min: requirement.min, pool: requirement.pool }] : [];
+  });
+  const whole = totals.filter(({ pool }) => pool === undefined);
+  if (whole.length > 0) return { degreeCredits: Math.max(...whole.map(({ min }) => min)) };
+  const [only, ...others] = totals;
+  if (only?.pool === undefined || others.length > 0) return {};
+  const name = program.file.pools.find(({ id }) => id === only.pool)?.name;
+  return {
+    degreeCredits: only.min,
+    degreePool: {
+      id: only.pool,
+      ...(name === undefined ? {} : { name }),
+      credits: {
+        completed: outcomes.completed[only.index]!.counted,
+        projected: outcomes.projected[only.index]!.counted,
+      },
+    },
+  };
+}
+
 /**
  * Evaluates a Program for one student. Every node of the tree comes back with both lenses:
  * `completed` counts passed, exempt and credited Attempts under the file's policies, and
@@ -245,10 +282,17 @@ export function evaluateProgress(input: ProgressInput): Progress {
     const counted = countedIn(standing, lens);
     const placements = placementsOf(program, assignment[lens], new Set(counted), warn);
     outcomes[lens] = score(program, placements, ticked, counted);
+    outcomes[lens].forEach(({ refused }, index) => {
+      for (const courseNumber of refused) {
+        const requirementId = program.nodes[index]!.requirement!.id;
+        warn({ kind: "assignment-not-surplus", courseNumber, requirementId });
+      }
+    });
     totalCredits[lens] = counted.reduce((sum, course) => sum + (program.credits(course) ?? 0), 0);
   }
 
   return {
+    ...degreeTotal(program, outcomes),
     requirements: program.nodes[0]!.children.map((index) =>
       evaluatedTree(program, outcomes, ticked, index),
     ),
@@ -260,7 +304,7 @@ export function evaluateProgress(input: ProgressInput): Progress {
 
 /**
  * The trivial Assignment: every counted Course, in course-number order, on the first Requirement
- * in tree order that accepts it, and nowhere else. It ignores caps, exclusives and what a better
+ * in tree order that accepts it, and nowhere else. It ignores caps, exclusives, `surplusOf` and what a better
  * arrangement could satisfy, which is the solver's job; it exists so that Progress can be
  * evaluated, and tested, without one.
  */

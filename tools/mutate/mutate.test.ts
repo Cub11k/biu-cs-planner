@@ -190,7 +190,7 @@ describe("npm run mutate", () => {
   }, 60_000);
 
   it("restores the mutated file when interrupted mid-run", async () => {
-    // A test that does not finish until it is told to, so the interrupt lands mid-run.
+    // A test that never finishes, so the interrupt lands before or during the run, never after it.
     await repository(
       'import { it } from "vitest";\nit("waits", () => new Promise(() => {}), 60_000);\n',
     );

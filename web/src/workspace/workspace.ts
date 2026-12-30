@@ -35,9 +35,9 @@ const served = (body: WorkspaceStatus): WorkspaceStatus | undefined =>
 
 /** Whether this folder is a Workspace yet. The route has no refusal arm (`workspaceStatus` in `app`). */
 export function fetchWorkspaceStatus(client: ApiClient): Promise<StatusResult> {
-  return askApi<StatusResult, unknown, WorkspaceStatus>(() => client.api.workspace.$get(), {
-    refused: () => ({ kind: "unreadable-answer" }),
-    served: (body) => {
+  return askApi(() => client.api.workspace.$get(), {
+    refused: (): StatusResult => ({ kind: "unreadable-answer" }),
+    served: (body): StatusResult | undefined => {
       const status = served(body);
       return status === undefined ? undefined : { kind: "served", status };
     },
@@ -46,9 +46,11 @@ export function fetchWorkspaceStatus(client: ApiClient): Promise<StatusResult> {
 
 /** Creates the Workspace Layout, which only the student's own click asks for (docs/design.md, "Storage"). */
 export function createWorkspace(client: ApiClient): Promise<CreateResult> {
-  return askApi<CreateResult, { reason?: CreateRefusal }, WorkspaceStatus>(() => client.api.workspace.$post(), {
-    refused: ({ reason }) => ({ kind: "refused", reason }),
-    served: (body) => {
+  // the route reads no body, but the guard refuses a write that is not JSON, so an empty one is sent (#456)
+  const request = { json: {} } as InferRequestType<CreateRoute>;
+  return askApi(() => client.api.workspace.$post(request), {
+    refused: ({ reason }: { reason?: CreateRefusal }): CreateResult => ({ kind: "refused", reason }),
+    served: (body): CreateResult | undefined => {
       const status = served(body);
       return status === undefined ? undefined : { kind: "created", status };
     },
@@ -68,8 +70,6 @@ export type StateFileRefusal = BackupsRefused["reason"];
 
 /** Why a restore was not made: every refusal of a save, and the two of the snapshot's own. */
 export type RestoreRefusal = Extract<InferResponseType<RestoreRoute>, { reason: unknown }>["reason"];
-
-type ServedRestore = Extract<InferResponseType<RestoreRoute>, { takenAt: unknown }>;
 
 /** The revision of the State File a restore is based on; absent when there is no State File. */
 export type BackupsVersion = string | undefined;
@@ -98,12 +98,12 @@ export type BackupsResult =
  * refuses exactly that file, so a corrupted State File was the one a backup could not be put over.
  */
 export function fetchBackups(client: ApiClient): Promise<BackupsResult> {
-  return askApi<BackupsResult, Partial<BackupsRefused>, { snapshots: Snapshot[]; version?: string }>(
+  return askApi(
     () => client.api.backups.$get(),
     {
-      refused: ({ reason, of }) =>
+      refused: ({ reason, of }: Partial<BackupsRefused>): BackupsResult =>
         of === "state-file" ? { kind: "refused", of: "state-file", reason } : { kind: "refused", of: "backups", reason },
-      served: (body) =>
+      served: (body): BackupsResult | undefined =>
         Array.isArray(body.snapshots) ? { kind: "served", snapshots: body.snapshots, version: body.version } : undefined,
     },
   );
@@ -121,9 +121,9 @@ export function restoreBackup(
   shown: Snapshot[],
 ): Promise<BackupsResult> {
   const request = { json: { takenAt, ...(basedOn === undefined ? {} : { basedOn }) } } as InferRequestType<RestoreRoute>;
-  return askApi<BackupsResult, { reason?: RestoreRefusal }, ServedRestore>(() => client.api.backups.restore.$post(request), {
-    refused: ({ reason }) => ({ kind: "refused", of: "restore", reason }),
-    served: (body) =>
+  return askApi(() => client.api.backups.restore.$post(request), {
+    refused: ({ reason }: { reason?: RestoreRefusal; error?: unknown }): BackupsResult => ({ kind: "refused", of: "restore", reason }),
+    served: (body): BackupsResult | undefined =>
       // `version` may be absent only on `unchanged` with no State File, which is still a revision to hold
       typeof body.takenAt === "number"
         ? {

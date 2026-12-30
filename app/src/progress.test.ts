@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { EditHistory, StateEdit } from "./edit.ts";
 import { choosePrograms } from "./programs.ts";
 import {
+  nameTickCoursesOf,
   pinCourseTo,
   readProgress,
   tickManualRequirement,
@@ -107,6 +108,7 @@ it("serves no Programs when none is chosen, and reads nothing it does not need",
     solverWarnings: [],
     programWarnings: [],
     pinWarnings: [],
+    programNames: [],
   });
 });
 
@@ -140,8 +142,8 @@ it("evaluates a single major in both lenses, with the Courses counting toward ea
   });
   expect(node(cs, "hebrew")).toMatchObject({ kind: "manual", ticked: false });
   expect(cs.candidates).toEqual([
-    { courseNumber: "89-110", requirementIds: ["intro", "electives"] },
-    { courseNumber: "89-320", requirementIds: ["electives"] },
+    { courseNumber: "89-110", requirementIds: ["intro", "electives"], status: "passed" },
+    { courseNumber: "89-320", requirementIds: ["electives"], status: "planned" },
   ]);
 });
 
@@ -228,7 +230,7 @@ it("keeps a Pin the engine cannot honour, and says why", async () => {
   );
 
   expect(view.solverWarnings).toEqual([
-    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro" },
+    { kind: "pin-not-accepted", courseNumber: "89-320", requirementId: "intro", requirementsFile: "cs-2027" },
   ]);
   expect(evaluated(view.programs[0]).pins).toEqual([{ courseNumber: "89-320", requirementId: "intro" }]);
 });
@@ -295,6 +297,43 @@ it("ticks a Manual Requirement in one Program, and unticks it, one undo step eac
   );
   expect(node(unticked.programs[0], "hebrew")).toMatchObject({ ticked: false });
   expect(history.edits.map((edit) => edit.label)).toEqual(["tick-manual", "untick-manual"]);
+});
+
+/**
+ * #458: the Courses a tick names are only shown. 89-110 counts toward `intro` and 89-999 has no
+ * Attempt at all, and naming them moves no status, no Assignment, no credits and no Warning.
+ */
+it("names Courses on a tick as one undo step, and evaluates everything as before", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }]);
+  const history = collecting();
+  const hebrew = { requirementsFile: "cs-2027", requirementId: "hebrew" };
+  const ticked = served(
+    await tickManualRequirement(workspace, hebrew, { ...ALICE, basedOn: await versionOf(workspace) }),
+  );
+  expect(evaluated(ticked.programs[0]).tickCourses).toEqual([]);
+  const name = async (courseNumbers: string[]) =>
+    served(
+      await nameTickCoursesOf(workspace, hebrew, courseNumbers, {
+        ...ALICE,
+        basedOn: await versionOf(workspace),
+        history,
+      }),
+    );
+
+  const named = await name(["89-110", "89-999"]);
+
+  expect(evaluated(named.programs[0]).tickCourses).toEqual([
+    { requirementId: "hebrew", courseNumbers: ["89-110", "89-999"] },
+  ]);
+  const [cs, ...rest] = named.programs;
+  expect({ ...named, programs: [{ ...evaluated(cs), tickCourses: [] }, ...rest] }).toEqual(ticked);
+  expect(node(cs, "hebrew").completed.courses).toEqual([]);
+  expect(served(await readProgress(workspace, ALICE))).toEqual(named);
+
+  // the same list again is nothing to save, and an empty one is a plain tick again
+  await name(["89-110", "89-999"]);
+  expect(await name([])).toEqual(ticked);
+  expect(history.edits.map((edit) => edit.label)).toEqual(["name-tick-courses", "name-tick-courses"]);
 });
 
 it("refuses a Pin based on a revision the file no longer holds", async () => {
@@ -412,4 +451,84 @@ it("keeps an older Pin with no file meaning the file it meant under a what-if, a
   expect(view.pinWarnings).toEqual([
     { kind: "pin-file-not-chosen", courseNumber: "89-110", requirementId: "intro", requirementsFile: "cs-2027" },
   ]);
+});
+
+/** #462: every Requirement by id, nested and in a Track too, with its name or its Course. */
+it("serves what the ids are called, in the chosen Programs and in a file only a Pin or a tick names", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }, { requirementsFile: "gone" }]);
+  workspace.seed({ kind: "requirements", name: "cs-2027" }, {
+    ...CS,
+    requirements: [{ id: "year-1", kind: "allOf", name: { he: "שנה א" }, of: CS.requirements }],
+  });
+  const chosen = {
+    requirementsFile: "cs-2027",
+    program: CS.program,
+    requirements: [
+      { id: "year-1", name: { he: "שנה א" } },
+      { id: "intro", course: "89-110" },
+      { id: "electives" },
+      { id: "hebrew" },
+      { id: "ml", course: "89-391" },
+    ],
+  };
+  expect(served(await readProgress(workspace, ALICE)).programNames).toEqual([chosen]);
+
+  workspace.seed(REF, {
+    schemaVersion: 1,
+    programs: [{ requirementsFile: "cs-2027" }],
+    manualTicks: [{ requirementId: "hebrew", requirementsFile: "math-2027" }],
+  });
+  expect(served(await readProgress(workspace, ALICE)).programNames).toEqual([
+    chosen,
+    {
+      requirementsFile: "math-2027",
+      program: MATH.program,
+      requirements: [{ id: "intro", course: "89-110" }, { id: "hebrew" }],
+    },
+  ]);
+});
+
+/** #462: an id is an id in one file, so a Pin's Warning says which, and is never named by the other's. */
+it("says which file a double major's refused Pin is in, though the other file has the id", async () => {
+  const workspace = await ready([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027" }]);
+
+  const view = served(
+    await pinCourseTo(
+      workspace,
+      { courseNumber: "89-110", requirementsFile: "math-2027", requirementId: "electives" },
+      { ...ALICE, basedOn: await versionOf(workspace) },
+    ),
+  );
+
+  expect(view.solverWarnings).toEqual([
+    {
+      kind: "pin-requirement-unknown",
+      courseNumber: "89-110",
+      requirementId: "electives",
+      requirementsFile: "math-2027",
+    },
+  ]);
+});
+
+it("says which number a renumbered Course counts under, and serves the degree's credits (#483)", async () => {
+  const workspace = await ready([{ requirementsFile: "cs-2027" }], [attempt("89-109"), attempt("89-320")]);
+  workspace.seed(
+    { kind: "requirements", name: "cs-2027" },
+    {
+      ...CS,
+      equivalences: [{ from: "89-109", to: "89-110" }],
+      requirements: [...CS.requirements, { id: "overall", kind: "total", min: 120 }],
+    },
+  );
+
+  const [cs] = served(await readProgress(workspace, ALICE)).programs;
+
+  if (cs?.status !== "evaluated") throw new Error("not evaluated");
+  expect(cs.candidates).toEqual([
+    { courseNumber: "89-109", requirementIds: ["intro", "electives"], status: "passed", countsAs: "89-110" },
+    { courseNumber: "89-320", requirementIds: ["electives"], status: "passed" },
+  ]);
+  // the two together meet the electives, so that is where the solver puts them
+  expect(cs.progress.requirements[1]!.completed.courses).toEqual(["89-110", "89-320"]);
+  expect(cs.progress.degreeCredits).toBe(120);
 });

@@ -8,7 +8,7 @@
  * "Architecture").
  */
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { askApi, type AnswerReaders } from "../body.ts";
+import { askApi, type AnswerOf, type AnswerReaders } from "../body.ts";
 import type { ApiClient } from "./offerings.ts";
 import type { Semester } from "./catalog.ts";
 
@@ -82,6 +82,9 @@ export type StateWarning = Extract<Answer, { reason: unknown }>["warnings"][numb
  */
 export type StateFileVersion = ServedTimetable["version"];
 
+/** Which Variant an answer is about: its name, and its position for when two share it (#322). */
+export type VariantShown = { variantName: string; variantPosition: number | undefined };
+
 export type TimetableResult =
   | {
       kind: "served";
@@ -107,6 +110,8 @@ export type TimetableResult =
       clashes: Clash[];
       /** What this view is, so an edit made on it can say what it was based on. */
       version: StateFileVersion;
+      /** The State File's Warnings the read raised, absent when it raised none (#172). */
+      warnings?: StateWarning[];
     }
   /**
    * The API would not touch the State File and said why — the folder is not a Workspace
@@ -115,8 +120,11 @@ export type TimetableResult =
    * the three ask the student for three different things.
    */
   | { kind: "refused"; reason: StateRefusal | undefined; warnings: StateWarning[]; reapply?: Reapply }
-  /** The edit was saved at `version` and no week came with it, so the screen reads it again (#414). */
-  | { kind: "no-view"; version: NoViewed["version"]; warnings: StateWarning[] }
+  /**
+   * The edit was saved at `version` and no week came with it, so the screen reads it again (#414) —
+   * about the Variant the week would have shown, where the answer names it (#451).
+   */
+  | ({ kind: "no-view"; version: NoViewed["version"]; warnings: StateWarning[] } & Partial<VariantShown>)
   /** This page has no launch token, so the server will not talk to it (ADR-0004). */
   | { kind: "unauthorized" }
   /**
@@ -147,15 +155,19 @@ export type TimetableQuery = {
 };
 
 /**
- * The routes read their parameters with `c.req.param()` rather than through a validator,
- * so the contract types the path and not the body. The body is still what the route parses,
- * so it is sent; typing it in server/src/api.ts would remove these casts, exactly as
- * `offerings.ts` says of its query.
+ * The Semester, as every Timetable route's path names it. An edit's route reads its body with
+ * `bodyAs` rather than through a validator, so the contract types the path and not the body, and
+ * each edit casts its request.
  */
-export const asRead = (query: TimetableQuery): InferRequestType<ReadRoute> =>
-  ({
-    param: { year: String(query.academicYear), semester: query.semester },
-  }) as InferRequestType<ReadRoute>;
+export const asRead = (query: TimetableQuery) => ({
+  param: { year: String(query.academicYear), semester: query.semester },
+});
+
+/** The Variant a read is about, as the query the routes declare: nothing at all for the primary. */
+export const variantAsked = (query: TimetableQuery): NonNullable<InferRequestType<ReadRoute>["query"]> =>
+  query.variant === undefined
+    ? {}
+    : { variant: query.variant, ...(query.position === undefined ? {} : { position: String(query.position) }) };
 
 /** The position an edit names beside its Variant, spread into its body: nothing when it has none. */
 export const positionOf = (query: TimetableQuery): { position?: number } =>
@@ -172,7 +184,7 @@ export const variantOf = (query: TimetableQuery): { variant?: string; position?:
  */
 export const timetable: AnswerReaders<
   TimetableResult,
-  { reason?: unknown; warnings?: StateWarning[]; reapply?: unknown },
+  { reason?: unknown; error?: unknown; warnings?: StateWarning[]; reapply?: unknown },
   ServedTimetable,
   NoViewed
 > = {
@@ -203,9 +215,19 @@ export const timetable: AnswerReaders<
           picks: body.picks,
           clashes: body.clashes,
           version: body.version,
+          // the State File's Warnings, which an edit's answer hands the shell to say once (#172);
+          // present only when there are some, so an answer with none reads as it always has
+          ...(Array.isArray(body.warnings) && body.warnings.length > 0 ? { warnings: body.warnings } : {}),
         }
       : undefined,
-  noView: (body) => ({ kind: "no-view", version: body.version, warnings: body.warnings ?? [] }),
+  noView: (body) => ({
+    kind: "no-view",
+    version: body.version,
+    warnings: body.warnings ?? [],
+    ...(typeof body.variantName === "string"
+      ? { variantName: body.variantName, variantPosition: body.variantPosition }
+      : {}),
+  }),
 };
 
 /**
@@ -213,25 +235,14 @@ export const timetable: AnswerReaders<
  * the server not being there, and a body that is not JSON comes back as `unreadable-answer`
  * rather than as either a rejection or a lie about where the server is.
  */
-export const ask = (send: () => Promise<Response>): Promise<TimetableResult> => askApi(send, timetable);
+export const ask = (send: () => Promise<AnswerOf<ReadRoute | PickRoute>>): Promise<TimetableResult> => askApi(send, timetable);
 
 /** What the student has picked in this Semester, and the Clashes among those Picks. */
 export async function fetchTimetable(
   client: ApiClient,
   query: TimetableQuery,
 ): Promise<TimetableResult> {
-  const request = {
-    ...asRead(query),
-    ...(query.variant === undefined
-      ? {}
-      : {
-          query: {
-            variant: query.variant,
-            ...(query.position === undefined ? {} : { position: String(query.position) }),
-          },
-        }),
-  } as InferRequestType<ReadRoute>;
-  return ask(() => client.api.timetable[":year"][":semester"].$get(request));
+  return ask(() => client.api.timetable[":year"][":semester"].$get({ ...asRead(query), query: variantAsked(query) }));
 }
 
 /**

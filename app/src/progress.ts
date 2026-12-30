@@ -1,6 +1,9 @@
 import {
+  courseStatuses,
   effectiveFile,
+  equivalentCourse,
   evaluateProgress,
+  nameTickCourses,
   pinCourse,
   requirementsAccepting,
   setPrograms,
@@ -19,9 +22,11 @@ import {
   type State,
   type StateFileVersion,
   type StateFileWarning,
+  type Status,
   type StudentCohort,
 } from "@biu-cs-planner/core";
 import { editAndAnswer, readStateFile, type EditHistory, type EditRefused, type Landed, type NoView } from "./edit.ts";
+import { namesIn, type ProgramNames } from "./names.ts";
 import { DEFAULT_STATE_FILE } from "./picks.ts";
 import { programsWarnings, type ProgramsWarning } from "./programs.ts";
 import { strictReads, type ViewReads } from "./reads.ts";
@@ -31,8 +36,8 @@ import type { Workspace } from "./workspace.ts";
 /**
  * Progress (#288): the student's Attempts evaluated against each chosen Program's Requirements,
  * recomputed from the State File and the Requirements Files on every read — nothing is cached in
- * the State File — and the four edits the Progress screen makes: Pin a Course to a Requirement,
- * unpin it, tick a Manual Requirement, untick it. Each edit is `core`'s pure function plus a label
+ * the State File — and the five edits the Progress screen makes: Pin a Course to a Requirement,
+ * unpin it, tick a Manual Requirement, name the Courses its tick rests on, untick it. Each edit is `core`'s pure function plus a label
  * through `editAndAnswer`, one guarded save and one undo step (ADR-0013), and answers with Progress
  * as it stands afterwards.
  *
@@ -50,8 +55,18 @@ import type { Workspace } from "./workspace.ts";
 /** A Pin as the screen marks it: the Course and the Requirement, in this Program. */
 export type ProgramPin = { courseNumber: string; requirementId: string };
 
+/** The Courses the student named on one ticked Manual Requirement of this Program (#458). */
+export type ProgramTickCourses = { requirementId: string; courseNumbers: string[] };
+
 /** One attempted Course and the Requirements of this Program it can count toward, by id. */
-export type PinCandidates = { courseNumber: string; requirementIds: string[] };
+export type PinCandidates = {
+  courseNumber: string;
+  requirementIds: string[];
+  /** Where the student stands with it, over every Attempt of it: how a failed Course is told apart (#490). */
+  status: Status;
+  /** The number its Requirements list it under, when an Equivalence reads it as another (#483). */
+  countsAs?: string;
+};
 
 /** One chosen Program, evaluated, or the reason it could not be. */
 export type ProgramProgress =
@@ -63,6 +78,8 @@ export type ProgramProgress =
       progress: Progress;
       /** This Program's Pins, which the screen marks as the student's choice. */
       pins: ProgramPin[];
+      /** What this Program's ticks rest on: only the ticks that name a Course. Shown, never checked. */
+      tickCourses: ProgramTickCourses[];
       /** Where each attempted Course could be pinned, as the engine computes it. */
       candidates: PinCandidates[];
     }
@@ -93,11 +110,16 @@ export type ProgressView = {
   programs: ProgramProgress[];
   /** The solver hit its time or iteration cap, so the Assignment may not be the best one. */
   stoppedEarly: boolean;
-  /** The solver's Warnings: a Pin it could not honour, a Track a file does not have. */
-  solverWarnings: SolverWarning[];
+  /**
+   * The solver's Warnings: a Pin it could not honour, with the Requirements File its id is an id in
+   * (#462), and a Track a file does not have.
+   */
+  solverWarnings: (SolverWarning & { requirementsFile?: string })[];
   /** A Programs entry naming a file the Workspace does not hold, or a Track it does not define. */
   programWarnings: ProgramsWarning[];
   pinWarnings: ProgressWarningAbout[];
+  /** What the ids above are called (#462): in each chosen Program, and each file a Warning names. */
+  programNames: ProgramNames[];
 };
 
 export type ProgressResult =
@@ -203,6 +225,7 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
     const { requirementsFile, track, file } = solvable[index]!;
     const mine = <T extends { requirementsFile?: string | undefined }>(held: T): boolean =>
       effectiveFile(state, held) === requirementsFile;
+    const statuses = courseStatuses(file, state.attempts);
     return {
       requirementsFile,
       ...(track === undefined ? {} : { track }),
@@ -218,10 +241,20 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
       pins: state.pins
         .filter(mine)
         .map((pin) => ({ courseNumber: pin.courseNumber, requirementId: pin.requirementId })),
-      candidates: attempted.map((courseNumber) => ({
-        courseNumber,
-        requirementIds: requirementsAccepting(file, track, courseNumber),
-      })),
+      tickCourses: state.manualTicks
+        .filter(mine)
+        .flatMap(({ requirementId, courseNumbers }) =>
+          courseNumbers === undefined ? [] : [{ requirementId, courseNumbers }],
+        ),
+      candidates: attempted.map((courseNumber) => {
+        const countsAs = equivalentCourse(file, courseNumber);
+        return {
+          courseNumber,
+          requirementIds: requirementsAccepting(file, track, courseNumber),
+          status: statuses.get(countsAs)!,
+          ...(countsAs === courseNumber ? {} : { countsAs }),
+        };
+      }),
     };
   };
   const programs = placed.map((slot) => (typeof slot === "number" ? evaluated(slot) : slot));
@@ -230,9 +263,22 @@ async function progressOf(reads: ViewReads, state: State, now: () => number): Pr
     cohort: state.cohort,
     programs,
     stoppedEarly: solution.stoppedEarly,
-    solverWarnings: solution.warnings,
+    solverWarnings: solution.warnings.map((warning) => {
+      if (!("requirementId" in warning)) return warning;
+      const files = solverPins.flatMap((pin) =>
+        pin.courseNumber === warning.courseNumber && pin.requirementId === warning.requirementId
+          ? [solvable[pin.program!]!.requirementsFile]
+          : [],
+      );
+      // the same Course pinned to the same id in both Programs: the solver does not say which it means
+      return files.length === 1 ? { ...warning, requirementsFile: files[0]! } : warning;
+    }),
     programWarnings,
     pinWarnings,
+    programNames: namesIn(
+      [...state.programs, ...pinWarnings].map(({ requirementsFile }) => requirementsFile),
+      byName,
+    ),
   };
 }
 
@@ -304,6 +350,22 @@ export async function tickManualRequirement(
     workspace,
     options.stateFile ?? DEFAULT_STATE_FILE,
     { label: "tick-manual", apply: (state) => tickManual(state, tick) },
+    options,
+    progressAnswer(options),
+  );
+}
+
+/** Names the Courses a ticked Manual Requirement rests on, as a whole list; an empty one clears them (#458). */
+export async function nameTickCoursesOf(
+  workspace: Workspace,
+  tick: RequirementRef,
+  courseNumbers: readonly string[],
+  options: ProgressEditOptions,
+): Promise<ProgressResult> {
+  return editAndAnswer(
+    workspace,
+    options.stateFile ?? DEFAULT_STATE_FILE,
+    { label: "name-tick-courses", apply: (state) => nameTickCourses(state, tick, courseNumbers) },
     options,
     progressAnswer(options),
   );

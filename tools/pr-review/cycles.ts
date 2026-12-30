@@ -1,11 +1,10 @@
-import type { CallEdge } from "../pr-report/calls.ts";
-import type { Module } from "../pr-report/surface.ts";
+import type { CallEdge } from "./calls.ts";
+import type { Module } from "./surface.ts";
 
 /**
  * The mechanical half of the review: the dependency graphs must be directed acyclic
  * graphs. Nothing here is a judgement call, and nothing here re-reads the source — both
- * graphs come from `tools/pr-report`, so the review and the report cannot describe
- * different code.
+ * graphs come from `./collect.ts`.
  */
 
 /** A cycle, written as the path through it: the first node repeated at the end. */
@@ -98,11 +97,10 @@ export function findCycles(graph: ReadonlyMap<string, readonly string[]>): Cycle
  *   it is a hard-coded `<workspace>/src/index.ts`. That is already wrong: `web` has no
  *   `exports` field and no `src/index.ts`, so a `web` self-import — which would not
  *   resolve there at all — stays invisible while the check reads as complete. Honest
- *   resolution means `packageEntries` in `tools/pr-report/collect.ts`, which reads the
+ *   resolution means `packageEntries` in `tools/pr-review/collect.ts`, which reads the
  *   entry from the manifest but is private there.
- * - The review would then name a loop the report draws no arrow for. `drawnEdges` drops
- *   a workspace importing its own package deliberately (#83: an arrow from a node to
- *   the box around it), so closing this gap reopens that decision.
+ * - #83 ruled a workspace importing its own package out of the module graph deliberately,
+ *   so closing this gap reopens that decision.
  *
  * The loop a self-import closes is a barrel one rather than a functional one: the call
  * graph, which does resolve entries, follows such an import past the barrel to the
@@ -132,7 +130,7 @@ const moduleOf = (ref: string): string => ref.split("#")[0] ?? ref;
  * so each cycle carries them.
  *
  * The call graph records only calls that leave the module they are written in (see
- * `tools/pr-report/calls.ts`), so recursion that stays inside one file never appears
+ * `tools/pr-review/calls.ts`), so recursion that stays inside one file never appears
  * here and every cycle below crosses a module boundary.
  */
 export function callCycles(edges: readonly CallEdge[]): CallCycle[] {

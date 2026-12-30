@@ -1,0 +1,48 @@
+import { useId, useRef, type ReactNode } from "react";
+
+/**
+ * A button and the short list of rare actions it opens (#484). The browser's own popover: it closes on
+ * Escape and on a press outside, gives the focus back to the button, and tells a screen reader whether
+ * it is open. `.menu-panel` hangs it from its button.
+ */
+export function Menu({
+  name,
+  label,
+  opener,
+  openerClass,
+  disabled = false,
+  end = false,
+  children,
+}: {
+  /** `data-menu` on the button, for a test to find it by. */
+  name: string;
+  /** What the button is called, when what it shows does not say. */
+  label?: string;
+  opener: ReactNode;
+  openerClass: string;
+  disabled?: boolean;
+  /** Under the button's end edge, for one near the end side of its pane. */
+  end?: boolean;
+  children: (close: () => void) => ReactNode;
+}): React.JSX.Element {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  return (
+    <div className={`menu ${end ? "is-end" : ""}`}>
+      <button
+        type="button"
+        data-menu={name}
+        popoverTarget={id}
+        aria-label={label}
+        title={label}
+        disabled={disabled}
+        className={openerClass}
+      >
+        {opener}
+      </button>
+      <div ref={panel} id={id} popover="auto" className="menu-panel">
+        {children(() => panel.current?.hidePopover())}
+      </div>
+    </div>
+  );
+}

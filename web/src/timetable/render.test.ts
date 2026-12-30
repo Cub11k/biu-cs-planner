@@ -63,7 +63,7 @@ const week = (
   const language = options.language ?? "en";
   const picks = options.picks === "unread" ? undefined : options.picks ?? [];
 
-  return renderToStaticMarkup(
+  const markup = renderToStaticMarkup(
     createElement(WeekGrid, {
       language,
       semester: "fall",
@@ -76,9 +76,18 @@ const week = (
             : courseNumber,
       }),
       ...(options.clashing === undefined ? {} : { clashing: options.clashing }),
+      open: offer?.courseNumber,
+      onHighlight: () => {},
+      onOpen: () => {},
       onPick: () => {},
     }),
   );
+  // a course number is an element of its own, which keeps it on one line (#474) and says nothing else
+  // and so are the separators and the parts between them, which decide only what a line may start with (#526)
+  return markup
+    .replace(/<span class="whitespace-nowrap">([\d-]+)<\/span>/g, "$1")
+    .replace(/<span class="tile-separator">( · )<\/span>/g, "$1")
+    .replace(/<span>([^<]*)<\/span>/g, "$1");
 };
 
 it("runs Sunday to Thursday, and shows Friday only when a Group meets on it", () => {
@@ -212,7 +221,7 @@ it("flips the whole screen to right-to-left in Hebrew", () => {
 
   expect(hebrew).toContain('dir="rtl"');
   expect(hebrew).toContain("מערכת שעות");
-  expect(hebrew).toContain("בחרו קורס");
+  expect(hebrew).toContain("הוספת קורס");
 
   const english = renderToStaticMarkup(
     createElement(TimetableScreen, { language: "en", onLanguage: () => {} }),
@@ -287,8 +296,9 @@ it("counts one Group as one, in both languages", () => {
         language,
         offerings: [one],
         picks: [],
-        selected: undefined,
-        onSelect: () => {},
+        added: new Set<string>(),
+        onOpen: () => {},
+        onAdd: undefined,
       }),
     );
 
@@ -307,8 +317,9 @@ it("says which Group is picked for a Course, beside the Course", () => {
       language: "en",
       offerings: [one],
       picks: [pick("הרצאה", "01", [["sunday", "10:00", "12:00"]])],
-      selected: undefined,
-      onSelect: () => {},
+      added: new Set<string>(),
+      onOpen: () => {},
+      onAdd: undefined,
     }),
   );
 

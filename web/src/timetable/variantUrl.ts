@@ -6,7 +6,8 @@
  * the position being what tells two Variants of one name apart (#322), and the Academic Year and
  * Semester the tabs above the week chose (#418) — so a reload opens that Semester, and a Variant
  * is looked for only in the Semester it was shown in (#345's item 3): one Semester's "B" is not
- * another's.
+ * another's. A link from the Overview may ask for the Exams view beside them (#488); the view chosen
+ * on the screen itself is not written there. The Overview keeps its own Semester in the same names.
  *
  * **The Launch Token comes first.** `claimToken` in `../main.tsx` takes the token out of the
  * fragment before anything renders, and keeps the query as it was (`../token.ts`); this reads the
@@ -34,7 +35,11 @@ const NAME = "variant";
 const POSITION = "position";
 const YEAR = "year";
 const SEMESTER = "semester";
+const VIEW = "view";
 const SEMESTERS: readonly string[] = ["fall", "spring", "summer"] satisfies Semester[];
+
+/** The page's own URL; none outside a browser. */
+export const pageUrl = (): VariantUrlBrowser | undefined => (typeof window === "undefined" ? undefined : window);
 
 /** The Semester the URL names, or `undefined` when it names none this page can read. */
 export function semesterInUrl(browser: VariantUrlBrowser | undefined): SemesterInUrl | undefined {
@@ -72,6 +77,35 @@ export function variantInUrl(
     return { name, position: Number.isInteger(position) && position >= 0 ? position : undefined };
   } catch {
     return undefined;
+  }
+}
+
+/** The Timetable of a Semester, on its primary Variant, as the week or in its Exams view (#488). */
+export function timetableUrl({ academicYear, semester }: SemesterInUrl, view: "week" | "exams"): string {
+  const query = new URLSearchParams({ [YEAR]: String(academicYear), [SEMESTER]: semester });
+  if (view === "exams") query.set(VIEW, view);
+  return `/?${query.toString()}`;
+}
+
+/** Whether the URL opens the Timetable in its Exams view, as the Overview's link to it does. */
+export function examsInUrl(browser: VariantUrlBrowser | undefined): boolean {
+  try {
+    return browser !== undefined && new URLSearchParams(browser.location.search).get(VIEW) === "exams";
+  } catch {
+    return false;
+  }
+}
+
+/** The student went back to the week, so a reload is not to open the Exams that the URL asked for. */
+export function dropExamsFromUrl(browser: VariantUrlBrowser | undefined): void {
+  try {
+    if (browser === undefined || !examsInUrl(browser)) return;
+    const { pathname, search, hash } = browser.location;
+    const query = new URLSearchParams(search);
+    query.delete(VIEW);
+    browser.history.replaceState(null, "", `${pathname}?${query.toString()}${hash}`);
+  } catch {
+    // as above: the reload opens the Exams, and nothing else is lost
   }
 }
 

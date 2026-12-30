@@ -1,9 +1,10 @@
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import {
   chooseCohort,
   choosePrograms,
   importRequirementsFile,
   listRequirementsFiles,
+  nameTickCoursesOf,
   pinCourseTo,
   readPrograms,
   readProgress,
@@ -23,6 +24,7 @@ import {
   hasDangerousKey,
   type RouteDependencies,
   type Served,
+  queries,
 } from "./api.shared.ts";
 
 /**
@@ -82,6 +84,11 @@ const savedTickSchema = z.object({
   basedOn: basedOnSchema,
 });
 
+/** The Courses a tick rests on (#458), as a whole list: an empty one clears them. */
+const savedTickCoursesSchema = savedTickSchema.extend({
+  courseNumbers: z.array(z.string().min(1).max(200)).max(200),
+});
+
 /** A Pin: a Course, and the Requirement of one Requirements File it counts toward. */
 const savedPinSchema = z.object({
   courseNumber: z.string().min(1).max(200),
@@ -101,9 +108,8 @@ const savedPinSchema = z.object({
  * is no what-if.
  */
 function whatIfOf(
-  c: Context,
+  text: string | undefined,
 ): { ok: true; value: z.infer<typeof savedProgramsSchema>["programs"] | undefined } | { ok: false; error: string } {
-  const text = c.req.query("whatIf");
   if (text === undefined) return { ok: true, value: undefined };
   let value: unknown;
   try {
@@ -224,8 +230,8 @@ export function progressRoutes({ workspace, into }: RouteDependencies) {
      * With `?whatIf=`, the same answer for other Programs (#289), evaluated and never saved; see
      * `whatIfOf`. `version` is still the file's, which is what adopting the what-if is based on.
      */
-    .get("/api/progress", async (c) => {
-      const whatIf = whatIfOf(c);
+    .get("/api/progress", queries("whatIf"), async (c) => {
+      const whatIf = whatIfOf(c.req.valid("query").whatIf);
       if (!whatIf.ok) return c.json({ error: whatIf.error }, 400);
       return answer(
         c,
@@ -273,6 +279,22 @@ export function progressRoutes({ workspace, into }: RouteDependencies) {
       return answer(
         c,
         await untickManualRequirement(workspace, tick, { basedOn, history: into }),
+        progressFields,
+      );
+    })
+
+    /**
+     * Sets the Courses a ticked Manual Requirement rests on: a save, one undo step. They are shown
+     * and never checked, so a Course with no Attempt is stored without a Warning. For a Requirement
+     * that is not ticked nothing is saved, and the answer is Progress as it stands.
+     */
+    .put("/api/progress/ticks/courses", capped, async (c) => {
+      const body = await bodyAs(c, savedTickCoursesSchema, "not-tick-courses");
+      if (!body.ok) return c.json({ error: body.error }, 400);
+      const { basedOn, courseNumbers, ...tick } = body.value;
+      return answer(
+        c,
+        await nameTickCoursesOf(workspace, tick, courseNumbers, { basedOn, history: into }),
         progressFields,
       );
     });

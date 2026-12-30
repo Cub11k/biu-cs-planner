@@ -7,7 +7,7 @@
  *
  * The rule this exists to hold is in CLAUDE.md, "Code guardrails": every workflow
  * installs with `--ignore-scripts`. A dependency's install script would otherwise run
- * as arbitrary code on a runner, and `pr-report.yml`'s runner holds a token that can
+ * as arbitrary code on a runner, and `pr-review.yml`'s runner holds a token that can
  * write to this repository.
  *
  * A guard is only worth what it cannot be walked around, so the shape of a shell line

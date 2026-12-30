@@ -1,7 +1,7 @@
 /// <reference types="@vitest/browser-playwright" />
 /**
  * Blocked Times on the Timetable screen (#282): drawn hatched with their label, a pencil option
- * overlapping one hatched, a Pick overlapping one in red pen and in the Clashes strip, the
+ * overlapping one hatched, a Pick overlapping one in red pen and in the line under the week, the
  * editor's add, edit, remove and copy reaching the API, and Friday appearing.
  *
  * A browser, because hatching and a Day column are what a student sees. The API is the fake in
@@ -16,6 +16,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
+import { openCourse, openMenu } from "./driving.ts";
 import {
   installFakeApi,
   type FakeApi,
@@ -69,6 +70,11 @@ afterEach(() => {
   fake.restore();
 });
 
+const render = (language: Language, workspaceChanges: number) =>
+  root!.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={workspaceChanges} />,
+  );
+
 async function openWeek(
   setUp: { blockedTimes?: FakeBlockedTime[]; variants?: FakeVariant[] } = {},
   language: Language = "en",
@@ -78,9 +84,7 @@ async function openWeek(
   host = mounted;
   document.body.append(mounted);
   root = createRoot(mounted);
-  root.render(
-    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={0} />,
-  );
+  render(language, 0);
   await vi.waitFor(() => {
     if (mounted.querySelector('button[data-blocked-action="new"]:not([disabled])') === null) {
       throw new Error("the Blocked Time editor is not ready");
@@ -96,8 +100,8 @@ const blocks = (mounted: HTMLElement): HTMLElement[] => [
 ];
 
 const rows = (mounted: HTMLElement): string[] =>
-  [...mounted.querySelectorAll<HTMLElement>(".blocked-row")].map((row) =>
-    (row.querySelector("span")?.textContent ?? "").trim(),
+  [...mounted.querySelectorAll<HTMLElement>('[data-blocked-row] [data-blocked-action="edit"]')].map((row) =>
+    (row.textContent ?? "").trim(),
   );
 
 const dayHeads = (mounted: HTMLElement): string[] =>
@@ -112,14 +116,7 @@ const tile = (mounted: HTMLElement, groupNumber: string): HTMLElement => {
 };
 
 const chooseCourse = async (mounted: HTMLElement): Promise<void> => {
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("aside button")].find((button) =>
-      button.textContent?.includes("89-110"),
-    );
-    if (found === undefined) throw new Error("no Course to choose");
-    return found as HTMLButtonElement;
-  });
-  chooser.click();
+  await openCourse(mounted, "89-110");
   await until(() => tile(mounted, "01"));
 };
 
@@ -130,8 +127,8 @@ const blockedAction = (mounted: HTMLElement, which: string, row?: number): HTMLB
 
 const field = (mounted: HTMLElement, label: string): Promise<HTMLInputElement | HTMLSelectElement> =>
   vi.waitFor(() => {
-    const labelled = [...mounted.querySelectorAll("label")].find((l) => l.textContent === label);
-    const found = labelled === undefined ? null : document.getElementById(labelled.htmlFor);
+    const labelled = [...mounted.querySelectorAll("label")].find((l) => l.textContent?.startsWith(label));
+    const found = labelled?.control ?? null;
     if (found === null) throw new Error(`no field labelled ${label}`);
     return found as HTMLInputElement | HTMLSelectElement;
   });
@@ -158,16 +155,18 @@ it("hatches a pencil option that overlaps a Blocked Time, and only that one", as
   expect(getComputedStyle(tile(mounted, "01")).backgroundImage).toContain("repeating-linear-gradient");
 });
 
-it("draws a Pick over a Blocked Time in red pen and names the Blocked Time in the Clashes strip", async () => {
+it("draws a Pick over a Blocked Time in red pen and names the Blocked Time in the line under the week", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await chooseCourse(mounted);
 
   tile(mounted, "01").click();
 
   await until(() => expect(tile(mounted, "01").classList.contains("is-clashing")).toBe(true));
+  // never hatched as well: that is for an option, and red pen for a Clash that is real
+  expect(tile(mounted, "01").classList.contains("is-hatched")).toBe(false);
   // recorded all the same: a Clash is a Warning and never stops a Pick
   expect(tile(mounted, "01").classList.contains("is-picked")).toBe(true);
-  expect(mounted.querySelector('[role="status"]')?.textContent).toContain(
+  expect(mounted.querySelector("[data-clash]")?.textContent).toBe(
     t("en", "clashWithBlocked", {
       group: "Introduction to Computer Science Lecture 01",
       label: "work",
@@ -213,6 +212,19 @@ it("edits a Blocked Time, starting from what it says, and sends its position", a
   });
 });
 
+it("gives the focus back to the row edited, though the edit moved it to another hour", async () => {
+  const mounted = await openWeek({ blockedTimes: [WORK] });
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  blockedAction(mounted, "edit", 0).focus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(await field(mounted, t("en", "blockedStart")), "09:00");
+  blockedAction(mounted, "save").click();
+
+  await until(() => expect(rows(mounted)[0]).toContain("09:00"));
+  await until(() => expect(mounted.querySelector("form.blocked-form")).toBeNull());
+  expect(document.activeElement).toBe(blockedAction(mounted, "edit", 0));
+});
+
 it("removes a Blocked Time, and its hatching leaves the week", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await until(() => expect(blocks(mounted)).toHaveLength(1));
@@ -223,12 +235,48 @@ it("removes a Blocked Time, and its hatching leaves the week", async () => {
   expect(fake.labels).toEqual(["remove-blocked-time"]);
 });
 
+/** #493: the button pressed leaves with its row, and the focus must not be left nowhere. */
+it("gives the focus to the next Blocked Time after one is removed by keyboard, and to Add after the last", async () => {
+  const mounted = await openWeek({
+    blockedTimes: [WORK, { ...WORK, day: "monday", label: "Commute" }, { ...WORK, day: "thursday", label: "Choir" }],
+  });
+  const press = async (row: number, left: number): Promise<void> => {
+    blockedAction(mounted, "remove", row).focus();
+    await userEvent.keyboard("{Enter}");
+    await until(() => expect(rows(mounted)).toHaveLength(left));
+  };
+
+  await press(1, 2);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "edit", 1)));
+  expect(document.activeElement!.textContent).toContain("Choir");
+  // the last of the list: the one before it is what is left
+  await press(1, 1);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "edit", 0)));
+  await press(0, 0);
+  await until(() => expect(document.activeElement).toBe(blockedAction(mounted, "new")));
+});
+
+it("leaves the focus where the student took it while a Blocked Time was being removed", async () => {
+  const mounted = await openWeek({ blockedTimes: [WORK, { ...WORK, day: "monday" }] });
+  let answer: () => void = () => {};
+  fake.saveGate = new Promise((resolve) => (answer = resolve));
+  blockedAction(mounted, "remove", 0).focus();
+  await userEvent.keyboard("{Enter}");
+  mounted.querySelector<HTMLElement>("[data-add-course]")!.focus();
+  answer();
+
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  expect(document.activeElement).toBe(mounted.querySelector("[data-add-course]"));
+});
+
 it("copies every Blocked Time to the Semester chosen", async () => {
   const mounted = await openWeek({ blockedTimes: [WORK] });
   await until(() => expect(rows(mounted)).toHaveLength(1));
 
-  await userEvent.selectOptions(await field(mounted, t("en", "blockedCopyTarget")), "summer");
-  blockedAction(mounted, "copy").click();
+  const menu = await openMenu(mounted, "copy-blocked");
+  // the two others, and not the one they are in
+  expect([...menu.querySelectorAll<HTMLElement>("[data-copy-to]")].map((to) => to.dataset.copyTo)).toEqual(["spring", "summer"]);
+  menu.querySelector<HTMLButtonElement>('[data-copy-to="summer"]')!.click();
 
   await until(() => expect(fake.copied.get("2027/summer")).toEqual([{ ...WORK, semester: "summer" }]));
 });
@@ -265,12 +313,21 @@ it("says a Blocked Time that keeps no time free does so, beside its row", async 
   expect(blocks(mounted)).toHaveLength(0);
 });
 
-it("explains hatching in the legend, in both languages", async () => {
+it("says beside a Group what it would Clash with, in Hebrew, and offers no copy of nothing", async () => {
   const mounted = await openWeek({}, "he");
-
-  expect(mounted.querySelector(".legend-swatch.is-hatched")).not.toBeNull();
-  expect(mounted.textContent).toContain(t("he", "legendHatched"));
   expect(mounted.textContent).toContain(t("he", "blockedHeading"));
+  expect(mounted.querySelector('[data-menu="copy-blocked"]')).toBeNull();
+
+  fake.blockedTimes = [WORK];
+  fake.version += 1;
+  render("he", 1);
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  const panel = await openCourse(mounted, "89-110");
+  const beside = (number: string) =>
+    [...panel.querySelectorAll<HTMLElement>("[data-group]")].find((group) => group.dataset.group?.endsWith(`|${number}`))
+      ?.querySelector("[data-clashes-with]")?.textContent;
+  expect(beside("01")).toBe(t("he", "groupClashes", { what: "work" }));
+  expect(beside("02")).toBeUndefined();
 });
 
 it("names an unlabelled Blocked Time on the week as the editor does", async () => {
@@ -299,6 +356,14 @@ it("keeps the form open with its input when the save is refused, and closes it o
     );
   });
   expect(mounted.querySelector("[data-blocked-not-saved]")?.textContent).toContain(t("en", "picksStale"));
+  // its own token (#345)
+  const note = mounted.querySelector<HTMLElement>("[data-blocked-not-saved]")!;
+  const probe = document.createElement("span");
+  probe.style.color = "var(--not-saved)";
+  mounted.append(probe);
+  expect(getComputedStyle(probe).color, "the token is defined").not.toBe(getComputedStyle(mounted).color);
+  expect(getComputedStyle(note).color).toBe(getComputedStyle(probe).color);
+  probe.remove();
   expect((await field(mounted, t("en", "blockedLabel"))).value).toBe("night class");
   expect(rows(mounted)).toHaveLength(0);
 
@@ -311,4 +376,146 @@ it("keeps the form open with its input when the save is refused, and closes it o
   expect(fake.version).toBe(before + 1);
   expect(rows(mounted)[0]).toContain("night class");
   expect(mounted.querySelector("form.blocked-form")).toBeNull();
+});
+
+/**
+ * A save answered with no view landed (#414, #426): the form closes as for a served answer, says
+ * nothing about it not being saved, and the re-read draws the new row.
+ */
+it("closes the form when its save is answered with no view", async () => {
+  const mounted = await openWeek();
+  const served = globalThis.fetch;
+  // the fake accepts the save, and its answer is replaced by the no-view body the server sends
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const answer = await served(input, init);
+    return init?.method === "POST" && answer.ok
+      ? new Response(JSON.stringify({ noView: true, version: `v${fake.version}`, warnings: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : answer;
+  }) as typeof fetch;
+
+  blockedAction(mounted, "new").click();
+  await userEvent.fill(await field(mounted, t("en", "blockedLabel")), "night class");
+  blockedAction(mounted, "save").click();
+
+  await until(() => expect(mounted.querySelector("form.blocked-form")).toBeNull());
+  expect(mounted.querySelector("[data-blocked-not-saved]")).toBeNull();
+  await until(() => expect(rows(mounted)[0]).toContain("night class"));
+});
+
+/** #436: a refusal the route named no reason for says nothing about a file, read or written. */
+it("claims no unreadable file beside the form when its save is refused with no reason", async () => {
+  const mounted = await openWeek();
+  const served = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "POST"
+      ? new Response(JSON.stringify({ error: "not-a-blocked-time" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        })
+      : served(input, init)) as typeof fetch;
+
+  blockedAction(mounted, "new").click();
+  await userEvent.fill(await field(mounted, t("en", "blockedLabel")), "night class");
+  blockedAction(mounted, "save").click();
+
+  await until(() => {
+    const note = mounted.querySelector("[data-blocked-not-saved]")?.textContent?.trim();
+    expect(note).toBe(t("en", "blockedNotSaved"));
+  });
+  // nor does the line above the week, which stays as it was read
+  expect(mounted.textContent).toContain(t("en", "picksHeldLost"));
+  expect(mounted.textContent).toContain(t("en", "picksNone"));
+  for (const claim of ["picksUnreadable", "picksRefused"] as const) {
+    expect(mounted.textContent).not.toContain(t("en", claim));
+  }
+});
+
+/**
+ * #440: a Blocked Time is named by its index alone, so an edit held for a re-read is sent only while
+ * the same one is still at that index. Otherwise it would remove or replace one nobody clicked.
+ */
+it.each(["remove", "replace"] as const)("never sends a held %s to the Blocked Time now at its index", async (what) => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] });
+  const served = globalThis.fetch;
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  // the first removal lands and is answered with no view, and its re-read is held open
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if ((init?.method ?? "GET") === "GET" && url.includes("/api/timetable")) await held;
+    const answer = await served(input, init);
+    return init?.method === "DELETE"
+      ? new Response(JSON.stringify({ noView: true, version: `v${fake.version}`, warnings: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      : answer;
+  }) as typeof fetch;
+  const edits = () => fake.sent.filter((request) => request.method === "DELETE" || request.method === "PUT").length;
+
+  blockedAction(mounted, "remove", 0).click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "editSavedRereading")));
+  // the row just removed is still drawn, and by the time this is sent its index is the other one's
+  if (what === "remove") blockedAction(mounted, "remove", 0).click();
+  else {
+    blockedAction(mounted, "edit", 0).click();
+    await field(mounted, t("en", "blockedLabel"));
+    blockedAction(mounted, "save").click();
+    // said in the form too, which covers the strip that says it
+    await until(() =>
+      expect(mounted.querySelector("[data-blocked-waiting]")?.textContent).toBe(t("en", "picksHeldForReread")),
+    );
+  }
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  release();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+  expect(edits()).toBe(1);
+  expect(fake.blockedTimes).toEqual([GYM]);
+});
+
+/**
+ * #453: a form left open while another writer changes the list. Its position is then another Blocked
+ * Time's, and the second save goes out on a fresh revision, so only what the form was opened on tells.
+ */
+it.each(["en", "he"] as const)("never saves an open form over another Blocked Time, and says so (%s)", async (language) => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] }, language);
+  blockedAction(mounted, "edit", 0).click();
+  await userEvent.fill(await field(mounted, t(language, "blockedLabel")), "night class");
+
+  // another tab removes the one being edited, so its place is the other's
+  fake.blockedTimes = [GYM];
+  fake.version += 1;
+  blockedAction(mounted, "save").click();
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  await until(() => expect(blockedAction(mounted, "save").disabled).toBe(false));
+  blockedAction(mounted, "save").click();
+
+  await until(() =>
+    expect(mounted.querySelector("[data-blocked-not-saved]")?.textContent).toContain(t(language, "blockedChanged")),
+  );
+  expect(fake.blockedTimes).toEqual([GYM]);
+  expect(fake.sent.filter((request) => request.method === "PUT")).toHaveLength(1);
+  expect((await field(mounted, t(language, "blockedLabel"))).value).toBe("night class");
+});
+
+/** #453's other half: a row's Remove is drawn from the list it names a place in, so it has no such gap. */
+it("removes nothing else when a Remove is refused and pressed again", async () => {
+  const GYM: FakeBlockedTime = { ...WORK, day: "monday", label: "gym" };
+  const mounted = await openWeek({ blockedTimes: [WORK, GYM] });
+  fake.blockedTimes = [GYM];
+  fake.version += 1;
+  const button = blockedAction(mounted, "remove", 0);
+  button.click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksStale")));
+  // the button pressed, again: it went with its row, or it is still held for the re-read
+  button.click();
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  await until(() => expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread")));
+  expect(fake.blockedTimes).toEqual([GYM]);
 });

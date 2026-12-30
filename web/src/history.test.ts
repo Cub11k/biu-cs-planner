@@ -98,16 +98,38 @@ it.each([
     label: "pick-group",
     // the Semesters it changed, which a screen showing another one names (#427)
     semesters: [{ academicYear: 2027, semester: "spring" }],
+    warnings: [],
     available: { canUndo: false, canRedo: true },
   });
 });
 
-it("names no Semester for a step whose answer carries none", async () => {
+it("keeps the Warnings a move carried, which the shell says once (#172)", async () => {
+  const { api } = client(() =>
+    Response.json({
+      label: "pick-group",
+      at: 0,
+      version: NEXT_VERSION,
+      semesters: [],
+      canUndo: false,
+      canRedo: true,
+      warnings: [{ kind: "pick-not-unique", at: "timetables[0]", courseNumber: "89-110", lessonType: "הרצאה" }],
+    }),
+  );
+
+  const answer = await takeStep(api, "undo", VERSION);
+
+  expect(answer.kind === "moved" && answer.warnings.map((warning) => warning.kind)).toEqual(["pick-not-unique"]);
+});
+
+it("says nothing about Semesters for a step whose answer carries none, rather than that it changed none", async () => {
   const { api } = client(() =>
     Response.json({ label: "pick-group", at: 0, version: NEXT_VERSION, canUndo: false, canRedo: true, warnings: [] }),
   );
 
-  await expect(takeStep(api, "undo", VERSION)).resolves.toMatchObject({ kind: "moved", semesters: [] });
+  const answer = await takeStep(api, "undo", VERSION);
+
+  expect(answer.kind).toBe("moved");
+  expect(answer.kind === "moved" && answer.semesters).toBeUndefined();
 });
 
 it("takes the availability off a refusal too, so a wrong button corrects itself", async () => {

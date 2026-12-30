@@ -34,7 +34,7 @@ A Course as given in one Semester of a Catalog, with its credits, Groups and Exa
 _Avoid_: course instance, availability
 
 **Year-long Course**:
-A Course whose Offering spans Fall and Spring as one unit (שנתי). In the Plan it is two Attempts, a Fall half and a Spring half of one Academic Year, each carrying half the Course's credits; that is what New Plan from Suggested Layout creates and what the Plan checks read (#291, #293).
+A Course whose Offering spans Fall and Spring as one unit (שנתי). In the Plan it is two Attempts, a Fall half and a Spring half of one Academic Year, each carrying half the Course's credits; that is what the Plan's "Fill from the Suggested Layout" creates and what the Plan checks read (#291, #293).
 _Avoid_: annual course
 
 **Group**:
@@ -57,9 +57,10 @@ _Avoid_: async course
 A dated sitting of an Offering, shared by all its Groups. It records no Semester, and Shoham shows nothing to record one from, so a Year-long Offering's Exams are both its exam periods' in one list; until a sitting's Semester can be known, they are shown as Year-long with no Semester recorded and left out of the Exam spacing check (#214).
 _Avoid_: test, final
 
-**Exam Rail**:
-The exam period of the Variant shown, drawn in the Timetable's side pane as a vertical line with one mark per Exam, the distance between marks proportional to the days between them: a later Moed of a Course lighter, a gap the spacing Warning names in red with the Warning in words, an Exam Clash said in words, and the picked Courses with no published Exams counted rather than left out. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#419, #184).
-_Avoid_: exam list, exam calendar
+**Exam Timeline**:
+The exam period of the Variant shown, drawn in the place of the week: one axis to scale, a line per Course and a card per Exam, the first Moed filled and a later one outlined, the days between Exams along the top. A gap the spacing Warning names is red through every line, and so is a day with an Exam Clash, which the line under the week says in words. Where there is no room for the axis, as on a phone, it is a list of the same cards by Course, and a card in an Exam Clash names the other Course. Year-long sittings are listed under it, and so are the picked Courses with no published Exams, by name. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#485, #184).
+_Avoid_: exam rail, exam list, exam calendar
+_On screen_: the button beside "Week" says "Exams".
 
 **Moed**:
 One of an Offering's Exam sittings: מועד א, ב, sometimes ג.
@@ -84,7 +85,7 @@ The rules of one Program for one or more Cohorts, converted by hand from the dep
 _Avoid_: yedion, curriculum
 
 **Requirement**:
-One node in a Program's rule tree: all-of, N-of, credits from a Pool, cap, Manual Requirement, and so on. A total is the one kind that takes no Course of its own: it counts the credits of every counted Course, or every one in its Pool, so it never competes with its siblings for a Course and cannot be Pinned to (ruled on #328).
+One node in a Program's rule tree: all-of, N-of, credits from a Pool, cap, Manual Requirement, and so on. A total is the one kind that takes no Course of its own: it counts the credits of every counted Course, or every one in its Pool, so it never competes with its siblings for a Course and cannot be Pinned to (ruled on #328). A credits Requirement may name others and take only their surplus: a Course that one of those also accepts counts toward it only when that other Requirement is satisfied without the Course (ruled on #457).
 _Avoid_: condition, constraint
 
 **Pool**:
@@ -96,7 +97,7 @@ A Requirement that must hold before a Course is taken, possibly allowing concurr
 _Avoid_: dependency
 
 **Manual Requirement**:
-A Requirement the engine cannot evaluate and the student ticks off, such as lecturer approval or Hebrew expression. The ticks are kept in the State File, referenced the way a Pin references its Requirement.
+A Requirement the engine cannot evaluate and the student ticks off, such as lecturer approval or Hebrew expression. The ticks are kept in the State File, referenced the way a Pin references its Requirement. A tick may name the Courses it rests on, which are only shown: naming one is never checked, adds no credits, and does not stop the Course counting toward its other Requirements (ruled on #458).
 _Avoid_: custom rule
 
 **Equivalence**:
@@ -116,7 +117,7 @@ The Requirement a passed or planned Course counts toward, computed by the solver
 _Avoid_: allocation
 
 **Pin**:
-A student's override that fixes an Assignment: this Course counts toward this Requirement. A Pin names the Requirement by its id **and the Requirements File by its name**, because an id is unique only within one file and a double major has two, so a Pin on `core` in one Program is not a Pin on whatever the other Program calls `core`. A Pin written before Pins named their file is read as naming the student's first Program's file. Choosing Programs so that another file comes first stamps such a Pin with the file that was first, so it keeps meaning what it meant. A ticked Manual Requirement is referenced the same way, by id and file. Pinning a Course replaces any Pin the Course already had in that Program. The ruling is on issue #287.
+A student's override that fixes an Assignment: this Course counts toward this Requirement. A Pin names the Requirement by its id **and the Requirements File by its name**, because an id is unique only within one file and a double major has two, so a Pin on `core` in one Program is not a Pin on whatever the other Program calls `core`. A Pin written before Pins named their file is read as naming the student's first Program's file. Choosing Programs so that another file comes first stamps such a Pin with the file that was first, so it keeps meaning what it meant. A ticked Manual Requirement is referenced the same way, by id and file. Pinning a Course replaces any Pin the Course already had in that Program. The ruling is on issue #287. A Pin to a Requirement that takes the surplus of another does not count there until that other one is satisfied without the Course; it is kept, and a Warning says so (ruled on #457).
 _Avoid_: lock
 
 ### Student
@@ -139,7 +140,7 @@ One student's or one scenario's personal data: Attempts, Timetables, Pins, ticke
 _Avoid_: save, profile
 
 **Revision**:
-Which content a State File holds: a SHA-256 hash of the file's bytes as read, BOM included, and not of the document they parse to. Every save carries the revision it was based on, and a save is refused when the file no longer holds that revision, because something else wrote it in between: Dropbox, git, an editor or another tab. The page holds the revision between a read and its next save. A save based on no revision claims there is no file, and is refused when there is one. Why a content hash, why the bytes and why the page is ADR-0015. A revision is **spent** once an edit's answer says the file has moved past it, or may have: the save was refused because the file changed or its revision could not be read, or the answer could not be read or never arrived. The page then sends nothing until the re-read that answer starts is on screen, whatever the re-read brings. Nor does it send while an edit is in flight, because that edit's answer carries the next revision.
+Which content a State File holds: a SHA-256 hash of the file's bytes as read, BOM included, and not of the document they parse to. Every save carries the revision it was based on, and a save is refused when the file no longer holds that revision, because something else wrote it in between: Dropbox, git, an editor or another tab. The page holds the revision between a read and its next save. A save based on no revision claims there is no file, and is refused when there is one. Why a content hash, why the bytes and why the page is ADR-0015. A revision is **spent** once an edit's answer says the file has moved past it, or may have: the save was refused because the file changed or its revision could not be read, or the answer could not be read, never arrived, or said the save was made and carried no view. Plan and Progress then take no edit until a re-read is drawn, nor while an edit is in flight, because that edit's answer carries the next revision. The Timetable takes a click made while the re-read, or an undo or redo, is on its way and holds it, then sends it on the revision the page has caught up to, or says it was not saved. Two Timetable clicks may still be in flight at once, and after a re-read nobody could read the Timetable keeps the week and sends the next click on the revision it has: the server refuses a click whose revision the file has moved past, the page says so, and the refusal starts another re-read.
 _Avoid_: version (on its own), mtime, timestamp
 _In code_: the type is `StateFileVersion`, the field the API and the Workspace port hand out is `version`, and the field a save sends back is `basedOn`. `StateFileVersion` and `version` keep the word because the type is in `core`'s surface and on the wire, and are not renamed. The term is revision everywhere else, this file and `docs/` included, and it is written in lower case there as the code's comments already wrote it before it was glossed; the sentences a student reads may still say "version", which is the plain English for it there. It is none of the other three versions: not the `schemaVersion` a file records (which build's format it is written in), not the Workspace change count `GET /api/workspace/changes` serves (which restarts at 0 with the server, and no file is compared against it), and not a release of the app.
 
@@ -163,6 +164,10 @@ _Avoid_: audit, status
 The weekly schedule work for one Semester of one Academic Year, holding that Semester's Variants and Blocked Times.
 _Avoid_: schedule, system
 
+**Overview**:
+The screen that shows a Semester's week and Exam Timeline, the Plan and Progress together, to look at and not to edit. Each is a pane, which previews its screen and opens it. The Semester's primary Variant is the one shown (#488).
+_Avoid_: dashboard, home, summary
+
 **Variant**:
 A named alternative set of Picks for a Semester; one Variant is primary. At most one is the registered one, the Variant the student registered with: marking it makes it primary and clears both on its siblings, and is the moment the Plan may be brought along, by applying all its Plan Diffs and setting the Semester's planned Attempts of its Courses to registered, as one undo step and only if the student accepts. "Apply all" applies the list the student was shown or nothing: it carries back a digest of the previewed Plan Diffs and is refused as stale when they have changed, as by a new Catalog (#355). Unmarking clears the mark and nothing else (#297). In code and on screen, *registration* means this mark and the offer that comes with it, never a Pick (which Pick's _Avoid_ list warns against).
 _Avoid_: option, draft, scenario
@@ -175,13 +180,20 @@ _In code_: the type and schema are `GroupPick` and `groupPickSchema`, because a 
 **Tray**:
 The Courses waiting to be scheduled in a Variant: that Semester's planned Attempts plus Courses added directly.
 _Avoid_: basket, cart
+_On screen_: the Timetable calls it "Courses", and says "Add a course" and "Remove course", the plain English for it there. The term is Tray everywhere else, the code included.
+
+**Generator**:
+What lists the clash-free combinations of Groups for a Variant's Tray, best first, and makes a new Variant of the one the student chooses. One combination is a **candidate**: one Group for every Lesson Type of every Tray Course whose Offering is known, a Course's Groups all from one Offering when it has several in the Semester, with no Clash among its Meetings. Candidates are ranked by fewer minutes inside a Blocked Time, then more free days, then fewer gap minutes, then a later earliest start; a Blocked Time a candidate meets in costs it rank and never excludes it. A candidate is computed on every read and never stored, and it is no Variant until the student makes it one.
+_Avoid_: solver (which is the Assignment's), scheduler, auto-pick; for a candidate: solution, option, suggestion
+_In code_: a candidate's Groups are `GroupChoice`s and become Picks only when a Variant is made of them. On screen the button is "Suggest a week" and its dialog says "suggested timetables", "suggestions" and "Option 1", the plain English for the Generator and its candidates there.
 
 **Blocked Time**:
 A student-defined weekly period in a Semester to keep free, such as work or commute. Its `start` and `end` are written the way a Meeting's are, the end of the Day included. It lies within the one Day it names and never wraps past midnight, so a night shift is two Blocked Times rather than one: `23:00`–`00:00` on one Day and `00:00`–`01:00` on the next. A screen that takes a wrapping range from a student is what splits it into those two rows — one range typed, two stored — because a span that wraps would otherwise have to be split again by every reader of it, and a reader that forgot would silently stop blocking. The ruling and what it rejected are on issue #39.
 _Avoid_: busy time, constraint
+_On screen_: the app calls one "time to keep free" everywhere, the plain English for it there. The term is Blocked Time everywhere else, the code included.
 
 **Plan Diff**:
-A divergence between a Variant and the Plan, resolved only by an explicit "apply to Plan". One of five kinds: **add**, a Course in the Variant (added to its Tray or picked) that the Plan does not have in the Semester nor planned elsewhere in the Academic Year; **move-here**, a Course in the Variant that the Plan has planned in another Semester of the same Academic Year, applied by moving that Attempt here; **drop**, a planned Attempt of a Course the Variant does not hold; **move**, a planned Course this year's Catalog offers only in another Semester, which has nothing to apply when that Semester already holds the Course; and **not-offered**, a planned Course this year's Catalog does not have at all, which has nothing to apply. No apply plans a Course twice in one Academic Year (#355). Only planned Attempts are compared, and a student with no planned Attempt in the Academic Year has no Plan Diffs. Courses are compared through Equivalences, and a Year-long Course is one unit: both its halves are added or dropped together, and one moved into a half brings the other half the Plan lacks. A Plan Diff is named by its kind and its Course within the Variant's Semester, and is computed on every read and never stored; applying one changes only the Plan's Attempts (#295).
+A divergence between a Variant and the Plan, resolved only by an explicit "apply to Plan". One of five kinds: **add**, a Course in the Variant (added to its Tray or picked) that the Plan does not have in the Semester nor planned elsewhere in the Academic Year; **move-here**, a Course in the Variant that the Plan has planned in another Semester of the same Academic Year, applied by moving that Attempt here; **drop**, a planned Attempt of a Course the Variant does not hold; while another Semester's primary Variant in the Academic Year holds the Course and the Plan has no Attempt of it there, it has nothing to apply and says where the Course is being scheduled, so no Semester offers to drop the Attempt another Semester's primary Variant offers to move there (#363); **move**, a planned Course this year's Catalog offers only in another Semester, which has nothing to apply when that Semester already holds the Course; and **not-offered**, a planned Course this year's Catalog does not have at all, which has nothing to apply. No apply plans a Course twice in one Academic Year (#355). Only planned Attempts are compared, and a student with no planned Attempt in the Academic Year has no Plan Diffs. Courses are compared through Equivalences, and a Year-long Course is one unit: both its halves are added or dropped together, and one moved into a half brings the other half the Plan lacks. A Plan Diff is named by its kind and its Course within the Variant's Semester, and is computed on every read and never stored; applying one changes only the Plan's Attempts (#295).
 _Avoid_: sync, conflict
 
 **Clash**:

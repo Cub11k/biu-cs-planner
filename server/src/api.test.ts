@@ -42,12 +42,12 @@ const CRAWL = {
       code: "89110",
       name: "מבוא למדעי המחשב",
       group: "01",
-      teachers: "פרופ' נועה אגמון",
+      teachers: "פרופ' אלמונית בדויה",
       kind: "הרצאה",
       semester: "סמסטר א'",
       day: "ג'",
       hours: "15:00 - 18:00",
-      lid: "808655",
+      lid: "900101",
     },
   ],
   details: {},
@@ -295,7 +295,7 @@ it("carries a crawl's sections and meta through the schema, not just its rows", 
 
   const imported = await post("/api/catalog/2027/import", {
     ...CRAWL,
-    sections: { "808655": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" } },
+    sections: { "900101": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" } },
     meta: { scraped_at: "2026-09-13T13:53:03.017Z", label: "2027-cs", reported_total: 513 },
   });
   expect(imported.status).toBe(200);
@@ -1322,12 +1322,12 @@ it("checks the Exams at the threshold the student stored, and changes when they 
   const atThree = await get(EXAMS);
   expect(atThree.status).toBe(200);
   await expect(atThree.json()).resolves.toMatchObject({
-    // the Variant this rail is about, so a page can see it is the one the grid shows
+    // the Variant this exam period is about, so a page can see it is the one the grid shows
     variantName: "A",
     spacingDays: 3,
     exams: {
       sittings: [
-        // the first sitting has nothing before it, which `RailSitting` spells as `undefined` —
+        // the first sitting has nothing before it, which `TimelineSitting` spells as `undefined` —
         // and JSON has no `undefined`, so the key is simply absent rather than being sent as a
         // `null` a page would then have to read as a second way of saying the same thing
         { courseNumber: "89-110", date: "2027-01-21" },
@@ -1374,7 +1374,7 @@ it("widens the Exam check when the student widens the threshold", async () => {
 });
 
 /**
- * A picked Course the Catalog cannot answer for is counted rather than left out, so the rail can
+ * A picked Course the Catalog cannot answer for is counted rather than left out, so the screen can
  * admit the picture is partial, and the Catalog's own Warning says why. Two Warning lists and not
  * one: `warnings` is about the State File and `catalogWarnings` about the Catalog, whose `kind`s
  * overlap.
@@ -1388,6 +1388,7 @@ it("says how many picked Courses it has no Exams for, and why", async () => {
   expect(response.status).toBe(200);
   await expect(response.json()).resolves.toMatchObject({
     exams: { sittings: [], warnings: [], coursesWithUnknownExams: 1 },
+    coursesWithoutExams: ["89-110"],
     warnings: [],
     catalogWarnings: [{ kind: "no-catalog-for-year", academicYear: 2027 }],
   });
@@ -1858,7 +1859,7 @@ const namesNoPath = async (body: string, where: string): Promise<void> => {
  *
  * All four routes that reach a Catalog file, and the statuses are asserted so that none of them
  * can pass by not refusing at all. The exam period is a **200** on purpose and is the subtlest of
- * the four: a Catalog that cannot be served is not a refusal of the exam rail — it is an exam
+ * the four: a Catalog that cannot be served is not a refusal of the exam period — it is an exam
  * period nobody has published — so its refusal rides out under `catalogRefused` (#149) inside a
  * successful answer, which is the one place a reader of the 409 arms would not have looked.
  */
@@ -3022,6 +3023,7 @@ it("serves Progress with no Program chosen as no Programs, and writes nothing", 
     solverWarnings: [],
     programWarnings: [],
     pinWarnings: [],
+    programNames: [],
     warnings: [],
   });
   expect(await readdir(root)).toEqual([]);
@@ -3613,6 +3615,16 @@ it("takes a year in a route path only as four digits", async () => {
 
   // and the digits themselves still name the year
   expect((await get("/api/timetable/2027/fall/exams")).status).toBe(200);
+});
+
+it("answers 400 to the Offerings of a Semester that is missing or unknown (#525)", async () => {
+  await post("/api/workspace", {});
+
+  for (const query of ["", "?semester=", "?semester=winter", "?Semester=fall"]) {
+    const response = await get(`/api/catalog/2027/offerings${query}`);
+    expect(response.status, query).toBe(400);
+    await expect(response.json(), query).resolves.toEqual({ error: "bad-query" });
+  }
 });
 
 /**

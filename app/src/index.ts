@@ -1,5 +1,5 @@
 export { createWorkspace, workspaceStatus } from "./setup.ts";
-export { importCrawl, type ImportResult } from "./catalog.ts";
+export { importCrawl, previewCrawl, type ImportPreview, type ImportResult } from "./catalog.ts";
 // Requirements Files in the Workspace, and the student's Cohort and Programs (#287).
 export {
   importRequirementsFile,
@@ -12,6 +12,7 @@ export {
 } from "./requirements.ts";
 // Progress, Pins and ticked Manual Requirements (#288).
 export {
+  nameTickCoursesOf,
   pinCourseTo,
   readProgress,
   tickManualRequirement,
@@ -20,12 +21,14 @@ export {
   type PinCandidates,
   type ProgramPin,
   type ProgramProgress,
+  type ProgramTickCourses,
   type ProgressEditOptions,
   type ProgressReadOptions,
   type ProgressResult,
   type ProgressView,
   type ProgressWarningAbout,
 } from "./progress.ts";
+export type { ProgramNames } from "./names.ts";
 // The Plan: the student's Attempts, adding, changing, moving and removing them (#290), with the
 // Plan checks (#291), and New Plan from Suggested Layout (#293).
 export {
@@ -56,8 +59,10 @@ export {
 } from "./programs.ts";
 export {
   getOffering,
+  listCatalogs,
   listOfferings,
   type CatalogRefused,
+  type CatalogsListing,
   type ListResult,
   type OfferingResult,
   type QueryWarning,
@@ -118,6 +123,13 @@ export {
   renameVariantAs,
   type VariantNaming,
 } from "./variants.ts";
+// The Generator (#444): the ranked candidates of a Tray, and a new Variant made of one.
+export {
+  generateVariantOf,
+  readCandidates,
+  type CandidatesResult,
+  type GenerateVariantResult,
+} from "./generator.ts";
 // The Tray (#283): adding a Course to a Variant's Tray and removing one, with its Picks.
 export { addCourseToTray, removeCourseFromTray } from "./tray.ts";
 // Plan Diffs: "apply to Plan" for one of them (#295).

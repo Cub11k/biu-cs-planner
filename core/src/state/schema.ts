@@ -235,8 +235,15 @@ export const pinSchema = z.object({
  * A Manual Requirement the student has ticked off (#288), referenced the way a Pin references
  * its Requirement. Kept as a list of the ticked ones: an unticked Manual Requirement is simply
  * not here.
+ *
+ * `courseNumbers` is what the tick rests on (#458): Courses the student named, only shown and never
+ * checked, so nothing here says they have an Attempt. Absent when none is named, so a file written
+ * before it opens unchanged and needs no migration, by the rule `variantSchema`'s `tray` set.
  */
-export const manualTickSchema = z.object(requirementRefShape);
+export const manualTickSchema = z.object({
+  ...requirementRefShape,
+  courseNumbers: z.array(z.string()).optional(),
+});
 
 /**
  * One Program the student is enrolled in (#287): which Requirements File holds its rules, by the

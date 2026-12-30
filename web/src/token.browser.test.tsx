@@ -25,6 +25,7 @@ import { App } from "./App.tsx";
 import { t } from "./i18n/strings.ts";
 import { TOKEN_STORAGE_KEY } from "./token.ts";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 
 const ROOT = document.documentElement;
 
@@ -151,14 +152,7 @@ const onScreen = (mounted: HTMLElement): string => mounted.textContent ?? "";
  * served, so with neither in hand it draws nothing at all.
  */
 async function chooseCourse(mounted: HTMLElement): Promise<void> {
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
 }
 
 /** A 401 answered from here on, the way a restarted app refuses a tab holding the old token. */

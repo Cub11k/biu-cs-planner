@@ -36,25 +36,39 @@ const TIRGUL: GroupPick = {
   meetings: [{ semester: "fall", day: "wednesday", start: "10:00", end: "12:00" }],
 };
 
-const hatched = (picks: GroupPick[] | undefined, blockedTimes: BlockedTime[]) =>
+const overlapping = (picks: GroupPick[] | undefined, blockedTimes: BlockedTime[]) =>
   weekGroups({ offering: OFFERING, picks, nameOf: (n) => n, semester: "fall", blockedTimes })
-    .filter((group) => group.wouldClash === true)
+    .filter((group) => (group.clashesWith ?? []).length > 0)
     .map((group) => group.number);
 
 it("hatches an option that overlaps a Blocked Time, and leaves the rest pencil", () => {
-  expect(hatched([], [WORK])).toEqual(["01"]);
+  expect(overlapping([], [WORK])).toEqual(["01"]);
 });
 
 it("hatches an option that overlaps a Pick of another Lesson Type, not one of its own slot", () => {
   // tirgul 05 overlaps the tirgul picked, and picking it would replace that Pick, not Clash
-  expect(hatched([TIRGUL], [])).toEqual(["04"]);
+  expect(overlapping([TIRGUL], [])).toEqual(["04"]);
+});
+
+it("says what an option would Clash with: the Picks first, then the Blocked Times by their label", () => {
+  const groups = weekGroups({
+    offering: OFFERING,
+    picks: [TIRGUL],
+    nameOf: () => "Intro",
+    semester: "fall",
+    blockedTimes: [{ ...WORK, day: "wednesday", start: "08:00", end: "10:00" }],
+  });
+  expect(groups.find((group) => group.number === "04")?.clashesWith).toEqual([
+    { courseName: "Intro", lessonType: "תרגיל" },
+    { label: "work" },
+  ]);
 });
 
 it("hatches nothing while the Picks are unread, since what is taken is not known", () => {
-  expect(hatched(undefined, [WORK])).toEqual([]);
+  expect(overlapping(undefined, [WORK])).toEqual([]);
 });
 
-it("never hatches a Pick: red pen is for a Clash that is real", () => {
+it("says of a Pick what it Clashes with too, for the side pane to name", () => {
   const groups = weekGroups({
     offering: OFFERING,
     picks: [{ ...TIRGUL, lessonType: "הרצאה", groupNumber: "01", meetings: OFFERING.groups[0]!.meetings }],
@@ -62,7 +76,7 @@ it("never hatches a Pick: red pen is for a Clash that is real", () => {
     semester: "fall",
     blockedTimes: [WORK],
   });
-  expect(groups.find((group) => group.number === "01")?.wouldClash).toBeUndefined();
+  expect(groups.find((group) => group.number === "01")?.clashesWith).toEqual([{ label: "work" }]);
 });
 
 it("reads both ends in their own position, so a block to midnight overlaps the evening", () => {

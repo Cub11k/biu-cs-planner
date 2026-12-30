@@ -105,7 +105,7 @@ describe("renderGraphs", () => {
   it("says the re-export walk is where it belongs when nothing strays", () => {
     const body = renderGraphs(graphsComment());
     expect(body).toContain(
-      "**Re-export walk:** none outside `tools/pr-report/surface.ts`, read from the whole tree.",
+      "**Re-export walk:** none outside `tools/pr-review/surface.ts`, read from the whole tree.",
     );
   });
 
@@ -119,7 +119,7 @@ describe("renderGraphs", () => {
       }),
     );
     expect(body).toContain(
-      "**Re-export walk: 1 file outside `tools/pr-report/surface.ts` follows a re-export chain.**",
+      "**Re-export walk: 1 file outside `tools/pr-review/surface.ts` follows a re-export chain.**",
     );
     expect(body).toContain("- `tools/pr-review/second.ts` follows a re-export chain in `trace`.");
     // Said, because the scope sentence above it names only the four workspaces.
@@ -161,7 +161,7 @@ describe("renderGraphs", () => {
       }),
     );
     expect(body).toContain(
-      "**Re-export walk: 2 files outside `tools/pr-report/surface.ts` follow a re-export chain.**",
+      "**Re-export walk: 2 files outside `tools/pr-review/surface.ts` follow a re-export chain.**",
     );
   });
 

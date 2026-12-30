@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { importRawCrawl } from "./import.ts";
+import { importRawCrawl, importRawCrawls } from "./import.ts";
 import type { Catalog, Offering } from "../catalog/schema.ts";
 
 // The Academic Year is not in a Raw Crawl: Shoham's search form takes it, but no
@@ -21,7 +21,7 @@ function row(overrides: Partial<Parameters<typeof importRawCrawl>[0]["rows"] ext
     code: "89110",
     name: "מבוא למדעי המחשב",
     group: "01",
-    teachers: "פרופ' נועה אגמון",
+    teachers: "פרופ' אלמונית בדויה",
     kind: "הרצאה",
     semester: "סמסטר א'",
     day: "ג'",
@@ -54,7 +54,7 @@ it("imports a timed lecture row as one Offering with one Group and one Meeting",
         {
           number: "01",
           lessonType: "הרצאה",
-          lecturers: ["פרופ' נועה אגמון"],
+          lecturers: ["פרופ' אלמונית בדויה"],
           meetings: [{ semester: "fall", day: "tuesday", start: "15:00", end: "18:00" }],
         },
       ],
@@ -235,12 +235,12 @@ it("holds one Group per number and Lesson Type, so one number in two types stays
 
 it("moves a Group whose repeated row moved it, and re-staffs one that changed lecturers", () => {
   const first = importRawCrawl(
-    { rows: [row({ day: "ג'", hours: "15:00 - 18:00", teachers: "פרופ' נועה אגמון" })] },
+    { rows: [row({ day: "ג'", hours: "15:00 - 18:00", teachers: "פרופ' אלמונית בדויה" })] },
     { academicYear: YEAR_2027 },
   ).catalog;
 
   const { catalog } = importRawCrawl(
-    { rows: [row({ day: "ד'", hours: "10:00 - 13:00", teachers: "ד\"ר יהודית גל-עזר" })] },
+    { rows: [row({ day: "ד'", hours: "10:00 - 13:00", teachers: "ד\"ר פלונית אי-שם" })] },
     { academicYear: YEAR_2027, into: first },
   );
 
@@ -248,7 +248,7 @@ it("moves a Group whose repeated row moved it, and re-staffs one that changed le
   expect(group.meetings).toEqual([
     { semester: "fall", day: "wednesday", start: "10:00", end: "13:00" },
   ]);
-  expect(group.lecturers).toEqual(['ד"ר יהודית גל-עזר']);
+  expect(group.lecturers).toEqual(['ד"ר פלונית אי-שם']);
   // the Catalog merged into is left untouched, as every other merge leaves it (ADR-0010)
   expect(first.offerings[0]!.groups[0]!.meetings).toEqual([
     { semester: "fall", day: "tuesday", start: "15:00", end: "18:00" },
@@ -260,15 +260,15 @@ it("keeps weekly hours already known when a repeated row carries none", () => {
   // not undo what an earlier part settled, or credits would come and go with each import.
   const first = importRawCrawl(
     {
-      rows: [row({ group: "01", kind: "הרצאה", lid: "808655" })],
-      sections: { "808655": { points: "3.00", code: "89110-01" } },
+      rows: [row({ group: "01", kind: "הרצאה", lid: "900101" })],
+      sections: { "900101": { points: "3.00", code: "89110-01" } },
     },
     { academicYear: YEAR_2027 },
   ).catalog;
   expect(first.offerings[0]!.credits).toEqual({ known: true, total: 3 });
 
   const { catalog } = importRawCrawl(
-    { rows: [row({ group: "01", kind: "הרצאה", lid: "808655" })] },
+    { rows: [row({ group: "01", kind: "הרצאה", lid: "900101" })] },
     { academicYear: YEAR_2027, into: first },
   );
 
@@ -365,7 +365,7 @@ it("warns on an hours cell that is not one range, naming the cell, and makes no 
   // No Meeting, so nothing for `meeting-occupies-no-time` to misdiagnose -- and the Offering,
   // the Group and its lecturers still import, as every domain check must let them.
   expect(catalog.offerings[0]!.groups[0]!.meetings).toEqual([]);
-  expect(catalog.offerings[0]!.groups[0]!.lecturers).toEqual(["פרופ' נועה אגמון"]);
+  expect(catalog.offerings[0]!.groups[0]!.lecturers).toEqual(["פרופ' אלמונית בדויה"]);
 });
 
 it("reports a three-field hours cell of a Group whose hours divide evenly, and keeps the Meeting the Group's other line reads", () => {
@@ -852,12 +852,12 @@ it("takes a Group's weekly hours from the detail record keyed by its own lid", (
   const { catalog, warnings } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "822335" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", hours: "18:00 - 20:00", lid: "900111" }),
       ],
       sections: {
-        "808655": { points: "3.00", code: "89110-01" },
-        "822335": { points: "2.00", code: "89110-03" },
+        "900101": { points: "3.00", code: "89110-01" },
+        "900111": { points: "2.00", code: "89110-03" },
       },
     },
     { academicYear: YEAR_2027 },
@@ -877,9 +877,9 @@ it("lets a per-Group record's hours win over the figure a sampled record gave", 
   // per-Group record names its Group outright. Where they disagree, the one that knows wins.
   const { catalog } = importRawCrawl(
     {
-      rows: [row({ group: "01", lid: "808655" })],
+      rows: [row({ group: "01", lid: "900101" })],
       details: { "89110|סמסטר א'": { points: "4.00", code: "89110-01", terms: [] } },
-      sections: { "808655": { points: "3.00", code: "89110-01" } },
+      sections: { "900101": { points: "3.00", code: "89110-01" } },
     },
     { academicYear: YEAR_2027 },
   );
@@ -890,15 +890,15 @@ it("lets a per-Group record's hours win over the figure a sampled record gave", 
 it("warns about a detail record whose lid matches no Group, rather than dropping it", () => {
   // A Group carries no lid of its own, so a part of records alone has nothing to match on.
   // ADR-0010 allows such a part to arrive, and it must say it recorded nothing.
-  const first = importRawCrawl({ rows: [row({ lid: "808655" })] }, { academicYear: YEAR_2027 })
+  const first = importRawCrawl({ rows: [row({ lid: "900101" })] }, { academicYear: YEAR_2027 })
     .catalog;
 
   const { catalog, warnings } = importRawCrawl(
-    { sections: { "808655": { points: "3.00", code: "89110-01" } } },
+    { sections: { "900101": { points: "3.00", code: "89110-01" } } },
     { academicYear: YEAR_2027, into: first },
   );
 
-  expect(exceptProvenance(warnings)).toEqual([{ kind: "detail-without-group", lid: "808655" }]);
+  expect(exceptProvenance(warnings)).toEqual([{ kind: "detail-without-group", lid: "900101" }]);
   expect(catalog.offerings[0]!.groups[0]!.weeklyHours).toBeUndefined();
 });
 
@@ -907,12 +907,12 @@ it("takes an Offering's English name from its per-Group records, and leaves it o
   const { catalog } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", lid: "822335" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", lid: "900111" }),
       ],
       sections: {
-        "808655": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" },
-        "822335": { points: "2.00", code: "89110-03", name_en: "Intro to Computers" },
+        "900101": { points: "3.00", code: "89110-01", name_en: "Intro to Computers" },
+        "900111": { points: "2.00", code: "89110-03", name_en: "Intro to Computers" },
       },
     },
     { academicYear: YEAR_2027 },
@@ -930,8 +930,8 @@ it("takes an Offering's English name from its per-Group records, and leaves it o
 it("treats a blank English name as absent rather than storing an empty one", () => {
   const { catalog } = importRawCrawl(
     {
-      rows: [row({ lid: "808655" })],
-      sections: { "808655": { points: "3.00", code: "89110-01", name_en: "  " } },
+      rows: [row({ lid: "900101" })],
+      sections: { "900101": { points: "3.00", code: "89110-01", name_en: "  " } },
     },
     { academicYear: YEAR_2027 },
   );
@@ -1003,15 +1003,15 @@ it("warns when two rows claim one lid, instead of letting one Group lose its rec
   const { catalog, warnings } = importRawCrawl(
     {
       rows: [
-        row({ group: "01", kind: "הרצאה", lid: "808655" }),
-        row({ group: "03", kind: "תרגיל", lid: "808655" }),
+        row({ group: "01", kind: "הרצאה", lid: "900101" }),
+        row({ group: "03", kind: "תרגיל", lid: "900101" }),
       ],
-      sections: { "808655": { points: "2.00", code: "89110-03" } },
+      sections: { "900101": { points: "2.00", code: "89110-03" } },
     },
     { academicYear: YEAR_2027 },
   );
 
-  expect(exceptProvenance(warnings)).toEqual([{ kind: "lid-not-unique", lid: "808655" }]);
+  expect(exceptProvenance(warnings)).toEqual([{ kind: "lid-not-unique", lid: "900101" }]);
   // the later row keeps the lid, so its Group is the one the record reaches
   expect(catalog.offerings[0]!.groups.map((g) => [g.number, g.weeklyHours])).toEqual([
     ["01", undefined],
@@ -1441,6 +1441,7 @@ it("reports the Groups a part adds, removes and moves, per Offering", () => {
   expect(changes).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [
         {
@@ -1465,6 +1466,7 @@ it("reports the Groups a part adds, removes and moves, per Offering", () => {
         },
       ],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -1475,6 +1477,7 @@ it("reports every Offering a first import brings as added", () => {
   expect(changes).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [
         {
@@ -1486,6 +1489,7 @@ it("reports every Offering a first import brings as added", () => {
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -1693,4 +1697,248 @@ it("supersedes nothing of a Course whose Semester cell it could not read", () =>
     ["03", "תרגיל"],
   ]);
   expect(exceptProvenance(warnings).filter((w) => w.kind === "group-superseded")).toEqual([]);
+});
+
+/** Several parts chosen together are one import (ADR-0010, #496). */
+const crawledOn = (day: string, crawl: Parameters<typeof importRawCrawl>[0]) => ({ ...crawl, meta: { scraped_at: `2026-${day}T10:00:00.000Z` } });
+const inYear = { academicYear: YEAR_2027 };
+
+it("merges the parts chosen together into one result, and compares it with the Catalog there was", () => {
+  const into = importRawCrawl({ rows: [row(), row({ group: "02" })] }, inYear).catalog;
+  // September's crawl lost Group 02 and moved 01; December's has 02 again and puts 01 back
+  const september = crawledOn("09-13", { rows: [row({ day: "ד'" })] });
+  const december = crawledOn("12-23", { rows: [row(), row({ group: "02" }), row({ group: "03" })] });
+
+  const { catalog, summary, changes, warnings } = importRawCrawls([september, december], { ...inYear, into });
+
+  expect(summary).toMatchObject({ offerings: 1, groups: 3 });
+  expect(catalog.sources).toHaveLength(2);
+  expect(changes).toMatchObject([{ courseNumber: "89-110", added: [{ number: "03" }], removed: [], moved: [] }]);
+  expect(changes).toHaveLength(1);
+  // the Group is there, so nothing says the import removes it
+  expect(warnings).toEqual([]);
+});
+
+it("keeps the Warnings of every part, and one for a Group the Catalog held and the result does not", () => {
+  const into = importRawCrawl(crawledOn("01-01", { rows: [row(), row({ group: "02" })] }), inYear).catalog;
+  // Group 03 is only ever in the older of the two, so nothing the student had is removed with it
+  const older = crawledOn("09-13", { rows: [row(), row({ group: "03" })] });
+  const parts = [older, crawledOn("12-23", { rows: [row()] }), { rows: [row({ code: "89112" })] }];
+  const told = (warnings: ReturnType<typeof importRawCrawls>["warnings"]) => warnings.map((w) => [w.kind, "group" in w ? w.group : undefined]);
+
+  expect(told(importRawCrawls(parts, { ...inYear, into }).warnings)).toEqual([
+    ["provenance-missing", undefined],
+    ["group-superseded", "02"],
+  ]);
+  expect(told(importRawCrawls(parts, inYear).warnings)).toEqual([["provenance-missing", undefined]]);
+});
+
+it("merges the newest crawl last, and one with no rows after those with them, however they were chosen", () => {
+  const older = crawledOn("09-13", { rows: [row({ day: "ד'" })] });
+  const newer = crawledOn("12-23", { rows: [row()] });
+  const undated = { rows: [row({ day: "ה'" })] };
+  const details = { details: { "89110|סמסטר א'": { terms: [{ type: "מועד א", date: "01/02/2027", hour: "09:00" }] } } };
+
+  for (const chosen of [[details, newer, undated, older], [older, details, newer, undated]]) {
+    const [offering] = importRawCrawls(chosen, inYear).catalog.offerings;
+    expect(offering!.groups[0]!.meetings).toMatchObject([{ day: "tuesday" }]);
+    expect(offering!.exams).toMatchObject({ known: true });
+  }
+});
+
+it("keeps the Exams of a newer crawl over those of an older part with no rows, which fills in only the rest", () => {
+  const exam = (date: string) => ({ terms: [{ type: "מועד א", date, hour: "09:00" }] });
+  const december = crawledOn("12-23", {
+    rows: [row(), row({ code: "89112" })],
+    details: { "89110|סמסטר א'": exam("08/02/2027") },
+  });
+  const old = { details: { "89110|סמסטר א'": exam("01/02/2027"), "89112|סמסטר א'": exam("03/02/2027") } };
+  const dates = (part: Parameters<typeof importRawCrawl>[0]) =>
+    importRawCrawls([part, december], inYear).catalog.offerings.map((o) => o.exams.sittings.map((sitting) => sitting.date));
+
+  expect(dates(old)).toEqual([["2027-02-08"], ["2027-02-03"]]);
+  expect(dates(crawledOn("09-13", old))).toEqual([["2027-02-08"], ["2027-02-03"]]);
+  // a newer part with no rows is still the later word
+  expect(dates(crawledOn("12-24", old))).toEqual([["2027-02-01"], ["2027-02-03"]]);
+});
+
+it("leaves the Catalog of another year as it is, and says so once for all the parts", () => {
+  const into = importRawCrawl({ rows: [row()] }, { academicYear: 2026 }).catalog;
+  const result = importRawCrawls([{ rows: [row()] }, { rows: [row()] }], { ...inYear, into });
+  expect(result.catalog).toBe(into);
+  expect(result.warnings).toEqual([{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }]);
+});
+
+/** What a row's hours are when the Importer warns of them: an end before the start, and no range at all. */
+const WRONG = "18:00 - 15:00";
+const kindsFrom = (crawls: Parameters<typeof importRawCrawls>[0], into?: Catalog) =>
+  importRawCrawls(crawls, into ? { ...inYear, into } : inYear).warnings.map((w) => [w.kind, w.crawl]);
+
+it("warns nothing of a row an older crawl gets wrong and a newer one gets right, however they were chosen", () => {
+  const wrong = [
+    row({ hours: WRONG }),
+    row({ group: "02", hours: "1500 - 1800" }),
+    row({ group: "03", hours: "15:00 - 16:00 - 17:00" }),
+    row({ group: "04", hours: "10:00 - 11:00\n11:00 - 12:00\n12:00 - 13:00" }),
+    row({ group: "05", day: "ג',ג'", hours: "15:00 - 18:00\n16:00 - 17:00" }),
+  ];
+  const older = crawledOn("09-13", { rows: wrong });
+  const newer = crawledOn("12-23", { rows: wrong.map(({ group }) => row({ group })) });
+
+  expect(kindsFrom([older]).map(([kind]) => kind)).toEqual([
+    "meeting-unreadable",
+    "hours-cell-not-one-range",
+    "hours-do-not-divide",
+    "meeting-occupies-no-time",
+    "group-meetings-overlap",
+  ]);
+  expect(kindsFrom([older, newer])).toEqual([]);
+  expect(kindsFrom([newer, older])).toEqual([]);
+});
+
+it("warns of a row that is wrong in the newest crawl that carries it, by that crawl's place among those given", () => {
+  const right = crawledOn("09-13", { rows: [row(), row({ code: "89112" })] });
+  const wrong = crawledOn("12-23", { rows: [row({ hours: WRONG })] });
+  const alsoWrong = crawledOn("10-01", { rows: [row({ hours: WRONG }), row({ code: "89112", hours: WRONG })] });
+
+  expect(kindsFrom([wrong, right])).toEqual([["meeting-occupies-no-time", 0]]);
+  // wrong in both of 89-110's, so the newest says it; the only one with 89-112 wrong is the newest with it
+  expect(kindsFrom([wrong, right, alsoWrong])).toEqual([["meeting-occupies-no-time", 2], ["meeting-occupies-no-time", 0]]);
+});
+
+it("keeps a Warning about a row no newer crawl replaces, though it carries the same Group number", () => {
+  const newer = (...rows: ReturnType<typeof row>[]) => crawledOn("12-23", { rows });
+  const older = crawledOn("09-13", { rows: [row({ hours: WRONG })] });
+  // the same number is another Group in another Course, and in an Offering the newer part does not speak for
+  expect(kindsFrom([older, newer(row({ code: "89112" }))])).toEqual([["meeting-occupies-no-time", 0]]);
+  expect(kindsFrom([older, newer(row({ semester: "סמסטר ב'" }))])).toEqual([["meeting-occupies-no-time", 0]]);
+  // the tirgul's 01 is not the lecture's, which stays, because a part with an unreadable Semester takes nothing out
+  const tirgul = row({ kind: "תרגיל" });
+  expect(kindsFrom([older, newer(tirgul, row({ group: "09", semester: "?" }))])).toEqual([
+    ["meeting-occupies-no-time", 0],
+    ["semester-unreadable", 1],
+  ]);
+  // a row with no Semester stays in the Catalog as it was, beside the one that has it
+  const unread = crawledOn("09-13", { rows: [row({ semester: "?" })] });
+  expect(importRawCrawls([unread, newer(row())], inYear).catalog.offerings).toHaveLength(2);
+  expect(kindsFrom([unread, newer(row())])).toEqual([["semester-unreadable", 0]]);
+});
+
+it("warns nothing of a row whose Group a newer crawl takes out, and says a removal once, of the crawl that has the last word", () => {
+  const older = crawledOn("09-13", { rows: [row(), row({ group: "02", hours: WRONG })] });
+  const newer = crawledOn("12-23", { rows: [row()] });
+  expect(kindsFrom([older, newer])).toEqual([]);
+
+  const into = importRawCrawl(crawledOn("01-01", { rows: [row(), row({ group: "02" })] }), inYear).catalog;
+  expect(kindsFrom([newer, older, crawledOn("02-01", { rows: [row()] })], into)).toEqual([["group-superseded", 0]]);
+});
+
+it("says an unusual course number once, of the newest crawl with the Course", () => {
+  const rows = [row({ code: "8912345" })];
+  expect(kindsFrom([crawledOn("12-23", { rows }), crawledOn("09-13", { rows })])).toEqual([["unusual-course-number", 0]]);
+});
+
+it("keeps what an older crawl says of itself and of its details, which a newer one's rows do not put right", () => {
+  const twice = [row({ lid: "7" }), row({ group: "02", lid: "7" })];
+  const older = {
+    rows: twice,
+    details: { "?": {}, "89110|סמסטר א'": { points: "many", terms: [{ type: "מועד א", date: "?", hour: "09:00" }] } },
+  };
+  expect(kindsFrom([older, crawledOn("12-23", { rows: [row(), row({ group: "02" })] })])).toEqual([
+    ["provenance-missing", 0],
+    ["lid-not-unique", 0],
+    ["detail-key-unreadable", 0],
+    ["weekly-hours-unreadable", 0],
+    ["exam-unreadable", 0],
+  ]);
+});
+
+/** A Course-wide details record of 89-110 in Fall, sampled from Group 01 unless told otherwise. */
+const detailed = (points?: string, date?: string, code = "89110-01") => ({
+  "89110|סמסטר א'": { code, ...(points ? { points } : {}), ...(date ? { terms: [{ type: "מועד א", date, hour: "09:00" }] } : {}) },
+});
+
+it("warns nothing of details an older crawl gets wrong and a newer one gets right, however they were chosen (#505)", () => {
+  const rows = [row({ lid: "7" })];
+  const newer = crawledOn("12-23", { rows, details: detailed("3", "01/02/2027") });
+  for (const [wrong, kinds] of [
+    [{ details: detailed("many", "?") }, ["weekly-hours-unreadable", "exam-unreadable"]],
+    [{ details: detailed("many", undefined, "89110") }, ["weekly-hours-unreadable"]],
+    [{ details: detailed("3", undefined, "89110-05") }, ["detail-group-unknown"]],
+    [{ sections: { 7: { points: "many" } } }, ["weekly-hours-unreadable"]],
+  ] as const) {
+    const older = crawledOn("09-13", { rows, ...wrong });
+    expect(kindsFrom([older])).toEqual(kinds.map((kind) => [kind, 0]));
+    expect(kindsFrom([older, newer])).toEqual([]);
+    expect(kindsFrom([newer, older])).toEqual([]);
+  }
+
+  // which of the two 01s the older one meant is settled by a newer record of each
+  const both = [row({ lid: "7" }), row({ kind: "תרגיל", lid: "8" })];
+  const ambiguous = crawledOn("09-13", { rows: both, details: detailed("3") });
+  const each = (sections: Record<string, { points: string }>) => kindsFrom([ambiguous, crawledOn("12-23", { rows: both, sections })]);
+  expect(each({ 7: { points: "3" }, 8: { points: "2" } })).toEqual([]);
+  expect(each({ 7: { points: "3" } })).toEqual([["detail-group-ambiguous", 0]]);
+});
+
+it("warns of details that are wrong in the newest crawl that carries them", () => {
+  const right = crawledOn("09-13", { rows: [row()], details: detailed("3", "01/02/2027") });
+  const wrong = crawledOn("12-23", { rows: [row()], details: detailed("many", "?") });
+  expect(kindsFrom([wrong, right])).toEqual([["weekly-hours-unreadable", 0], ["exam-unreadable", 0]]);
+});
+
+it("goes by the crawls' dates for details, though one with no rows is merged last", () => {
+  const alone = (day: string, details: object) => crawledOn(day, { details: details as ReturnType<typeof detailed> });
+  const withRows = (details: ReturnType<typeof detailed>) => crawledOn("12-23", { rows: [row()], details });
+  const [right, wrong] = [detailed("3", "01/02/2027"), detailed("many", "?")];
+
+  expect(kindsFrom([alone("09-13", right), withRows(wrong)])).toEqual([["weekly-hours-unreadable", 1], ["exam-unreadable", 1]]);
+  expect(kindsFrom([alone("12-24", right), withRows(wrong)])).toEqual([]);
+  expect(kindsFrom([alone("09-13", detailed("many")), withRows(right)])).toEqual([]);
+});
+
+it("keeps a Warning of hours that name no Group while one of the Groups has none", () => {
+  const rows = [row({ lid: "7" }), row({ group: "02", lid: "8" })];
+  const older = crawledOn("09-13", { rows, details: detailed("3", undefined, "89110") });
+  const after = (sections: Record<string, { points: string }>) => kindsFrom([older, crawledOn("12-23", { rows, sections })]);
+  expect(after({ 8: { points: "2" } })).toEqual([["detail-group-unknown", 0]]);
+  expect(after({ 7: { points: "3" }, 8: { points: "2" } })).toEqual([]);
+});
+
+it("keeps a Warning of details of which the newer crawl's say nothing", () => {
+  const rows = [row(), row({ group: "02" })];
+  const older = crawledOn("09-13", { rows, details: detailed("many", "?") });
+  const after = (details: Record<string, object>) => kindsFrom([older, crawledOn("12-23", { rows, details })]).map(([kind]) => kind);
+
+  expect(after(detailed("3"))).toEqual(["exam-unreadable"]);
+  expect(after(detailed(undefined, "01/02/2027"))).toEqual(["weekly-hours-unreadable"]);
+  // the hours of another Group, and the details of another Semester
+  expect(after(detailed("3", "01/02/2027", "89110-02"))).toEqual(["weekly-hours-unreadable"]);
+  expect(after({ "89110|סמסטר ב'": {} })).toEqual(["weekly-hours-unreadable", "exam-unreadable", "detail-without-offering"]);
+});
+
+it("says the Catalog lacks a Course only when the finished one does, and what was left out when it came later (#505)", () => {
+  const older = (details: ReturnType<typeof detailed>) => crawledOn("09-13", { rows: [row({ code: "89112" })], details });
+  const newer = (details = {}) => crawledOn("12-23", { rows: [row(), row({ code: "89112" })], details });
+  const details = detailed("3", "01/02/2027");
+
+  expect(kindsFrom([older(details)])).toEqual([["detail-without-offering", 0]]);
+  expect(kindsFrom([older(details), crawledOn("12-23", { rows: [row({ code: "89112" })] })])).toEqual([["detail-without-offering", 0]]);
+
+  const { catalog, warnings } = importRawCrawls([newer(), older(details)], inYear);
+  expect(warnings).toEqual([{ kind: "detail-before-offering", courseNumber: "89-110", semesters: ["fall"], crawl: 1 }]);
+  expect(catalog.offerings.find((o) => o.courseNumber === "89-110")!.exams.known).toBe(false);
+
+  // nothing is lost where the newer crawl has the same of its own, and half of it is where it has half
+  expect(kindsFrom([older(details), newer(details)])).toEqual([]);
+  expect(kindsFrom([older(details), newer(detailed("3"))])).toEqual([["detail-before-offering", 0]]);
+  expect(kindsFrom([older(details), newer(detailed(undefined, "01/02/2027"))])).toEqual([["detail-before-offering", 0]]);
+});
+
+it("leaves the Catalog exactly what merging the crawls one after another makes it, whatever Warnings are left out", () => {
+  const older = crawledOn("09-13", { rows: [row({ hours: WRONG }), row({ group: "02" })], details: { "89110|סמסטר א'": { points: "3" } } });
+  const newer = crawledOn("12-23", { rows: [row(), row({ code: "89112", semester: "?" })] });
+  const oneByOne = importRawCrawl(newer, { ...inYear, into: importRawCrawl(older, inYear).catalog });
+  const { catalog, summary } = importRawCrawls([newer, older], inYear);
+  expect({ catalog, summary }).toEqual({ catalog: oneByOne.catalog, summary: oneByOne.summary });
 });

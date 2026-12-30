@@ -76,6 +76,8 @@ export type Warning =
   | { kind: "course-number-unreadable"; code: string }
   | { kind: "detail-key-unreadable"; key: string }
   | { kind: "detail-without-offering"; courseNumber: string; semesters: Semester[] }
+  /** The same record left out, where a Raw Crawl merged later is the one that brought the Offering. */
+  | { kind: "detail-before-offering"; courseNumber: string; semesters: Semester[] }
   | { kind: "weekly-hours-unreadable"; courseNumber: string }
   | { kind: "detail-group-unknown"; courseNumber: string }
   | { kind: "detail-group-ambiguous"; courseNumber: string; group: string }
@@ -84,6 +86,12 @@ export type Warning =
   | { kind: "exam-unreadable"; courseNumber: string }
   | { kind: "academic-year-mismatch"; catalog: number; part: number }
   | { kind: "provenance-missing" };
+
+/**
+ * A Warning of one of several Raw Crawls imported together, and which one: its place among them as
+ * they were given, whatever order they were merged in. One about the stored Catalog has none.
+ */
+export type CrawlWarning = Warning & { crawl?: number };
 
 /** Tails run to three or four digits. Anything else is reported and imported as it stands. */
 function hasUnusualTail(code: string): boolean {
@@ -102,11 +110,11 @@ function lecturersFrom(teachers: string): string[] {
 function readWeeklyHours(
   points: string | undefined,
   courseNumber: string,
-  warnings: Warning[],
+  warn: (warning: Warning) => void,
 ): number | undefined {
   const hours = parseWeeklyHours(points);
   if (hours === undefined && points !== undefined) {
-    warnings.push({ kind: "weekly-hours-unreadable", courseNumber });
+    warn({ kind: "weekly-hours-unreadable", courseNumber });
   }
   return hours;
 }
@@ -155,10 +163,42 @@ function summarise(catalog: Catalog): ImportSummary {
   return { offerings: catalog.offerings.length, groups, meetings, exams };
 }
 
+type Imported<W extends Warning> = { catalog: Catalog; warnings: W[]; summary: ImportSummary; changes: ImportChanges };
+
 export function importRawCrawl(
   crawl: RawCrawl,
   options: { academicYear: number; into?: Catalog },
-): { catalog: Catalog; warnings: Warning[]; summary: ImportSummary; changes: ImportChanges } {
+): Imported<Warning> {
+  const { carriedRows: _carried, rowOf: _rows, lostOf: _lost, settled: _settled, ...imported } = mergePart(crawl, options);
+  return imported;
+}
+
+/** Which row a Warning is about, or a part carried: the Group it names, in the Offering it names. */
+const rowKey = (courseNumber: string, semesters: Semester[], group: string, lessonType: string): string =>
+  `${offeringKey(courseNumber, semesters)}|${groupKey(group, lessonType)}`;
+
+/** What of an Offering's details a Warning says is missing: its Exams, or a Group's weekly hours. */
+type Lost = {
+  offering: string;
+  exams?: boolean;
+  /** Which Groups the hours could be of; a record can name a number that is no Group's, or none at all. */
+  hoursOf?: (group: Group) => boolean;
+};
+
+const examsOf = (offering: string): string => `exams of ${offering}`;
+const hoursIn = (offering: string): string => `hours in ${offering}`;
+
+/** One part merged, with what tells a later part's row or details for the same Group from this one's. */
+function mergePart(
+  crawl: RawCrawl,
+  options: { academicYear: number; into?: Catalog },
+): Imported<Warning> & {
+  carriedRows: Set<string>;
+  rowOf: Map<Warning, string>;
+  lostOf: Map<Warning, Lost>;
+  /** What this part's details put in the Catalog: `examsOf` and `hoursIn` an Offering, and the `rowKey` of a Group with hours. */
+  settled: Set<string>;
+} {
   // One Offering per Course and Semester set. A Year-long row names two Semesters and so
   // forms its own Offering, separate from the same Course given only in Fall.
   // A part is merged into what is already there rather than replacing it, and the Catalog
@@ -210,6 +250,23 @@ export function importRawCrawl(
   const semesterUnreadable = new Set<string>();
 
   const warnings: Warning[] = [];
+  const carriedRows = new Set<string>();
+  const rowOf = new Map<Warning, string>();
+  const warnOfRow = (row: string, warning: Warning): void => {
+    warnings.push(warning);
+    rowOf.set(warning, row);
+  };
+  const lostOf = new Map<Warning, Lost>();
+  const warnOfDetails = (lost: Lost, warning: Warning): void => {
+    warnings.push(warning);
+    lostOf.set(warning, lost);
+  };
+  const settled = new Set<string>();
+  const settleHours = ({ courseNumber, semesters }: Offering, group: Group, hours: number): void => {
+    group.weeklyHours = hours;
+    settled.add(hoursIn(offeringKey(courseNumber, semesters)));
+    settled.add(rowKey(courseNumber, semesters, group.number, group.lessonType));
+  };
   const reportedNumbers = new Set<string>();
 
   // A Catalog holds one Academic Year. Merging a part from another year would relabel the
@@ -222,6 +279,10 @@ export function importRawCrawl(
       ],
       summary: summarise(options.into),
       changes: [],
+      carriedRows,
+      rowOf,
+      lostOf,
+      settled,
     };
   }
 
@@ -236,14 +297,16 @@ export function importRawCrawl(
   for (const row of crawl.rows ?? []) {
     const { semesters, meetings, warnings: meetingWarnings } = parseGroupMeetings(row);
     const courseNumber = parseCourseNumber(row.code);
+    const thisRow = rowKey(courseNumber, semesters, row.group, row.kind);
+    carriedRows.add(thisRow);
     // The row's Course and Group are named here rather than in the dialect, which reads a row's
     // hours and is handed no course number; they are written last so they stand whatever a
     // dialect Warning carries.
     for (const meetingWarning of meetingWarnings) {
-      warnings.push({ ...meetingWarning, courseNumber, group: row.group });
+      warnOfRow(thisRow, { ...meetingWarning, courseNumber, group: row.group });
     }
     if (!semesters.length) {
-      warnings.push({ kind: "semester-unreadable", courseNumber, group: row.group });
+      warnOfRow(thisRow, { kind: "semester-unreadable", courseNumber, group: row.group });
       semesterUnreadable.add(courseNumber);
     } else {
       coursesCarried.add(courseNumber);
@@ -251,13 +314,13 @@ export function importRawCrawl(
     }
     if (row.code.length < 3 && !reportedNumbers.has(courseNumber)) {
       reportedNumbers.add(courseNumber);
-      warnings.push({ kind: "course-number-unreadable", code: row.code });
+      warnOfRow(thisRow, { kind: "course-number-unreadable", code: row.code });
     }
     const key = offeringKey(courseNumber, semesters);
 
     if (hasUnusualTail(row.code) && !reportedNumbers.has(courseNumber)) {
       reportedNumbers.add(courseNumber);
-      warnings.push({ kind: "unusual-course-number", courseNumber });
+      warnOfRow(thisRow, { kind: "unusual-course-number", courseNumber });
     }
 
     let offering = offerings.get(key);
@@ -307,8 +370,9 @@ export function importRawCrawl(
   // brought it; re-reading the whole Catalog would repeat that Warning on every later merge,
   // which also makes the count of Groups caught depend on how many parts were imported.
   for (const [group, offering] of carried) {
+    const itsRow = rowKey(offering.courseNumber, offering.semesters, group.number, group.lessonType);
     for (const { first, second } of overlappingMeetings(group.meetings)) {
-      warnings.push({
+      warnOfRow(itsRow, {
         kind: "group-meetings-overlap",
         courseNumber: offering.courseNumber,
         semesters: [...offering.semesters],
@@ -323,7 +387,7 @@ export function importRawCrawl(
     // is part of the Warning: 16:00-16:00 sends a maintainer to the Shoham page looking for a
     // typo, while an end before its start sends them at how the crawl read the cell.
     for (const { meeting, shape } of meetingsOccupyingNoTime(group.meetings)) {
-      warnings.push({
+      warnOfRow(itsRow, {
         kind: "meeting-occupies-no-time",
         courseNumber: offering.courseNumber,
         semesters: [...offering.semesters],
@@ -375,11 +439,17 @@ export function importRawCrawl(
       warnings.push({ kind: "detail-key-unreadable", key });
       continue;
     }
-    const offering = offerings.get(offeringKey(parsed.courseNumber, parsed.semesters));
+    const offeringIs = offeringKey(parsed.courseNumber, parsed.semesters);
+    const offering = offerings.get(offeringIs);
+    const sampled = parseSampledGroup(detail.code);
+    // a record that names no Group could be about any of them
+    const hoursOf = (group: Group): boolean => sampled === undefined || group.number === sampled;
     if (!offering) {
       // Normal when a details-only part arrives before its rows, but the student has to be
       // told, or the import reads as a success that recorded nothing.
-      warnings.push({
+      const lost: Lost = { offering: offeringIs, exams: !!detail.terms?.length };
+      if (detail.points !== undefined) lost.hoursOf = hoursOf;
+      warnOfDetails(lost, {
         kind: "detail-without-offering",
         courseNumber: parsed.courseNumber,
         semesters: canonicalSemesters(parsed.semesters),
@@ -387,30 +457,35 @@ export function importRawCrawl(
       continue;
     }
 
-    const hours = readWeeklyHours(detail.points, parsed.courseNumber, warnings);
+    const warnOfHours = (warning: Warning): void => warnOfDetails({ offering: offeringIs, hoursOf }, warning);
+    const hours = readWeeklyHours(detail.points, parsed.courseNumber, warnOfHours);
     if (hours !== undefined) {
       // A course-wide record names the Group it was sampled from by number alone, and a
       // number alone is not a Group: the same 01 can be a lecture and a tirgul. Where it
       // names one Group the figure lands on it; where it names two there is nothing in the
       // record to choose between them, so the hours are refused rather than guessed onto
       // the wrong Lesson Type, which would put a wrong total in the Offering's credits.
-      const sampled = parseSampledGroup(detail.code);
-      const named = sampled ? offering.groups.filter((g) => g.number === sampled) : [];
-      if (named.length === 1) named[0]!.weeklyHours = hours;
+      const named = sampled ? offering.groups.filter(hoursOf) : [];
+      if (named.length === 1) settleHours(offering, named[0]!, hours);
       else if (named.length > 1) {
-        warnings.push({
+        warnOfHours({
           kind: "detail-group-ambiguous",
           courseNumber: parsed.courseNumber,
           group: sampled!,
         });
-      } else warnings.push({ kind: "detail-group-unknown", courseNumber: parsed.courseNumber });
+      } else warnOfHours({ kind: "detail-group-unknown", courseNumber: parsed.courseNumber });
     }
 
     // An absent Exam list means "not published for the Group this was read from", never
     // "this Offering has no Exam", so only a record that carries Exams settles the question.
     const { exams: sittings, unreadable } = parseExams(detail);
-    if (unreadable) warnings.push({ kind: "exam-unreadable", courseNumber: parsed.courseNumber });
-    if (sittings.length) offering.exams = { known: true, sittings };
+    if (unreadable) {
+      warnOfDetails({ offering: offeringIs, exams: true }, { kind: "exam-unreadable", courseNumber: parsed.courseNumber });
+    }
+    if (sittings.length) {
+      offering.exams = { known: true, sittings };
+      settled.add(examsOf(offeringIs));
+    }
   }
 
   // The per-Group records last: one read from the Group it names settles that Group's hours,
@@ -422,8 +497,13 @@ export function importRawCrawl(
       continue;
     }
 
-    const hours = readWeeklyHours(record.points, found.offering.courseNumber, warnings);
-    if (hours !== undefined) found.group.weeklyHours = hours;
+    const { courseNumber, semesters } = found.offering;
+    const hoursOf = (group: Group): boolean =>
+      group.number === found.group.number && group.lessonType === found.group.lessonType;
+    const hours = readWeeklyHours(record.points, courseNumber, (warning) =>
+      warnOfDetails({ offering: offeringKey(courseNumber, semesters), hoursOf }, warning),
+    );
+    if (hours !== undefined) settleHours(found.offering, found.group, hours);
 
     // The same English name sits on every Group of a Course, so whichever record is read
     // last says the same thing. The results grid has no English column at all, which makes
@@ -446,5 +526,130 @@ export function importRawCrawl(
     warnings,
     summary: summarise(catalog),
     changes: offeringChanges(options.into?.offerings ?? [], catalog.offerings),
+    carriedRows,
+    rowOf,
+    lostOf,
+    settled,
   };
+}
+
+/**
+ * Several parts of one Academic Year as one import (ADR-0010): merged one after another, by
+ * `mergePart`, into one result. The changes compare the Catalog before the first part with the
+ * one after the last, so a Group one part takes out and a later one brings back is no change. Nor is
+ * one an earlier part brought and a later one took out, and no Warning says the import removes either.
+ *
+ * A Warning about a row is left out when the Catalog holds nothing of that row any more: a later part
+ * carried a row for the same Group, whose own Warnings speak for it, or took the Group out. One about an
+ * Offering's details is left out when the details of a part no older settled the same: its Exams, or the
+ * hours of every Group it could be about. That goes by the crawls' dates and not by the merge, which takes
+ * parts with no rows last: what the newest crawl got wrong is still said. Every other Warning is kept,
+ * because nothing says for certain that nothing was lost. Details left out for want of an Offering that a
+ * later part brought are said to be just that, and not merged after all: the result is what importing the
+ * parts one after another gives.
+ */
+export function importRawCrawls(
+  crawls: readonly RawCrawl[],
+  options: { academicYear: number; into?: Catalog },
+): Imported<CrawlWarning> {
+  const [first = { crawl: {}, place: 0 }, ...rest] = inMergeOrder(crawls);
+  let merged = mergePart(first.crawl, options);
+  const imported = (warnings: CrawlWarning[]): Imported<CrawlWarning> => ({
+    catalog: merged.catalog,
+    warnings,
+    summary: merged.summary,
+    changes: offeringChanges(options.into?.offerings ?? [], merged.catalog.offerings),
+  });
+  // the Catalog of another year, handed back as it was: every other part would be refused alike
+  if (merged.catalog === options.into) return imported(merged.warnings);
+
+  const parts = [{ ...merged, place: first.place, at: crawledAt(first.crawl) }];
+  for (const { crawl, place } of rest) {
+    merged = mergePart(crawl, { ...options, into: merged.catalog });
+    parts.push({ ...merged, place, at: crawledAt(crawl) });
+  }
+
+  const held = rowsOf(merged.catalog);
+  const heldBefore = rowsOf(options.into);
+  const finished = new Map(merged.catalog.offerings.map((o) => [offeringKey(o.courseNumber, o.semesters), o]));
+  return imported(
+    parts.flatMap(({ warnings, rowOf, lostOf, place, at }, index) => {
+      const carriedLater = (row: string): boolean => parts.slice(index + 1).some((later) => later.carriedRows.has(row));
+      const settledSince = (what: string): boolean =>
+        parts.some((other, i) => (other.at > at || (other.at === at && i > index)) && other.settled.has(what));
+      const putRight = ({ offering, exams, hoursOf }: Lost): boolean => {
+        const now = finished.get(offering);
+        if (!now) return false;
+        if (exams && !(now.exams.known && settledSince(examsOf(offering)))) return false;
+        if (!hoursOf) return true;
+        return (
+          settledSince(hoursIn(offering)) &&
+          now.groups
+            .filter(hoursOf)
+            .every((g) => g.weeklyHours !== undefined && settledSince(rowKey(now.courseNumber, now.semesters, g.number, g.lessonType)))
+        );
+      };
+      return warnings
+        .filter((warning) => {
+          if (warning.kind === "group-superseded") {
+            const gone = rowKey(warning.courseNumber, warning.semesters, warning.group, warning.lessonType);
+            return heldBefore.has(gone) && !held.has(gone) && !carriedLater(gone);
+          }
+          const lost = lostOf.get(warning);
+          if (lost) return !putRight(lost);
+          const row = rowOf.get(warning);
+          return row === undefined || (held.has(row) && !carriedLater(row));
+        })
+        .map((warning): CrawlWarning =>
+          warning.kind === "detail-without-offering" && finished.has(offeringKey(warning.courseNumber, warning.semesters))
+            ? { ...warning, kind: "detail-before-offering", crawl: place }
+            : { ...warning, crawl: place },
+        );
+    }),
+  );
+}
+
+/** When a crawl was made, and 0 for one that does not say: before those that do. */
+const crawledAt = (crawl: RawCrawl): number =>
+  Date.parse((provenanceFromMeta(crawl.meta) ?? crawl.provenance)?.crawledAt ?? "") || 0;
+
+/** Every Group a Catalog holds, as `rowKey` writes it. */
+function rowsOf(catalog: Catalog | undefined): Set<string> {
+  return new Set(
+    catalog?.offerings.flatMap(({ courseNumber, semesters, groups }) =>
+      groups.map((group) => rowKey(courseNumber, semesters, group.number, group.lessonType)),
+    ),
+  );
+}
+
+/**
+ * The order parts chosen together are merged in, whatever order they were chosen in: the newest
+ * crawl last, because the later part wins, and one that does not say when it was made before those
+ * that do, as older crawls do not. Parts with no rows go after those with rows, because their details
+ * are left out where the Catalog does not hold the Offering yet; what a newer crawl with rows says of
+ * an Offering's Exams still wins, so an older part's details of that Offering are not merged at all.
+ * Each keeps its place among the crawls as they were given.
+ */
+function inMergeOrder(crawls: readonly RawCrawl[]): { crawl: RawCrawl; place: number }[] {
+  const byDate = crawls.map((crawl, place) => ({ crawl, place })).sort((a, b) => crawledAt(a.crawl) - crawledAt(b.crawl));
+  const withRows = byDate.filter(({ crawl }) => crawl.rows?.length);
+
+  const offeringOf = (key: string): string => {
+    const parsed = parseDetailKey(key);
+    return parsed ? offeringKey(parsed.courseNumber, parsed.semesters) : key;
+  };
+  const withoutRows = byDate
+    .filter(({ crawl }) => !crawl.rows?.length)
+    .map(({ crawl, place }) => {
+      const settled = new Set(
+        withRows
+          .filter((other) => crawledAt(other.crawl) > crawledAt(crawl))
+          .flatMap((newer) => Object.entries(newer.crawl.details ?? {}))
+          .filter(([, detail]) => parseExams(detail).exams.length > 0)
+          .map(([key]) => offeringOf(key)),
+      );
+      const details = Object.entries(crawl.details ?? {}).filter(([key]) => !settled.has(offeringOf(key)));
+      return { crawl: { ...crawl, details: Object.fromEntries(details) }, place };
+    });
+  return [...withRows, ...withoutRows];
 }

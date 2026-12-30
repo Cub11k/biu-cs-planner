@@ -29,11 +29,12 @@ import { fileSystemWorkspace } from "./workspace.fs.ts";
  * Its own file rather than a test in `./api.test.ts`, which another lane holds in the run this was
  * written in; it builds the API the same way that file does.
  *
- * **A fresh Workspace per route and per revision.** A misreported save still lands — what `app`
+ * **A fresh Workspace per route and per revision, on the save.** A misreported save still lands — what `app`
  * refuses is passing the adapter's account of it on (`editStateFile` in `app/src/edit.ts` says
  * why) — so after one the undo stack no longer knows the file, and the next undo would be refused
  * as `history-invalidated` for a reason that is not this one. Staging each case from scratch keeps
- * every refusal below the one under test.
+ * every refusal below the one under test. A misreported read is refused before anything is written,
+ * so those cases share one Workspace, and each asserts that it left the State File as it was.
  */
 
 const TOKEN = "test-launch-token-long-enough-to-look-like-a-real-one";
@@ -46,12 +47,12 @@ const CRAWL = {
       code: "89110",
       name: "מבוא למדעי המחשב",
       group: "01",
-      teachers: "פרופ' נועה אגמון",
+      teachers: "פרופ' אלמונית בדויה",
       kind: "הרצאה",
       semester: "סמסטר א'",
       day: "ג'",
       hours: "15:00 - 18:00",
-      lid: "808655",
+      lid: "900101",
     },
   ],
   details: {},
@@ -184,6 +185,9 @@ async function stage() {
     lie: (half: Lying, revision: () => unknown) => {
       lying = { half, revision };
     },
+    tellTheTruth: () => {
+      lying = undefined;
+    },
   };
 }
 
@@ -245,6 +249,7 @@ const SHARED_QUERY = "semester=fall";
 /** The routes `shared` does not fit, each with the body it takes. Keyed as `Route.key` is. */
 const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
   "POST /api/catalog/:year/import": () => CRAWL,
+  "POST /api/catalog/:year/preview": () => CRAWL,
   // the Pin, the tick and the Variant `stage` made, so these three move the file too
   "DELETE /api/progress/pins": (staged, basedOn) => ({
     ...shared(staged, basedOn),
@@ -253,6 +258,12 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
   "DELETE /api/progress/ticks": (staged, basedOn) => ({
     ...shared(staged, basedOn),
     requirementId: "hebrew",
+  }),
+  // #458: the staged tick names no Course yet, so naming one is a save
+  "PUT /api/progress/ticks/courses": (staged, basedOn) => ({
+    ...shared(staged, basedOn),
+    requirementId: "hebrew",
+    courseNumbers: [LECTURE.courseNumber],
   }),
   "POST /api/timetable/:year/:semester/variants/primary": (staged, basedOn) => ({
     ...shared(staged, basedOn),
@@ -271,6 +282,12 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
     ...shared(staged, basedOn),
     variant: "B",
     applyDiffs: false,
+  }),
+  // #444: a candidate names a Group the staged Catalog holds, so the Variant is made and saved
+  "POST /api/timetable/:year/:semester/variants/generated": (staged, basedOn) => ({
+    ...shared(staged, basedOn),
+    choices: [{ courseNumber: LECTURE.courseNumber, lessonType: LECTURE.lessonType, groupNumber: LECTURE.groupNumber }],
+    word: "generated",
   }),
 };
 
@@ -382,9 +399,12 @@ for (const half of ["read", "save"] as const) {
     const routes = (await routesServing()).filter((route) =>
       half === "read" ? route.serves : route.saves,
     );
+    // the one Workspace every lie on a read shares; `version` below fails if one of them wrote
+    const readsStage = half === "read" ? await stage() : undefined;
+    const untouched = await readsStage?.version();
     for (const route of routes) {
       for (const [kind, make] of REVISIONS) {
-        const staged = await stage();
+        const staged = readsStage ?? (await stage());
         const honest = await staged.version();
         const revision = await make(staged, honest);
         staged.lie(half, () => revision);
@@ -404,12 +424,15 @@ for (const half of ["read", "save"] as const) {
         const spelled = typeof revision === "string" ? revision : JSON.stringify(revision);
         expect(body, where).not.toContain(JSON.stringify(spelled).slice(1, -1));
         expect(body, where).not.toContain(staged.root);
+
+        staged.tellTheTruth();
+        if (untouched !== undefined) expect(await staged.version(), where).toBe(untouched);
       }
     }
     // A budget rather than the default five seconds, as `tools/pr-review/followers.test.ts` gives
     // its whole-tree tests and for the same reason: this stages a fresh Workspace — a create, an
-    // import, two Picks, four other edits and an undo, each a real disk write — for every route and
-    // every revision, and the routes are every one the API has (#332). The first of the two tests
+    // import, two Picks, four other edits and an undo, each a real disk write — for every route and,
+    // on the save, every revision, and the routes are every one the API has (#332). The first of the two tests
     // also runs the honest pass, one more Workspace per route. Measured on PR #300's branch with
     // nine routes listed by hand: 2882ms alone, 3823–5330ms inside `npm test`.
   }, 120_000);

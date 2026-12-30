@@ -7,6 +7,11 @@ import type { Offering } from "../catalog/schema.ts";
 /**
  * A real Raw Crawl, trimmed to eight rows of the 2027 CS crawl. Every expected value below
  * was read off the Shoham data by hand, not produced by the Importer.
+ *
+ * The shape is Shoham's; the lecturers' names and the row ids (`lid`) are invented, here and in
+ * the newer fixture, because this repository is public (ADR-0006). Make the next fixture the same
+ * way: one invented value per real one, in its form (title, line breaks, six digits), and the ids
+ * in their original order, since an object keyed by them is read in number order.
  */
 const crawl = JSON.parse(
   readFileSync(join(import.meta.dirname, "__fixtures__/raw-crawl-2027-trimmed.json"), "utf8"),
@@ -39,14 +44,14 @@ it("reads 89-110's lecture and tirgul, its credits and both Moadim", () => {
     {
       number: "01",
       lessonType: "הרצאה",
-      lecturers: ["פרופ' נועה אגמון"],
+      lecturers: ["פרופ' אלמונית בדויה"],
       weeklyHours: 3,
       meetings: [{ semester: "fall", day: "tuesday", start: "15:00", end: "18:00" }],
     },
     {
       number: "03",
       lessonType: "תרגיל",
-      lecturers: ["מר עומרי פרי"],
+      lecturers: ["מר פלוני מומצא"],
       meetings: [{ semester: "fall", day: "tuesday", start: "18:00", end: "20:00" }],
     },
   ]);

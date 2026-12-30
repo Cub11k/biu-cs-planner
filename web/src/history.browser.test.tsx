@@ -22,7 +22,9 @@ import { userEvent } from "vitest/browser";
 import "./index.css";
 import { t, type Language } from "./i18n/strings.ts";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY, applyScheme } from "./scheme.ts";
+import { academicYearSpan } from "./timetable/calendar.ts";
 import type { Offering } from "./timetable/catalog.ts";
+import { openCourse } from "./timetable/driving.ts";
 import type { GroupPick } from "./timetable/picks.ts";
 import { TimetableScreen } from "./timetable/TimetableScreen.tsx";
 
@@ -94,6 +96,13 @@ let claimCanUndo: boolean | undefined;
  * no revision.
  */
 let noStateFile: boolean;
+/**
+ * Fields a step's 200 is answered with in place of the fake's own: another edit's label, the
+ * Semesters it changed. A field set to `undefined` is left out of the body altogether.
+ */
+let stepAnswered: Record<string, unknown> | undefined;
+/** The State File's Warnings every answer carries, the way each read of the file raises them (#172). */
+let fileWarnings: unknown[];
 /** Holds the next step's answer open, so a test can look at the buttons mid-step. */
 let stepHeld: Promise<void> | undefined;
 /**
@@ -102,6 +111,8 @@ let stepHeld: Promise<void> | undefined;
  * "nothing was sent" can be told from "something was sent and is waiting".
  */
 let readHeld: Promise<void> | undefined;
+/** Makes every read of the Timetable answer a body nobody can read, so the week shown is kept (#218). */
+let unreadableReads: boolean;
 
 /** Holds something open and gives back the release. */
 function hold(): [Promise<void>, () => void] {
@@ -134,7 +145,7 @@ const view = () => ({
   picks,
   clashes: [],
   version: noStateFile ? undefined : `v${version}`,
-  warnings: [],
+  warnings: fileWarnings,
 });
 
 /** One of the fixture's Groups as a Pick, the way a State File on disk would hold it. */
@@ -171,7 +182,7 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
       undoStack = [];
       redoStack = [];
     }
-    return conflict({ reason, ...availability(), warnings: [] });
+    return conflict({ reason, ...availability(), warnings: fileWarnings });
   }
 
   const from = direction === "undo" ? undoStack : redoStack;
@@ -196,7 +207,8 @@ function step(direction: "undo" | "redo", basedOn: string | undefined): Response
     // the fixture's one Semester, which is also the one shown
     semesters: [{ academicYear: 2027, semester: "fall" }],
     ...availability(),
-    warnings: [],
+    warnings: fileWarnings,
+    ...stepAnswered,
   });
 }
 
@@ -211,7 +223,10 @@ beforeEach(() => {
   claimCanUndo = undefined;
   stepHeld = undefined;
   readHeld = undefined;
+  unreadableReads = false;
   noStateFile = false;
+  fileWarnings = [];
+  stepAnswered = undefined;
   localStorage.removeItem(SCHEME_STORAGE_KEY);
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -234,6 +249,7 @@ beforeEach(() => {
 
     if (!pathname.startsWith("/api/timetable")) return json({ offerings: [OFFERING] });
     if (method === "GET" && readHeld !== undefined) await readHeld;
+    if (method === "GET" && unreadableReads) return new Response("<!doctype html>", { status: 200 });
 
     if (method === "POST" || method === "DELETE") {
       const { basedOn } = body as { basedOn?: string };
@@ -282,6 +298,12 @@ afterEach(() => {
   applyScheme(ROOT, "system");
 });
 
+/** Draws the screen; a higher change count is news that the folder changed, and is read again. */
+const render = (language: Language, workspaceChanges: number): void =>
+  root?.render(
+    <TimetableScreen language={language} onLanguage={() => {}} today={TODAY} workspaceChanges={workspaceChanges} />,
+  );
+
 /** The screen, with the fixture Course chosen so its Groups are on the week as options. */
 async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   // Focus starts from a button of this test's own, so a Tab assertion starts from a known
@@ -295,16 +317,9 @@ async function openWeek(language: Language = "en"): Promise<HTMLElement> {
   host = mounted;
   document.body.append(mounted);
   root = createRoot(mounted);
-  root.render(<TimetableScreen language={language} onLanguage={() => {}} today={TODAY} />);
+  render(language, 0);
 
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   await vi.waitFor(() => {
     if (mounted.querySelector(".day-column .tile") === null) {
       throw new Error("choosing the Course put no Meeting on the week");
@@ -482,8 +497,8 @@ it("names the edit in Hebrew too, rather than showing an English sentence", asyn
   // No English account of the undo at all — not the whole sentence, and not its English stem
   // around a Hebrew name either, which is the half-translated way this could go wrong.
   expect(mounted.textContent).not.toContain(stem(t("en", "undoneEdit")));
-  expect(buttonFor(mounted, "undo").textContent).toBe(t("he", "undo"));
-  expect(buttonFor(mounted, "redo").textContent).toBe(t("he", "redo"));
+  expect(buttonFor(mounted, "undo").getAttribute("aria-label")).toBe(t("he", "undo"));
+  expect(buttonFor(mounted, "redo").getAttribute("aria-label")).toBe(t("he", "redo"));
 });
 
 it("says a label it has no name for is an edit, rather than printing the key", async () => {
@@ -925,4 +940,199 @@ it.each([
   expect(ring.outlineColor).not.toBe(
     asRgb(getComputedStyle(ROOT).getPropertyValue("--paper").trim()),
   );
+});
+
+/**
+ * **A Warning attached to a click is said once (#172).** The State File's Warnings travel on every
+ * answer about it, and an edit's answer is the moment the student is looking: one sentence in the
+ * status region, pointing at the Workspace screen's line rather than repeating it, and gone with the
+ * next click.
+ */
+it("says once that a Pick's answer carried the file's Warnings, and not after the next click", async () => {
+  const mounted = await openWeek();
+  fileWarnings = [{ kind: "pick-not-unique", at: "timetables[0]", courseNumber: "89-110", lessonType: "הרצאה" }];
+
+  await pickOne(mounted);
+
+  await saying(mounted, t("en", "clickWarned"));
+  expect(mounted.querySelector('[role="status"] [data-click-warned]')).not.toBeNull();
+
+  fileWarnings = [];
+  tileFor(mounted, "02").click();
+  await vi.waitFor(() => {
+    if (!isPicked(mounted, "02")) throw new Error("the second click never reached the file");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+it.each([
+  { answer: "200", refuse: undefined },
+  { answer: "409", refuse: "state-file-unreadable" },
+] as const)("says the file's Warnings an undo's $answer carried", async ({ refuse }) => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+  fileWarnings = [{ kind: "entry-dropped", at: "pins[0]" }];
+  if (refuse !== undefined) refuseStep = { reason: refuse };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "clickWarned"));
+});
+
+it("does not point at the Workspace screen for a Warning the shell already says", async () => {
+  const mounted = await openWeek();
+  // `settings-unreadable` is said on every screen by the shell (#115), not on the Workspace line
+  fileWarnings = [{ kind: "settings-unreadable", field: "language" }];
+
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+
+  expect(mounted.textContent).not.toContain(t("en", "clickWarned"));
+});
+
+/**
+ * **Several Semesters, each named through the tables (#433).** An undo that changed two Semesters,
+ * neither of them the one shown, names both — and in Hebrew the preposition is the prefix ב, which
+ * has to reach every name, not only the first as a hard-coded ", " left it.
+ */
+it("names every Semester a step changed in Hebrew, each with its own prefix", async () => {
+  const lecture = t("he", "lessonLecture");
+  const mounted = await openWeek("he");
+  await pickOne(mounted, lecture);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = {
+    semesters: [
+      { academicYear: 2027, semester: "spring" },
+      { academicYear: 2027, semester: "summer" },
+    ],
+  };
+
+  buttonFor(mounted, "undo").click();
+
+  const year = t("he", "academicYear", academicYearSpan(2027));
+  const spring = `ב${t("he", "semesterSpring")} ${year}`;
+  const summer = `ב${t("he", "semesterSummer")} ${year}`;
+  await saying(
+    mounted,
+    t("he", "undoneEditIn", {
+      edit: t("he", "editPickGroup"),
+      semesters: new Intl.ListFormat("he", { type: "conjunction" }).format([spring, summer]),
+    }),
+  );
+  // the prefix on the second name too, which a join outside the tables left off
+  expect(mounted.textContent).toContain(summer);
+});
+
+/**
+ * **An edit that changed no Semester, undone from the Timetable (#433).** A Cohort set on Progress:
+ * the undo reverts it, the week re-reads and nothing on it moves, so the notice names the edit and
+ * says no timetable changed.
+ */
+it("names an edit made on Progress when it is undone from the Timetable", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: [] };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEditElsewhere", { edit: t("en", "editSetCohort") }));
+});
+
+/** …and an answer that did not say which Semesters it changed is not read as "none" (#184). */
+it("says no timetable changed only when the answer said so", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = { label: "set-cohort", semesters: undefined };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "undoneEdit", { edit: t("en", "editSetCohort") }));
+  expect(mounted.textContent).not.toContain(stem(t("en", "undoneEditElsewhere")));
+});
+
+/**
+ * **`workspace-refused` is raised for a failed write as well as a failed read (#262)**, so its
+ * sentence names both and claims neither: an undo whose save the folder refused is not a file
+ * that "could not be read".
+ */
+it("says a refused folder as a file that could not be read or written, not as one that could not be read", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  refuseStep = { reason: "workspace-refused" };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, t("en", "historyRefused"));
+  expect(mounted.textContent).not.toContain(t("en", "historyUnreadable"));
+});
+
+/**
+ * #440: a refused undo moved nothing — someone else moved the file — so while the week kept after it
+ * holds undo off, the sentence does not blame the student's own change.
+ */
+it.each(["state-file-changed", "history-invalidated"])(
+  "says the file changed elsewhere while undo is off after a step refused %s",
+  async (reason) => {
+    const mounted = await openWeek();
+    await pickOne(mounted);
+    await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
+
+    claimCanUndo = true;
+    refuseStep = { reason };
+    unreadableReads = true;
+    buttonFor(mounted, "undo").click();
+
+    await saying(mounted, t("en", "picksReadStale"));
+    await saying(mounted, t("en", "undoWaitsForReadElsewhere"));
+    expect(mounted.textContent).not.toContain(t("en", "undoWaitsForRead"));
+    expect(buttonFor(mounted, "undo").disabled).toBe(true);
+  },
+);
+
+/**
+ * #440: the sentence and the buttons read one moment. #455: that moment is the step's answer, since a
+ * read landing between the press and its answer may be older than the step, which spent what it brought.
+ */
+it("keeps undo off, and says so, when a re-read landed between the press and an answer nobody could read", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(false));
+
+  const [held, release] = hold();
+  stepHeld = held;
+  unreadableStep = { status: 200 };
+  buttonFor(mounted, "undo").click();
+  await vi.waitFor(() => expect(buttonFor(mounted, "undo").disabled).toBe(true));
+
+  // someone else's change is read and drawn while the step is still out
+  picks = [pickOf("02")];
+  version += 1;
+  render("en", 1);
+  await vi.waitFor(() => {
+    if (!isPicked(mounted, "02")) throw new Error("the change elsewhere was never drawn");
+  });
+
+  // the step's own re-read is unreadable, so the week that change brought is kept
+  unreadableReads = true;
+  release();
+  await saying(mounted, t("en", "picksReadStale"));
+  await saying(mounted, t("en", "undoWaitsForRead"));
+  expect(buttonFor(mounted, "undo").disabled).toBe(true);
 });

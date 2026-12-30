@@ -32,6 +32,7 @@ import {
   yearSchema,
   type RouteDependencies,
   type Served,
+  queries,
 } from "./api.shared.ts";
 
 /**
@@ -218,13 +219,13 @@ function timetableRef(
  * primary (`app/src/picks.ts`, `variantShownIn`).
  */
 function variantQuery(
-  c: Context,
+  query: { variant?: string | undefined; position?: string | undefined },
 ):
   | { ok: true; variant: string | undefined; position: number | undefined }
   | { ok: false; error: "bad-variant" } {
-  const variant = variantSchema.safeParse(c.req.query("variant"));
+  const variant = variantSchema.safeParse(query.variant);
   // `?position=` beside it, for the second of two Variants sharing a name (#322)
-  const asked = c.req.query("position");
+  const asked = query.position;
   // an empty `?position=` is not position 0: `Number("")` is 0, so it is refused as text that
   // is no number would be
   const position = positionSchema.safeParse(
@@ -265,10 +266,10 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * is about the primary one (#281); every Variant of the Timetable comes back as `variants`,
      * for the tabs.
      */
-    .get("/api/timetable/:year/:semester", async (c) => {
+    .get("/api/timetable/:year/:semester", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const variant = variantQuery(c);
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readTimetable(workspace, {
@@ -292,7 +293,7 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * is shared by all its Groups (GLOSSARY.md), so this answer needs the Catalog as well as the
      * State File, while a Pick needs neither — and `TimetableView` is what every write route
      * answers with, so folding the exam period in would put a Catalog read behind every Pick and
-     * every undo. The exam rail is its own panel in the side pane (`docs/design.md`, "Screens"),
+     * every undo. The Exam Timeline is a view of its own beside the week (`docs/design.md`, "Exams"),
      * and this is its own read of its own two files.
      *
      * Domain operations and no file path, as everywhere: a year and a Semester name it, and which
@@ -307,17 +308,17 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      *
      * A refusal is the named 409 the week answers with, and for the same reason: the Picks and
      * the threshold are in the State File, so a State File that cannot be read leaves no question
-     * to answer. A Catalog that cannot be served is **not** a refusal of the rail — it is an exam
-     * period nobody has published, which comes back as a Warning and a rail that admits it is
+     * to answer. A Catalog that cannot be served is **not** a refusal here — it is an exam
+     * period nobody has published, which comes back as a Warning and an exam period that admits it is
      * partial. A Catalog the Workspace would not touch is the Catalog query's own refusal arm
      * (#149), and rides inside the 200 as `catalogRefused`, apart from `catalogWarnings`; it is
      * `null` whenever the Catalog was read or looked for.
      */
-    .get("/api/timetable/:year/:semester/exams", async (c) => {
+    .get("/api/timetable/:year/:semester/exams", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      // the same `?variant=` the week takes, so the rail can follow the tab the week shows
-      const variant = variantQuery(c);
+      // the same `?variant=` the week takes, so the Exam Timeline can follow the tab the week shows
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readExams(workspace, {
@@ -326,11 +327,13 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
         position: variant.position,
       });
       return answer(c, result, (read) => ({
-        // named as the week's answer names it, so a page can see that the rail it draws and the
+        // named as the week's answer names it, so a page can see that the Exam Timeline it draws and the
         // grid beside it are about one Variant
         variantName: read.variantName,
         exams: read.exams,
-        // what "too close" means here, so whatever draws the rail says the student's own number
+        // the picked Courses with no published Exams, for the screen to name (#485)
+        coursesWithoutExams: read.coursesWithoutExams,
+        // what "too close" means here, so whatever draws the Exam Timeline says the student's own number
         // rather than repeating a default it would be free to get wrong
         spacingDays: read.spacingDays,
         version: read.version,
@@ -539,10 +542,10 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
      * Variant another writer deleted moved the file, and the mark is refused `state-file-changed`
      * first. What reaches this names a Variant the file never had.
      */
-    .get("/api/timetable/:year/:semester/registration", async (c) => {
+    .get("/api/timetable/:year/:semester/registration", queries("variant", "position"), async (c) => {
       const ref = timetableRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const variant = variantQuery(c);
+      const variant = variantQuery(c.req.valid("query"));
       if (!variant.ok) return c.json({ error: variant.error }, 400);
 
       const result = await readRegistration(workspace, {

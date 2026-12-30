@@ -26,6 +26,7 @@ const SERVED = {
   planWarnings: [{ kind: "credit-load", target: { kind: "semester", academicYear: 2027, semester: "fall" }, credits: 30, limit: 24 }],
   semesterCredits: [{ academicYear: 2027, semester: "fall", credits: 30, unknown: 0 }],
   programWarnings: [{ kind: "requirements-unlisted" }],
+  programNames: [{ requirementsFile: "cs-2027", program: { id: "cs", name: { he: "מדעי המחשב" } }, requirements: [] }],
   version: "a".repeat(64),
   warnings: [{ kind: "cohort-unreadable" }],
 };
@@ -55,6 +56,7 @@ it("asks for the Plan with the launch token, and reads what is served", async ()
     semesterCredits: SERVED.semesterCredits,
     programWarnings: [{ kind: "requirements-unlisted" }],
     stateWarnings: [{ kind: "cohort-unreadable" }],
+    programNames: SERVED.programNames,
     version: "a".repeat(64),
   });
 });
@@ -125,19 +127,40 @@ it("reads New Plan from Suggested Layout's summary, and tells what it needs from
 });
 
 it("reads the Cohort and the Programs off the Programs route, and nothing when they cannot be had", async () => {
-  const chosen = client(() =>
-    Response.json({
-      cohort: { academicYear: 2027, semester: "spring" },
-      programs: [{ requirementsFile: "cs-2027", track: "core" }, { requirementsFile: "math-2027" }],
-      programWarnings: [],
-      warnings: [],
-    }),
+  const PROGRAMS = {
+    cohort: { academicYear: 2027, semester: "spring" },
+    programs: [{ requirementsFile: "cs-2027", track: "core" }, { requirementsFile: "math-2027" }],
+    programWarnings: [],
+    warnings: [],
+  };
+  const CS = { he: "מדעי המחשב", en: "Computer Science" };
+  const chosen = client((request) =>
+    new URL(request.url).pathname === "/api/requirements"
+      ? Response.json({
+          files: [
+            { name: "cs-2027", status: "read", program: { id: "cs", name: CS }, cohorts: [], tracks: [], warnings: [] },
+            { name: "math-2027", status: "not-requirements", warnings: [] },
+          ],
+        })
+      : Response.json(PROGRAMS),
   );
+  // a double major's Programs come with the names their files give them (#361), and none for a file that gives none
   expect(await fetchChoices(chosen.api)).toEqual({
     cohort: { academicYear: 2027, semester: "spring" },
     programs: ["cs-2027", "math-2027"],
+    names: { "cs-2027": CS },
   });
-  expect(new URL(chosen.sent[0]!.url).pathname).toBe("/api/programs");
+  expect(chosen.sent.map((request) => new URL(request.url).pathname)).toEqual(["/api/programs", "/api/requirements"]);
+  // a listing that cannot be had names nothing, and the Programs are still had
+  const unlisted = client((request) =>
+    new URL(request.url).pathname === "/api/requirements" ? new Response("nope", { status: 500 }) : Response.json(PROGRAMS),
+  );
+  expect(await fetchChoices(unlisted.api)).toMatchObject({ programs: ["cs-2027", "math-2027"], names: {} });
+
+  // one Program has nothing to choose between, so `requirements/` is not listed for it
+  const single = client(() => Response.json({ ...PROGRAMS, programs: [{ requirementsFile: "cs-2027" }] }));
+  expect(await fetchChoices(single.api)).toEqual({ cohort: PROGRAMS.cohort, programs: ["cs-2027"] });
+  expect(single.sent).toHaveLength(1);
 
   const none = client(() => Response.json({ cohort: null, programs: [], programWarnings: [], warnings: [] }));
   expect(await fetchChoices(none.api)).toEqual({ cohort: null, programs: [] });

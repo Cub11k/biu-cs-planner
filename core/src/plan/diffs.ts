@@ -19,7 +19,10 @@ import type { Attempt, AttemptId, State } from "../state/schema.ts";
  *   the Course planned twice, and for a Year-long Course adds the other half it lacks. A Course
  *   planned in more than one other Semester — a Year-long unit seen from the summer, or a double
  *   the file already holds — gets no Plan Diff here, since moving one would split or keep it;
- * - `drop`: a planned Attempt of a Course that is not in the Variant;
+ * - `drop`: a planned Attempt of a Course that is not in the Variant. While another Semester's
+ *   primary Variant in the same Academic Year holds the Course, it is reported with `scheduledIn`
+ *   and nothing to apply: that Semester is offered to `move-here` the same Attempt, and a drop here
+ *   would read as advice to lose the Course the student is scheduling there (#363);
  * - `move`: a planned Course this year's Catalog offers, but not in this Semester. When the
  *   Semester it would move to already holds the Course it is still reported, with `targetHolds`
  *   and nothing to apply, since moving it would put the Course there twice (#355);
@@ -97,8 +100,12 @@ export type PlanDiff =
    * For a Year-long Course, `alsoAdds` names the other half the Plan lacks, added in the same apply.
    */
   | ({ kind: "move-here"; from: Semester; attemptIds: AttemptId[]; alsoAdds?: Semester[] } & PlanDiffAt)
-  /** The Plan's planned Attempts of a Course the Variant does not hold, both halves of a Year-long one. */
-  | ({ kind: "drop"; attemptIds: AttemptId[] } & PlanDiffAt)
+  /**
+   * The Plan's planned Attempts of a Course the Variant does not hold, both halves of a Year-long one.
+   * `scheduledIn` when another Semester's primary Variant holds the Course: then it is a note, with
+   * nothing to apply (#363).
+   */
+  | ({ kind: "drop"; attemptIds: AttemptId[]; scheduledIn?: Semester } & PlanDiffAt)
   /**
    * Planned here, offered this year only in `to`. `targetHolds` when `to` already has an Attempt
    * of the Course: then there is nothing to apply, because moving would plan it there twice.
@@ -135,11 +142,13 @@ export function canonicalizer(equivalences: readonly PlanDiffEquivalence[]): (co
 }
 
 /**
- * Whether a Plan Diff has an "apply to Plan": every kind but `not-offered`, and every `move` but one
- * whose target Semester already holds the Course.
+ * Whether a Plan Diff has an "apply to Plan": every kind but `not-offered`, every `move` but one
+ * whose target Semester already holds the Course, and every `drop` but one another Semester is scheduling.
  */
 export const isActionable = (diff: PlanDiff): boolean =>
-  diff.kind !== "not-offered" && !(diff.kind === "move" && diff.targetHolds === true);
+  diff.kind !== "not-offered" &&
+  !(diff.kind === "move" && diff.targetHolds === true) &&
+  !(diff.kind === "drop" && diff.scheduledIn !== undefined);
 
 /**
  * A digest of a list of Plan Diffs, equal for two lists exactly when they say the same thing: every
@@ -163,6 +172,7 @@ export function planDiffsDigest(diffs: readonly PlanDiff[]): string {
         case "move":
           return [...head, diff.to, diff.attemptIds, diff.targetHolds === true, diff.alsoAdds ?? []];
         case "drop":
+          return [...head, diff.attemptIds, diff.scheduledIn ?? null];
         case "not-offered":
           return [...head, diff.attemptIds];
       }
@@ -220,6 +230,22 @@ export function planDiffs(state: State, at: VariantRef, context: PlanDiffContext
         ),
     );
 
+  /**
+   * The first other Semester of the year whose primary Variant holds the Course while the Plan has no
+   * Attempt of it there — which is when that Semester offers to `move-here` this one (#363). One the
+   * Plan already has it in is a double, and the `drop` here is what removes it. A Timetable whose file
+   * marks no Variant primary is read by its first, as a read of it shows (`resolveVariant`).
+   */
+  const scheduledElsewhere = (course: string): Semester | undefined =>
+    SEMESTERS.find((other) => {
+      if (other === semester || inYear.some((attempt) => attempt.semester === other && of(attempt) === course)) return false;
+      const timetable = state.timetables.find((each) => each.academicYear === academicYear && each.semester === other);
+      const primary = timetable?.variants.find((variant) => variant.primary) ?? timetable?.variants[0];
+      return [...(primary?.tray ?? []), ...(primary?.picks.map((pick) => pick.courseNumber) ?? [])].some(
+        (number) => canonical(number) === course,
+      );
+    });
+
   const diffs: PlanDiff[] = [];
 
   const plannedHere = inYear.filter((attempt) => attempt.status === "planned" && attempt.semester === semester);
@@ -267,7 +293,13 @@ export function planDiffs(state: State, at: VariantRef, context: PlanDiffContext
             of(attempt) === course,
         )
       : [];
-    diffs.push({ kind: "drop", ...where, attemptIds: [...attemptIds, ...otherHalf.map((attempt) => attempt.id)] });
+    const scheduledIn = scheduledElsewhere(course);
+    diffs.push({
+      kind: "drop",
+      ...where,
+      attemptIds: [...attemptIds, ...otherHalf.map((attempt) => attempt.id)],
+      ...(scheduledIn !== undefined ? { scheduledIn } : {}),
+    });
   }
 
   for (const [course, courseNumber] of scheduled) {
@@ -341,8 +373,9 @@ export function findPlanDiff(diffs: readonly PlanDiff[], key: PlanDiffKey): Plan
  * Applies one Plan Diff to the Plan — and to nothing else: no Variant, Pick, Tray or Blocked Time
  * is touched, because an apply never edits the Timetable (ADR-0008). An `add` makes planned
  * Attempts, named by `newId`; a `drop` removes the Attempts it names; a `move` moves them to its
- * Semester, and a `move-here` into the Variant's. A `not-offered`, or a `move` whose target holds
- * the Course, has nothing to apply, and the same State comes back.
+ * Semester, and a `move-here` into the Variant's. A `not-offered`, a `move` whose target holds
+ * the Course, or a `drop` another Semester is scheduling, has nothing to apply, and the same State
+ * comes back.
  */
 export function applyPlanDiff(state: State, diff: PlanDiff, newId: () => AttemptId): State {
   switch (diff.kind) {
@@ -357,6 +390,7 @@ export function applyPlanDiff(state: State, diff: PlanDiff, newId: () => Attempt
         state,
       );
     case "drop":
+      if (diff.scheduledIn !== undefined) return state;
       return diff.attemptIds.reduce(removeAttempt, state);
     case "move":
       if (diff.targetHolds === true) return state;

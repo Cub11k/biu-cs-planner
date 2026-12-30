@@ -1,4 +1,4 @@
-import type { Context } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { EditHistory, Workspace } from "@biu-cs-planner/app";
 import { z } from "zod";
@@ -100,6 +100,23 @@ export async function bodyAs<T>(
 }
 
 /**
+ * Declares a route's optional queries in `ApiType` by name (#339), so the client sends them uncast and
+ * the route reads the same names off `c.req.valid("query")`. Each is still text that nobody has
+ * checked: checking it stays the route's.
+ */
+export const queries =
+  <Name extends string>(..._names: Name[]): MiddlewareHandler<
+    object,
+    string,
+    { in: { query: { [N in Name]?: string | undefined } }; out: { query: { [N in Name]?: string | undefined } } }
+  > =>
+  async (c, next) => {
+    c.req.addValidatedData("query", c.req.query());
+    await next();
+    return undefined;
+  };
+
+/**
  * A use case's result with its refused arm taken off, and the `no-view` of an edit whose view
  * could not be built (#395): what a route has to put on the wire.
  */
@@ -114,15 +131,13 @@ type RefusalOf<R> = R extends { kind: "refused"; reason: infer Reason; warnings:
   : never;
 
 /**
- * An edit that landed with no view (#395), as its 200 carries it: the revision and the Warnings,
- * marked `noView` — without the mark the served body, which has both fields, would be a subtype of
+ * An edit that landed with no view (#395), as its 200 carries it: the revision, the Warnings and
+ * whatever else the arm says (the Variant a Timetable edit is about, #451), marked `noView` — without the mark the served body, which has both fields, would be a subtype of
  * this one, and the contract's union would reduce to this. `B` where the result has no such arm.
  */
 type NoViewOf<R, B> = [Extract<R, { kind: "no-view" }>] extends [never]
   ? B
-  : Extract<R, { kind: "no-view" }> extends { version: infer V; warnings: infer W }
-    ? { noView: true; version: V; warnings: W }
-    : never;
+  : { noView: true } & Omit<Extract<R, { kind: "no-view" }>, "kind">;
 
 /**
  * `unknown` when every refused arm of `R` carries `reason` and `warnings`, and `never` otherwise,
@@ -158,8 +173,8 @@ export function answer<R extends { kind: string }, B>(
     return c.json((reapply === undefined ? { reason, warnings } : { reason, warnings, reapply }) as RefusalOf<R>, 409);
   }
   if (result.kind === "no-view") {
-    const { version, warnings } = result as unknown as { version: unknown; warnings: unknown };
-    return c.json({ noView: true, version, warnings } as NoViewOf<R, B>);
+    const { kind: _landed, ...landed } = result;
+    return c.json({ noView: true, ...landed } as unknown as NoViewOf<R, B>);
   }
   return c.json(served(result as Served<R>));
 }

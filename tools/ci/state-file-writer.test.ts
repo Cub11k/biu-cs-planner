@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SOURCE_DIRS as COLLECTED_DIRS } from "../pr-report/collect.ts";
+import { SOURCE_DIRS as COLLECTED_DIRS } from "../pr-review/collect.ts";
 import {
   CONTRACT,
   METHOD,

@@ -1,0 +1,19 @@
+/** A course number, `89-110`, or an Academic Year, `2026-27`: what a line may otherwise break at its hyphen. */
+const HYPHENATED = /(\d+(?:-\d+)+)/;
+
+/**
+ * Text drawn with every course number and Academic Year in it kept on one line (#474). Elements and not
+ * a no-break hyphen, so what is searched for, copied and read out stays the number the student knows.
+ */
+export function whole(text: string): React.ReactNode {
+  // `split` puts what the group matched at the odd places
+  return text.split(HYPHENATED).map((part, index) =>
+    index % 2 === 0 ? (
+      part
+    ) : (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ),
+  );
+}

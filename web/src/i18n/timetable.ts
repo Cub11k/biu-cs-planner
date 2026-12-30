@@ -1,5 +1,5 @@
 /**
- * The Timetable screen's strings: the Catalog pane, the week and its Picks, Variants, the Tray,
+ * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline, Variants, the Tray,
  * Plan Diffs and registration, Blocked Times, and the names of Days and Lesson Types.
  *
  * One of the tables `./strings.ts` composes into one `t()`; a string is added to the file of the
@@ -13,35 +13,50 @@ export const timetableEnglish = {
   semesterSpring: "Semester B",
   semesterSummer: "Summer",
 
-  /** The Semester tabs and the year control above the week (#418). */
-  semesterTabs: "Semesters",
+  /** The Semester menu above the week (#484, #418). */
   yearControl: "Academic year",
   yearPrevious: "Previous academic year",
   yearNext: "Next academic year",
 
+  /** The choice in the row above the week (#485): the week, or the Exam Timeline in its place. */
+  viewChoice: "Week or exams",
+  viewWeek: "Week",
+  viewExams: "Exams",
+
   /**
-   * The exam rail in the side pane (#419). Every sentence here is about an answer that carried the
-   * exam period: one that did not is `examRailUnread`, never an empty rail (#184's ruling).
+   * The Exam Timeline (#485). Every sentence after `examsNonePicked` is about an answer that carried the
+   * exam period: one that did not is `examsUnread`, never an empty timeline (#184's ruling).
    */
-  examRailHeading: "Exam period",
-  examRailLoading: "Reading the exam dates…",
-  examRailUnread: "The exam dates could not be read, so none are shown.",
-  examRailNone: "None of the picked courses has a published exam.",
+  examsHeading: "Exam period",
+  examsLoading: "Reading the exam dates…",
+  examsUnread: "The exam dates could not be read, so none are shown.",
+  examsNonePicked: "No exam dates yet. Pick a group to see its course's exams.",
+  examsNone: "None of the picked courses has a published exam.",
+  examMoedA: "Moed A",
+  examMoedB: "Moed B",
+  examMoedC: "Moed C",
+  examDaysBetween: "Days between exams",
+  /** What a card says to a screen reader and on hover, one after another. */
   examSitting: "{course}, {moed}: {date} at {time}",
-  examGap: "{days} days after the one before",
-  examGapOne: "1 day after the one before",
-  examSpacing: "Fewer than {spacing} days from {count} other exams.",
-  examSpacingOne: "Fewer than {spacing} days from another exam.",
-  examClash: "Exam clash on {date}: {first} and {second}.",
-  examUnknown: "{count} picked courses have no published exams yet, so this is not the whole exam period.",
-  examUnknownOne: "1 picked course has no published exams yet, so this is not the whole exam period.",
+  examGap: "{days} days after the exam before",
+  examGapOne: "1 day after the exam before",
+  examSameDay: "Same day as {courses}",
+  examSpacing: "Fewer than {spacing} days from {count} other exams",
+  examSpacingOne: "Fewer than {spacing} days from another exam",
+  /** On a card where there is no axis to show it. */
+  examAfterAnother: "{days} days after another",
+  examAfterAnotherOne: "1 day after another",
+  examUnpublished: "No published exam yet: {courses}. This is not the whole exam period.",
+  /** In the line under the week, where each opens the Exam Timeline. */
+  weekExamClash: "Exam clash on {date}: {courses}",
+  weekExamGaps: "{count} exam gaps under {spacing} days",
+  weekExamGapsOne: "1 exam gap under {spacing} days",
   /** #214's stopgap: a Catalog Exam records no Semester, so a Year-long Course's sittings are listed apart. */
   examYearLongHeading: "Year-long courses, no semester recorded",
   examYearLongWhy:
     "The catalog does not say which semester each of these sittings is in, so they are listed here " +
     "and left out of the spacing check.",
 
-  catalogHeading: "Courses in the catalog",
   catalogSearch: "Search by name or number",
   catalogLoading: "Loading the catalog…",
   catalogEmpty: "No course matches",
@@ -57,13 +72,6 @@ export const timetableEnglish = {
    */
   catalogRefusedByWorkspace: "The workspace would not read the catalog file.",
 
-  hintChoose: "Choose a course to see when its groups meet, and click one to pick it.",
-  hintShowing: "Every group of {course} is on the week. Click one to pick it.",
-  legendPencil: "option",
-  legendInk: "picked",
-  legendClash: "clash",
-  /** Hatching: a Blocked Time, or an option that would Clash if picked (#282). */
-  legendHatched: "time taken",
   /** A Pick over a Blocked Time, named by the Blocked Time's own label. */
   clashWithBlocked: "{group} clashes with “{label}”.",
 
@@ -71,8 +79,6 @@ export const timetableEnglish = {
   picksNone: "Nothing picked yet.",
   picksCount: "{count} groups picked.",
   picksCountOne: "1 group picked.",
-  clashesCount: "{count} clashes.",
-  clashesCountOne: "1 clash.",
   picksUnreadable: "Your saved picks could not be read, so the week shows none of them.",
   /**
    * The folder, not the Picks — which is why this one key in the middle of the Picks block
@@ -89,7 +95,7 @@ export const timetableEnglish = {
     "The week is the file as it is now — click again if you still want it.",
   /**
    * `picksStale` with what clicking again would do to the file as it now is (#104), which the
-   * server works out by re-running the refused edit. The app re-applies nothing: the student does.
+   * server works out by re-running the refused edit. Nothing is re-applied until the student asks.
    */
   picksStaleStillPossible:
     "The file changed since this page read it, so your click was not saved. " +
@@ -111,82 +117,82 @@ export const timetableEnglish = {
    */
   picksHeld: "Your saved picks are still loading. Your click is waiting for them.",
   /**
-   * …and the same click when it had to be dropped. It names no cause on purpose: the three
-   * are a file that could not be read, a page that cannot reach the server, and a screen
-   * now showing another week, and in every one of them the answer beside this sentence
-   * already says which. Naming one here made it wrong in the other two.
+   * …and a click that was not saved, when no sentence of its own says so. It names no cause on
+   * purpose, because there are several: a file that could not be read, a server out of reach, a
+   * student who left the week, something the click named that is gone, a refusal with no reason.
    */
   picksHeldLost: "Your click was not saved.",
   /**
-   * An edit made while the page re-reads a file that changed under it (#334): it is held, and sent
-   * on what the re-read brings.
+   * An edit made while the page re-reads a file that changed or may have (#334, #440), while an undo or
+   * redo is on its way (#455), or while edits held
+   * for that are still being saved (#345): it is held, and sent once the page has caught up.
    */
-  picksHeldForReread: "Reading the file again. Your change will be sent once it has been read.",
+  picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
   /**
    * A re-read whose answer could not be read, over a week the page had read (#218): the week stays,
    * as the last one read, and this says so.
    */
   picksReadStale:
     "The file could not be read again just now, so this is the week as it was last read. It may be out of date.",
+  /**
+   * Beside `picksReadStale` when the edit or the undo before that re-read may have moved the file
+   * (#345): undo and redo stay off until a read lands, and this says why.
+   */
+  undoWaitsForRead: "Undo and redo are off until the file can be read again, since your last change may have moved it.",
+  /** The same wait after a click, an undo or a redo refused because the file changed elsewhere (#440, #455): no blame on the student's change. */
+  undoWaitsForReadElsewhere: "Undo and redo are off until the file can be read again, since it changed somewhere else.",
+  /** The button beside `picksStaleStillPossible` for a refused Pick (#409): sends that click again. */
+  picksReapply: "Do it again",
   /** Beside the Blocked Time form when its save did not land; the reason follows it (#324). */
   blockedNotSaved: "Not saved. What you typed is still here.",
+  /** …when the Blocked Time the form was opened on is no longer where it was in the list (#453). */
+  blockedChanged:
+    "The time to keep free that you were editing was changed, moved or removed since you opened this form. " +
+    "Cancel, and edit it again from the list.",
 
   /**
-   * The Variant tabs above the week (#281). A Variant's own name is the student's text and is
+   * The Variant tabs above the week and their menu (#281, #484). A Variant's own name is the student's text and is
    * never translated; these are the words around it.
    */
   variantTabs: "Variants",
   variantPrimaryMark: "primary",
   variantNew: "New variant",
-  variantDuplicate: "Duplicate",
-  variantRename: "Rename",
+  variantDuplicate: "Duplicate this variant",
   variantMakePrimary: "Make primary",
-  variantDelete: "Delete",
-  variantNameNew: "Name of the new variant",
-  variantNameRename: "New name",
-  /** What an empty name will become: the server picks the first free letter. */
-  variantNamePlaceholder: "Leave empty for the next letter",
+  variantDelete: "Delete variant",
+  variantNameRename: "Name",
   variantSave: "Save",
-  variantCancel: "Cancel",
   /** Warnings and never refusals: the edit went through, and the tabs show it. */
   variantNameNotUnique: "Two variants are named “{name}”. Rename one so each tab says which it is.",
   variantPrimaryNotUnique:
     "This timetable does not have exactly one primary variant. Mark the one you register with.",
 
   /**
-   * The Tray (#283): the Courses waiting to be scheduled in the Variant shown. "To schedule" is
-   * the prototype's word for it, and says what the column is for rather than naming a container.
+   * The Tray (#283): the Courses of the Variant shown, which the screen calls "Courses" (#484).
    */
-  trayHeading: "To schedule",
-  trayEmpty: "Nothing to schedule yet. Add a course from the catalog below.",
-  /** An empty chip: the Lesson Type is still missing a Group. */
-  trayChipMissing: "—",
-  trayIncomplete: "incomplete",
+  trayHeading: "Courses",
+  trayEmpty: "Add the courses you want this semester. Then choose a group for each, or let the app suggest a week.",
   /** A Course this Semester's catalog does not have, so what it needs is not known. */
   trayChipsUnknown: "Not in this semester's catalog, so what it needs is not known.",
-  trayRemove: "Remove",
-  trayRemoveCourse: "Remove {course} and its picks from this variant",
+  trayRemove: "Remove course",
   trayAdd: "Add",
-  trayAddCourse: "Add {course} to the courses to schedule",
+  trayAddCourse: "Add {course}",
 
   /**
-   * Plan Diffs (#296): where the Variant shown and the Plan disagree. A badge on the Tray entry,
-   * which offers its "apply to Plan" when pressed, and the same list in the side panel. The badge
-   * words are `docs/design.md`'s, with the Semester named where the design said "the other".
+   * Plan Diffs (#296, #484): where the Variant shown and the Plan disagree, a few words each in the
+   * list under the Courses. The `Said` sentences are the registration dialog's.
    */
-  planDiffBadgeAdd: "not in plan",
-  planDiffBadgeDrop: "not scheduled",
-  planDiffBadgeMove: "offered in {semester}",
-  planDiffBadgeMoveHere: "planned in {semester}",
-  planDiffBadgeMoveHeld: "offered in {semester}, already planned there",
-  planDiffBadgeNotOffered: "not in this year's catalog",
-  /** A badge's accessible name: what it says, and which Course it says it of. */
-  planDiffBadgeLabel: "{badge}: {course}",
-  planDiffApplyAdd: "Add to plan",
-  planDiffApplyDrop: "Drop from plan",
-  planDiffApplyMove: "Move to {semester} in plan",
-  planDiffApplyMoveHere: "Move to this semester in plan",
-  planDiffsHeading: "Differences from your plan",
+  planDiffBadgeAdd: "Only in this timetable",
+  planDiffBadgeDrop: "Only in your Plan",
+  planDiffBadgeMove: "Offered in {semester}",
+  planDiffBadgeMoveHere: "In your Plan in {semester}",
+  planDiffBadgeMoveHeld: "Offered in {semester}, where your Plan already has it",
+  planDiffBadgeNotOffered: "Not in this year's catalog",
+  planDiffApplyAdd: "Add to Plan",
+  planDiffApplyDrop: "Drop from Plan",
+  planDiffApplyMove: "Move to {semester} in Plan",
+  planDiffApplyMoveHere: "Move to this semester in Plan",
+  planDiffsHeading: "Not the same as your Plan",
   planDiffSaidAdd: "{course} is in this variant but not in your plan for this semester.",
   planDiffSaidDrop: "{course} is planned for this semester but not scheduled in this variant.",
   planDiffSaidMove: "{course} is planned for this semester, but this year's catalog offers it in {semester}.",
@@ -202,7 +208,7 @@ export const timetableEnglish = {
    * bring the Plan along. Nothing reaches the Plan unless "apply all" is pressed (ADR-0008).
    */
   variantRegisteredMark: "registered",
-  variantMarkRegistered: "Mark registered",
+  variantMarkRegistered: "I registered with this one",
   variantUnmarkRegistered: "Unmark registered",
   variantRegisteredNotUnique:
     "More than one variant of this timetable is marked registered. Mark the one you registered with.",
@@ -224,23 +230,57 @@ export const timetableEnglish = {
    * Blocked Times (#282): weekly time the student keeps free. A range typed past midnight is
    * stored as two rows, which the hint says so the list showing two is no surprise.
    */
-  blockedHeading: "Blocked times",
-  blockedNone: "No blocked times. Add work, a commute, anything to keep free.",
+  blockedHeading: "Time to keep free",
+  blockedNone: "Work, a commute, anything.",
   blockedUnlabelled: "(no label)",
   blockedDoesNotAdvance: "keeps no time free",
-  blockedEdit: "Edit",
-  blockedRemove: "Remove",
-  blockedAdd: "Add blocked time",
-  blockedCopy: "Copy all to",
-  blockedCopyTarget: "Semester to copy the blocked times to",
+  blockedEdit: "Edit {what}",
+  blockedRemove: "Remove {what}",
+  blockedAdd: "Add",
+  blockedCopy: "Copy to…",
   blockedDay: "Day",
   blockedStart: "From",
   blockedEnd: "Until",
-  blockedLabel: "Label",
-  blockedWrapHint: "Until earlier than from runs past midnight, and is kept as two blocked times.",
+  blockedLabel: "What for",
+  blockedWrapHint: "Until earlier than from runs past midnight, and is listed as two.",
   blockedSave: "Save",
   blockedCancel: "Cancel",
 
+  // --- #484: the Course list and panel, the menus and dialogs, and the line under the week ---
+  semesterShown: "{semester}, {year}",
+  dialogClose: "Close",
+  variantMenu: "Variant actions",
+  trayNothingPicked: "Nothing picked yet",
+  /** No article before the Lesson Type, which no one article is right for: an exam, department hours (#493). */
+  trayPick: "Pick: {lessonType}",
+  trayClash: "Clash",
+  trayReady: "Ready",
+  trayNotInCatalog: "Not in catalog",
+  trayYearLong: "year-long",
+  courseCredits: "{count} credits",
+  courseCreditsOne: "1 credit",
+  courseCreditsYear: "{count} credits over the year",
+  trayAddOpen: "Add a course",
+  trayAddTitle: "Add a course to {semester}",
+  courseBack: "All courses",
+  courseLooking: "You are only looking. Picking a group adds the course too.",
+  courseAdd: "Add to this semester",
+  courseFromPlan: "It is here because your Plan has it this semester. To take it out, change the Plan.",
+  courseOpenPlan: "Open the Plan",
+  groupNumber: "group {number}",
+  groupClashes: "Clashes with {what}",
+  groupClashesWith: "{course}, {lessonType}",
+  clashWithGroup: "{group} clashes with {other}.",
+  weekLine: "What to look at in this week",
+  weekLineUnfold: "Show all {count}",
+  weekLineFold: "Show only the first",
+  weekNeedsGroup: "{course}, pick a group: {lessonType}",
+  weekNeedGroups: "{count} courses still need a group",
+  weekMissingNoCatalog: "What is missing is not known without a catalog.",
+  weekMissingUnknown: "What is missing is not known for a course that is not in the catalog.",
+  weekAllSet: "Everything is picked and nothing clashes.",
+  blockedNewTitle: "Add time to keep free",
+  blockedEditTitle: "Change time to keep free",
   noFixedTime: "No fixed time",
   groupsCount: "{count} groups",
   groupsCountOne: "1 group",
@@ -267,6 +307,24 @@ export const timetableEnglish = {
   lessonDissertation: "Dissertation",
   lessonExam: "Exam",
   lessonRegistration: "Registration",
+
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "Being scheduled in {semester}",
+  planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  /**
+   * Above the Course list while the Picks are not read — loading, refused, or unreadable (#119). Once
+   * for the list rather than per row: there is no "unknown" spelling of "Lecture 01 · Tirgul 03", and
+   * a row with no line would read as a Course with nothing picked.
+   */
+  catalogPicksUnread: "Your picks have not been read, so this list does not show them.",
+  /**
+   * `workspace-refused` (#262), on a read and on a save alike: the reason is raised for a failed
+   * write as well as a failed read, so this names both and claims neither, as `settingsFileRefused`
+   * does — and says nothing about what the week shows, which differs between the two.
+   */
+  picksRefused: "The file your picks are saved in could not be read or written.",
 } as const;
 
 export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
@@ -276,29 +334,40 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   semesterSpring: "סמסטר ב",
   semesterSummer: "קיץ",
 
-  semesterTabs: "סמסטרים",
   yearControl: "שנה אקדמית",
   yearPrevious: "השנה האקדמית הקודמת",
   yearNext: "השנה האקדמית הבאה",
 
-  examRailHeading: "תקופת הבחינות",
-  examRailLoading: "קורא את מועדי הבחינות…",
-  examRailUnread: "לא ניתן היה לקרוא את מועדי הבחינות, ולכן אף אחד מהם אינו מוצג.",
-  examRailNone: "לאף אחד מהקורסים שנבחרו אין בחינה שפורסמה.",
+  viewChoice: "שבוע או בחינות",
+  viewWeek: "שבוע",
+  viewExams: "בחינות",
+
+  examsHeading: "תקופת הבחינות",
+  examsLoading: "קורא את מועדי הבחינות…",
+  examsUnread: "לא ניתן היה לקרוא את מועדי הבחינות, ולכן אף אחד מהם אינו מוצג.",
+  examsNonePicked: "אין עדיין מועדי בחינות. בחרו קבוצה כדי לראות את הבחינות של הקורס שלה.",
+  examsNone: "לאף אחד מהקורסים שנבחרו אין בחינה שפורסמה.",
+  examMoedA: "מועד א",
+  examMoedB: "מועד ב",
+  examMoedC: "מועד ג",
+  examDaysBetween: "ימים בין בחינות",
   examSitting: "{course}, {moed}: {date} בשעה {time}",
-  examGap: "{days} ימים אחרי הקודמת",
-  examGapOne: "יום אחד אחרי הקודמת",
-  examSpacing: "פחות מ־{spacing} ימים מ־{count} בחינות אחרות.",
-  examSpacingOne: "פחות מ־{spacing} ימים מבחינה אחרת.",
-  examClash: "התנגשות בחינות ב־{date}: {first} וגם {second}.",
-  examUnknown: "ל־{count} מהקורסים שנבחרו עדיין לא פורסמו בחינות, ולכן זו אינה כל תקופת הבחינות.",
-  examUnknownOne: "לקורס אחד שנבחר עדיין לא פורסמו בחינות, ולכן זו אינה כל תקופת הבחינות.",
+  examGap: "{days} ימים אחרי הבחינה הקודמת",
+  examGapOne: "יום אחד אחרי הבחינה הקודמת",
+  examSameDay: "באותו יום עם {courses}",
+  examSpacing: "פחות מ־{spacing} ימים מ־{count} בחינות אחרות",
+  examSpacingOne: "פחות מ־{spacing} ימים מבחינה אחרת",
+  examAfterAnother: "{days} ימים אחרי אחרת",
+  examAfterAnotherOne: "יום אחד אחרי אחרת",
+  examUnpublished: "עדיין ללא בחינה שפורסמה: {courses}. זו אינה כל תקופת הבחינות.",
+  weekExamClash: "התנגשות בחינות, {date}: {courses}",
+  weekExamGaps: "{count} מרווחי בחינות מתחת ל־{spacing} ימים",
+  weekExamGapsOne: "מרווח בחינות אחד מתחת ל־{spacing} ימים",
   examYearLongHeading: "קורסים שנתיים, ללא סמסטר",
   examYearLongWhy:
     "הקטלוג אינו מציין לאיזה סמסטר שייך כל אחד מהמועדים האלה, ולכן הם מוצגים כאן ואינם נכללים " +
     "בבדיקת המרווח בין הבחינות.",
 
-  catalogHeading: "קורסים בקטלוג",
   catalogSearch: "חיפוש לפי שם או מספר",
   catalogLoading: "טוען את הקטלוג…",
   catalogEmpty: "אין קורס מתאים",
@@ -310,20 +379,12 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   warningSchemaUnsupported: "גרסת הסכימה של הקטלוג אינה נתמכת ביישום הזה.",
   catalogRefusedByWorkspace: "סביבת העבודה סירבה לקרוא את קובץ הקטלוג.",
 
-  hintChoose: "בחרו קורס כדי לראות מתי הקבוצות שלו נפגשות, ולחצו על קבוצה כדי לבחור אותה.",
-  hintShowing: "כל הקבוצות של {course} מוצגות בשבוע. לחצו על קבוצה כדי לבחור אותה.",
-  legendPencil: "אפשרות",
-  legendInk: "נבחרה",
-  legendClash: "התנגשות",
-  legendHatched: "זמן תפוס",
   clashWithBlocked: "{group} מתנגשת עם „{label}”.",
 
   pickedLabel: "נבחרו:",
   picksNone: "עדיין לא נבחרה אף קבוצה.",
   picksCount: "{count} קבוצות נבחרו.",
   picksCountOne: "קבוצה אחת נבחרה.",
-  clashesCount: "{count} התנגשויות.",
-  clashesCountOne: "התנגשות אחת.",
   picksUnreadable: "לא ניתן לקרוא את הבחירות השמורות, ולכן הן אינן מוצגות בשבוע.",
   workspaceNotReady: "התיקייה הזו אינה עדיין סביבת עבודה, ולכן לא ניתן לשמור בה דבר.",
   picksStale:
@@ -344,46 +405,43 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksHeld: "הבחירות השמורות עדיין נטענות. הלחיצה שלכם ממתינה להן.",
   picksHeldLost: "הלחיצה שלכם לא נשמרה.",
   blockedNotSaved: "לא נשמר. מה שהקלדתם עדיין כאן.",
-  picksHeldForReread: "הקובץ נקרא שוב. השינוי שלכם יישלח מיד לאחר מכן.",
+  blockedChanged:
+    "הזמן שביקשתם להשאיר פנוי ושערכתם השתנה, זז או הוסר מאז שפתחתם את הטופס. בטלו, וערכו אותו שוב מהרשימה.",
+  picksHeldForReread: "השינוי שלכם ממתין עד שהדף יתעדכן מול הקובץ, ויישלח אז.",
   picksReadStale: "לא ניתן היה לקרוא שוב את הקובץ כרגע, ולכן זה השבוע כפי שנקרא לאחרונה. ייתכן שאינו עדכני.",
+  undoWaitsForRead: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי ייתכן שהשינוי האחרון שלכם שינה אותו.",
+  undoWaitsForReadElsewhere: "ביטול וביצוע מחדש כבויים עד שאפשר יהיה לקרוא שוב את הקובץ, כי הוא השתנה במקום אחר.",
+  picksReapply: "שלחו שוב את הלחיצה",
 
   variantTabs: "חלופות",
   variantPrimaryMark: "ראשית",
   variantNew: "חלופה חדשה",
-  variantDuplicate: "שכפול",
-  variantRename: "שינוי שם",
+  variantDuplicate: "שכפול החלופה",
   variantMakePrimary: "קביעה כראשית",
-  variantDelete: "מחיקה",
-  variantNameNew: "שם החלופה החדשה",
-  variantNameRename: "שם חדש",
-  variantNamePlaceholder: "השאירו ריק לאות הבאה",
+  variantDelete: "מחיקת החלופה",
+  variantNameRename: "שם",
   variantSave: "שמירה",
-  variantCancel: "ביטול",
   variantNameNotUnique: "שתי חלופות נקראות „{name}”. שנו את שמה של אחת מהן כדי שכל לשונית תאמר מהי.",
   variantPrimaryNotUnique: "למערכת השעות הזו אין בדיוק חלופה ראשית אחת. סמנו את זו שאיתה תירשמו.",
 
-  trayHeading: "לשיבוץ",
-  trayEmpty: "עדיין אין מה לשבץ. הוסיפו קורס מהקטלוג שלמטה.",
-  trayChipMissing: "—",
-  trayIncomplete: "חסר",
+  trayHeading: "קורסים",
+  trayEmpty: "הוסיפו את הקורסים שתרצו בסמסטר הזה. אחר כך בחרו קבוצה לכל קורס, או בקשו הצעה לשבוע.",
   trayChipsUnknown: "הקורס אינו בקטלוג של הסמסטר הזה, ולכן לא ידוע מה הוא דורש.",
-  trayRemove: "הסרה",
-  trayRemoveCourse: "הסרת {course} והבחירות שלו מהחלופה הזו",
+  trayRemove: "הסרת הקורס",
   trayAdd: "הוספה",
-  trayAddCourse: "הוספת {course} לקורסים לשיבוץ",
+  trayAddCourse: "הוספת {course}",
 
-  planDiffBadgeAdd: "לא בתוכנית",
-  planDiffBadgeDrop: "לא משובץ",
+  planDiffBadgeAdd: "רק במערכת הזו",
+  planDiffBadgeDrop: "רק בתוכנית",
   planDiffBadgeMove: "ניתן ב{semester}",
-  planDiffBadgeMoveHere: "מתוכנן ב{semester}",
-  planDiffBadgeMoveHeld: "ניתן ב{semester}, וכבר מתוכנן שם",
+  planDiffBadgeMoveHere: "בתוכנית שלך ב{semester}",
+  planDiffBadgeMoveHeld: "ניתן ב{semester}, וכבר נמצא שם בתוכנית",
   planDiffBadgeNotOffered: "לא בקטלוג של השנה",
-  planDiffBadgeLabel: "{badge}: {course}",
   planDiffApplyAdd: "הוספה לתוכנית",
   planDiffApplyDrop: "הסרה מהתוכנית",
   planDiffApplyMove: "העברה ל{semester} בתוכנית",
   planDiffApplyMoveHere: "העברה לסמסטר הזה בתוכנית",
-  planDiffsHeading: "הבדלים מהתוכנית שלך",
+  planDiffsHeading: "שונה מהתוכנית שלך",
   planDiffSaidAdd: "{course} נמצא בחלופה הזו אך לא בתוכנית שלך לסמסטר הזה.",
   planDiffSaidDrop: "{course} מתוכנן לסמסטר הזה אך לא משובץ בחלופה הזו.",
   planDiffSaidMove: "{course} מתוכנן לסמסטר הזה, אך הקטלוג של השנה מציע אותו ב{semester}.",
@@ -393,7 +451,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   planDiffStale: "ההבדל הזה כבר אינו קיים: התוכנית או הקטלוג השתנו. מוצג מה שנותר.",
 
   variantRegisteredMark: "רשומה",
-  variantMarkRegistered: "סימון כרשומה",
+  variantMarkRegistered: "נרשמתי עם החלופה הזו",
   variantUnmarkRegistered: "ביטול סימון רשומה",
   variantRegisteredNotUnique: "יותר מחלופה אחת במערכת השעות הזו מסומנת כרשומה. סמנו את זו שאיתה נרשמתם.",
   registrationHeading: "סימון {name} כחלופה שאיתה נרשמת",
@@ -408,23 +466,55 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   registrationCancel: "ביטול",
   registrationUnavailable: "לא ניתן היה לקרוא מה תשנה החלת הכול, ולכן מוצע סימון בלבד.",
 
-  blockedHeading: "זמנים חסומים",
-  blockedNone: "אין זמנים חסומים. הוסיפו עבודה, נסיעה, כל מה שצריך להשאיר פנוי.",
+  blockedHeading: "זמן להשאיר פנוי",
+  blockedNone: "עבודה, נסיעה, כל דבר.",
   blockedUnlabelled: "(ללא תווית)",
   blockedDoesNotAdvance: "אינו שומר זמן פנוי",
-  blockedEdit: "עריכה",
-  blockedRemove: "הסרה",
-  blockedAdd: "הוספת זמן חסום",
-  blockedCopy: "העתקת הכול אל",
-  blockedCopyTarget: "הסמסטר שאליו יועתקו הזמנים החסומים",
+  blockedEdit: "עריכת {what}",
+  blockedRemove: "הסרת {what}",
+  blockedAdd: "הוספה",
+  blockedCopy: "העתקה אל…",
   blockedDay: "יום",
   blockedStart: "משעה",
   blockedEnd: "עד שעה",
-  blockedLabel: "תווית",
-  blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ונשמרת כשני זמנים חסומים.",
+  blockedLabel: "בשביל מה",
+  blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ומופיעה ברשימה כשתי שורות.",
   blockedSave: "שמירה",
   blockedCancel: "ביטול",
 
+  semesterShown: "{semester}, {year}",
+  dialogClose: "סגירה",
+  variantMenu: "פעולות על החלופה",
+  trayNothingPicked: "עדיין לא נבחר דבר",
+  trayPick: "חסרה קבוצה: {lessonType}",
+  trayClash: "התנגשות",
+  trayReady: "מוכן",
+  trayNotInCatalog: "לא בקטלוג",
+  trayYearLong: "שנתי",
+  courseCredits: "{count} נ״ז",
+  courseCreditsOne: "נ״ז אחת",
+  courseCreditsYear: "{count} נ״ז לאורך השנה",
+  trayAddOpen: "הוספת קורס",
+  trayAddTitle: "הוספת קורס ל{semester}",
+  courseBack: "כל הקורסים",
+  courseLooking: "זו רק הצצה. בחירת קבוצה מוסיפה גם את הקורס.",
+  courseAdd: "הוספה לסמסטר הזה",
+  courseFromPlan: "הקורס כאן כי הוא בתוכנית שלך בסמסטר הזה. כדי להסיר אותו, שנו את התוכנית.",
+  courseOpenPlan: "פתיחת התוכנית",
+  groupNumber: "קבוצה {number}",
+  groupClashes: "מתנגשת עם {what}",
+  groupClashesWith: "{course}, {lessonType}",
+  clashWithGroup: "{group} מתנגשת עם {other}.",
+  weekLine: "מה דורש תשומת לב בשבוע הזה",
+  weekLineUnfold: "הצגת כל ה־{count}",
+  weekLineFold: "הצגת הראשון בלבד",
+  weekNeedsGroup: "{course}, חסרה קבוצה: {lessonType}",
+  weekNeedGroups: "ל־{count} קורסים עדיין חסרה קבוצה",
+  weekMissingNoCatalog: "בלי קטלוג לא ידוע מה חסר.",
+  weekMissingUnknown: "לא ידוע מה חסר בקורס שאינו בקטלוג.",
+  weekAllSet: "הכול נבחר ואין התנגשויות.",
+  blockedNewTitle: "הוספת זמן להשאיר פנוי",
+  blockedEditTitle: "שינוי זמן להשאיר פנוי",
   noFixedTime: "ללא שעה קבועה",
   groupsCount: "{count} קבוצות",
   groupsCountOne: "קבוצה אחת",
@@ -451,4 +541,12 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   lessonDissertation: "דיסרטציה",
   lessonExam: "בחינה",
   lessonRegistration: "רישום",
+
+  // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
+  planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
+  planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
+
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
+  picksRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרות הבחירות שלך.",
 };

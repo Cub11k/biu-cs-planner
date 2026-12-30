@@ -165,7 +165,13 @@ const nOfHead = z.object({
  * The building blocks without children. Their meaning, which the engine gives them:
  *
  * - `course`: the one Course is completed and counts here.
- * - `credits`: at least `min` credits from Courses in `pool` count here.
+ * - `credits`: at least `min` credits from Courses in `pool` count here. With `surplusOf`, the ids
+ *   of other `credits` Requirements, it takes only their surplus: a Course that one of those also
+ *   accepts counts here only when that Requirement is satisfied without it, in the same lens. A
+ *   Course none of them accepts counts as usual. The rule asks about each Course on its own, so where
+ *   `doubleCounting` lets Courses count in both, each one that could be spared counts here too. A
+ *   name that is not a `credits` Requirement, or that leads back to this one, is reported and
+ *   ignored. It names Requirements rather than Pools because the quota is a Requirement's (#457).
  * - `cap`: at most `max` credits from Courses in `pool` count toward the `credits` Requirements
  *   that share its parent, anywhere below that parent. A limit, not a demand, so it is never
  *   what makes its parent unmet.
@@ -188,6 +194,7 @@ const leafRequirementSchemas = [
     kind: z.literal("credits"),
     min: z.number().min(0),
     pool: idSchema,
+    surplusOf: z.array(idSchema).optional(),
   }),
   z.object({ ...requirementHead, kind: z.literal("cap"), max: z.number().min(0), pool: idSchema }),
   z.object({

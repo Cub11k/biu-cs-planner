@@ -54,9 +54,9 @@ These hold regardless of what the table says:
   `web/src/timetable/TimetableScreen.tsx` sat in every lane, and from the fourth run on each brief
   declared them shared as an exception to this section. A lane now claims:
   - a resource's routes: `server/src/<resource>.api.ts` (`workspace`, `catalog`, `progress`, `plan`,
-    `timetable`, `backups`, and `history` for undo, redo and settings);
-  - a screen's strings: `web/src/i18n/<screen>.ts` (`shell`, `plan`, `progress`, `timetable`), each
-    carrying both languages;
+    `timetable`, `generator`, `backups`, and `history` for undo, redo and settings);
+  - a screen's strings: `web/src/i18n/<screen>.ts` (`shell`, `plan`, `progress`, `timetable`,
+    `generator`, `workspace`), each carrying both languages;
   - a Timetable pane: its own component file in `web/src/timetable/`.
 
   What is still shared is named, and small. The **composition points** — `server/src/api.ts`, which
@@ -78,6 +78,8 @@ These hold regardless of what the table says:
   a repo this size some parents still name a file in common — `issue-tracker.md` says so, and says
   not to answer it by splitting a parent back into atoms. Sequence them across runs instead. Do not
   put both in one table and hope the overlapping file is one neither of them reaches.
+  `npm run lanes -- <path>…` lists the open tickets that name a path, so you can see which parents
+  intersect.
 - **The table names `GLOSSARY.md` and every `docs/adr/` file the run expects to be touched**, each
   one assigned to **at most one** agent. There is one `GLOSSARY.md` and one `docs/adr/` for the whole
   repo (`domain.md`, "Layout: single-context"), so two agents amending one entry are two agents in
@@ -135,9 +137,6 @@ and still collided.
 npm run typecheck && npm test
 ```
 
-Add `npm run report` when your change touches what the report shows — it runs coverage and
-builds the module and call graphs, the test titles and the untested-function list.
-
 **`npm run review` is not yours to run.** It is the CI entrypoint: `tools/pr-review/main.ts`
 requires `GITHUB_REPOSITORY`, `GITHUB_TOKEN`, `PR_NUMBER` and `REVIEW_MODE`, and it posts a
 comment on the pull request. Locally it exits on the first missing variable, and with the
@@ -185,8 +184,8 @@ not `:<path>`, which reads the index and once handed back a stale file after a `
 **`npm run test:repeat -- <test file> --times N --load` is the search for a race.** It runs one
 file N times with a CPU-burning process on every core, prints exact pass and fail counts, and keeps
 the first failure's reporter output and failure screenshots in a folder it names. Run it on a
-browser test around an async answer before reporting, and say how many runs passed. CI's `report`
-job runs the suite under coverage, which is slower, and catches races a normal run hides.
+browser test around an async answer before reporting, and say how many runs passed. **Nothing in CI
+looks for one**: no job there repeats a test or slows it down.
 
 **A denied command is not permission to skip the mutation**, and not a thing to route around.
 Report that it was denied and what you did instead. Do not hunt for a spelling that gets past it,
@@ -257,6 +256,10 @@ the run and merges what comes back.
 - **The orchestrator waits on CI, not the agent.** An agent pushes, opens its pull request and
   reports; waiting on the checks before the merge is done here, in the background, and a task still
   running once its pull request has merged is stopped rather than left to push.
+- **The merge command is itself conditional on the checks**: `gh pr checks <n> && gh pr merge <n> …`,
+  never the two joined by `;` or a pipe, which merge whatever the checks said. On 2026-12-26 a command
+  that printed the checks of PR #506 and did not stop on them merged it with three failing, and `dev`
+  was red until #507.
 - **Do not merge an agent's pull request until that agent has reported.** A green pull request is
   not a finished agent: its reviewers may still be running, and a review can change the diff.
   Merging early breaks the agent in two ways it cannot anticipate — a `git push` to the branch the

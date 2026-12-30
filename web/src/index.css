@@ -29,12 +29,27 @@
   /* Red pen: a Clash, and the one hue that means the same thing wherever it appears. */
   --red-pen: #b3261e;
 
+  /* What can be pressed, and the one thing to press first (#484). */
+  --accent: #1f5f99;
+  --on-accent: #ffffff;
+  --selected: #e8f0f8;
+
+  /* A Course that is ready, one that still needs something, and the tints they sit on (#484). */
+  --ok: #1a7043;
+  /* A note beside something that differs, as a Plan Warning is: amber, and not red pen. */
+  --plan-diff: #8a4b00;
+  --warn: #8a5200;
+  --warn-tint: #fdf3e2;
+  --red-pen-tint: #fcebea;
+  --shadow: rgb(22 40 58 / 0.16);
+  --veil: rgb(10 20 30 / 0.4);
+
   /* Hatching: time already taken (#282). Two stripes, the prototype's, a step off the paper. */
   --hatch-a: #dfe6ed;
   --hatch-b: #f3f6f9;
 
-  /* A Plan Diff (#296): amber, a note in the margin — not red pen, since nothing is wrong yet. */
-  --plan-diff: #8a4b00;
+  /* A save that did not land, beside the form that keeps what was typed (#345): not red pen, which is a Clash. */
+  --not-saved: #9a3412;
 
   /**
    * An Attempt's status on a Plan card (#292): six hues that tell history from the future at a
@@ -77,10 +92,22 @@
 
   --dark-red-pen: #f2857c;
 
+  --dark-accent: #7db4e8;
+  --dark-on-accent: #0e1a26;
+  --dark-selected: #22344a;
+
+  --dark-ok: #63c48d;
+  --dark-plan-diff: #e3a25a;
+  --dark-warn: #e5ad5c;
+  --dark-warn-tint: #33291a;
+  --dark-red-pen-tint: #3a2222;
+  --dark-shadow: rgb(0 0 0 / 0.5);
+  --dark-veil: rgb(0 0 0 / 0.6);
+
   --dark-hatch-a: #26313d;
   --dark-hatch-b: #18212b;
 
-  --dark-plan-diff: #e3a25a;
+  --dark-not-saved: #f4a77a;
 
   --dark-status-planned: #9fb1c6;
   --dark-status-registered: #7fb0ea;
@@ -122,10 +149,21 @@
 
     --red-pen: var(--dark-red-pen);
 
+    --accent: var(--dark-accent);
+    --on-accent: var(--dark-on-accent);
+    --selected: var(--dark-selected);
+    --ok: var(--dark-ok);
+    --plan-diff: var(--dark-plan-diff);
+    --warn: var(--dark-warn);
+    --warn-tint: var(--dark-warn-tint);
+    --red-pen-tint: var(--dark-red-pen-tint);
+    --shadow: var(--dark-shadow);
+    --veil: var(--dark-veil);
+
     --hatch-a: var(--dark-hatch-a);
     --hatch-b: var(--dark-hatch-b);
 
-    --plan-diff: var(--dark-plan-diff);
+    --not-saved: var(--dark-not-saved);
 
     --status-planned: var(--dark-status-planned);
     --status-registered: var(--dark-status-registered);
@@ -158,10 +196,21 @@
 
   --red-pen: var(--dark-red-pen);
 
+  --accent: var(--dark-accent);
+  --on-accent: var(--dark-on-accent);
+  --selected: var(--dark-selected);
+  --ok: var(--dark-ok);
+  --plan-diff: var(--dark-plan-diff);
+  --warn: var(--dark-warn);
+  --warn-tint: var(--dark-warn-tint);
+  --red-pen-tint: var(--dark-red-pen-tint);
+  --shadow: var(--dark-shadow);
+  --veil: var(--dark-veil);
+
   --hatch-a: var(--dark-hatch-a);
   --hatch-b: var(--dark-hatch-b);
 
-  --plan-diff: var(--dark-plan-diff);
+  --not-saved: var(--dark-not-saved);
 
   --status-planned: var(--dark-status-planned);
   --status-registered: var(--dark-status-registered);
@@ -188,6 +237,9 @@
   --color-rule: var(--rule);
   --color-rule-soft: var(--rule-soft);
   --color-hint: var(--hint);
+  --color-red-pen: var(--red-pen);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
   --color-status-planned: var(--status-planned);
   --color-status-registered: var(--status-registered);
   --color-status-passed: var(--status-passed);
@@ -219,7 +271,10 @@
 @layer components {
   .week {
     display: grid;
+    grid-template-columns: 3.25rem repeat(var(--days), minmax(0, 1fr));
     background: var(--paper);
+    /* the last hour's label stands astride the last line, half of it under the week */
+    padding-block-end: 0.75rem;
     --half: calc(var(--hour) / 2);
   }
 
@@ -284,6 +339,10 @@
    */
   .tile {
     position: absolute;
+    /* a button stands its words in the middle; a Meeting reads from its start */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
     border: 2px dashed color-mix(in srgb, var(--lesson) 55%, var(--paper));
     border-radius: 4px;
     background: var(--paper);
@@ -387,6 +446,13 @@
     font-weight: 600;
   }
 
+  /* The Blocked Time form's "not saved" note (#324), in its own class and token (#345). */
+  .blocked-not-saved {
+    color: var(--not-saved);
+    border-inline-start: 2px solid var(--not-saved);
+    padding-inline-start: 0.375rem;
+  }
+
   /* Every Meeting of one Group lights up together, however many it has. */
   .tile.is-highlighted {
     border-color: var(--lesson);
@@ -397,173 +463,1141 @@
     border-color: var(--red-pen);
   }
 
-  /**
-   * The legend above the grid: the same three states, side by side, so a student can tell
-   * which is which before reading a week of them. All three are defined here rather than
-   * one of them inline, because they are only worth anything compared with each other.
-   *
-   * It shows the states and not a Lesson Type, so it borrows the ink colour rather than a
-   * hue any one tile would use — and the clashing swatch is also picked, because on the
-   * week a Clash is always a Pick.
-   */
-  .legend-swatch {
-    border: 2px dashed var(--pencil);
-    background: var(--paper);
-  }
-
-  .legend-swatch.is-picked {
-    border-style: solid;
-    border-color: var(--ink-soft);
-    border-inline-start-width: 5px;
-    background: color-mix(in srgb, var(--ink-soft) 14%, var(--paper));
-  }
-
-  .legend-swatch.is-hatched {
-    border-color: var(--rule);
-    border-style: solid;
-    background-image: repeating-linear-gradient(
-      45deg,
-      var(--hatch-a) 0 3px,
-      var(--hatch-b) 3px 6px
-    );
-  }
-
-  .legend-swatch.is-clashing {
-    border-style: solid;
-    border-color: var(--red-pen);
-    background-image: repeating-linear-gradient(
-      45deg,
-      color-mix(in srgb, var(--red-pen) 22%, transparent) 0 5px,
-      transparent 5px 11px
-    );
-  }
-
   .tile-name {
+    flex: none;
     font-weight: 620;
     color: var(--ink);
     line-height: 1.2;
+    /* a name in the other language is cut at its own end (`dir="auto"`), and stands where the others do */
+    text-align: -webkit-match-parent;
+    text-align: match-parent;
     overflow: hidden;
+    /* a word wider than the tile ends in "…", on whichever line it is (#526) */
+    text-overflow: ellipsis;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--name-lines);
     line-clamp: var(--name-lines);
   }
 
+  /**
+   * A separator stands in the gap before its part, so before the first part of a line it is outside this
+   * box and clipped (#526). The padding is what times drawn over the tile's own padding may take.
+   */
   .tile-detail {
-    display: block;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.8em;
+    overflow: clip;
+    margin-inline: -0.125rem;
+    padding-inline: 0.125rem;
     font-size: 0.6875rem;
     color: var(--ink-soft);
   }
 
+  .tile-separator {
+    display: inline-block;
+    width: 0.8em;
+    margin-inline-start: -0.8em;
+    text-align: center;
+  }
+
+  .day-column .tile {
+    container-type: size;
+  }
+
+  .tile-times > bdi {
+    white-space: nowrap;
+  }
+
+  /* a block too short for its times: only read out (#529) */
+  .tile-times.is-unseen {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  /* a time range is never broken, so on a phone's column it is drawn smaller, over the tile's padding */
+  @container (max-width: 4.5rem) {
+    .tile-times > bdi {
+      font-size: 0.5625rem;
+      margin-inline: -0.125rem;
+    }
+  }
+
+  /* and where not even that fits it is only read out, rather than cut: `hh:mm–hh:mm` takes 6.9ch of the tile's own font */
+  @container (max-width: calc(6.9ch - 0.25rem)) {
+    .tile-times {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
   /**
-   * The Variant tabs (#281). The tab shown carries a thick block-end edge in ink — a second
-   * property beside the weight, so it does not depend on a hue to read — and the primary mark
-   * is pencil grey, because it is a fact about the Variant rather than about the selection.
+   * Too narrow for a course number (`89-1195` takes 5.7ch of the tile's own font, and may use the tile's
+   * padding): the Course name alone, at a size to read it at (#521). The rest is only read out.
    */
-  .variant-tab {
+  @container (max-width: calc(5.7ch - 0.125rem)) {
+    .tile-detail {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* and along the height of the tile, unless that is the shorter way */
+  @container (max-width: calc(5.7ch - 0.125rem)) and (orientation: portrait) {
+    .day-column .tile-name {
+      display: block;
+      flex: 0 1 auto;
+      min-height: 0;
+      align-self: center;
+      width: auto;
+      /* over the tile's padding: a vertical name's block axis runs across the tile */
+      margin-block: -0.1875rem;
+      /* room for the letters that go under the line, which its height is short of (#529) */
+      padding-block: 0.1em;
+      font-size: 0.6875rem;
+      writing-mode: vertical-rl;
+      white-space: nowrap;
+    }
+  }
+
+  /**
+   * The open Course's week (#484): the Groups of the others lose their Lesson Type's colour, and
+   * nothing else. **Not an opacity**, as for `is-unread` above: their text stays as readable as it was.
+   * A Clash keeps its red pen.
+   */
+  .tile.is-other {
+    --lesson: var(--rule);
+  }
+
+  .tile.is-other.is-picked:not(.is-clashing) {
     background: var(--paper);
+  }
+
+  /**
+   * The Timetable (#484): the row of controls, the strip of notices, and under them the side pane
+   * beside the week. The page scrolls and not a box inside it, so the week can be read whole; the
+   * names of the days and the line under the week stay in sight as it does.
+   */
+  .timetable {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  .timetable-main {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: 20.5rem minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+  }
+
+  .timetable-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    position: sticky;
+    inset-block-start: 0;
+    max-height: 100dvh;
+    overflow-y: auto;
+    /* room for a focus ring, which the scrolling would cut */
+    padding: 0.125rem;
+  }
+
+  .week-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    /* and not hidden, which would make it the box the sticky names stick to */
+    overflow: clip;
+  }
+
+  .week-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.125rem;
+    padding: 0.625rem 0.875rem;
+    border-block-start: 1px solid var(--rule);
+    background: var(--paper);
+    font-size: 0.875rem;
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+  }
+
+  /* there all the time, as a live region has to be, and not a line of its own while it is empty */
+  .week-line:empty {
+    padding: 0;
+    border: 0;
+  }
+
+  .week-line button {
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .week-line button:hover {
+    text-decoration: underline;
+  }
+
+  /* and what is said of the line only while it is folded (#522) */
+  .week-line > [data-week-line-fold],
+  .week-line-news {
+    display: none;
+  }
+
+  /* The strip shows once it holds more than what is there for a screen reader alone. */
+  .notice-strip {
+    position: absolute;
+  }
+
+  /* in sight however far the week is scrolled, since what was not saved is said here alone */
+  .notice-strip:has(> :not(.sr-only)) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 3;
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem 0.875rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 10px;
+    background: var(--warn-tint);
+    color: var(--warn);
+  }
+
+  /**
+   * The Exam Timeline (#485). As a list of cards by Course, which is what a phone gets; and to scale,
+   * with the days between along the top, only where the panel is wide enough for it.
+   */
+  .exam-view {
+    container: exams / inline-size;
+    outline-offset: -2px;
+  }
+
+  .exam-timeline {
+    padding: 0.25rem 0.875rem 0.875rem;
+  }
+
+  .exam-months,
+  .exam-days,
+  .exam-back {
+    display: none;
+  }
+
+  .exam-lane {
+    padding-block: 0.75rem;
+  }
+
+  .exam-lane + .exam-lane {
+    border-block-start: 1px solid var(--rule-soft);
+  }
+
+  .exam-lane > .exam-name {
+    padding-block-end: 0.5rem;
+    font-weight: 600;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .exam-lane > .exam-name:hover {
+    text-decoration: underline;
+  }
+
+  .exam-lane > .exam-track {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .exam-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0.375rem 0.625rem;
+    border: 1px solid transparent;
+    border-inline-start: 4px solid var(--accent);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent) 18%, var(--paper));
+    line-height: 1.25;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* a later Moed: outlined, where the first is filled */
+  .exam-card.is-later {
+    border-color: var(--accent);
+    background: var(--paper);
+  }
+
+  .exam-card:hover {
+    background: var(--selected);
+  }
+
+  .exam-date {
+    font-weight: 650;
+  }
+
+  .exam-detail {
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+
+  .exam-words {
+    color: var(--red-pen);
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+
+  /* the open Course's line keeps its colour and the others lose theirs, as on the week */
+  .exam-lane.is-other .exam-card {
+    border-color: var(--rule);
+    background: var(--paper);
+  }
+
+  .exam-lane.is-other :is(.exam-name, .exam-date) {
+    color: var(--ink-soft);
+  }
+
+  /* red pen: two Exams on one day, whichever Course is open */
+  .exam-lane .exam-card.is-clashing {
+    border: 2px solid var(--red-pen);
+    border-inline-start-width: 4px;
+    background: repeating-linear-gradient(135deg, var(--red-pen-tint) 0 7px, var(--paper) 7px 14px);
+  }
+
+  .exam-below {
+    padding: 0.875rem;
+    border-block-start: 1px solid var(--rule);
+  }
+
+  .exam-below li {
+    padding-block-start: 0.375rem;
+  }
+
+  /**
+   * Room for the axis. The width is what keeps cards apart: here the axis is at least 32.75rem, so the
+   * 26% of it that `CARD_SPAN` in exams.ts leaves each card is more than a card's 8.25rem.
+   */
+  @container exams (min-width: 52rem) {
+    .exam-timeline {
+      --name: 10.5rem;
+      --card: 8.25rem;
+      --row: 4rem;
+      padding: 0.875rem 0 0.625rem;
+    }
+
+    :is(.exam-months, .exam-days, .exam-lane) {
+      display: grid;
+      grid-template-columns: var(--name) minmax(0, 1fr);
+      align-items: center;
+    }
+
+    .exam-name,
+    .exam-lane > .exam-name {
+      padding: 0;
+      padding-inline: 1.125rem 0.75rem;
+    }
+
+    .exam-days {
+      align-items: start;
+    }
+
+    .exam-days > .exam-name {
+      padding-block-start: 0.4375rem;
+      color: var(--ink-soft);
+      font-size: 0.8125rem;
+    }
+
+    /* the axis ends a card short of the panel, for the last Exam's card to stand in */
+    .exam-track {
+      position: relative;
+      margin-inline-end: 8.75rem;
+    }
+
+    .exam-track > * {
+      position: absolute;
+      inset-inline-start: var(--at);
+    }
+
+    .exam-months > .exam-track {
+      grid-column: 2;
+      height: 1.625rem;
+      font-weight: 650;
+    }
+
+    .exam-days > .exam-track {
+      height: 2.125rem;
+    }
+
+    .exam-gap {
+      display: grid;
+      place-items: center;
+      width: var(--wide);
+      height: 1.375rem;
+      inset-block-start: 0.375rem;
+      border-inline: 2px solid var(--ink-soft);
+      background: linear-gradient(var(--rule), var(--rule)) center / 100% 2px no-repeat;
+      font-size: 0.875rem;
+    }
+
+    .exam-gap > span {
+      padding-inline: 0.3125rem;
+      background: var(--paper);
+    }
+
+    .exam-gap.is-tight {
+      border-color: var(--red-pen);
+      background: var(--red-pen);
+      color: var(--paper);
+      font-weight: 700;
+    }
+
+    .exam-gap.is-tight > span {
+      padding: 0;
+      background: none;
+    }
+
+    /* the 0 stands under the numbers beside it, which a gap of one day would else hide */
+    .exam-days.has-clash > .exam-track {
+      height: 3.375rem;
+    }
+
+    .exam-zero {
+      display: grid;
+      place-items: center;
+      width: 1.25rem;
+      height: 1.25rem;
+      margin-inline-start: -0.625rem;
+      inset-block-start: 2rem;
+      z-index: 1;
+      border-radius: 50%;
+      background: var(--red-pen);
+      color: var(--paper);
+      font-size: 0.8125rem;
+      font-weight: 700;
+    }
+
+    .exam-lanes {
+      position: relative;
+    }
+
+    .exam-back {
+      display: block;
+      position: absolute;
+      inset-block: -0.375rem 0;
+      inset-inline: var(--name) 0;
+    }
+
+    .exam-band,
+    .exam-clash-day {
+      inset-block: 0;
+    }
+
+    .exam-band {
+      width: var(--wide);
+      border-inline: 2px solid color-mix(in srgb, var(--red-pen) 45%, var(--paper));
+      background: var(--red-pen-tint);
+    }
+
+    .exam-clash-day {
+      width: 3px;
+      margin-inline-start: -1px;
+      background: var(--red-pen);
+    }
+
+    .exam-lane {
+      position: relative;
+      min-height: 4.625rem;
+      padding-block: 0.3125rem;
+    }
+
+    .exam-lane + .exam-lane {
+      border: 0;
+    }
+
+    .exam-lane > .exam-track {
+      display: block;
+      height: calc(var(--rows) * var(--row));
+    }
+
+    .exam-lane > .exam-track::before {
+      content: "";
+      position: absolute;
+      inset-inline: 0 -8.75rem;
+      inset-block-start: calc(var(--row) / 2);
+      height: 2px;
+      background: var(--rule);
+    }
+
+    .exam-lane > .exam-track > .exam-place {
+      width: var(--card);
+      height: calc(var(--row) - 0.25rem);
+      inset-block-start: calc(var(--row) * var(--row-at));
+    }
+
+    .exam-card {
+      padding-inline: 0.5rem 0.25rem;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .exam-words {
+      display: none;
+    }
+  }
+
+  .semester-opener {
+    padding: 0.25rem 0.5rem;
+    margin-inline-start: -0.5rem;
+    border-radius: 8px;
+    font-size: 1.375rem;
+    font-weight: 650;
+    cursor: pointer;
+  }
+
+  .segments {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 0.1875rem;
+    border-radius: 8px;
+    background: var(--rule-soft);
+  }
+
+  .variant-tab {
+    padding: 0.3125rem 0.75rem;
+    border-radius: 6px;
     color: var(--ink-soft);
     cursor: pointer;
   }
 
   .variant-tab.is-selected {
+    background: var(--paper);
     color: var(--ink);
     font-weight: 600;
-    border-block-end-width: 3px;
+    box-shadow: 0 1px 3px var(--shadow);
   }
 
   .variant-primary {
-    color: var(--pencil);
-  }
-
-  /** The registered mark (#297): ink and weight rather than a hue, because it is a fact, not a warning. */
-  .variant-registered {
-    color: var(--ink);
-    font-weight: 600;
-  }
-
-  .variant-action {
-    border: 1px solid var(--rule);
-    border-radius: 2px;
-    background: var(--paper);
     color: var(--ink-soft);
-    padding: 0.125rem 0.5rem;
+  }
+
+  .variant-registered {
+    color: var(--ok);
+  }
+
+  .button {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 0.4375rem 0.75rem;
     cursor: pointer;
   }
 
-  .variant-action:disabled {
+  .button.is-main {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+
+  .icon-button {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+
+  .link-button {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .button:hover:not(:disabled, .is-main),
+  .icon-button:hover:not(:disabled),
+  .semester-opener:hover,
+  .menu-item:hover:not(:disabled),
+  .card-row:hover {
+    background: var(--selected);
+  }
+
+  .button:disabled,
+  .icon-button:disabled,
+  .link-button:disabled,
+  .menu-item:disabled {
     opacity: 0.5;
     cursor: default;
   }
 
-  /**
-   * A Tray chip (#283): one Lesson Type of a Course. **Filled** once picked — solid, with the
-   * Lesson Type's own colour on the start edge, as ink is on the week — and **missing** while not:
-   * dashed and pencil grey, as an option nobody has taken. Two properties apart, as the week's
-   * states are (docs/design.md, "Visual language").
-   */
-  .tray-chip {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px dashed var(--pencil);
-    color: var(--pencil);
-    white-space: nowrap;
-  }
-
-  .tray-chip[data-lesson-slot="lecture"] { --lesson: var(--lesson-lecture); }
-  .tray-chip[data-lesson-slot="tirgul"] { --lesson: var(--lesson-tirgul); }
-  .tray-chip[data-lesson-slot="lab"] { --lesson: var(--lesson-lab); }
-  .tray-chip[data-lesson-slot="other"] { --lesson: var(--lesson-other); }
-
-  .tray-chip.is-filled {
-    border-style: solid;
-    border-color: var(--lesson);
-    border-inline-start-width: 3px;
-    color: var(--ink);
-    background: color-mix(in srgb, var(--lesson) 12%, var(--paper));
-  }
-
-  /** The incomplete mark: red pen's hue, because a Course missing a Lesson Type is a Warning. */
-  .tray-incomplete {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px solid var(--red-pen);
-    color: var(--red-pen);
-  }
-
-  /**
-   * A Plan Diff badge on a Tray entry, and the apply it offers (#296). Amber and outlined, so it
-   * reads apart from a chip (dashed or solid in the Lesson Type's colour) and from the incomplete
-   * mark (red pen), by colour and by its dotted underline — two properties, as the week's are.
-   */
-  .plan-diff-badge {
-    font-size: 0.6875rem;
-    padding: 0 0.375rem;
-    border-radius: 2px;
-    border: 1px solid var(--plan-diff);
-    color: var(--plan-diff);
+  .field {
+    border: 1px solid var(--rule);
+    border-radius: 8px;
     background: var(--paper);
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
+    padding: 0.4375rem 0.625rem;
+    max-width: 100%;
   }
 
-  button.plan-diff-badge {
+  /* A menu is a popover: with no inset it would stand in the middle, so it is hung from its button. */
+  .menu-panel {
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+    margin: 0.375rem 0 0;
+    min-width: 14.5rem;
+    max-width: calc(100vw - 1rem);
+    padding: 0.375rem;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 28px var(--shadow);
+  }
+
+  .menu.is-end > .menu-panel {
+    position-area: block-end span-inline-start;
+  }
+
+  .menu-item {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border-radius: 6px;
+    text-align: start;
     cursor: pointer;
   }
 
-  button.plan-diff-badge[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--plan-diff) 12%, var(--paper));
+  .menu-item[aria-current] {
+    font-weight: 650;
   }
 
-  .plan-diff-entry {
-    border-inline-start: 3px solid var(--plan-diff);
+  .menu-section {
+    border-block-start: 1px solid var(--rule);
+    margin-block-start: 0.375rem;
+    padding-block-start: 0.375rem;
+  }
+
+  .dialog {
+    width: min(41rem, calc(100% - 2rem));
+    max-height: 80dvh;
+    margin: 9vh auto auto;
+    border-radius: 14px;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 8px 28px var(--shadow);
+  }
+
+  .dialog::backdrop {
+    background: var(--veil);
+  }
+
+  .dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.75rem 1rem;
+    border-block-end: 1px solid var(--rule);
+    position: sticky;
+    inset-block-start: 0;
+    background: var(--paper);
+    z-index: 1;
+  }
+
+  .side-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    margin-block-end: 0.5rem;
+    font-weight: 650;
+  }
+
+  .card-list {
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    overflow: hidden;
+  }
+
+  .card-list > * + * {
+    border-block-start: 1px solid var(--rule-soft);
+  }
+
+  .card-row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.6875rem 0.75rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  /* the list clips what is outside it, the ring of a row at its edge with it */
+  .card-list :focus-visible {
+    outline-offset: -2px;
+  }
+
+  /** What a Course still needs, or a fact about it. The words say it; the colour only helps. */
+  .tag {
+    display: inline-block;
+    padding: 0.125rem 0.5rem;
+    border-radius: 99px;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  .tag.is-plain {
+    background: var(--rule-soft);
+    color: var(--ink-soft);
+  }
+
+  .tag.is-ok {
+    color: var(--ok);
+  }
+
+  .tag.is-warn {
+    background: var(--warn-tint);
+    color: var(--warn);
+  }
+
+  .tag.is-clash {
+    background: var(--red-pen-tint);
+    color: var(--red-pen);
+  }
+
+  .note {
+    display: grid;
+    justify-items: start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 8px;
+    background: var(--rule-soft);
+    color: var(--ink);
+    font-size: 0.875rem;
+  }
+
+  .group-row {
+    display: grid;
+    grid-template-columns: 1.25rem 1fr;
+    gap: 0.625rem;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .group-row:is(:hover, .is-highlighted) {
+    background: var(--selected);
+  }
+
+  :is(.group-row, .small-week i)[data-lesson-slot="lecture"] { --lesson: var(--lesson-lecture); }
+  :is(.group-row, .small-week i)[data-lesson-slot="tirgul"] { --lesson: var(--lesson-tirgul); }
+  :is(.group-row, .small-week i)[data-lesson-slot="lab"] { --lesson: var(--lesson-lab); }
+  :is(.group-row, .small-week i)[data-lesson-slot="other"] { --lesson: var(--lesson-other); }
+
+  .group-row[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--lesson) 12%, var(--paper));
+  }
+
+  .group-dot {
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-block-start: 0.125rem;
+    border: 2px solid var(--ink-soft);
+    border-radius: 50%;
+  }
+
+  .group-row[aria-pressed="true"] > .group-dot {
+    border: 6px solid var(--lesson);
+  }
+
+  /* neither empty nor filled: whether it is a Pick has not been read */
+  .group-row[aria-pressed="mixed"] > .group-dot {
+    border-style: dotted;
+    border-color: var(--pencil);
+  }
+
+  .suggestion {
+    display: grid;
+    grid-template-columns: 9.5rem 1fr auto;
+    align-items: center;
+    gap: 1rem;
+    padding-block: 0.875rem;
+    border-block-end: 1px solid var(--rule-soft);
+  }
+
+  .small-week {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+    height: 4.75rem;
+  }
+
+  .small-week > div {
+    position: relative;
+    border-radius: 2px;
+    background: var(--rule-soft);
+  }
+
+  .small-week i {
+    position: absolute;
+    inset-inline: 1px;
+    border-radius: 2px;
+    background: var(--lesson);
   }
 
   /* An Untimed Group sits here and never on the grid. */
   .untimed .tile {
     position: static;
     min-width: 11rem;
+  }
+
+  /**
+   * The Overview (#488): one column that scrolls, and four panes that fill the window where there is
+   * room for two columns. The Week and the Exams have the wider one, for the Exam Timeline's axis.
+   */
+  .overview {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 0.5rem 1rem 1rem;
+  }
+
+  .overview-column {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .overview-column > .menu {
+    margin-block-end: -0.375rem;
+  }
+
+  .overview-notices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 8px;
+    background: var(--warn-tint);
+    color: var(--warn);
+    font-size: 0.875rem;
+  }
+
+  .overview-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--paper);
+    /* the days' names are above their week and under everything of the page */
+    isolation: isolate;
+  }
+
+  .overview-pane:hover {
+    border-color: var(--ink-soft);
+  }
+
+  /* the pane's name is the link, and the whole pane is where it is pressed */
+  .overview-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    border-radius: 10px;
+  }
+
+  .overview-link:focus-visible {
+    outline: none;
+  }
+
+  .overview-link:focus-visible::after {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .overview-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    /* what it cuts is counted in `.overview-more` */
+    overflow: clip;
+    border-radius: 0 0 10px 10px;
+  }
+
+  .overview-more {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 2;
+    padding: 0.25rem 0.875rem;
+    border-block-start: 1px solid var(--rule);
+    background: var(--hint);
+    color: var(--ink-soft);
+    font-size: 0.875rem;
+  }
+
+  .overview :is(.week-head, .week-corner, .week-line) {
+    position: static;
+  }
+
+  .overview .week-head {
+    padding-block: 0.125rem;
+  }
+
+  /* over the week here, so that a Warning is not what a low pane has no room for */
+  .overview .week-line:not(:empty) {
+    padding-block: 0.25rem 0.5rem;
+    border-block-start: 0;
+    border-block-end: 1px solid var(--rule);
+  }
+
+  /* a line of a Group that has no room under the one before it goes beside it, out of sight, so none is cut through */
+  .overview .day-column .tile {
+    flex-wrap: wrap;
+    column-gap: 1rem;
+    padding-block: 0;
+  }
+
+  :where(.overview .day-column) .tile-name {
+    width: 100%;
+  }
+
+  /* and the padding of the tile it may use */
+  :where(.overview .day-column) .tile-detail {
+    width: calc(100% + 0.25rem);
+  }
+
+  /* its hours take up what is left of this, so that a week is no longer than the phone unless it has to be */
+  .overview-pane[data-pane="week"] {
+    min-height: 30rem;
+  }
+
+  @media (min-width: 1000px) {
+    .overview {
+      flex: 1 1 0;
+      grid-template: auto minmax(34rem, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .overview-notices {
+      grid-column: 1 / -1;
+    }
+
+    .overview-column {
+      grid-row: 2;
+      min-height: 0;
+    }
+
+    .overview-pane,
+    .overview-pane[data-pane="week"] {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .overview .untimed .tile {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 0.5rem;
+      padding-block: 0;
+    }
+
+    .overview .exam-timeline {
+      --row: 2.0625rem;
+      padding-block: 0;
+      font-size: 0.8125rem;
+      line-height: 1.2;
+    }
+
+    .overview .exam-lane {
+      min-height: 0;
+      padding-block: 0.125rem;
+    }
+
+    .overview .exam-card {
+      padding-block: 0;
+      line-height: 1.15;
+    }
+
+    .overview .exam-detail {
+      font-size: 0.6875rem;
+    }
+
+    .overview .exam-months > .exam-track {
+      height: 1.25rem;
+    }
+  }
+
+  /* 52rem of pane is what the Exam Timeline's axis takes */
+  @media (min-width: 1280px) {
+    .overview {
+      grid-template-columns: minmax(52.25rem, 3fr) minmax(0, 2fr);
+    }
+  }
+
+  @media (max-width: 800px) {
+    .timetable-main {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .timetable-side {
+      position: static;
+      max-height: none;
+    }
+
+    /* the Exams before the Courses, for the keyboard too where the browser can (#485) */
+    .timetable-main.is-exams {
+      reading-flow: grid-order;
+    }
+
+    .timetable-main.is-exams > .timetable-side {
+      order: 1;
+    }
+
+    .week {
+      grid-template-columns: 2.4rem repeat(var(--days), minmax(0, 1fr));
+    }
+
+    .week-head {
+      padding: 0.5rem 0.125rem;
+      font-size: 0.6875rem;
+    }
+
+    .day-column .tile {
+      padding: 0.1875rem;
+    }
+
+    .day-column .tile-name {
+      font-size: 0.6875rem;
+    }
+
+    /* four or more side by side: their edges give way to the name, whose letters they would cut (#529) */
+    .day-column .tile[data-crowded] {
+      border-width: 1px;
+      padding-inline: 0;
+    }
+
+    .day-column .tile.is-picked[data-crowded] {
+      border-inline-start-width: 2px;
+    }
+
+    /* letters take more room over the line than under it */
+    @container (max-width: 1rem) {
+      .day-column .tile[data-crowded] .tile-name {
+        padding-block: 0 0.15em;
+      }
+    }
+
+    @container (max-width: 0.6875rem) {
+      .day-column .tile[data-crowded] .tile-name {
+        font-size: 0.5625rem;
+      }
+    }
+
+    /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */
+    .week-line > [data-week-line-fold] {
+      display: block;
+      flex-basis: 100%;
+    }
+
+    .week-line-news {
+      display: block;
+    }
+
+    .week-line.is-folded > [data-week-line-fold] + * {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .week-line.is-folded > [data-week-line-fold] + * ~ * {
+      display: none;
+    }
+
+    /* opened, all of it is within reach however many there are */
+    .week-line:has(> [aria-expanded="true"]) {
+      max-height: 60dvh;
+      overflow-y: auto;
+    }
+
+    .suggestion {
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+    }
+
+    .small-week {
+      width: 9.5rem;
+    }
+  }
+}
+
+/** In the utilities' own layer, or the utilities on these elements would win. */
+@layer utilities {
+  @media (min-width: 1000px) {
+    /* smaller than on their own screens, so that more of the Plan and of Progress is in sight */
+    .overview-pane:is([data-pane="plan"], [data-pane="progress"]) .overview-body {
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+
+    .overview-pane[data-pane="plan"] {
+      flex-grow: 1.25;
+    }
+
+    .overview .text-sm,
+    .overview [data-credits-ahead],
+    .overview [data-program] h3 > .text-base {
+      font-size: 0.8125rem;
+      line-height: 1.35;
+    }
+
+    .overview [data-credits-ahead] {
+      margin-block: 0 0.375rem;
+    }
+
+    .overview [data-card-face] {
+      padding-block: 0.1875rem;
+    }
+
+    .overview :is([data-plan-warnings], [data-column-warnings], [data-progress-warnings]) {
+      margin-block: 0 0.5rem;
+      padding-block: 0.375rem;
+    }
+
+    .overview [data-semester] > header {
+      padding-block: 0.25rem;
+    }
+
+    .overview [data-section] {
+      margin-block-start: 0.5rem;
+    }
+
+    .overview [data-section] > h3 {
+      margin-block-end: 0.25rem;
+    }
+
+    .overview [data-requirement] {
+      padding-block: 0.3125rem;
+    }
   }
 }

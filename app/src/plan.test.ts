@@ -7,6 +7,7 @@ import {
   readPlan,
   removeAttemptFrom,
   updateAttemptOf,
+  type PlanResult,
 } from "./plan.ts";
 import { WorkspaceRefusedError } from "./workspace.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
@@ -40,7 +41,7 @@ describe("readPlan", () => {
 
     expect(await readPlan(workspace, ALICE)).toEqual({
       kind: "served",
-      view: { attempts: [], attemptWarnings: [], planWarnings: [], semesterCredits: [], programWarnings: [] },
+      view: { attempts: [], attemptWarnings: [], planWarnings: [], semesterCredits: [], programWarnings: [], programNames: [] },
       version: undefined,
       warnings: [],
     });
@@ -107,7 +108,7 @@ it("updates, moves and removes the Attempt its id names, each its own undo step"
   const workspace = memoryWorkspace({ created: true });
   const history = collecting();
   const newId = counting();
-  let result = await addAttemptTo(workspace, planned, { ...ALICE, basedOn: undefined, history, newId });
+  let result: PlanResult = await addAttemptTo(workspace, planned, { ...ALICE, basedOn: undefined, history, newId });
   result = await addAttemptTo(workspace, { ...planned, courseNumber: "89-111" }, {
     ...ALICE,
     basedOn: await versionOf(workspace),
@@ -328,6 +329,10 @@ describe("the Plan checks in the answer", () => {
 
     expect(read.kind === "served" && read.view.planWarnings).toEqual([
       { kind: "requirements-missing", target: { kind: "program", requirementsFile: "cs-2027" }, requirementIds: ["intro"] },
+    ]);
+    // and what they are called, for the page to say (#462)
+    expect(read.kind === "served" && read.view.programNames).toMatchObject([
+      { requirementsFile: "cs-2027", requirements: expect.arrayContaining([{ id: "intro", course: "89-110" }]) },
     ]);
   });
 });

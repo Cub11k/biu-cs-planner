@@ -10,7 +10,7 @@
  * tested there; this holds only as much of them as a page can see.
  *
  * It holds the Fall 2027 Timetable on the object it returns, and any other Semester in `semesters`,
- * so the Semester tabs can be tested against Timetables that differ (#418), and serves each
+ * so the Semester menu can be tested against Timetables that differ (#418), and serves each
  * Semester's exam period as a test sets it (#419) — the check itself is `core`'s.
  *
  * Test-only. It lives beside the screen because three browser test files share it.
@@ -56,7 +56,9 @@ export type FakeExams =
         yearLong: boolean;
       }>;
       warnings: unknown[];
-      coursesWithUnknownExams: number;
+      coursesWithoutExams: string[];
+      /** The student's own threshold; the default when not given. */
+      spacingDays?: number;
     }
   | "unreadable";
 
@@ -97,6 +99,8 @@ export type FakeApi = FakeSemester & {
   registrationGate: Promise<void> | undefined;
   /** While set, the exam period waits for it before answering (#428). */
   examGate: Promise<void> | undefined;
+  /** Set to answer the next save with no view after it landed, naming the Variant it is about (#451). */
+  noViewNext: boolean;
   /** Set to refuse the next save as a file that changed under the page. */
   changeUnderneath: boolean;
   version: number;
@@ -180,6 +184,7 @@ export function installFakeApi(options: {
     labels: [],
     undo: [],
     redo: [],
+    noViewNext: false,
     changeUnderneath: false,
     version: 0,
     restore: () => {
@@ -370,8 +375,9 @@ export function installFakeApi(options: {
       const position = url.searchParams.get("position");
       return json({
         variantName: resolve(url.searchParams.get("variant"), position === null ? undefined : Number(position)),
-        exams: s.exams ?? { sittings: [], warnings: [], coursesWithUnknownExams: 0 },
-        spacingDays: 3,
+        exams: { sittings: [], warnings: [], ...s.exams },
+        coursesWithoutExams: s.exams?.coursesWithoutExams ?? [],
+        spacingDays: s.exams?.spacingDays ?? 3,
         version: `v${fake.version}`,
         warnings: [],
         catalogWarnings: [],
@@ -582,7 +588,11 @@ export function installFakeApi(options: {
     fake.undo.push({ ...before, label: fake.labels.at(-1)! });
     fake.redo = [];
 
-    return json(view(answerAbout, answerAt));
+    const answered = view(answerAbout, answerAt);
+    if (!fake.noViewNext) return json(answered);
+    fake.noViewNext = false;
+    const { variantName, variantPosition, version, warnings } = answered;
+    return json({ noView: true, variantName, variantPosition, version, warnings });
   }) as typeof fetch;
 
   return fake;

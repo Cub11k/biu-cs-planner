@@ -12,8 +12,8 @@
   "dependencies": {
     "@biu-cs-planner/app": "*",
     "@biu-cs-planner/core": "*",
-    "@hono/node-server": "^1",
-    "hono": "^4"
+    "@hono/node-server": "^1.19.20",
+    "hono": "^4.13.28"
   },
   "devDependencies": {
     "esbuild": "^0.25"

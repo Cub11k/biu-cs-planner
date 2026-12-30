@@ -423,7 +423,7 @@ export function requireRequirementsFileName(name: string): void {
  * argument is that an adapter turns the year straight into a file name, so "a year that is not
  * a number is the same hole with a different key", and that "the rule should not depend on
  * being remembered". A snapshot's moment is that same key: an adapter turns it into a file name
- * too. Nothing reachable today gets past it — `server/src/api.ts` parses the body with
+ * too. Nothing reachable today gets past it — `server/src/backups.api.ts` parses the body with
  * `z.number().int().safe()`, and the adapter composes the name out of `String(...).padStart(...)`
  * output, which cannot produce a separator or a `..` whatever number it is handed — so this
  * guards a future caller and is here rather than in the one caller that currently exists.

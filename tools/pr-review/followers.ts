@@ -5,12 +5,12 @@ import ts from "typescript";
 /**
  * The third mechanical check: **one module in this repository follows a re-export chain.**
  *
- * `tools/pr-report/surface.ts`'s `declaringModule` is that module's walk, and #124 put it
+ * `tools/pr-review/surface.ts`'s `declaringModule` is that module's walk, and #124 put it
  * there rather than leaving it in `calls.ts` because `calls.ts` already imports `surface.ts`,
  * so a follower kept there and imported back would be a cycle in the very module graph this
  * report draws. Two readers need the walk now — the call graph, to find the function a call
- * lands on, and `resolveReExports`, to find the declaration a signature and a `declaredIn`
- * are read from — and a third would be written by whoever next needs one and cannot find the
+ * lands on, and `resolveReExports`, to find the declaration a `kind` is read
+ * from — and a third would be written by whoever next needs one and cannot find the
  * first.
  *
  * **What this replaces, and why.** #124 shipped the rule as a canary in
@@ -23,7 +23,7 @@ import ts from "typescript";
  * `forbiddenEdges` live, and it asks what it means rather than searching for one identifier.
  *
  * **It reads the source itself**, which the other three do not: they take
- * `tools/pr-report/collect.ts`'s output, and `collect` walks `SOURCE_DIRS` — the four
+ * `tools/pr-review/collect.ts`'s output, and `collect` walks `SOURCE_DIRS` — the four
  * workspaces — so it cannot see `tools/` at all, which is where the walk and every plausible
  * second one live. Reading the tree here is what makes "anywhere else" true.
  *
@@ -51,7 +51,7 @@ export type Follower = { path: string; name: string };
  * walk is allowed, and every follower found anywhere else is a finding. Moving the walk is
  * then a one-line edit here with the move, rather than a rule that silently stops applying.
  */
-export const FOLLOWER_HOME = "tools/pr-report/surface.ts";
+export const FOLLOWER_HOME = "tools/pr-review/surface.ts";
 
 /**
  * Directory names this check does not descend into: dependencies, build output, the coverage
@@ -73,7 +73,7 @@ const SKIP = new Set(["node_modules", "dist", "coverage", ".git", ".sessions"]);
  * The two halves of a re-export origin, as the property names a follower reads them by.
  *
  * **Literal strings, and nothing is ever built from data** (ADR-0007): these are the field
- * names of `ExportOrigin` in `tools/pr-report/surface.ts`, written out here because that is
+ * names of `ExportOrigin` in `tools/pr-review/surface.ts`, written out here because that is
  * what a chain is followed *with* — the module a name comes from and the name it is known by
  * there, which is the pair #86 established either half of alone is too weak a key for. A
  * follower reads both, every time, because one step of a chain is that pair.
@@ -211,6 +211,8 @@ export function reExportFollowers(sources: readonly Source[]): Follower[] {
   const found: Follower[] = [];
 
   for (const source of sources) {
+    // A function cannot read `.specifier` in a file that never spells it, and parsing is what costs.
+    if (!source.text.includes(ORIGIN_SPECIFIER)) continue;
     const file = ts.createSourceFile(source.path, source.text, ts.ScriptTarget.ESNext, true);
 
     const visit = (node: ts.Node): void => {
@@ -316,7 +318,7 @@ export function explainFollower({ path, names }: StrayFile): string {
   return (
     `${code(path)} follows a re-export chain ${where}. This repository keeps one ` +
     `barrel-follower, \`declaringModule\` in ${code(FOLLOWER_HOME)}, because a second one ` +
-    "imported back into `tools/pr-report/calls.ts` would close a cycle in the module graph " +
+    "imported back into `tools/pr-review/calls.ts` would close a cycle in the module graph " +
     "this report draws (#124). Call the existing walk, or move it and say so here."
   );
 }

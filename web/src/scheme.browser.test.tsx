@@ -242,7 +242,7 @@ it("treats a data-theme value it does not know as no choice at all", async () =>
 /** The control, mounted after an optional remembered choice, with a Tab target before it. */
 async function openControl(
   language: Language,
-): Promise<{ select: HTMLSelectElement; before: HTMLElement; label: HTMLLabelElement }> {
+): Promise<{ group: HTMLElement; before: HTMLElement }> {
   const mounted = document.createElement("div");
   host = mounted;
   document.body.append(mounted);
@@ -260,28 +260,37 @@ async function openControl(
 
   // `render` schedules the work rather than doing it, so the control is waited for. Its
   // mount effect — which subscribes to the store and re-reads it, and stamps nothing at all
-  // since #168 — runs with the commit that puts the `<select>` here.
-  const select = await vi.waitFor(() => {
-    const found = into.querySelector("select");
-    if (found === null) throw new Error("the control rendered no select");
+  // since #168 — runs with the commit that puts the buttons here.
+  return { group: await controlIn(into), before };
+}
+
+/** The control's three choices, once they are in `where`. */
+const controlIn = (where: ParentNode): Promise<HTMLElement> =>
+  vi.waitFor(() => {
+    const found = where.querySelector("[data-scheme]")?.closest<HTMLElement>('[role="group"]');
+    if (!found) throw new Error("the control rendered no choices");
     return found;
   });
 
-  const label = into.querySelector("label");
-  if (label === null) throw new Error("the control rendered no label");
-  return { select, before, label };
-}
+const choices = (group: HTMLElement): HTMLButtonElement[] => [...group.querySelectorAll<HTMLButtonElement>("[data-scheme]")];
+
+const choiceOf = (group: HTMLElement, which: string): HTMLButtonElement =>
+  choices(group).find((button) => button.dataset.scheme === which)!;
+
+/** The choices the control draws pressed, which is one. */
+const pressed = (group: HTMLElement): (string | undefined)[] =>
+  choices(group)
+    .filter((button) => button.getAttribute("aria-pressed") === "true")
+    .map((button) => button.dataset.scheme);
 
 describe.each(LANGUAGES)("the control in %s", (language) => {
   it("names itself and its three choices from the translation files", async () => {
-    const { select, label } = await openControl(language);
+    const { group } = await openControl(language);
+    const label = document.getElementById(group.getAttribute("aria-labelledby")!)!;
 
-    // A real `<label for>` association, the way `CoursePicker` labels its search field.
     expect(label.textContent).toBe(t(language, "schemeLabel"));
-    expect(select.id).not.toBe("");
-    expect(label.htmlFor).toBe(select.id);
-    expect([...select.options].map((option) => option.value)).toEqual([...SCHEME_CHOICES]);
-    expect([...select.options].map((option) => option.textContent)).toEqual([
+    expect(choices(group).map((button) => button.dataset.scheme)).toEqual([...SCHEME_CHOICES]);
+    expect(choices(group).map((button) => button.textContent)).toEqual([
       t(language, "schemeSystem"),
       t(language, "schemeLight"),
       t(language, "schemeDark"),
@@ -301,9 +310,9 @@ describe.each(LANGUAGES)("the control in %s", (language) => {
     // `<html>` before React is asked to mount anything.
     applyScheme(ROOT, "dark");
 
-    const { select } = await openControl(language);
+    const { group } = await openControl(language);
 
-    expect(select.value).toBe("dark");
+    expect(pressed(group)).toEqual(["dark"]);
     // Still dark, and not because this control put it back: it stamps nothing as it mounts
     // (#168), so what is asserted here is that it agreed with the page rather than rewriting
     // it. The one test that can see the difference is the mounting race below.
@@ -313,10 +322,9 @@ describe.each(LANGUAGES)("the control in %s", (language) => {
 
   it("applies and remembers a choice, and gives the decision back", async () => {
     await operatingSystem("light");
-    const { select } = await openControl(language);
+    const { group } = await openControl(language);
 
-    select.value = "dark";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    choiceOf(group, "dark").click();
     await vi.waitFor(() => {
       expect(ROOT.getAttribute(SCHEME_ATTRIBUTE)).toBe("dark");
     });
@@ -324,8 +332,7 @@ describe.each(LANGUAGES)("the control in %s", (language) => {
     expect(localStorage.getItem(SCHEME_STORAGE_KEY)).toBe("dark");
 
     // Back to the machine, which is the third state and the reason this is not a toggle.
-    select.value = "system";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    choiceOf(group, "system").click();
     await vi.waitFor(() => {
       expect(ROOT.hasAttribute(SCHEME_ATTRIBUTE)).toBe(false);
     });
@@ -336,8 +343,8 @@ describe.each(LANGUAGES)("the control in %s", (language) => {
 });
 
 /**
- * Who owns `data-theme` while the control is mounting, and what its `<select>` says
- * afterwards (#168).
+ * Who owns `data-theme` while the control is mounting, and which choice it
+ * draws pressed afterwards (#168).
  *
  * Both halves need a browser and neither needs two languages. The first is React's scheduler:
  * `createRoot().render()` schedules the work, so there is a real window between the render that
@@ -395,7 +402,7 @@ describe("the attribute while the control mounts", () => {
     const chosenElsewhere = (): void => {
       if (committedAlready !== undefined) return;
       // Nothing is on the screen, so no effect has run; the control's render is behind us.
-      committedAlready = mounted.querySelector("select") !== null;
+      committedAlready = mounted.querySelector("[data-scheme]") !== null;
       rendered.push("chose");
       // Another tab chose dark, and the watcher `main.tsx` starts before `createRoot` has
       // put it on the document. (Whether the browser really delivers such an event, and to
@@ -417,11 +424,7 @@ describe("the attribute while the control mounts", () => {
       </>,
     );
 
-    const select = await vi.waitFor(() => {
-      const found = mounted.querySelector("select");
-      if (found === null) throw new Error("the control rendered no select");
-      return found;
-    });
+    const group = await controlIn(mounted);
 
     // The window was reached, and reached before the commit. Without this the test could pass
     // on a React that committed as it rendered, where there is no race to lose.
@@ -436,7 +439,7 @@ describe("the attribute while the control mounts", () => {
     expect(ROOT.getAttribute(SCHEME_ATTRIBUTE)).toBe("dark");
     expect(palette()).toEqual(systemDark);
     await vi.waitFor(() => {
-      expect(select.value).toBe("dark");
+      expect(pressed(group)).toEqual(["dark"]);
     });
   });
 
@@ -444,8 +447,8 @@ describe("the attribute while the control mounts", () => {
     // This tab as `main.tsx` leaves it: a watcher on `<html>`, then the control on the screen.
     await operatingSystem("light");
     watchIn(document, ROOT);
-    const { select } = await openControl("en");
-    expect(select.value).toBe("system");
+    const { group } = await openControl("en");
+    expect(pressed(group)).toEqual(["system"]);
 
     // A second tab, which is where the choice is made — in *its* store, so this document is
     // one the browser tells, and nothing here wrote the value.
@@ -456,7 +459,7 @@ describe("the attribute while the control mounts", () => {
     view.localStorage.setItem(SCHEME_STORAGE_KEY, "dark");
 
     await vi.waitFor(() => {
-      expect(select.value).toBe("dark");
+      expect(pressed(group)).toEqual(["dark"]);
     });
     // Both halves of criterion 1: the word the student reads and the palette they are looking
     // at. A stale word over a dark page is the failure, and it is the one a palette assertion
@@ -464,12 +467,10 @@ describe("the attribute while the control mounts", () => {
     expect(ROOT.getAttribute(SCHEME_ATTRIBUTE)).toBe("dark");
     expect(palette()).toEqual(systemDark);
 
-    // …and the student in this tab can now re-assert what they see, because the option shown
-    // is the option that is true: picking `dark` again fires no `change` event, and there is
-    // nothing left for it to have to correct.
+    // …and it follows the choice being taken back there as well.
     view.localStorage.removeItem(SCHEME_STORAGE_KEY);
     await vi.waitFor(() => {
-      expect(select.value).toBe("system");
+      expect(pressed(group)).toEqual(["system"]);
     });
     expect(ROOT.hasAttribute(SCHEME_ATTRIBUTE)).toBe(false);
     expect(palette()).toEqual(systemLight);
@@ -484,12 +485,12 @@ describe("the control's keyboard and focus", () => {
   const language = "en" as Language;
 
 it("is reachable by Tab", async () => {
-  const { select, before } = await openControl(language);
+  const { group, before } = await openControl(language);
   before.focus();
 
   await userEvent.tab();
 
-  expect(document.activeElement).toBe(select);
+  expect(document.activeElement).toBe(choiceOf(group, "system"));
 });
 
 it.each([
@@ -517,14 +518,15 @@ it.each([
     applyScheme(ROOT, choice);
   }
 
-  const { select, before } = await openControl(language);
+  const { group, before } = await openControl(language);
   expect(ROOT.getAttribute(SCHEME_ATTRIBUTE)).toBe(choice === "system" ? null : choice);
 
   before.focus();
   await userEvent.tab();
 
-  expect(select.matches(":focus-visible")).toBe(true);
-  const ring = getComputedStyle(select);
+  const first = choiceOf(group, "system");
+  expect(first.matches(":focus-visible")).toBe(true);
+  const ring = getComputedStyle(first);
   expect(ring.outlineStyle).toBe("solid");
   expect(ring.outlineWidth).toBe("2px");
   expect(ring.outlineColor).toBe(asRgb((ink === "dark" ? systemDark : systemLight)["--ink"] ?? ""));
@@ -735,15 +737,16 @@ describe("the first paint, before any module has run", () => {
 
     // `SchemeControl` reached the screen too, which is the other half of the same exposure:
     // it calls `schemeStore()` three times itself — at render, in its mount effect, and in
-    // its `change` handler — and those calls were unreachable only because `main.tsx` died
+    // its press handler — and those calls were unreachable only because `main.tsx` died
     // first. The guard is in the shared seam, so one fix covers both, and this is what says
     // so rather than a comment claiming it.
+    // It is in the menu (#483), which is on the page once the app is.
     await vi.waitFor(() => {
-      const control = blocked.querySelector("select");
-      if (control === null) throw new Error("the scheme control never reached the screen");
-      // Its own options, so this is that control and not whichever `<select>` came first.
-      expect([...control.options].map((option) => option.value)).toEqual([...SCHEME_CHOICES]);
+      const menu = blocked.querySelector<HTMLButtonElement>("button[data-menu]");
+      if (menu === null) throw new Error("the menu never reached the screen");
+      menu.click();
     });
+    expect(choices(await controlIn(blocked)).map((button) => button.dataset.scheme)).toEqual([...SCHEME_CHOICES]);
 
     // The control, so this cannot pass for a reason unrelated to the store: the same document
     // with a store that answers mounts too, and there the remembered choice is applied.

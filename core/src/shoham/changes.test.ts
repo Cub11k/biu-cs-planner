@@ -31,11 +31,13 @@ it("reports a Group the part brought that the Offering did not hold", () => {
   expect(offeringChanges([offering()], [after])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [{ number: "03", lessonType: "תרגיל", meetings: [TUESDAY] }],
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -46,11 +48,13 @@ it("reports a Group the Offering held and no longer does", () => {
   expect(offeringChanges([before], [offering()])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "03", lessonType: "תרגיל", meetings: [TUESDAY] }],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -62,6 +66,7 @@ it("reports a Group whose Meetings changed as moved, carrying both sets", () => 
   expect(offeringChanges([offering()], [after])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [],
@@ -69,6 +74,7 @@ it("reports a Group whose Meetings changed as moved, carrying both sets", () => 
         { number: "01", lessonType: "הרצאה", before: [TUESDAY], after: [WEDNESDAY] },
       ],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -86,11 +92,13 @@ it("reports an Offering that is gone, with every Group it held", () => {
   expect(offeringChanges([offering()], [])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
       moved: [],
       offeringRemoved: true,
+      examsRemoved: false,
     },
   ]);
 });
@@ -99,11 +107,13 @@ it("reports every Group of an Offering the part brought for the first time", () 
   expect(offeringChanges([], [offering()])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -122,19 +132,23 @@ it("keeps a Course's two Offerings apart rather than reading them as one that ch
   expect(offeringChanges([fall], [yearLong])).toEqual([
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall"],
       added: [],
       removed: [{ number: "01", lessonType: "הרצאה", meetings: [TUESDAY] }],
       moved: [],
       offeringRemoved: true,
+      examsRemoved: false,
     },
     {
       courseNumber: "89-110",
+      nameHebrew: "מבוא למדעי המחשב",
       semesters: ["fall", "spring"],
       added: [{ number: "02", lessonType: "הרצאה", meetings: [TUESDAY] }],
       removed: [],
       moved: [],
       offeringRemoved: false,
+      examsRemoved: false,
     },
   ]);
 });
@@ -165,4 +179,18 @@ it("hands back Meetings of its own rather than the Catalog's arrays", () => {
   const [change] = offeringChanges([before], [after]);
   expect(change!.removed[0]!.meetings).not.toBe(before.groups[0]!.meetings);
   expect(change!.removed[0]!.meetings).toEqual([TUESDAY]);
+});
+
+it("says the Exams of an Offering that is gone go with it, and only when it had some", () => {
+  const exams = { known: true, sittings: [{ moed: "מועד א", date: "2027-02-01", time: "09:00" }] };
+  const yearLong = offering({ semesters: ["fall", "spring"], exams });
+  const told = (before: Offering, after: Offering) =>
+    offeringChanges([before], [after]).map(({ semesters, offeringRemoved, examsRemoved }) => [semesters.length, offeringRemoved, examsRemoved]);
+
+  // the Course goes on Year-long, and the Fall Offering's own Exams are gone all the same
+  expect(told(offering({ exams }), yearLong)).toEqual([[1, true, true], [2, false, false]]);
+  // published as a list with nothing in it is no Exam lost
+  expect(told(offering({ exams: { known: true, sittings: [] } }), yearLong)).toEqual([[1, true, false], [2, false, false]]);
+  // one that only loses a Group keeps its Exams
+  expect(told(offering({ exams, groups: [group(), group({ number: "02" })] }), offering({ exams }))).toEqual([[1, false, false]]);
 });

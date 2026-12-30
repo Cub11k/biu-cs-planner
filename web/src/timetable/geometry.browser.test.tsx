@@ -21,6 +21,7 @@ import { cdp, userEvent } from "vitest/browser";
 import "../index.css";
 import { LANGUAGES, t, type Language } from "../i18n/strings.ts";
 import type { Group, Offering } from "./catalog.ts";
+import { openCourse } from "./driving.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 /** October 2026: the Fall Semester of Academic Year 2027, which is what the fixture is. */
@@ -123,15 +124,7 @@ async function openWeek(language: Language): Promise<HTMLElement> {
 
   // The screen asks the API as it mounts and draws the week when the answer arrives, so
   // waiting for the Course to appear is waiting for the render that has the Catalog in it.
-  const chooser = await vi.waitFor(() => {
-    const found = [...mounted.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes(OFFERING.courseNumber),
-    );
-    if (found === undefined) throw new Error("the Catalog served no Course to choose");
-    return found;
-  });
-
-  chooser.click();
+  await openCourse(mounted, OFFERING.courseNumber);
   await vi.waitFor(() => {
     if (mounted.querySelector(".day-column .tile") === null) {
       throw new Error("choosing the Course put no Meeting on the week");

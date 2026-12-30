@@ -182,6 +182,27 @@ it("pushes nothing onto the undo history when a save is refused", async () => {
 });
 
 /**
+ * An edit over a file this build cannot read (#412) has no State the file held to put back, so it
+ * pushes nothing even when it moves a field. A restore moves none, so only an edit that does pins
+ * this (#426).
+ */
+it("pushes nothing onto the undo history for an edit over an unreadable State File", async () => {
+  const workspace = ready();
+  workspace.seed(REF, "{ an editor left this half-written");
+  const history: StateEdit[] = [];
+  const into = { push: (edit: StateEdit) => void history.push(edit), wrote: () => {} };
+
+  const saved = await editStateFile(workspace, ALICE, picking(LECTURE), {
+    basedOn: await versionOf(workspace),
+    history: into,
+    overUnreadable: await read(ready()),
+  });
+
+  expect(saved).toMatchObject({ kind: "saved", replacedUnreadable: true });
+  expect(history).toEqual([]);
+});
+
+/**
  * ADR-0013: "the save path is the undo path", so the guard "applies equally to an undo". An
  * undo is an ordinary edit whose `apply` puts an earlier snapshot back — `restoring` is that
  * edit — and this is it meeting the guard. It is refused on a stale revision exactly as a

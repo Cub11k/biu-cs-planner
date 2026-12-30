@@ -143,8 +143,11 @@ export type TimetableResult =
       warnings: StateFileWarning[];
     }
   | EditRefused
-  /** The edit landed and its view could not be built (#395). */
-  | NoView;
+  /**
+   * The edit landed and its view could not be built (#395). It still says which Variant the view would
+   * have been about, so a page can follow a Variant it has just made (#451); absent for the primary.
+   */
+  | (NoView & { variantName?: string; variantPosition?: number });
 
 export type PickOptions = {
   /** The revision the student's view was read from; see `EditOptions.basedOn`. */
@@ -157,7 +160,7 @@ export type PickOptions = {
  * that share the name, the one at `position` — and the primary otherwise (`resolveVariant`).
  *
  * Exported because `./exams.ts` answers about the same Variant this one does, and a second copy
- * of the fallback would let the exam rail quietly be about a different Variant than the week
+ * of the fallback would let the Exam Timeline quietly be about a different Variant than the week
  * beside it.
  */
 export const variantShownIn = (state: State, at: TimetableRef): VariantRef => ({
@@ -267,7 +270,7 @@ export async function editTimetable(
   options: PickOptions,
   answerAbout: () => TimetableRef = () => at,
 ): Promise<TimetableResult> {
-  return editAndAnswer(
+  const result = await editAndAnswer(
     workspace,
     at.stateFile ?? DEFAULT_STATE_FILE,
     editing,
@@ -279,6 +282,13 @@ export async function editTimetable(
       warnings: landed.warnings,
     }),
   );
+  if (result.kind !== "no-view") return result;
+  const { variant, position } = answerAbout();
+  return {
+    ...result,
+    ...(variant === undefined ? {} : { variantName: variant }),
+    ...(position === undefined ? {} : { variantPosition: position }),
+  };
 }
 
 /**

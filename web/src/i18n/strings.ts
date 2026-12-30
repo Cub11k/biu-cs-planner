@@ -1,3 +1,5 @@
+import { generatorEnglish, generatorHebrew } from "./generator.ts";
+import { overviewEnglish, overviewHebrew } from "./overview.ts";
 import { planEnglish, planHebrew } from "./plan.ts";
 import { progressEnglish, progressHebrew } from "./progress.ts";
 import { shellEnglish, shellHebrew } from "./shell.ts";
@@ -21,15 +23,17 @@ export const LANGUAGES = ["en", "he"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 /**
- * Every English string, composed from one table per screen (`./shell.ts`, `./plan.ts`,
- * `./progress.ts`, `./timetable.ts`, `./workspace.ts`), so a feature adds its strings to its own screen's file and
+ * Every English string, composed from one table per screen (`./shell.ts`, `./overview.ts`, `./plan.ts`,
+ * `./progress.ts`, `./timetable.ts`, `./generator.ts`, `./workspace.ts`), so a feature adds its strings to its own screen's file and
  * two features on two screens never edit one file (#366).
  */
 const english = {
   ...shellEnglish,
+  ...overviewEnglish,
   ...planEnglish,
   ...progressEnglish,
   ...timetableEnglish,
+  ...generatorEnglish,
   ...workspaceEnglish,
 } as const;
 
@@ -39,9 +43,11 @@ const english = {
  */
 type Tables = [
   typeof shellEnglish,
+  typeof overviewEnglish,
   typeof planEnglish,
   typeof progressEnglish,
   typeof timetableEnglish,
+  typeof generatorEnglish,
   typeof workspaceEnglish,
 ];
 type KeysOf<T> = T extends unknown ? keyof T : never;
@@ -62,9 +68,11 @@ export const STRING_KEYS = Object.keys(english) as StringKey[];
 /** Typed against the English keys, so a missing Hebrew string is a compile error. */
 const hebrew: Record<StringKey, string> = {
   ...shellHebrew,
+  ...overviewHebrew,
   ...planHebrew,
   ...progressHebrew,
   ...timetableHebrew,
+  ...generatorHebrew,
   ...workspaceHebrew,
 };
 

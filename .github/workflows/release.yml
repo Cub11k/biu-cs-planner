@@ -7,7 +7,8 @@
 # runs, and that failure is silent until after a publish.
 #
 # It also runs on pull requests that touch packaging, so the tarball is proved long
-# before anyone reaches for a tag.
+# before anyone reaches for a tag. There it runs alone: ci.yml already typechecks and tests
+# every pull request (#511). A tag and a manual run get the `test` job beside it.
 name: Release
 
 on:
@@ -32,8 +33,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Pack it, install it, run it
+  test:
+    name: Typecheck and the whole suite
+    # A tag on master runs this workflow and not ci.yml, so this is the only thing standing
+    # between a commit and npm -- which is why it is the whole suite, browser and end-to-end
+    # projects included. The Chromium steps are ci.yml's, spelled out a second time on purpose:
+    # an install hidden inside a composite action is an install tools/ci/workflows.test.ts cannot
+    # see, and that test reading every workflow is what keeps --ignore-scripts true.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,23 +50,12 @@ jobs:
           node-version: 24
           cache: npm
 
-      # "no install scripts" is a supply-chain rule in the design, so CI installs as if
-      # it were already true. esbuild and Vite both work without their postinstall.
       - run: npm ci --ignore-scripts
 
-      # A tag on master runs this workflow and not ci.yml, so this `npm test` is the only
-      # thing standing between a commit and npm -- which is why it is the whole suite,
-      # browser project included, and why the four steps below are here rather than only
-      # in ci.yml. They are spelled out a second time on purpose: an install hidden inside
-      # a composite action is an install tools/ci/workflows.test.ts cannot see, and that
-      # test reading every workflow is what keeps --ignore-scripts true.
-      - name: Install a Hebrew font, and the libraries Chromium needs
+      - name: Install a Hebrew font
         run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-noto-core
-          fc-cache -f
-          npx playwright install-deps chromium
+          install="sudo apt-get install -y --no-install-recommends fonts-noto-core"
+          $install || { sudo apt-get update && $install; }
 
       - name: Read the Playwright version
         id: playwright
@@ -77,6 +73,22 @@ jobs:
 
       - run: npm run typecheck
       - run: npm test
+
+  verify:
+    name: Pack it, install it, run it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # "no install scripts" is a supply-chain rule in the design, so CI installs as if
+      # it were already true. esbuild and Vite both work without their postinstall.
+      - run: npm ci --ignore-scripts
+
       - run: npm run build
 
       - name: Pack
@@ -186,7 +198,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    needs: verify
+    needs: [test, verify]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

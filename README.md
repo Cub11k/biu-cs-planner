@@ -3,23 +3,30 @@
 A local course planner for Bar-Ilan University Computer Science students: lay a degree out across
 Semesters, and build the weekly Timetable for an Academic Year.
 
-> **Status: early, and honest about it.** `0.2.0` adds the degree Plan, Progress and the
-> Workspace screen to the Timetable that `0.1.0` shipped. The Timetable now reaches every Semester
-> of every Academic Year, holds several named Variants, and draws the exam period beside the week.
-> Real Requirements Files for BIU's Programs are not published yet, and the Generator is not built.
+> **Status: early, and honest about it.** With `0.3.0` you can go from an empty folder to a
+> Timetable marked as the one you registered with, all in the page: set the Workspace up, import a
+> Catalog and a Requirements File, let "Suggest a week" list timetables with no two Meetings overlapping, and
+> see the week, the exam period, the Plan and Progress together in the Overview.
+> The app does not register you at the university, and it ships no course data. Real Requirements
+> Files for BIU's Programs are not published yet.
 > See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
 
 ## What it is for
 
 - **The Timetable** is the main reason the app exists: pick a Group per Lesson Type and see
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
-  File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and a rail
-  that shows the exam period with Exam Clashes and dates that are too close together.
+  File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and an Exam
+  Timeline that shows the exam period with Exam Clashes and dates that are too close together.
+  "Suggest a week" lists the combinations of Groups for the Courses in the Tray in which no two
+  Meetings overlap, best first, and makes a new Variant of the one you choose. One that meets in
+  a Blocked Time is ranked lower, not left out.
 - **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
   evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
   Variant and the Plan disagree.
-- **The Workspace screen** creates the folders it needs, and lists backups to restore from.
-  Edits can be undone and redone.
+- **The Overview** shows a Semester's week and Exam Timeline, the Plan and Progress on one
+  screen, to look at and not to edit.
+- **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham
+  and a Requirements File, and lists backups to restore from. Edits can be undone and redone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
   browser is only the screen. The planner is used mostly around registration windows.
 - **Hebrew and English**, right-to-left supported from the first component.
@@ -42,6 +49,7 @@ and opens a browser.
 | `--workspace <path>` | the Workspace folder to use (default: the current directory) |
 | `--no-open` | print the URL but open no browser |
 | `--host <address>` | the address to bind; loopback only, because serving further out needs a password and there is none yet ([ADR-0004](docs/adr/0004-localhost-auth-bearer-token.md)) |
+| `--debug` | for finding a problem: print to the terminal why the Workspace could not read or write something, file paths included; never the launch token |
 | `--help` | the same list, and the `rotate-token` command below |
 
 If port 8900 is taken it uses the next free one and says so. Stop it with Ctrl-C.
@@ -98,15 +106,15 @@ token above is the app's own and lives elsewhere:
 | Path | Holds |
 | --- | --- |
 | `catalogs/<year>.json` | a Catalog you imported, one file per Academic Year |
-| `requirements/` | Requirements Files, once there are any to put there |
-| `me.state.json` | your picks. One State File, and `me` is the only name it uses so far |
+| `requirements/` | the Requirements Files you imported |
+| `me.state.json` | your work: your Plan, Timetables, Pins and settings. One State File, and `me` is the only name it uses so far |
 | `.backups/` | a copy of your State File as it stood before each save: the last 20, plus one a day for 30 days |
 
 Every save but the first copies the file it is replacing into `.backups/` before overwriting
 it, so there is always something to go back to, and the oldest copies are cleared out on the
-rule in that table. They are ordinary JSON files named after the moment they were taken, so you
-can open one in any editor — but there is no button for putting one back yet: the screen that
-will offer it is not built, and the app has the route behind it and nothing that calls it.
+rule in that table. "Files and backups", in the menu, lists them with a Restore button on each,
+and Undo takes a restore back, unless the file it replaced could not be read. They are ordinary
+JSON files named after the moment they were taken, so you can open one in any editor too.
 
 Those files are the whole of your data, and they are yours: removing the app never touches
 them, and deleting them never breaks the app.
@@ -122,8 +130,8 @@ Node **22 or newer** (developed on Node 24; `@types/node` tracks the 22 floor on
 ```sh
 npm install
 npm run install:browsers  # Chromium for the browser tests; `playwright` downloads no browser on install, so this is how you get one
-npm test            # Vitest: core + app + server + web, and the Timetable's layout in Chromium
-npm run test:node   # the same without the browser project, if you skipped the line above
+npm test            # Vitest: core + app + server + web, the Timetable's layout in Chromium, and the built app end to end
+npm run test:node   # the same without the browser and end-to-end projects, if you skipped the line above
 npm run typecheck
 npm run dev:server  # API on http://127.0.0.1:8900
 npm run dev:web     # Vite dev server, proxying /api to the above

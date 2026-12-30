@@ -9,10 +9,10 @@
 # finding is a comment and the job stays green whatever happens. A pull request whose body and
 # list agree, and that leaves no listed parent's child out, hears nothing.
 #
-# Its own workflow rather than a step in pr-report.yml, for two reasons. pr-report.yml runs
+# Its own workflow rather than a step in pr-review.yml, for two reasons. pr-review.yml runs
 # only when code changes, and the pull requests most likely to close a parent are often
-# docs-only. And pr-report.yml installs every dependency and a Chromium on a runner that
-# holds a write token; this installs nothing at all — it needs only node and the three files it
+# docs-only. And pr-review.yml installs every dependency on a runner that holds a write
+# token; this installs nothing at all — it needs only node and the three files it
 # runs — so the token sits on a runner where no dependency's code ever executes.
 name: Closing references
 

@@ -1,19 +1,19 @@
 import { expect, it } from "vitest";
 import { memoryWorkspace } from "./workspace.memory.ts";
 import { importCrawl } from "./catalog.ts";
-import { getOffering, listOfferings } from "./queries.ts";
+import { getOffering, listCatalogs, listOfferings } from "./queries.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 const row = (overrides: Record<string, string> = {}) => ({
   code: "89110",
   name: "מבוא למדעי המחשב",
   group: "01",
-  teachers: "פרופ' נועה אגמון",
+  teachers: "פרופ' אלמונית בדויה",
   kind: "הרצאה",
   semester: "סמסטר א'",
   day: "ג'",
   hours: "15:00 - 18:00",
-  lid: "808655",
+  lid: "900101",
   ...overrides,
 });
 
@@ -27,13 +27,15 @@ async function workspaceWithCatalog() {
   const workspace = memoryWorkspace({ created: true });
   await importCrawl(
     workspace,
-    {
-      rows: [
-        row(),
-        row({ code: "89133", name: "חשבון 2", semester: "סמסטר ב'" }),
-        row({ code: "89385", name: "סדנה", semester: "סמסטר א'\nסמסטר ב'", day: "", hours: "" }),
-      ],
-    },
+    [
+      {
+        rows: [
+          row(),
+          row({ code: "89133", name: "חשבון 2", semester: "סמסטר ב'" }),
+          row({ code: "89385", name: "סדנה", semester: "סמסטר א'\nסמסטר ב'", day: "", hours: "" }),
+        ],
+      },
+    ],
     { academicYear: 2027 },
   );
   return workspace;
@@ -140,5 +142,17 @@ it("answers a refusal it cannot read anything off as a refusal", async () => {
   expect(await listOfferings(hostile, { academicYear: 2027, semester: "fall" })).toEqual({
     kind: "refused",
     sentence: "refusing the Catalog for the Academic Year 2027: the Workspace would not touch it",
+  });
+});
+
+it("lists the Academic Years it holds a Catalog for, oldest first, and none before there are any", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  expect(await listCatalogs(workspace)).toEqual({ kind: "served", catalogs: [] });
+
+  await importCrawl(workspace, [{ rows: [row()] }], { academicYear: 2027 });
+  await importCrawl(workspace, [{ rows: [row()] }], { academicYear: 2026 });
+  expect(await listCatalogs(workspace)).toEqual({
+    kind: "served",
+    catalogs: [{ academicYear: 2026 }, { academicYear: 2027 }],
   });
 });

@@ -137,3 +137,22 @@ it("unmarks the registered Variant and nothing else: it stays primary and the Pl
   expect(after.attempts).toBe(marked.attempts);
   expect(unmarkRegistered(after, B)).toBe(after);
 });
+
+it("with apply all, leaves planned an Attempt another Semester's primary Variant is scheduling (#363)", () => {
+  const SPRING = { ...FALL, semester: "spring" } as const;
+  // two Offerings, one per Semester: not Year-long, so the drop is computed and only held back
+  const context: PlanDiffContext = {
+    offerings: [
+      { courseNumber: "89-220", semesters: ["fall"] },
+      { courseNumber: "89-220", semesters: ["spring"] },
+    ],
+  };
+  const before = addToTray(addToTray(withAttempts(empty(), [{ courseNumber: "89-220" }]), FALL, "89-110"), SPRING, "89-220");
+  expect(registrationPreview(before, FALL, context).planDiffs).toMatchObject([
+    { kind: "drop", courseNumber: "89-220", scheduledIn: "spring" },
+  ]);
+
+  const after = markRegistered(before, FALL, { applyDiffs: true, context, newId });
+
+  expect(after.attempts).toEqual(before.attempts);
+});

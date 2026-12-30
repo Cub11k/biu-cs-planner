@@ -20,13 +20,16 @@ import {
 type ApplyRoute = ApiClient["api"]["timetable"][":year"][":semester"]["plan-diffs"]["apply"]["$post"];
 
 /**
- * A Plan Diff that has an "apply to Plan": every kind but `not-offered`, and every `move` but one
- * whose target Semester already holds the Course (#355), which is reported with nothing to apply.
+ * A Plan Diff that has an "apply to Plan": every kind but `not-offered`, every `move` but one
+ * whose target Semester already holds the Course (#355), and every `drop` but one another
+ * Semester's primary Variant is scheduling (#363), each reported with nothing to apply.
  */
-export type ActionablePlanDiff = Exclude<PlanDiff, { kind: "not-offered" } | { targetHolds: true }>;
+export type ActionablePlanDiff = Exclude<PlanDiff, { kind: "not-offered" } | { targetHolds: true } | { scheduledIn: string }>;
 
 export const isActionable = (diff: PlanDiff): diff is ActionablePlanDiff =>
-  diff.kind !== "not-offered" && !(diff.kind === "move" && diff.targetHolds === true);
+  diff.kind !== "not-offered" &&
+  !(diff.kind === "move" && diff.targetHolds === true) &&
+  !(diff.kind === "drop" && diff.scheduledIn !== undefined);
 
 const CONFLICT = 409;
 

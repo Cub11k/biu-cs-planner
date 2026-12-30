@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { keepVariantInUrl, semesterInUrl, variantInUrl, type VariantUrlBrowser } from "./variantUrl.ts";
+import { dropExamsFromUrl, examsInUrl, keepVariantInUrl, semesterInUrl, timetableUrl, variantInUrl, type VariantUrlBrowser } from "./variantUrl.ts";
 
 /** A browser that is only a URL, written through `replaceState` as the real one is. */
 function browser(search: string): VariantUrlBrowser {
@@ -51,4 +51,18 @@ it("writes the Semester with the Variant, and drops the Variant when none is sho
 
   keepVariantInUrl(url, SPRING, { name: "Plan", position: 0 });
   expect(variantInUrl(url, SPRING, FALL)).toEqual({ name: "Plan", position: 0 });
+});
+
+it("asks for the Exams of a Semester beside its Variant, until they are dropped (#488)", () => {
+  expect(examsInUrl(browser(new URL(timetableUrl(SPRING, "week"), "http://localhost").search))).toBe(false);
+  const url = browser(new URL(timetableUrl(SPRING, "exams"), "http://localhost").search);
+  expect(semesterInUrl(url)).toEqual(SPRING);
+  // no Variant is named, so the primary one opens
+  expect(variantInUrl(url, SPRING, FALL)).toBeUndefined();
+
+  keepVariantInUrl(url, SPRING, { name: "B", position: 1 });
+  expect(examsInUrl(url)).toBe(true);
+  dropExamsFromUrl(url);
+  expect(examsInUrl(url)).toBe(false);
+  expect(variantInUrl(url, SPRING, FALL)).toEqual({ name: "B", position: 1 });
 });

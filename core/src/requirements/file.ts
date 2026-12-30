@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { findUnsafeKey } from "../state/unsafe-keys.ts";
+import { surplusLinks } from "./program.ts";
 import {
   cohortSchema,
   courseHeadSchema,
@@ -54,6 +55,13 @@ export type RequirementsFileWarning =
   | { kind: "unknown-pool"; at: string; pool: string }
   | { kind: "unknown-course-set"; at: string; set: string }
   | { kind: "unknown-requirement"; at: string; id: string }
+  /**
+   * `surplusOf` joins two `credits` Requirements, and `id` is not one: either the Requirement it
+   * names, or the one it was written on. The name, or the whole field, is ignored.
+   */
+  | { kind: "surplus-not-credits"; at: string; id: string }
+  /** A `surplusOf` naming `id`, which leads back to the Requirement at `at`. The name is ignored. */
+  | { kind: "surplus-loop"; at: string; id: string }
   /**
    * Equivalences that lead back to where they started. Kept, and every course number in the
    * loop is read as its smallest member, which is the same answer from wherever the loop is
@@ -191,6 +199,9 @@ class Reading {
     }
     const node = parsed.data;
     if (!this.claim("requirement", node.id, at)) return undefined;
+    if (node.kind !== "credits" && (raw as Record<string, unknown>).surplusOf !== undefined) {
+      this.warnings.push({ kind: "surplus-not-credits", at, id: node.id });
+    }
     if (node.kind !== "allOf" && node.kind !== "nOf") return node;
 
     const of = this.list(node.of, `${at}.of`, (child, childAt) =>
@@ -367,6 +378,15 @@ function checkReferences(file: RequirementsFile, reading: Reading): void {
         warnings.push({ kind: "unknown-pool", at: where(node), pool });
       }
     }
+  }
+
+  const surplusWarning = {
+    unknown: "unknown-requirement",
+    "not-credits": "surplus-not-credits",
+    loop: "surplus-loop",
+  } as const;
+  for (const { from, to, ignored } of surplusLinks(file)) {
+    if (ignored !== undefined) warnings.push({ kind: surplusWarning[ignored], at: where(from), id: to });
   }
 
   for (const course of file.courses) {

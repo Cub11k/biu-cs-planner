@@ -57,6 +57,9 @@ export type GroupMove = {
 /** What one Offering's Groups look like after a part, against what they looked like before. */
 export type OfferingChange = {
   courseNumber: string;
+  /** The Course's names, because a number alone says little to a student. */
+  nameHebrew: string;
+  nameEnglish?: string;
   semesters: Semester[];
   /** Groups the Offering holds now and did not hold before. */
   added: GroupChange[];
@@ -66,6 +69,8 @@ export type OfferingChange = {
   moved: GroupMove[];
   /** The Offering itself is gone: it held Groups before and is not in the Catalog now. */
   offeringRemoved: boolean;
+  /** It is gone and had Exams, which go with it (ADR-0011). */
+  examsRemoved: boolean;
 };
 
 /** Every Offering that changed. An Offering nothing happened to is not in it. */
@@ -135,11 +140,14 @@ export function offeringChanges(before: Offering[], after: Offering[]): ImportCh
     const offering = is ?? was!;
     changes.push({
       courseNumber: offering.courseNumber,
+      nameHebrew: offering.nameHebrew,
+      ...(offering.nameEnglish === undefined ? {} : { nameEnglish: offering.nameEnglish }),
       semesters: canonicalSemesters(offering.semesters),
       added,
       removed,
       moved,
       offeringRemoved: is === undefined,
+      examsRemoved: is === undefined && offering.exams.sittings.length > 0,
     });
   };
 

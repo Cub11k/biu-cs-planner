@@ -400,6 +400,20 @@ it("picks up a layout folder that appears after watching started", async () => {
   expect(await observed(appeared, watched.events)).toBe(true);
 });
 
+/** `--workspace` may name a folder that is not there, and the page's create makes it (#456). */
+it("watches a Workspace whose folder was not there until the app created it", async () => {
+  root = join(root, "planner");
+  const workspace = fileSystemWorkspace(root);
+  const watched = await watching(workspace);
+
+  await workspace.create();
+  expect(watched.events()).toBeGreaterThan(0);
+
+  await quiet(watched.events);
+  const appeared = () => writeFile(join(root, "catalogs", "2027.json"), JSON.stringify(CATALOG), "utf8");
+  expect(await observed(appeared, watched.events)).toBe(true);
+});
+
 /**
  * `.backups/` is not watched. A rotating snapshot is written only by the app and nothing in
  * it is ever shown, so it is not news — and once autosave lands, watching it would make
@@ -423,7 +437,7 @@ it("ignores .backups, and still hears the folders that matter", async () => {
  * **The app's own writes are reported, and that is the #88 ruling rather than an oversight.**
  * A State File save writes `.tmp-<pid>-alice.state.json` into the Workspace root, where State
  * Files live, and renames it onto the real name. Nothing here tries to recognise either event,
- * because the count they feed is one number `server/src/api.ts` serves to every poller, so a
+ * because the count they feed is one number `server/src/workspace.api.ts` serves to every poller, so a
  * write hidden from the page that made it is hidden from the other tab too — for which it is
  * exactly an external change (ADR-0013).
  *

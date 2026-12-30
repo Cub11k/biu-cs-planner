@@ -1,5 +1,6 @@
-export { importRawCrawl } from "./shoham/import.ts";
+export { importRawCrawls } from "./shoham/import.ts";
 export type {
+  CrawlWarning,
   GroupChange,
   GroupMove,
   ImportChanges,
@@ -42,9 +43,20 @@ export type {
   ExamSitting,
   ExamSource,
   ExamWarning,
-  RailSitting,
+  TimelineSitting,
 } from "./timetable/exams.ts";
 export { findMeetingClashes } from "./timetable/clashes.ts";
+// The Generator: the clash-free Group combinations of a Tray, ranked (#443).
+export { generateCandidates } from "./generator/generate.ts";
+export type {
+  Candidate,
+  Generated,
+  GeneratorCourse,
+  GeneratorInput,
+  GeneratorLimits,
+  GroupChoice,
+  LeftOutCourse,
+} from "./generator/generate.ts";
 export type { GroupRef, MeetingClash, PickedGroup, WeeklySpan } from "./timetable/clashes.ts";
 export {
   parseStateFile,
@@ -73,6 +85,8 @@ export {
   deleteVariant,
   duplicateVariant,
   freeVariantName,
+  generatedVariantName,
+  generateVariant,
   renameVariant,
   resolveVariant,
   resolveVariantName,
@@ -83,7 +97,7 @@ export {
   variantWarnings,
 } from "./state/variants.ts";
 export type { VariantWarning } from "./state/variants.ts";
-export { addToTray, removeFromTray, trayEntries } from "./state/tray.ts";
+export { addToTray, offeringFor, removeFromTray, trayEntries } from "./state/tray.ts";
 export type { TrayChip, TrayEntry, TrayOffering, TrayOrigin } from "./state/tray.ts";
 export {
   addBlockedTime,
@@ -95,7 +109,7 @@ export {
 } from "./state/blocked.ts";
 export type { BlockedRange, BlockedTimeWarning } from "./state/blocked.ts";
 export { effectiveFile, programWarnings, setCohort, setPrograms } from "./state/programs.ts";
-export { pinCourse, tickManual, unpinCourse, untickManual } from "./state/pins.ts";
+export { nameTickCourses, pinCourse, tickManual, unpinCourse, untickManual } from "./state/pins.ts";
 export {
   addAttempt,
   attemptWarnings,
@@ -191,7 +205,7 @@ export type {
   SolvePin,
   SolverWarning,
 } from "./requirements/solve.ts";
-export { requirementsAccepting } from "./requirements/candidates.ts";
+export { courseStatuses, equivalentCourse, requirementsAccepting } from "./requirements/candidates.ts";
 export { checkPlan } from "./plan/checks.ts";
 // What each Semester of the Plan adds up to, as the credit-load check counts it (#352).
 export { semesterCredits } from "./plan/credits.ts";

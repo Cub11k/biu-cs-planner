@@ -10,7 +10,7 @@
  * redeclared here: `web` reaches the domain through the typed client alone (CLAUDE.md).
  */
 import type { InferRequestType, InferResponseType } from "hono/client";
-import { askApi, askFor, type AnswerReaders } from "../body.ts";
+import { askApi, askFor, type AnswerOf, type AnswerReaders } from "../body.ts";
 import type { ApiClient } from "../changes.ts";
 
 type PlanRoutes = ApiClient["api"]["plan"];
@@ -23,6 +23,8 @@ type RemoveRoute = AttemptRoutes["$delete"];
 type LayoutRoute = PlanRoutes["suggested-layout"]["$post"];
 type ProgramsRoute = ApiClient["api"]["programs"]["$get"];
 type CoursesRoute = ApiClient["api"]["courses"]["$get"];
+type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
+type ListedRequirements = Extract<InferResponseType<RequirementsRoute>, { files: unknown }>["files"][number];
 
 type Answer = InferResponseType<ReadRoute>;
 type ServedPlan = Extract<Answer, { attempts: unknown }>;
@@ -44,6 +46,8 @@ export type PlanWarning = ServedPlan["planWarnings"][number];
 export type StateWarning = ServedPlan["warnings"][number];
 /** That `requirements/` could not be listed, so the Plan was checked against no Program (#357). */
 export type PlanProgramWarning = ServedPlan["programWarnings"][number];
+/** What one Program and its Requirements are called (#462). */
+type ProgramNames = ServedPlan["programNames"][number];
 /** What one Semester adds up to in credits, as the credit-load check counts it (#352). */
 export type SemesterCredits = ServedPlan["semesterCredits"][number];
 /** What New Plan from Suggested Layout created and skipped. */
@@ -75,6 +79,7 @@ export type PlanResult =
       /** `requirements-unlisted` when the folder could not be listed and a Program was chosen. */
       programWarnings: PlanProgramWarning[];
       stateWarnings: StateWarning[];
+      programNames: ProgramNames[];
       version: PlanVersion;
       /** New Plan from Suggested Layout's account of what it did, on its own answer only. */
       summary?: LayoutSummary;
@@ -95,7 +100,7 @@ const isUnavailable = (reason: unknown): reason is LayoutUnavailable =>
   (LAYOUT_UNAVAILABLE as readonly unknown[]).includes(reason);
 
 /** Every Plan answer read the same way: its refusal by `reason`, and a served Plan. */
-const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summary?: LayoutSummary }, NoViewed> = {
+const plan: AnswerReaders<PlanResult, { reason?: unknown; error?: unknown }, ServedPlan & { summary?: LayoutSummary }, NoViewed> = {
   // by `reason`, never the status: a stale revision is a 409 as well (#293)
   refused: ({ reason }) =>
     isUnavailable(reason) ? { kind: "unavailable", reason } : { kind: "refused", reason: reason as PlanRefusal | undefined },
@@ -112,6 +117,7 @@ const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summa
           semesterCredits: Array.isArray(body.semesterCredits) ? body.semesterCredits : [],
           programWarnings: Array.isArray(body.programWarnings) ? body.programWarnings : [],
           stateWarnings: body.warnings ?? [],
+          programNames: Array.isArray(body.programNames) ? body.programNames : [],
           version: body.version,
           ...(body.summary === undefined ? {} : { summary: body.summary }),
         }
@@ -119,7 +125,7 @@ const plan: AnswerReaders<PlanResult, { reason?: unknown }, ServedPlan & { summa
   noView: (body) => ({ kind: "no-view", version: body.version, stateWarnings: body.warnings ?? [] }),
 };
 
-const ask = (send: () => Promise<Response>): Promise<PlanResult> => askApi(send, plan);
+const ask = (send: () => Promise<AnswerOf<ReadRoute | AddRoute | LayoutRoute>>): Promise<PlanResult> => askApi(send, plan);
 
 /** The Plan: every Attempt, with the Warnings over them. */
 export function fetchPlan(client: ApiClient): Promise<PlanResult> {
@@ -186,18 +192,37 @@ export function planFromSuggestedLayout(
 /** The Academic Year and Semester the student started in, or `null` when none is chosen. */
 export type Cohort = SemesterAt | null;
 
+/** A Program's own name, as its Requirements File gives it. */
+export type ProgramName = Extract<ListedRequirements, { status: "read" }>["program"]["name"];
+
 /**
  * What the student chose on the Progress screen: their Cohort, which the columns start at, and
  * their Programs by Requirements File name, in order, which New Plan from Suggested Layout chooses
- * among (#352).
+ * among (#352). `names` holds each readable file's own Program name, by file name, for that choice
+ * (#361); a file missing from it is shown by its file name.
  */
-export type Choices = { cohort: Cohort; programs: string[] };
+export type Choices = { cohort: Cohort; programs: string[]; names?: Record<string, ProgramName> };
 
 /**
  * The student's Cohort and Programs, or `undefined` when they could not be had. A read the screen
- * draws by and never edits through: both are set on the Progress screen (#331).
+ * draws by and never edits through: both are set on the Progress screen (#331). Only a double major
+ * has a Program to choose, so only then is `requirements/` listed for the Programs' names (#361).
  */
-export function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
+export async function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
+  const choices = await fetchProgramChoices(client);
+  if (choices === undefined || choices.programs.length < 2) return choices;
+  const files = await askFor(
+    () => client.api.requirements.$get(),
+    (body: Extract<InferResponseType<RequirementsRoute>, { files: unknown }>) =>
+      Array.isArray(body.files) ? body.files : undefined,
+  );
+  const names = Object.fromEntries(
+    (files ?? []).flatMap((file) => (file.status === "read" ? [[file.name, file.program.name] as const] : [])),
+  );
+  return { ...choices, names };
+}
+
+function fetchProgramChoices(client: ApiClient): Promise<Choices | undefined> {
   return askFor(
     () => client.api.programs.$get(),
     (body: Extract<InferResponseType<ProgramsRoute>, { programs: unknown }>) => ({

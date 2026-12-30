@@ -31,6 +31,12 @@ export function courseName(offering: Offering, language: Language): string {
   return offering.nameEnglish ?? offering.nameHebrew;
 }
 
+/** What a Course is called by these Offerings: its number when none of them is of it. */
+export function courseNameIn(offerings: readonly Offering[], courseNumber: string, language: Language): string {
+  const known = offerings.find((offering) => offering.courseNumber === courseNumber);
+  return known === undefined ? courseNumber : courseName(known, language);
+}
+
 /**
  * A Year-long Offering carries the Meetings of both its Semesters, so a Timetable for one
  * Semester has to ask for that Semester's Meetings rather than for the Group's
