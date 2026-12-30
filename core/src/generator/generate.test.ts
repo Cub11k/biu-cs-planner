@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Day, Group, Meeting } from "../catalog/schema.ts";
 import { findMeetingClashes } from "../timetable/clashes.ts";
-import { generateCandidates, type GeneratorCourse, type GeneratorInput } from "./generate.ts";
+import { generateCandidates, generatorPrioritySchema, type GeneratorCourse, type GeneratorInput } from "./generate.ts";
 
 /** Fixture data is invented (ADR-0006). */
 const meeting = (day: Day, start: string, end: string, semester: Meeting["semester"] = "fall"): Meeting => ({
@@ -200,6 +200,67 @@ describe("the ranking", () => {
 
     expect(numbers(run([course("89-110", ...same)]))).toEqual(["01", "02", "03", "04", "05"]);
     expect(numbers(run([course("89-110", ...same)], { top: 2 }))).toEqual(["01", "02"]);
+  });
+});
+
+describe("what comes first", () => {
+  /** Of any two keys, some two of these disagree on them while tying on every key compared before. */
+  const groups = [
+    // no minute blocked
+    group("01", meeting("sunday", "08:00", "09:00"), meeting("monday", "08:00", "09:00")), // 4 free, no gap
+    group("02", meeting("sunday", "08:00", "09:00"), meeting("sunday", "10:00", "11:00")), // 5 free, an hour's gap
+    group("03", meeting("sunday", "09:00", "10:00"), meeting("sunday", "11:00", "12:00")), // the same, later
+    group(
+      "04", // 4 free, an hour's gap, the latest start
+      meeting("sunday", "12:00", "13:00"),
+      meeting("sunday", "14:00", "15:00"),
+      meeting("monday", "12:00", "13:00"),
+    ),
+    // an hour blocked, 5 free, no gap
+    group("05", meeting("friday", "08:00", "09:00")),
+    group("06", meeting("friday", "12:00", "13:00")),
+  ];
+  const blockedTimes = [meeting("friday", "08:00", "20:00")];
+  const first = (priority: GeneratorInput["priority"]) =>
+    numbers(run([course("89-110", ...groups)], { blockedTimes, priority, top: 10 }));
+
+  it.each([
+    // blocked, free days, gaps, start
+    ["blocked-time", ["03", "02", "01", "04", "06", "05"]],
+    // free days, blocked, gaps, start
+    ["free-days", ["03", "02", "06", "05", "01", "04"]],
+    // gaps, blocked, free days, start
+    ["gaps", ["01", "06", "05", "03", "02", "04"]],
+    // start, blocked, free days, gaps
+    ["start", ["04", "06", "03", "02", "01", "05"]],
+  ] as const)("compares %s first, and the others after it in the default order", (priority, expected) => {
+    expect(first(priority)).toEqual(expected);
+  });
+
+  it("is time to keep free unless said", () => {
+    expect(first(undefined)).toEqual(first("blocked-time"));
+    expect(generatorPrioritySchema.options[0]).toBe("blocked-time");
+  });
+
+  it("compares the next key when neither has a Meeting to start by", () => {
+    const generated = run(
+      [course("89-110", group("01", meeting("sunday", "08:00", "09:00")), group("02"), group("03"))],
+      { priority: "start" },
+    );
+
+    expect(numbers(generated)).toEqual(["02", "03", "01"]);
+  });
+
+  it("lists the best by it though the default's first five leave it out", () => {
+    // five weeks of one day with a gap, and one of two days with none
+    const gapped = ["01", "02", "03", "04", "05"].map((number) =>
+      group(number, meeting("sunday", "08:00", "09:00"), meeting("sunday", "10:00", "11:00")),
+    );
+    const compact = group("06", meeting("sunday", "08:00", "09:00"), meeting("monday", "08:00", "09:00"));
+    const courses = [course("89-110", ...gapped, compact)];
+
+    expect(numbers(run(courses))).toEqual(["01", "02", "03", "04", "05"]);
+    expect(numbers(run(courses, { priority: "gaps" }))).toEqual(["06", "01", "02", "03", "04"]);
   });
 });
 

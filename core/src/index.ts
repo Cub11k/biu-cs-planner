@@ -51,13 +51,14 @@ export type {
 } from "./timetable/exams.ts";
 export { findMeetingClashes } from "./timetable/clashes.ts";
 // The Generator: the clash-free Group combinations of a Tray, ranked (#443).
-export { generateCandidates } from "./generator/generate.ts";
+export { generateCandidates, generatorPrioritySchema } from "./generator/generate.ts";
 export type {
   Candidate,
   Generated,
   GeneratorCourse,
   GeneratorInput,
   GeneratorLimits,
+  GeneratorPriority,
   GroupChoice,
   LeftOutCourse,
 } from "./generator/generate.ts";

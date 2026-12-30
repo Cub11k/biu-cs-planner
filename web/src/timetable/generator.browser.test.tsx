@@ -14,7 +14,7 @@ import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { chooseSemester } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
-import type { Candidates } from "./generator.ts";
+import type { Candidates, Priority } from "./generator.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 const LECTURE = "הרצאה";
@@ -62,6 +62,10 @@ let editGate: Promise<void> | undefined;
 let answered = 0;
 /** How many times it was asked. */
 let asked = 0;
+/** The priority each of those asked with. */
+let priorities: Array<string | null>;
+/** What the candidates route answers for one priority, held back until its `gate`, over `found`. */
+let foundBy: Partial<Record<Priority, { found: Candidates | undefined; gate?: Promise<void> }>>;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
 /** Set to answer a candidate made with no view (#451). */
@@ -75,6 +79,8 @@ beforeEach(() => {
   editGate = undefined;
   answered = 0;
   asked = 0;
+  priorities = [];
+  foundBy = {};
   answersAbout = undefined;
   noView = false;
 });
@@ -99,9 +105,12 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
     if (pathname.endsWith("/candidates")) {
       const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
       const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
-      const body = found;
+      const by = foundBy[searchParams.get("priority") as Priority];
+      const body = by === undefined ? found : by.found;
       asked += 1;
+      priorities.push(searchParams.get("priority"));
       await gate;
+      await by?.gate;
       answered += 1;
       return body === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json({ ...body, ...about });
     }
@@ -396,6 +405,106 @@ it.each([
   await openPane(language);
 
   expect(listed().map((candidate) => candidate.querySelector("ul:last-of-type")!.textContent)).toEqual([first, second]);
+});
+
+const priority = () => pane()!.querySelector<HTMLSelectElement>('select[data-generator="priority"]')!;
+/** As a student changes it from the keyboard: the focus on it, and its value moved. */
+const prefer = (key: Priority): void => {
+  priority().focus();
+  priority().value = key;
+  priority().dispatchEvent(new Event("change", { bubbles: true }));
+};
+const only = (index: number): Candidates => ({ ...FOUND, candidates: [FOUND.candidates[index]!] });
+const groupsListed = () => listed().map((candidate) => /\d\d$/.exec(candidate.querySelector("ul:last-of-type")!.textContent!)![0]);
+/** Long enough for an answer that has arrived to have been drawn, if it was going to be. */
+const frames = async (): Promise<void> => {
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+};
+
+/** #559: the choice is one of the read's own parameters, so another choice is another answer. */
+it.each([
+  ["en", "What matters most", ["Time to keep free", "Free days", "Fewer gaps", "A later start"]],
+  ["he", "מה הכי חשוב", ["זמן להשאיר פנוי", "ימים פנויים", "פחות חלונות", "התחלה מאוחרת יותר"]],
+] as const)("asks again with what the student puts first, and lists the new answer, in %s", async (language, label, options) => {
+  await openPane(language);
+  expect(priority().labels![0]!.textContent).toContain(label);
+  expect([...priority().options].map((option) => option.textContent)).toEqual(options);
+  expect(priority().value).toBe("blocked-time");
+  expect(priorities).toEqual(["blocked-time"]);
+
+  let answer = () => {};
+  foundBy = { gaps: { found: only(1), gate: new Promise((resolve) => (answer = resolve)) } };
+  prefer("gaps");
+
+  // the list there is stays until the next one, and is said to be on its way
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t(language, "generatorLoading")));
+  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "gaps"]));
+  expect(groupsListed()).toEqual(["02", "01"]);
+  answer();
+
+  await vi.waitFor(() => expect(groupsListed()).toEqual(["01"]));
+  expect(pane()!.textContent).not.toContain(t(language, "generatorLoading"));
+  expect(document.activeElement).toBe(priority());
+});
+
+it("never shows an answer that comes late for an earlier choice", async () => {
+  await openPane();
+  let late = () => {};
+  foundBy = {
+    gaps: { found: only(1), gate: new Promise((resolve) => (late = resolve)) },
+    start: { found: only(0) },
+  };
+  prefer("gaps");
+  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "gaps"]));
+  prefer("start");
+  await vi.waitFor(() => expect(groupsListed()).toEqual(["02"]));
+
+  late();
+  await vi.waitFor(() => expect(answered).toBe(3));
+  await frames();
+
+  expect(groupsListed()).toEqual(["02"]);
+  expect(pane()!.textContent).not.toContain(t("en", "generatorLoading"));
+});
+
+it("says the next answer is on its way after one that could not be read", async () => {
+  found = undefined;
+  await openPane();
+  let answer = () => {};
+  foundBy = { gaps: { found: only(1), gate: new Promise((resolve) => (answer = resolve)) } };
+
+  prefer("gaps");
+
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "generatorLoading")));
+  expect(pane()!.textContent).not.toContain(t("en", "generatorUnread"));
+  answer();
+  await vi.waitFor(() => expect(groupsListed()).toEqual(["01"]));
+});
+
+it("keeps what was put first over closing the dialog, another Variant and another Semester", async () => {
+  await openPane();
+  prefer("start");
+  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "start"]));
+  const reopened = async (times: number): Promise<void> => {
+    toggle().click();
+    await vi.waitFor(() => expect(priorities).toHaveLength(times));
+    expect(priorities.at(-1)).toBe("start");
+    expect(priority().value).toBe("start");
+  };
+
+  close();
+  await vi.waitFor(() => expect(pane()).toBeNull());
+  await reopened(3);
+
+  close();
+  tab("B").click();
+  await vi.waitFor(() => expect(tab("B").getAttribute("aria-selected")).toBe("true"));
+  await reopened(4);
+
+  close();
+  await chooseSemester(host, "spring");
+  await vi.waitFor(() => expect(toggle().disabled).toBe(false));
+  await reopened(5);
 });
 
 it("says when a limit stopped the search, with candidates found and without", async () => {

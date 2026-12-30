@@ -122,6 +122,17 @@ it("ranks the combinations of the Variant's Tray against the Semester's Blocked 
   });
 });
 
+it("ranks by the priority asked for first (#559)", async () => {
+  const workspace = ready([variant({ tray: ["89-110"] })], {
+    blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
+  });
+
+  const result = await readCandidates(workspace, FALL_2027, "start");
+
+  // the later Group, which the Blocked Time puts second otherwise
+  expect(result).toMatchObject({ candidates: [{ choices: [lecture("89-110", "02")] }, { choices: [lecture("89-110")] }] });
+});
+
 it("is about the Variant named, and takes the Tray's planned Courses with the added ones", async () => {
   const workspace = ready([variant({ tray: ["89-110"] }), variant({ name: "B", primary: false, tray: ["89-120"] })]);
   const file = await stored(workspace);
