@@ -284,6 +284,8 @@ export const timetableEnglish = {
   noFixedTime: "No fixed time",
   groupsCount: "{count} groups",
   groupsCountOne: "1 group",
+  weekMoreGroups: "+{count} more",
+  weekMoreGroupsLabel: "+{count} more: open the list of groups of {course}",
 
   sunday: "Sunday",
   monday: "Monday",
@@ -518,6 +520,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   noFixedTime: "ללא שעה קבועה",
   groupsCount: "{count} קבוצות",
   groupsCountOne: "קבוצה אחת",
+  weekMoreGroups: "עוד {count}",
+  weekMoreGroupsLabel: "עוד {count}: פתיחת רשימת הקבוצות של {course}",
 
   sunday: "ראשון",
   monday: "שני",

@@ -4,6 +4,7 @@ import type { Day, Semester } from "./catalog.ts";
 import {
   DEFAULT_HOUR_RANGE,
   daysShown,
+  foldTiles,
   formatClock,
   hourLines,
   hourRange,
@@ -193,6 +194,60 @@ describe("placing a Semester's Meetings", () => {
 
     expect(tiles.every((tile) => tile.lanes === 2)).toBe(true);
     expect(tiles.map((tile) => tile.lane)).toEqual([0, 1, 0]);
+  });
+});
+
+describe("more Groups at one time than a day has room for (#534)", () => {
+  const at = (count: number, start: string, end: string, from = 1) =>
+    Array.from({ length: count }, (_, index) => group(String(from + index).padStart(2, "0"), "תרגיל", [["sunday", start, end]]));
+  const fold = (groups: WeekGroup[], fits: number, shown: string[] = []) => {
+    const { drawn, more } = foldTiles(tilesFor(groups, FALL), fits, (tile) => shown.includes(tile.group.number));
+    return {
+      drawn: drawn.map((tile) => tile.group.number),
+      lanes: drawn.map(({ lane, lanes }) => `${lane}/${lanes}`),
+      more: more.map(({ lane, lanes, startMinutes, endMinutes, groups: behind }) => ({
+        lane: `${lane}/${lanes}`,
+        hours: `${formatClock(startMinutes)}-${formatClock(endMinutes)}`,
+        behind: behind.map(({ number }) => number),
+      })),
+    };
+  };
+
+  it("folds nothing while they fit", () => {
+    const tiles = tilesFor(at(5, "10:00", "12:00"), FALL);
+    expect(foldTiles(tiles, 5, () => false)).toEqual({ drawn: tiles, more: [] });
+  });
+
+  it("draws the first that fit, and counts the rest in the last lane", () => {
+    expect(fold(at(8, "10:00", "12:00"), 5)).toEqual({
+      drawn: ["01", "02", "03", "04"],
+      lanes: ["0/5", "1/5", "2/5", "3/5"],
+      more: [{ lane: "4/5", hours: "10:00-12:00", behind: ["05", "06", "07", "08"] }],
+    });
+  });
+
+  it("always draws one that must be, in the place of another", () => {
+    const { drawn, more } = fold(at(8, "10:00", "12:00"), 5, ["07", "08"]);
+    expect([...drawn].sort()).toEqual(["01", "02", "07", "08"]);
+    expect(more[0]!.behind).toEqual(["03", "04", "05", "06"]);
+  });
+
+  it("draws every one that must be, though they are more than fit", () => {
+    const six = ["01", "02", "03", "04", "05", "06"];
+    expect(fold(at(8, "10:00", "12:00"), 3, six)).toMatchObject({ drawn: six, more: [{ lane: "6/7", behind: ["07", "08"] }] });
+    expect(fold(at(6, "10:00", "12:00"), 3, six)).toMatchObject({ drawn: six, more: [] });
+  });
+
+  it("counts apart what is at two times, and leaves the rest of the day and the other days alone", () => {
+    const joined = [...at(4, "10:00", "12:00"), group("50", "הרצאה", [["sunday", "11:00", "14:00"]]), ...at(4, "12:00", "14:00", 11)];
+    const alone = [...at(1, "16:00", "17:00", 60), group("61", "הרצאה", [["monday", "10:00", "12:00"]])];
+    const { drawn, lanes, more } = fold([...joined, ...alone], 3, ["50"]);
+    expect(more).toEqual([
+      { lane: "2/3", hours: "10:00-12:00", behind: ["02", "03", "04"] },
+      { lane: "2/3", hours: "12:00-14:00", behind: ["12", "13", "14"] },
+    ]);
+    expect(drawn).toEqual(["01", "50", "11", "60", "61"]);
+    expect(lanes.slice(-2)).toEqual(["0/1", "0/1"]);
   });
 });
 

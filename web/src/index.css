@@ -561,6 +561,16 @@
     }
   }
 
+  /* the count of the Groups a day has no room for (#534): as wide as a name of 9 px along it needs, and no wider */
+  .day-column .tile.is-more {
+    border: 1px solid var(--pencil);
+    padding-inline: 0;
+  }
+
+  .day-column .tile.is-more .tile-name {
+    font-size: 0.5625rem;
+  }
+
   /**
    * The open Course's week (#484): the Groups of the others lose their Lesson Type's colour, and
    * nothing else. **Not an opacity**, as for `is-unread` above: their text stays as readable as it was.
@@ -1496,7 +1506,7 @@
       padding-inline: 0;
     }
 
-    .day-column .tile.is-picked[data-crowded] {
+    .day-column .tile.is-picked[data-crowded="true"] {
       border-inline-start-width: 2px;
     }
 
@@ -1507,9 +1517,17 @@
       }
     }
 
-    @container (max-width: 0.6875rem) {
+    @container (max-width: 0.75rem) {
       .day-column .tile[data-crowded] .tile-name {
         font-size: 0.5625rem;
+        padding-block: 0;
+      }
+    }
+
+    /* Picks alone can be more than there is room for (#534): one too narrow for its name is a block without it */
+    @container (max-width: 0.5625rem) {
+      .day-column .tile[data-crowded] .tile-name {
+        clip-path: inset(50%);
       }
     }
 

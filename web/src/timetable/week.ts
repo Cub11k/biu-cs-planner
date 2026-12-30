@@ -324,6 +324,9 @@ export function tilesFor(groups: readonly WeekGroup[], semester: Semester): Tile
   const placed: Tile[] = [];
 
   groups.forEach((group, groupIndex) => {
+    // by the Group and not by its place, which picking changes: a tile keeps its element, and the focus
+    // on it. Counted among its likes, as in the strip: two Offerings may number a Group alike (#459)
+    const like = groups.slice(0, groupIndex).filter((other) => groupKey(other) === groupKey(group)).length;
     meetingsInSemester(group, semester).forEach((meeting, meetingIndex) => {
       // Each end read in its own position, unconditionally, so that `core` and this agree on
       // every range: "22:00 - 00:00" is a Meeting that runs to midnight, "00:00 - 08:00" one
@@ -341,7 +344,7 @@ export function tilesFor(groups: readonly WeekGroup[], semester: Semester): Tile
       if (endMinutes <= startMinutes) return;
 
       placed.push({
-        key: `${groupIndex}:${meetingIndex}`,
+        key: `${groupKey(group)}|${like}:${meetingIndex}`,
         groupKey: groupKey(group),
         day: meeting.day,
         group,
@@ -358,38 +361,84 @@ export function tilesFor(groups: readonly WeekGroup[], semester: Semester): Tile
   );
 }
 
-/**
- * Overlapping tiles share the width of their day. A run of tiles that overlap — directly
- * or through a neighbour — is one cluster, and every tile in it is given the same number
- * of lanes so their edges line up.
- */
-function intoLanes(tiles: Tile[]): Tile[] {
-  const sorted = [...tiles].sort(
-    (a, b) => a.startMinutes - b.startMinutes || a.endMinutes - b.endMinutes,
-  );
+const inOrder = (tiles: readonly Tile[]): Tile[] =>
+  [...tiles].sort((a, b) => a.startMinutes - b.startMinutes || a.endMinutes - b.endMinutes);
 
-  const done: Tile[] = [];
-  let cluster: Tile[] = [];
-  let laneEnds: number[] = [];
+/** Runs of one Day's tiles, `inOrder`, that overlap directly or through a neighbour. */
+function runsOf(tiles: readonly Tile[]): Tile[][] {
+  const runs: Tile[][] = [];
+  let end = -1;
+  for (const tile of tiles) {
+    // nothing still running reaches this tile, so a new run starts here
+    if (tile.startMinutes >= end) runs.push([]);
+    runs.at(-1)!.push(tile);
+    end = Math.max(end, tile.endMinutes);
+  }
+  return runs;
+}
 
-  const closeCluster = (): void => {
-    for (const tile of cluster) done.push({ ...tile, lanes: laneEnds.length });
-    cluster = [];
-    laneEnds = [];
-  };
-
-  for (const tile of sorted) {
-    // nothing still running reaches this tile, so a new cluster starts here
-    if (laneEnds.length > 0 && laneEnds.every((end) => end <= tile.startMinutes)) closeCluster();
-
+/** One run in as few lanes as it takes. */
+function packed(run: readonly Tile[]): Tile[] {
+  const laneEnds: number[] = [];
+  const placed = run.map((tile) => {
     const free = laneEnds.findIndex((end) => end <= tile.startMinutes);
     const lane = free === -1 ? laneEnds.length : free;
     laneEnds[lane] = tile.endMinutes;
-    cluster.push({ ...tile, lane });
-  }
-  closeCluster();
+    return { ...tile, lane };
+  });
+  return placed.map((tile) => ({ ...tile, lanes: laneEnds.length }));
+}
 
-  return done;
+/**
+ * Overlapping tiles share the width of their day. Every tile of a run is given the same number
+ * of lanes so their edges line up.
+ */
+const intoLanes = (tiles: readonly Tile[]): Tile[] => runsOf(inOrder(tiles)).flatMap(packed);
+
+/** The block that stands for the Groups a run of overlapping tiles has no room for: "+3 more" (#534). */
+export type MoreTile = Pick<Tile, "key" | "day" | "startMinutes" | "endMinutes" | "lane" | "lanes"> & {
+  /** The Groups it stands for. */
+  groups: WeekGroup[];
+};
+
+/**
+ * The tiles a day's column has room for, when `fits` lanes are what it can hold: of a run that takes
+ * more, the first that fit, and in the last lane one block for the rest at each time (#534). A tile
+ * that `mustShow` is drawn whatever room there is.
+ */
+export function foldTiles(
+  tiles: readonly Tile[],
+  fits: number,
+  mustShow: (tile: Tile) => boolean,
+): { drawn: Tile[]; more: MoreTile[] } {
+  const more: MoreTile[] = [];
+  const drawn = ALL_DAYS.flatMap((day) => runsOf(tiles.filter((tile) => tile.day === day))).flatMap((run) => {
+    if (run[0]!.lanes <= fits) return run;
+    let shown = packed(run.filter(mustShow));
+    const room = Math.max(fits - 1, shown[0]?.lanes ?? 0);
+    for (const tile of run) {
+      if (mustShow(tile)) continue;
+      const tried = packed(inOrder([...shown, tile]));
+      if (tried[0]!.lanes <= room) shown = tried;
+    }
+    const keys = new Set(shown.map((tile) => tile.key));
+    const rest = run.filter((tile) => !keys.has(tile.key));
+    if (rest.length === 0) return run;
+    for (const hidden of runsOf(rest)) {
+      const { day, startMinutes } = hidden[0]!;
+      more.push({
+        key: `more:${day}:${startMinutes}`,
+        day,
+        startMinutes,
+        endMinutes: Math.max(...hidden.map((tile) => tile.endMinutes)),
+        lane: room,
+        lanes: room + 1,
+        groups: [...new Set(hidden.map((tile) => tile.group))],
+      });
+    }
+    return shown.map((tile) => ({ ...tile, lanes: room + 1 }));
+  });
+  return { drawn, more };
 }
 
 /**

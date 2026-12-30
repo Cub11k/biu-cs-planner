@@ -1,12 +1,15 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { isUntimedIn, type Semester } from "./catalog.ts";
+import { focusWhenLost } from "./focus.ts";
 import { lessonSlot, lessonTypeName } from "./lessonType.ts";
 import type { BlockedTime } from "./picks.ts";
 import {
   blockedTiles,
   daysShown,
+  foldTiles,
   formatClock,
   groupKey,
   hourLines,
@@ -16,12 +19,19 @@ import {
   tilesFor,
   type BlockedTile,
   type HourRange,
+  type MoreTile,
   type Tile,
   type WeekGroup,
 } from "./week.ts";
 
 /** Tall enough that a two-hour Meeting has room for its name and its times. */
 export const HOUR_PX = 66;
+
+/**
+ * What a block needs for a name of 9 px along it, which is the least a letter is drawn at: the letters
+ * and its edges. `index.css` draws a narrower one with thinner edges, or without its name.
+ */
+export const LEAST_LANE_PX = 12;
 
 export type WeekGridProps = {
   language: Language;
@@ -88,7 +98,40 @@ export function WeekGrid({
       ? { onClick: onPick && (() => onPick(group)), "aria-pressed": group.picked ?? "mixed", "aria-busy": group.picked === undefined }
       : { onClick: onOpen && (() => onOpen(group.courseNumber)) };
 
+  const week = useRef<HTMLDivElement>(null);
+  /** How many blocks side by side a day has room for; all of them until it is measured. */
+  const [fits, setFits] = useState(Infinity);
+  useLayoutEffect(() => {
+    // Sunday's, which every week has; the days are of one width
+    const column = week.current!.querySelector<HTMLElement>(".day-column")!;
+    const measure = (): void => {
+      const room = column.getBoundingClientRect().width - column.clientLeft;
+      setFits(Math.max(2, Math.floor(room / LEAST_LANE_PX)));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, []);
+
   const tiles = tilesFor(groups, semester);
+  // a Pick is never behind the count, so what is there is of the open Course, whichever Courses overlap (#534)
+  const { drawn, more } = foldTiles(
+    tiles,
+    fits,
+    ({ group, groupKey: key }) => group.courseNumber !== open || group.picked === true || (clashing?.has(key) ?? false),
+  );
+
+  /** The tile that has the focus. */
+  const focused = useRef<string>(undefined);
+  // a Pick taken back by its own tile may go behind the count, and its focus with it
+  useLayoutEffect(() => {
+    if (focused.current === undefined || drawn.some((tile) => tile.key === focused.current)) return;
+    focused.current = undefined;
+    onHighlight?.(undefined);
+    focusWhenLost(week.current!.querySelector<HTMLElement>("[data-more-groups]"));
+  });
+
   const blocked = blockedTiles(blockedTimes, semester);
   // a Blocked Time takes room on the week as a Meeting does: its Day is shown, its hours fit
   const days = daysShown([...tiles, ...blocked]);
@@ -103,7 +146,7 @@ export function WeekGrid({
 
   return (
     <>
-      <div className="week" style={grid}>
+      <div ref={week} className="week" style={grid}>
         <div className="week-corner" />
         {days.map((day) => (
           <div key={day} className="week-head">
@@ -132,12 +175,13 @@ export function WeekGrid({
               .map((block) => (
                 <BlockedBlock key={block.key} block={block} range={range} hourPx={hourPx} language={language} />
               ))}
-            {tiles
+            {drawn
               .filter((tile) => tile.day === day)
               .map((tile) => (
                 <GroupTile
                   key={tile.key}
                   tile={tile}
+                  tight={tile.lanes > fits}
                   range={range}
                   hourPx={hourPx}
                   language={language}
@@ -145,8 +189,14 @@ export function WeekGrid({
                   highlighted={tile.groupKey === highlighted}
                   other={open !== undefined && tile.group.courseNumber !== open}
                   onHighlight={onHighlight}
+                  onFocused={(has) => (focused.current = has ? tile.key : undefined)}
                   press={press(tile.group)}
                 />
+              ))}
+            {more
+              .filter((block) => block.day === day)
+              .map((block) => (
+                <MoreBlock key={block.key} block={block} range={range} hourPx={hourPx} language={language} onOpen={onOpen} />
               ))}
           </div>
         ))}
@@ -264,8 +314,39 @@ function BlockedBlock({
   );
 }
 
+/** The Groups there is no room to draw, counted: pressing it goes to their Course's list of Groups (#534). */
+function MoreBlock({
+  block,
+  range,
+  hourPx,
+  language,
+  onOpen,
+}: {
+  block: MoreTile;
+  range: HourRange;
+  hourPx: number;
+  language: Language;
+  onOpen: ((courseNumber: string) => void) | undefined;
+}): React.JSX.Element {
+  const box = tileBox(block, range, hourPx);
+  const { courseNumber, courseName } = block.groups[0]!;
+  const count = block.groups.length;
+  return (
+    <Pressable
+      className="tile is-more"
+      data-more-groups={count}
+      aria-label={t(language, "weekMoreGroupsLabel", { count, course: courseName })}
+      onClick={onOpen && (() => onOpen(courseNumber))}
+      style={{ top: box.topPx, height: box.heightPx, insetInlineStart: `${box.startPercent}%`, width: `${box.widthPercent}%` }}
+    >
+      <span className="tile-name">{t(language, "weekMoreGroups", { count })}</span>
+    </Pressable>
+  );
+}
+
 function GroupTile({
   tile,
+  tight,
   range,
   hourPx,
   language,
@@ -273,9 +354,12 @@ function GroupTile({
   highlighted,
   other,
   onHighlight,
+  onFocused,
   press,
 }: {
   tile: Tile;
+  /** More are side by side than there is room for. */
+  tight: boolean;
   range: HourRange;
   hourPx: number;
   language: Language;
@@ -284,6 +368,7 @@ function GroupTile({
   /** A Course is open, and this is not one of its Groups. */
   other: boolean;
   onHighlight: ((groupKey: string | undefined) => void) | undefined;
+  onFocused: (has: boolean) => void;
   press: Press;
 }): React.JSX.Element {
   const box = tileBox(tile, range, hourPx);
@@ -301,7 +386,7 @@ function GroupTile({
     <Pressable
       className={tileClass(tile.group, clashes, highlighted, other)}
       data-lesson-slot={lessonSlot(tile.group.lessonType)}
-      data-crowded={tile.lanes > 3 || undefined}
+      data-crowded={tight ? "tight" : tile.lanes > 3 || undefined}
       // a toggle on the open Course, because clicking a Group already picked removes that Pick;
       // "pressed" is what a screen reader says instead of the ink a sighted student sees — and `mixed`
       // while the Picks have not been read, which is neither pressed nor not (#111).
@@ -323,8 +408,14 @@ function GroupTile({
       }
       onMouseEnter={() => onHighlight?.(tile.groupKey)}
       onMouseLeave={() => onHighlight?.(undefined)}
-      onFocus={() => onHighlight?.(tile.groupKey)}
-      onBlur={() => onHighlight?.(undefined)}
+      onFocus={() => {
+        onFocused(true);
+        onHighlight?.(tile.groupKey);
+      }}
+      onBlur={() => {
+        onFocused(false);
+        onHighlight?.(undefined);
+      }}
     >
       <span className="tile-name" dir="auto">
         {whole(text.name)}
