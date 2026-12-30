@@ -71,7 +71,7 @@ const count = (): HTMLElement => host!.querySelector<HTMLElement>("[data-courses
 it.each(["en", "he"] as const)("finds a Course by the search and the filters, and clears them, in %s", async (language) => {
   await mount({ language, at: "/courses" });
   await lists("88-101", "89-110", "89-140");
-  expect(count().textContent).toBe(t(language, "coursesCount", { count: 3 }));
+  expect(count().textContent).toBe(t(language, "progressCoursesMany", { count: 3 }));
   expect(count().getAttribute("role")).toBe("status");
   expect(semesterField().value).toBe("2027/fall");
   const row = (course: string): string => host!.querySelector(`a[data-course="${course}"]`)!.textContent!;
@@ -86,7 +86,7 @@ it.each(["en", "he"] as const)("finds a Course by the search and the filters, an
   expect(row("89-110")).toContain(t(language, "coursesGroupsMatching", { count: 1, total: 2 }));
   await userEvent.selectOptions(page.getByRole("combobox", { name: t(language, "coursesLessonType"), exact: true }), t(language, "lessonTirgul"));
   await lists("89-110");
-  expect(count().textContent).toBe(t(language, "coursesCountOne"));
+  expect(count().textContent).toBe(t(language, "progressCoursesOne"));
   await userEvent.selectOptions(page.getByRole("combobox", { name: t(language, "coursesDepartment"), exact: true }), "88");
   await lists();
   expect(count().textContent).toBe(t(language, "catalogEmpty"));

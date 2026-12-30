@@ -5,8 +5,8 @@ import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { onPlainClick } from "../route.ts";
-import { academicYearOf, academicYearSpan, semesterOf } from "../timetable/calendar.ts";
-import { CatalogAccount, type CatalogState } from "../timetable/CatalogPane.tsx";
+import { academicYearOf, semesterOf } from "../timetable/calendar.ts";
+import type { CatalogState } from "../timetable/CatalogPane.tsx";
 import { courseName, type Offering, type Semester } from "../timetable/catalog.ts";
 import { isYearLongCourse, YearLongTag } from "../timetable/CourseList.tsx";
 import { groupCount } from "../timetable/CoursePicker.tsx";
@@ -14,15 +14,16 @@ import { inLessonOrder, lessonTypeName } from "../timetable/lessonType.ts";
 import { fetchOfferings } from "../timetable/offerings.ts";
 import { SEMESTERS, semesterSaid } from "../timetable/SemesterMenu.tsx";
 import { pageUrl, type SemesterInUrl } from "../timetable/variantUrl.ts";
-import { WorkspaceLink } from "../WorkspaceLink.tsx";
 import { fetchCatalogs } from "../workspace/imports.ts";
+import { CatalogUnserved } from "./CatalogUnserved.tsx";
+import { CoursePage } from "./CoursePage.tsx";
 import { asksOfGroups, departmentOf, findCourses, knownFilters, NO_FILTERS, type Filters, type FoundCourse } from "./search.ts";
 import { COURSES_PATH, coursesUrl, DAYS, goTo, leaveListAt, listLeft, placeInUrl, type CoursesPlace } from "./url.ts";
 
 /**
  * The Courses screen (`docs/design.md`, "Screens"): the Courses of one Semester of an Academic Year there
  * is a Catalog for, found by a search and by filters about their Groups (#564). It is to look at, and
- * saves nothing. What is shown is in the URL (`./url.ts`), and which Courses match is `./search.ts`'s.
+ * saves nothing. A Course found opens its page in the same screen (`./CoursePage.tsx`, #565). What is shown is in the URL (`./url.ts`), and which Courses match is `./search.ts`'s.
  */
 export function CoursesScreen(props: ScreenProps): React.JSX.Element {
   const { language, tokenHeld, today, workspaceChanges, stepRereads, notices } = props;
@@ -70,15 +71,28 @@ export function CoursesScreen(props: ScreenProps): React.JSX.Element {
         <p role="status" className="note mb-4 empty:hidden">
           {notices}
         </p>
-        <CoursesList
-          language={language}
-          tokenHeld={tokenHeld}
-          years={years ?? []}
-          at={at}
-          filters={place.filters}
-          catalog={catalog}
-          onShow={show}
-        />
+        {place.course === undefined ? (
+          <CoursesList
+            language={language}
+            tokenHeld={tokenHeld}
+            years={years ?? []}
+            at={at}
+            filters={place.filters}
+            catalog={catalog}
+            onShow={show}
+          />
+        ) : (
+          <CoursePage
+            key={place.course}
+            language={language}
+            tokenHeld={tokenHeld}
+            changes={changes}
+            courseNumber={place.course}
+            at={at}
+            place={place}
+            catalog={catalog}
+          />
+        )}
       </div>
     </main>
   );
@@ -223,8 +237,8 @@ function CoursesList({
               : found.length === 0
                 ? t(language, "catalogEmpty")
                 : found.length === 1
-                  ? t(language, "coursesCountOne")
-                  : t(language, "coursesCount", { count: found.length })}
+                  ? t(language, "progressCoursesOne")
+                  : t(language, "progressCoursesMany", { count: found.length })}
         </p>
         {Object.values(filters).some((value) => value !== "") && (
           <button
@@ -243,36 +257,6 @@ function CoursesList({
       </div>
       <CatalogUnserved language={language} tokenHeld={tokenHeld} catalog={catalog} academicYear={academicYear} />
       {found.length > 0 && <FoundCourses language={language} at={at} filters={drawn} groupsAsked={asksOfGroups(known)} found={found} />}
-    </>
-  );
-}
-
-/** Why there is no Catalog, as the Timetable says it, and the way to the screen where that is put right. */
-export function CatalogUnserved({
-  language,
-  tokenHeld,
-  catalog,
-  academicYear,
-}: {
-  language: Language;
-  tokenHeld: boolean;
-  catalog: CatalogState;
-  academicYear: number;
-}): React.JSX.Element {
-  return (
-    <>
-      <CatalogAccount
-        language={language}
-        tokenHeld={tokenHeld}
-        catalog={catalog}
-        academicYear={t(language, "academicYear", academicYearSpan(academicYear))}
-        link={false}
-      />
-      {(catalog.kind === "not-served" || catalog.kind === "refused") && (
-        <p className="mt-2.5">
-          <WorkspaceLink language={language} />
-        </p>
-      )}
     </>
   );
 }
@@ -304,7 +288,7 @@ const FoundCourses = memo(function FoundCourses({
       {found.map(({ courseNumber, offerings, groups, matching }) => {
         const url = coursesUrl({ at, filters, course: courseNumber });
         return (
-          <li key={courseNumber} className="found-course">
+          <li key={courseNumber}>
             <a
               href={url}
               data-course={courseNumber}

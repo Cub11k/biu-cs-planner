@@ -176,13 +176,13 @@ const busySaid = (language: Language, busy: BusyWith): string =>
     : t(language, "groupClashesWith", { course: busy.courseName, lessonType: lessonTypeName(busy.lessonType, language) });
 
 /** "Monday 16:00–19:00", every Meeting it has in this Semester. */
-function Times({
+export function Times({
   language,
   group,
   semester,
 }: {
   language: Language;
-  group: WeekGroup;
+  group: Pick<WeekGroup, "meetings">;
   semester: Semester;
 }): React.JSX.Element {
   if (isUntimedIn(group, semester)) return <>{t(language, "noFixedTime")}</>;

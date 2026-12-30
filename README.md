@@ -25,6 +25,9 @@ Semesters, and build the weekly Timetable for an Academic Year.
   Variant and the Plan disagree.
 - **The Overview** shows a Semester's week and Exam Timeline, the Plan and Progress on one
   screen, to look at and not to edit.
+- **Courses** searches a Semester of a Catalog by name, number, department, Lesson Type, day and
+  time. A Course's page has its Groups and Exams, and what your Programs' Requirements Files say
+  of it: its Prerequisites and the Requirements it can count toward.
 - **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham,
   a finished Catalog or a Requirements File, and lists backups to restore from. "Check for data updates" gets new
   ones from a data source, if you start the app with one. Edits can be undone and redone.
