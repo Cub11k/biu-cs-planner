@@ -24,12 +24,12 @@ export type WeekLineProps = {
   nameOf: (courseNumber: string) => string;
   /** Without it, and `onExams`, the entries are said and open nothing. */
   onOpen?: (courseNumber: string) => void;
-  /** Goes to the Exam Timeline. */
+  /** Goes to the Exam Timeline or the Exam Calendar, whichever was shown last. */
   onExams?: () => void;
 };
 
 /**
- * The line under the week (#484): its Warnings, each opening the Course or the Exam Timeline it is
+ * The line under the week (#484): its Warnings, each opening the Course or the Exams it is
  * about (#485), and that the Exams could not be read. An edit's refusal is never here. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  *

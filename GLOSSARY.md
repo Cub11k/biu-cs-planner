@@ -63,8 +63,13 @@ _Avoid_: test, final
 
 **Exam Timeline**:
 The exam period of the Variant shown, drawn in the place of the week: one axis to scale, a line per Course and a card per Exam, the first Moed filled and a later one outlined, the days between Exams along the top. A gap the spacing Warning names is red through every line, and so is a day with an Exam Clash, which the line under the week says in words. Where there is no room for the axis, as on a phone, it is a list of the same cards by Course, and a card in an Exam Clash names the other Course. Year-long sittings are listed under it, and so are the picked Courses with no published Exams, by name. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#485, #184).
-_Avoid_: exam rail, exam list, exam calendar
-_On screen_: the button beside "Week" says "Exams".
+_Avoid_: exam rail, exam list
+_On screen_: the button beside "Week" says "Exams", and the one over them "Timeline".
+
+**Exam Calendar**:
+The same exam period by date, chosen in place of the Exam Timeline: a month under a month, each a grid of weeks from Sunday to Saturday, with a card per Exam on its day. Where there is no room for the grid it is a list of the same days that have an Exam, with how many days are between them. It has the Exam Timeline's cards, Warnings and sentences, and the same is listed under it (#573).
+_Avoid_: calendar (on its own), exam list, month view
+_On screen_: "Calendar", beside "Timeline".
 
 **Moed**:
 One of an Offering's Exam sittings: מועד א, ב, sometimes ג.

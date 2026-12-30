@@ -2,7 +2,7 @@
  * Asking the API for one Variant's exam period (#419): the sittings in date order, the Exam Clashes
  * and spacing Warnings among them, and which picked Courses have no published Exams. The check
  * is `core`'s (`checkExams`, through `readExams` in `app`); this only reads its answer, and works out
- * where the Exam Timeline puts it.
+ * where the Exam Timeline and the Exam Calendar put it.
  */
 import type { InferResponseType } from "hono/client";
 import { askFor } from "../body.ts";
@@ -113,7 +113,7 @@ export function clashDays(period: ExamPeriod): Array<{ date: string; sittings: E
 /** The days between one Exam and the next of the Semester's, and whether the spacing Warning names them. */
 export type ExamGap = { from: string; to: string; days: number; tight: boolean };
 
-/** The Semester's own sittings. A Year-long Course's record no Semester, and are on no axis (#214). */
+/** The Semester's own sittings. A Year-long Course's record no Semester, and are on no axis and in no month (#214). */
 const onAxis = (period: ExamPeriod): TimelineSitting[] => period.sittings.filter((sitting) => !sitting.yearLong);
 
 export function examGaps(period: ExamPeriod): ExamGap[] {
@@ -129,6 +129,13 @@ export function examGaps(period: ExamPeriod): ExamGap[] {
     return [{ from: before.date, to: sitting.date, days, tight: near.get(sittingKey(sitting))?.has(sittingKey(before)) === true }];
   });
 }
+
+/**
+ * Whether it is a later Moed of its Course: by the Moed it names and not by its date, since two Offerings
+ * of one Course can sit their Moed A on different days (#428). מועד א sorts before ב and ג.
+ */
+const isLater = (sitting: TimelineSitting, sittings: readonly TimelineSitting[]): boolean =>
+  sittings.some((other) => other.courseNumber === sitting.courseNumber && other.moed < sitting.moed);
 
 /** One Exam on its Course's line: where along the axis, in percent, and in which row when two are too close for one. */
 export type ExamCard = { sitting: TimelineSitting; later: boolean; at: number; row: number };
@@ -163,9 +170,7 @@ export function examTimeline(period: ExamPeriod): {
       const open = free.findIndex((end) => start >= end);
       const row = open === -1 ? free.length : open;
       free[row] = start + CARD_SPAN;
-      // by the Moed it names and not by its date: two Offerings of one Course can sit their Moed A on
-      // different days (#428), and מועד א sorts before ב and ג
-      return { sitting, later: own.some((other) => other.moed < sitting.moed), at: start, row };
+      return { sitting, later: isLater(sitting, own), at: start, row };
     });
     return { courseNumber, cards, rows: free.length };
   });
@@ -187,4 +192,34 @@ export function examTimeline(period: ExamPeriod): {
     clashes: clashDays(period).flatMap(({ date }) => (days.has(date) ? [{ date, at: at(date) }] : [])),
     months,
   };
+}
+
+/** A day of the Exam Calendar, its Exams in the order of time, and the days since the last one before it that has any. */
+export type CalendarDay = { date: string; exams: Array<{ sitting: TimelineSitting; later: boolean }>; gap: ExamGap | undefined };
+
+/** A month of it: how many days of its first week, from Sunday, are the month before's. */
+export type CalendarMonth = { start: string; lead: number; days: CalendarDay[] };
+
+/** The Exam Calendar laid out (#573): every day of each month from the first Exam's to the last's, counted in UTC. */
+export function examCalendar(period: ExamPeriod): CalendarMonth[] {
+  const sittings = onAxis(period);
+  const gaps = new Map(examGaps(period).map((gap) => [gap.to, gap]));
+  const last = Date.parse(sittings.at(-1)?.date ?? "");
+  const months: CalendarMonth[] = [];
+  let start = new Date(`${sittings[0]?.date.slice(0, 7)}-01`);
+  while (start.getTime() <= last) {
+    const [year, month] = [start.getUTCFullYear(), start.getUTCMonth()];
+    const next = new Date(Date.UTC(year, month + 1, 1));
+    const days = Array.from({ length: (next.getTime() - start.getTime()) / 86_400_000 }, (_, index) => {
+      const day = Date.UTC(year, month, index + 1);
+      const date = new Date(day).toISOString().slice(0, 10);
+      const exams = sittings
+        .filter((sitting) => Date.parse(sitting.date) === day)
+        .map((sitting) => ({ sitting, later: isLater(sitting, sittings) }));
+      return { date, exams, gap: gaps.get(date) };
+    });
+    months.push({ start: days[0]!.date, lead: start.getUTCDay(), days });
+    start = next;
+  }
+  return months;
 }

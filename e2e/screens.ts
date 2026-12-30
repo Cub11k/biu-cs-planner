@@ -54,7 +54,7 @@ export const timetable = (page: Page, language: Language = "en") => {
     /** A Group on the week: `89-110 · Lecture · 01`. Not looked for in `week`, which is one only once there is a Variant. */
     group: (said: string) => page.getByRole("button", { name: said }),
     week,
-    /** The Exam Timeline, in the place of the week. */
+    /** The Exams, in the place of the week. */
     exams: page.getByRole("region", { name: say("Exam period") }),
     show: (view: "Week" | "Exams") => page.getByRole("button", { name: say(view), exact: true }).click(),
     variants: page.getByRole("tablist", { name: say("Variants") }).getByRole("tab"),

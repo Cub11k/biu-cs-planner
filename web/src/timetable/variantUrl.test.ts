@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { dropExamsFromUrl, examsInUrl, keepVariantInUrl, semesterInUrl, timetableUrl, variantInUrl, type VariantUrlBrowser } from "./variantUrl.ts";
+import { calendarInUrl, examsInUrl, keepVariantInUrl, keepViewInUrl, semesterInUrl, timetableUrl, variantInUrl, type VariantUrlBrowser } from "./variantUrl.ts";
 
 /** A browser that is only a URL, written through `replaceState` as the real one is. */
 function browser(search: string): VariantUrlBrowser {
@@ -62,7 +62,20 @@ it("asks for the Exams of a Semester beside its Variant, until they are dropped 
 
   keepVariantInUrl(url, SPRING, { name: "B", position: 1 });
   expect(examsInUrl(url)).toBe(true);
-  dropExamsFromUrl(url);
+  keepViewInUrl(url, "week", false);
   expect(examsInUrl(url)).toBe(false);
   expect(variantInUrl(url, SPRING, FALL)).toEqual({ name: "B", position: 1 });
+});
+
+it("keeps the Exam Calendar beside the Exams, and while the week is shown (#573)", () => {
+  const url = browser(new URL(timetableUrl(SPRING, "exams"), "http://localhost").search);
+  expect(calendarInUrl(url)).toBe(false);
+
+  keepViewInUrl(url, "exams", true);
+  expect([examsInUrl(url), calendarInUrl(url)]).toEqual([true, true]);
+  keepViewInUrl(url, "week", true);
+  expect([examsInUrl(url), calendarInUrl(url)]).toEqual([false, true]);
+  keepViewInUrl(url, "exams", false);
+  expect([examsInUrl(url), calendarInUrl(url)]).toEqual([true, false]);
+  expect(semesterInUrl(url)).toEqual(SPRING);
 });
