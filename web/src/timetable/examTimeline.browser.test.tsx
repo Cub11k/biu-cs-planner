@@ -5,7 +5,7 @@
  * says to a screen reader, the entries of the line under the week that lead here, unpublished Exams
  * named, a Year-long Course's sittings listed apart (#214), and an answer that carries no exam period
  * never drawn as an empty one (#184's ruling). And the Exam Calendar in its place (#573), with the same
- * period, cards and sentences.
+ * period, cards and sentences, which is a list by date on a phone (#574).
  *
  * The exam period is served by the fake as a test sets it: the check is `core`'s and tested there,
  * and this is what the screen does with its answer. Fixture data is invented (ADR-0006).
@@ -724,4 +724,100 @@ it.each(
   await until(() => expect(timeline(mounted)?.textContent).toContain(t(language, sentence)));
   expect(chooses(mounted, "calendar")).toBeNull();
   expect(mounted.querySelector("[data-exam-calendar]")).toBeNull();
+});
+
+/** Intro and Logic on one day, Logic two days later, and Intro in the month after. */
+const BOTH: Exclude<FakeExams, "unreadable"> = {
+  sittings: [
+    ...CLASH.sittings.slice(0, 2),
+    sitting("89-112", "מועד ב'", "2027-01-23", 2),
+    sitting("89-110", "מועד ב'", "2027-02-20", 28),
+  ],
+  warnings: [
+    ...CLASH.warnings,
+    {
+      kind: "exam-spacing",
+      sitting: { courseNumber: "89-112", moed: "מועד ב'", date: "2027-01-23", time: "09:00" },
+      nearbyCount: 2,
+      nearby: ["89-110", "89-112"].map((courseNumber) => ({ courseNumber, moed: "מועד א'", date: "2027-01-21", time: "09:00" })),
+    },
+  ],
+  coursesWithoutExams: [],
+};
+
+/** What a screen reader is given of the calendar, in order: what is in view and not hidden from it. */
+const heard = (mounted: HTMLElement): string[] =>
+  [...mounted.querySelectorAll<HTMLElement>("[data-exam-calendar] :is(h2, li, p, span, button)")]
+    .filter((each) => inView(each) && each.closest('[aria-hidden="true"]') === null && each.parentElement!.closest("button") === null)
+    .map((each) => `${each.localName} ${each.ariaLabel ?? (each.localName === "li" ? (each.ariaCurrent ?? "") : each.textContent)}`);
+
+it.each(["en", "he"] as const)("is a list by date on a phone, with the days between, and says what the grid says (%s, #574)", async (language) => {
+  install(BOTH);
+  const mounted = await mountCalendar(4, language);
+  const inTheGrid = heard(mounted);
+  expect(inView(dayOf(mounted, "2027-01-22"))).toBe(true);
+
+  await page.viewport(...PHONE);
+  await until(() => expect(inView(dayOf(mounted, "2027-01-22"))).toBe(false));
+  expect(heard(mounted)).toEqual(inTheGrid);
+  expect(inTheGrid).toHaveLength(2 + 3 + 4);
+
+  // from the top: a month, its days, and what is between them
+  const redPen = resolved(mounted, "--red-pen");
+  const rows = [...mounted.querySelectorAll<HTMLElement>("[data-exam-calendar] :is(h2, .exam-since, .exam-day-date, button)")].filter(inView);
+  // a day's date is beside its first card, and everything else is under what comes before it
+  const under = rows.filter((row) => !row.matches(".exam-day-date")).map((row) => row.getBoundingClientRect().top);
+  expect(under).toEqual(under.toSorted((a, b) => a - b));
+  const names = language === "he" ? ["קורס 89-110", "קורס 89-112"] : ["Intro", "Logic"];
+  const month = (date: string): string => dateSaid(language, date, { month: "long", year: "numeric" });
+  expect(rows.map((row) => row.querySelector(".exam-date")?.textContent ?? row.textContent)).toEqual([
+    month("2027-01-21"),
+    dateSaid(language, "2027-01-21"),
+    names[0],
+    names[1],
+    t(language, "examGap", { days: 2 }),
+    dateSaid(language, "2027-01-23"),
+    names[1],
+    month("2027-02-20"),
+    t(language, "examGap", { days: 28 }),
+    dateSaid(language, "2027-02-20"),
+    names[0],
+  ]);
+  expect([...mounted.querySelectorAll(".exam-since")].map((since) => getComputedStyle(since).color === redPen)).toEqual([true, false]);
+
+  // both cards of the one day are in its one entry, in red pen, and say in words why
+  const both = [...dayOf(mounted, "2027-01-21").querySelectorAll("button")];
+  expect(both.map((each) => getComputedStyle(each).borderTopColor)).toEqual([redPen, redPen]);
+  expect(both.map((each) => inView(each.querySelector(".exam-words")!))).toEqual([true, true]);
+});
+
+it.each([
+  ["en", 390, 844],
+  ["he", 390, 844],
+  // the narrowest panel with the grid, and the widest without one
+  ["en", 1212, 900],
+  ["he", 1212, 900],
+  ["en", 1190, 900],
+] as const)("cuts no name in the calendar and runs over no side with seven Courses (%s, %i by %i)", async (language, width, height) => {
+  await page.viewport(width, height);
+  fake = installFakeApi({
+    offerings: SEVEN.map((course) => ({ ...course, nameEnglish: `${course.nameEnglish} Introductory-Electroencephalography`, nameHebrew: `${course.nameHebrew} מבוא לאלקטרואנצפלוגרפיה חישובית` })),
+    variants: [{ name: "A", primary: true, picks: SEVEN.map(pickOf), tray: [] }],
+    exams: crowdedPeriod(),
+  });
+  const mounted = await mountCalendar(14, language);
+  expect(inView(mounted.querySelector(".exam-weekdays")!)).toBe(width === 1212);
+
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  const panel = mounted.querySelector(".week-panel")!.getBoundingClientRect();
+  for (const each of inCalendar(mounted)) {
+    const box = each.getBoundingClientRect();
+    expect(box.left, named(each)).toBeGreaterThanOrEqual(panel.left);
+    expect(box.right, named(each)).toBeLessThanOrEqual(panel.right);
+    expect(each.scrollWidth, named(each)).toBeLessThanOrEqual(each.clientWidth);
+    expect(each.scrollHeight, named(each)).toBeLessThanOrEqual(each.clientHeight);
+  }
+  // nor is a card over the next one of its day
+  const [first, second] = [...dayOf(mounted, "2027-01-21").querySelectorAll("button")].map((each) => each.getBoundingClientRect());
+  expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
 });
