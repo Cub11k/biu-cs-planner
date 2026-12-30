@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "hono": "^4",
+    "hono": "^4.13.28",
     "react": "^19",
     "react-dom": "^19"
   },

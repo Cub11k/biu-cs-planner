@@ -201,6 +201,9 @@ const long = (index: number, start: string, end: string): Offering => {
   return { ...offering, groups: [{ ...lecture!, meetings: [{ semester: "fall", day: "sunday", start, end }] }] };
 };
 
+/** The same with no English name, which an answer leaves out rather than sends empty. */
+const hebrewOnly = ({ nameEnglish: _, ...offering }: Offering, nameHebrew: string): Offering => ({ ...offering, nameHebrew });
+
 it.each(
   (["en", "he"] as const).flatMap((language) => ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height }))),
 )("never breaks a time range, nor cuts one short, in a tile in $language at $width", async ({ language, width, height }) => {
@@ -600,7 +603,7 @@ it.each(
 it("cuts a name in the other language at its end and not at its beginning (#521)", async () => {
   await page.viewport(390, 844);
   const nameHebrew = "אלגוריתמים ומבני נתונים למתקדמים ולמתחילים גם יחד בסמסטר הזה";
-  const offerings = [1, 2].map((index) => ({ ...long(index, "12:00", "15:00"), nameHebrew, nameEnglish: undefined }));
+  const offerings = [1, 2].map((index) => hebrewOnly(long(index, "12:00", "15:00"), nameHebrew));
   const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
   await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
 
@@ -610,7 +613,7 @@ it("cuts a name in the other language at its end and not at its beginning (#521)
 
   // and on a wide screen it stands where the line under it does
   await page.viewport(1440, 900);
-  const alone = { ...long(3, "12:00", "15:00"), nameHebrew: "אלגברה", nameEnglish: undefined };
+  const alone = hebrewOnly(long(3, "12:00", "15:00"), "אלגברה");
   root!.unmount();
   host!.remove();
   fake.restore();
