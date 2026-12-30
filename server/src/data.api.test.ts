@@ -260,6 +260,14 @@ it.each([
   expect(await reasonOf(await request("/api/data/file", RULES_ENTRY))).toBe("content-mismatch");
 });
 
+it("refuses a file shorter than the index gives, though its SHA-256 is the one given", async () => {
+  await publish({ "requirements/invented.json": RULES });
+  const index = JSON.parse(await (await answers.get(ADDRESS)!({})).text());
+  index.files[0].bytes += 1;
+  serve("index.json", JSON.stringify(index));
+  expect(await reasonOf(await request("/api/data/file", RULES_ENTRY))).toBe("content-mismatch");
+});
+
 it.each([
   ["that is not JSON", "<html>", "index-unreadable"],
   ["of another kind", JSON.stringify(RULES), "index-unreadable"],
