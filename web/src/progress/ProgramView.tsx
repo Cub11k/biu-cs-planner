@@ -43,7 +43,7 @@ const STATUS_STRING = {
 
 /** The bar's two colours: what is done, and what the Plan would add. */
 const DONE = "bg-status-passed";
-const PLANNED = "bg-[color-mix(in_srgb,var(--status-registered)_55%,var(--paper))]";
+const PLANNED = "bg-[color-mix(in_srgb,var(--status-registered)_75%,var(--paper))]";
 const MARK = {
   missing: "border-ink-soft",
   planned: "border-status-registered bg-status-registered",
@@ -56,7 +56,7 @@ const Mark = ({ standing }: { standing: Standing }): React.JSX.Element => (
 );
 
 /** Done, then planned, out of what is needed; the words beside it say the same. */
-function Meter({ done, planned, needed, thin = false }: { done: number; planned: number; needed: number; thin?: boolean }) {
+export function Meter({ done, planned, needed, thin = false }: { done: number; planned: number; needed: number; thin?: boolean }) {
   const share = (amount: number): number => (needed <= 0 ? 100 : Math.min(100, (amount / needed) * 100));
   return (
     <span

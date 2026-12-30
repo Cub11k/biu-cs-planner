@@ -342,7 +342,7 @@
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    border: 2px dashed color-mix(in srgb, var(--lesson) 55%, var(--paper));
+    border: 2px dashed color-mix(in srgb, var(--lesson) 68%, var(--paper));
     border-radius: 4px;
     background: var(--paper);
     color: var(--ink-soft);
@@ -404,6 +404,11 @@
       color-mix(in srgb, var(--red-pen) 22%, transparent) 0 5px,
       transparent 5px 11px
     );
+  }
+
+  /* the soft ink is under 4.5:1 where a stripe runs behind it (#572) */
+  .tile.is-clashing .tile-detail {
+    color: var(--ink);
   }
 
   /**
