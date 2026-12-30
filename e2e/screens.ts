@@ -174,7 +174,7 @@ export const workspace = (page: Page, language: Language = "en") => {
     /** Found in English only. */
     restores: page.getByRole("button", { name: "Restore the backup from" }),
     chooseCrawls: (crawls: Record<string, unknown>) =>
-      page.getByLabel(say("Choose crawl files…")).setInputFiles(
+      page.getByLabel(say("Choose crawl files or a catalog…")).setInputFiles(
         Object.entries(crawls).map(([name, crawl]) => jsonFile(name, crawl)),
       ),
     importCatalog: page.getByRole("button", { name: say("Import the catalog") }),
