@@ -71,6 +71,11 @@ export const workspaceEnglish = {
   /** The accessible name of an entry's button: what it does, and `{entry}`, which is the entry as listed. */
   dataPreviewLabel: "Preview: {entry}",
   dataImportLabel: "Import: {entry}",
+  /** Of an entry the Workspace has (#555). */
+  dataPreviewAgain: "Preview again",
+  dataImportAgain: "Import again",
+  dataPreviewAgainLabel: "Preview again: {entry}",
+  dataImportAgainLabel: "Import again: {entry}",
   /** Each reason the server gives. Nothing was written when any is said, and none speaks of the student's files. */
   dataUnreachable: "The data source could not be reached. Check your internet connection and try again.",
   dataTimedOut: "The data source took too long to answer.",
@@ -323,6 +328,10 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   dataImport: "ייבוא",
   dataPreviewLabel: "תצוגה מקדימה: {entry}",
   dataImportLabel: "ייבוא: {entry}",
+  dataPreviewAgain: "תצוגה מקדימה שוב",
+  dataImportAgain: "ייבוא שוב",
+  dataPreviewAgainLabel: "תצוגה מקדימה שוב: {entry}",
+  dataImportAgainLabel: "ייבוא שוב: {entry}",
   dataUnreachable: "לא ניתן היה להגיע למקור הנתונים. בדקו את החיבור לאינטרנט ונסו שוב.",
   dataTimedOut: "מקור הנתונים לא ענה בזמן.",
   dataAnsweredError: "מקור הנתונים ענה בשגיאה.",
