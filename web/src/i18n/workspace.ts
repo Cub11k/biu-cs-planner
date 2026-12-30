@@ -108,7 +108,7 @@ export const workspaceEnglish = {
   workspaceCatalogPreviewWarnings: "Noticed in what you chose ({count})",
   workspaceCatalogDecline: "Don't import",
   workspacePreviewAnswerUnreadable: "The answer about what you chose could not be read. Nothing was imported.",
-  workspaceCatalogNotACrawl: "That file is not a crawl of Shoham, so nothing was imported.",
+  workspaceCatalogNotACrawl: "That file is neither a crawl of Shoham nor a catalog, so nothing was imported.",
   /** A finished Catalog, fetched (#539) or chosen by hand (#550), refused by its import. */
   workspaceCatalogNotOne: "That file is not a catalog this version can read, so nothing was imported.",
   workspaceCatalogOtherYear: "The source lists that catalog under {year}, but it is for another year, so nothing was imported.",
@@ -354,7 +354,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogPreviewWarnings: "מה עלה במה שבחרתם ({count})",
   workspaceCatalogDecline: "לא לייבא",
   workspacePreviewAnswerUnreadable: "לא ניתן היה לקרוא את התשובה לגבי מה שבחרתם. דבר לא יובא.",
-  workspaceCatalogNotACrawl: "הקובץ הזה אינו זחילה משוהם, ולכן דבר לא יובא.",
+  workspaceCatalogNotACrawl: "הקובץ הזה אינו זחילה משוהם ואינו קטלוג, ולכן דבר לא יובא.",
   workspaceCatalogNotOne: "הקובץ הזה אינו קטלוג שגרסה זו יודעת לקרוא, ולכן דבר לא יובא.",
   workspaceCatalogOtherYear: "המקור רשם את הקטלוג הזה תחת {year}, אבל הוא של שנה אחרת, ולכן דבר לא יובא.",
   workspaceCatalogBadYear: "זו אינה שנה אקדמית שהאפליקציה יכולה להשתמש בה, ולכן דבר לא יובא.",

@@ -6,7 +6,8 @@ export type OlderSource = { kind: "source-older"; query: string; crawledAt: stri
 /**
  * One Warning per query that `sources` has older than the stored Catalog does (#544, #551). The newest crawl
  * of a query counts on both sides: a Catalog names every crawl it was merged from, so one that was brought up
- * to date names an old one too, and Raw Crawls chosen together are merged newest last.
+ * to date names an old one too, and of Raw Crawls chosen together the newer is merged over the older. Not so where
+ * the newer has no rows (`inMergeOrder`): the rows of the older one count then, and are not warned of.
  */
 export function olderSources(sources: readonly Provenance[], stored: readonly Provenance[]): OlderSource[] {
   const held = newestCrawls(stored);
