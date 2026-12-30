@@ -303,8 +303,8 @@ describe("renderGraphs", () => {
         "none of the others, `app` imports `core`, `server` imports `core` and `app`, " +
         "`web` imports `server` for types only, written `import type`. Outside the four, " +
         "`tools/` reads the four workspaces as data and drives `web`'s build toolchain, so it " +
-        "may import its own modules and third-party packages but nothing from `core`, `app`, " +
-        "`server` or `web`. This comment judges that only for the relative imports of `tools/`'s " +
+        "may import its own modules, third-party packages and `core`, whose readers " +
+        "`tools/data-index` judges files with, but nothing from `app`, `server` or `web`. This comment judges that only for the relative imports of `tools/`'s " +
         "test files: every " +
         "other `tools/` module is judged by `npm test`, through the whole-tree assertion in " +
         "`tools/pr-review/layering.test.ts`, and not by this comment.",

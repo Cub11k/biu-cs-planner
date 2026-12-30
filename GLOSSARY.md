@@ -17,6 +17,10 @@ _Avoid_: scrape, export
 All Offerings of one Academic Year, merged from one or more Raw Crawls.
 _Avoid_: course list, schedule data
 
+**Data Index**:
+The list of the Catalogs and Requirements Files a data source publishes, which "check for data updates" reads.
+_Avoid_: manifest, feed
+
 **Academic Year**:
 A BIU year of Fall, Spring and Summer Semesters, identified by the Gregorian year it ends in (2027 = תשפ"ז).
 _Avoid_: school year

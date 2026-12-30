@@ -53,6 +53,7 @@
     "build:package": "node tools/package/main.ts",
     "coverage": "vitest run --coverage",
     "review": "node tools/pr-review/main.ts",
+    "data-index": "node tools/data-index/main.ts",
     "lanes": "node tools/lanes/main.ts",
     "mutate": "node tools/mutate/main.ts",
     "test:repeat": "node tools/test-repeat/main.ts",
