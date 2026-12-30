@@ -51,8 +51,12 @@ Three kinds of file, each with its own lifecycle, each carrying a `schemaVersion
 ### Data repo
 
 - Published Catalogs and Requirements Files live in a **separate data repo**, not the MIT-licensed code repo.
-- The app has a "check for data updates" button that reads an index file at a configurable URL. It runs only on explicit click, never in the background.
-- The server performs the fetch: HTTPS only, with size and time limits. It shows the source and a summary before anything is written to the Workspace.
+- The app has a "check for data updates" button that reads a Data Index at a configurable URL. It runs only on explicit click, never in the background. The URL is given with `--data-index` and has **no default**: the button is always there, and without a source it says "No source configured".
+- **The Data Index** (#537, `core/src/data-index/`) is an `index.json`: a `schemaVersion` and a list of `files`. An entry has a `kind` (`catalog` or `requirements`), a `name`, a `path` relative to the index, `bytes` and `sha256`; a Catalog's also has its `academicYear` and its `sources` (query and `crawledAt`), and a Requirements File's the `jsonSha256` of its content, because an import stores the file spelled its own way. `npm run data-index -- <folder>` writes it. An entry that cannot be read is left out with a Warning.
+- **What is new:** a Catalog is had when, for every one of its sources, the year's stored Catalog names the same query crawled then or later. A Requirements File is had when the stored one of its name holds the same JSON.
+- **The server performs the fetch** (`server/src/data.api.ts`, #538): HTTPS only and from the index's own origin only, after every redirect too; within a time limit; stopped at a size limit while reading, whatever `Content-Length` says; and a file is used only when its length and SHA-256 are the index's. No credentials, cookie or launch token is sent. The page names a file by what the index calls it, never by a URL.
+- **A published Catalog is merged into the stored one of its year, never put in its place** (`core/src/catalog/merge.ts`), after a preview like a Raw Crawl's: an Offering it holds replaces the stored one of the same Course and Semesters, every other stays, and unknown Exams do not replace known ones. An Offering that moved to other Semesters ([ADR-0011](adr/0011-a-part-speaks-for-the-offerings-it-carries-rows-for.md)) is taken out only by a Catalog made from one query, since a Catalog does not say which of its sources covered what. For the same reason a Catalog made partly of an older crawl puts that crawl's Offerings over newer stored ones; the preview shows the change, and nothing else says so.
+- The page shows the source and the preview before a Catalog is written, and asks before a Requirements File is replaced.
 - Students can always import files they got elsewhere, or crawl their own.
 
 ## Domain rules
@@ -192,7 +196,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
    - backups and restore
    - settings: language, Exam spacing, credit load limit (#291, default 24)
 
-   **First cut (#238):** whether the folder is a Workspace, with "create the workspace folders" when it is not (`POST /api/workspace`, whose refusal is worded without claiming nothing changed), and backups and restore: the snapshots newest first, grouped by day and named by their time, with a Restore on each (`GET /api/backups`, `POST /api/backups/restore`). A restore is based on the State File revision the listing serves beside the snapshots; it is an ordinary undoable edit, and every refusal it can answer with — `backup-refused` among them — has a sentence about a restore, not one borrowed from another screen — except the two generic save sentences, `workspaceNotReady` and `saveUnconfirmed`, which are true of any save. Over a State File that cannot be read (#412) the listing still serves that file's revision and a restore replaces it, its bytes kept in `.backups/` first; that one restore is not undoable ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)). The State File's own Warnings are one line above the backups (#172). The Catalogs and Requirements Files the Workspace holds are listed, by Academic Year (`GET /api/catalogs`) and by Program name. One or several crawls of one year are imported together, after a preview of what the Catalog would hold and what would change in it (#460, #478); a Requirements File is imported one at a press, and replacing one asks first (#461). The State File picker, "check for data updates" and settings come later.
+   **First cut (#238):** whether the folder is a Workspace, with "create the workspace folders" when it is not (`POST /api/workspace`, whose refusal is worded without claiming nothing changed), and backups and restore: the snapshots newest first, grouped by day and named by their time, with a Restore on each (`GET /api/backups`, `POST /api/backups/restore`). A restore is based on the State File revision the listing serves beside the snapshots; it is an ordinary undoable edit, and every refusal it can answer with — `backup-refused` among them — has a sentence about a restore, not one borrowed from another screen — except the two generic save sentences, `workspaceNotReady` and `saveUnconfirmed`, which are true of any save. Over a State File that cannot be read (#412) the listing still serves that file's revision and a restore replaces it, its bytes kept in `.backups/` first; that one restore is not undoable ([ADR 0013](adr/0013-undo-is-snapshots-not-commands.md)). The State File's own Warnings are one line above the backups (#172). The Catalogs and Requirements Files the Workspace holds are listed, by Academic Year (`GET /api/catalogs`) and by Program name. One or several crawls of one year are imported together, after a preview of what the Catalog would hold and what would change in it (#460, #478); a Requirements File is imported one at a press, and replacing one asks first (#461). "Check for data updates" (#539) lists what the data source has and hands a chosen file to those same imports. The State File picker and settings come later.
 
 ## Architecture
 
@@ -346,6 +350,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 7. Generator
    - Built, its first slice (#442): the search and the ranking in `core`, served at `/api/timetable/:year/:semester/candidates`, and the "Suggest a week" dialog that makes a Variant of a candidate. Tuning the preferences, generating across several Semesters and picking into an existing Variant are not.
 8. Data repo index and "check for data updates"
+   - Built (#540), with no source configured by default.
 9. Hebrew translations
 
 ## Deferred
@@ -358,7 +363,6 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 - Full exam calendar view, beyond the Exam Timeline
 - Refining the dark palette: the current lesson-type hues read as too neon
 - Tuning the Generator's preferences: its ranking order is fixed
-- Data repo index format
 
 ## Open facts
 

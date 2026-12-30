@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
-import { importCrawl, previewCrawl } from "./catalog.ts";
+import type { Catalog } from "@biu-cs-planner/core";
+import { importCatalog, importCrawl, previewCatalog, previewCrawl } from "./catalog.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 const CRAWL = {
@@ -187,4 +188,40 @@ it("writes several crawls once, so a write that is refused leaves none of them",
 
   expect(await importCrawl(workspace, [CRAWL, maths], { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
   expect(workspace.written()).toHaveLength(1);
+});
+
+/** A published Catalog of another department than `CRAWL`'s (#538). */
+const PUBLISHED: Catalog = {
+  schemaVersion: 1,
+  academicYear: 2027,
+  sources: [{ query: "2027-maths", crawledAt: "2027-01-01T00:00:00.000Z" }],
+  offerings: [
+    { courseNumber: "88-100", nameHebrew: "קורס מומצא", credits: { known: false }, semesters: ["fall"], groups: [], exams: { known: false, sittings: [] } },
+  ],
+};
+
+it("merges a published Catalog into the one stored for its year, as its preview said and with nothing written by that", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
+  const before = await workspace.read({ kind: "catalog", academicYear: 2027 });
+
+  const preview = await previewCatalog(workspace, PUBLISHED);
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
+  const result = await importCatalog(workspace, PUBLISHED);
+
+  expect(result).toEqual({ stored: true, ...preview });
+  expect(result).toMatchObject({ summary: { offerings: 2 }, changes: [] });
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toMatchObject({
+    offerings: [{ courseNumber: "89-110" }, { courseNumber: "88-100" }],
+  });
+});
+
+it("refuses a published Catalog, and its preview, where a Raw Crawl would be refused, and writes nothing", async () => {
+  const unreadable = memoryWorkspace({ created: true });
+  unreadable.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });
+  for (const use of [previewCatalog, importCatalog]) {
+    expect(await use(unreadable, PUBLISHED)).toMatchObject({ stored: false, reason: "stored-catalog-unreadable" });
+    expect(await use(memoryWorkspace(), PUBLISHED)).toMatchObject({ stored: false, reason: "workspace-not-ready" });
+  }
+  expect(await unreadable.read({ kind: "catalog", academicYear: 2027 })).toEqual({ hand: "edited badly" });
 });

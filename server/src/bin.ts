@@ -43,7 +43,7 @@ async function main(argv: readonly string[]): Promise<void> {
   await start(invocation);
 }
 
-async function start({ workspace, host, open, debug }: Launch): Promise<void> {
+async function start({ workspace, host, open, debug, dataIndex }: Launch): Promise<void> {
   const token = await launchToken();
   // `--debug` puts every Workspace refusal and failure on stderr, and is off otherwise (#165, #357, ./debug.ts)
   const folder = debug
@@ -53,7 +53,12 @@ async function start({ workspace, host, open, debug }: Launch): Promise<void> {
   // page without a manual reload (docs/design.md, "Storage"). Nothing calls `stop`: Ctrl-C
   // ends the process, and see server/src/serve.ts for why no handler intercepts it.
   const changes = await watchWorkspace(folder);
-  const api = createApi({ workspace: folder, changes, token });
+  const api = createApi({
+    workspace: folder,
+    changes,
+    token,
+    data: dataIndex === undefined ? undefined : { address: dataIndex, fetch },
+  });
 
   // the API first, so a route of its own is never shadowed by a file
   const app = new Hono().route("/", api).get("*", serveBuiltUi(builtUiRoot()));

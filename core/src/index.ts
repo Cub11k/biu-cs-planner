@@ -18,6 +18,10 @@ export type {
   MeetingOverlap,
 } from "./shoham/overlaps.ts";
 export { rawCrawlSchema, rawDetailSchema, rawCrawlRowSchema } from "./shoham/raw-crawl.ts";
+// Merging a published Catalog into the stored one of its year (#538).
+export { isRequirementsFileName, isStateFileName } from "./state/names.ts";
+export { mergeCatalog } from "./catalog/merge.ts";
+export { findUnsafeKey } from "./state/unsafe-keys.ts";
 export { parseCatalogFile, catalogJsonSchema } from "./catalog/file.ts";
 export type { CatalogFileWarning } from "./catalog/file.ts";
 export {
@@ -231,3 +235,14 @@ export type {
   ProgramTarget,
   SemesterTarget,
 } from "./plan/checks.ts";
+// The Data Index "check for data updates" reads, and what in it is new (#537).
+export {
+  CURRENT_DATA_INDEX_SCHEMA_VERSION,
+  dataEntryKey,
+  dataStatus,
+  jsonSha256,
+  MAX_DATA_FILE_BYTES,
+  parseDataIndex,
+  sha256Hex,
+} from "./data-index/data-index.ts";
+export type { DataEntry, DataIndex, DataIndexWarning, DataStatus, HeldData } from "./data-index/data-index.ts";

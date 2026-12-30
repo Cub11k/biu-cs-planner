@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useId, useImperativeHandle, useRef, useState } from "react";
 import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
@@ -7,13 +7,16 @@ import {
   crawlsIn,
   fetchRequirements,
   importCatalog,
+  importPublished,
   importRequirements,
   previewCatalog,
+  previewPublished,
   readJsonFile,
   requirementsName,
   statedYear,
   takenBy,
   type CatalogChanges,
+  type CatalogImport as CatalogAnswer,
   type Held,
   type JsonFile,
   type ListedRequirements,
@@ -38,8 +41,19 @@ type ImportProps = {
   imported: Imported | undefined;
 };
 
-/** The files chosen, and what was read of each. */
-type Chosen = { files: File[]; reads: JsonFile[] };
+/** A file of the data source, fetched and not yet imported (#539). */
+export type Fetched = {
+  name: string;
+  content: unknown;
+  /** Told once it is imported. */
+  onImported: () => void;
+};
+
+/** What a kind of import takes from the data source, through the import a chosen file goes through. */
+export type TakesFetched<More = unknown> = { take: (fetched: Fetched & More) => void };
+
+/** The files chosen, and what was read of each; or a published Catalog, which is one file and no Raw Crawl. */
+type Chosen = { files: { name: string }[]; reads: JsonFile[]; fetched?: Fetched };
 
 const crawlFiles = ({ files, reads }: Chosen): CrawlFile[] =>
   files.map(({ name }, at) => {
@@ -51,6 +65,7 @@ const crawlFiles = ({ files, reads }: Chosen): CrawlFile[] =>
 const YEARS_BACK = 5;
 
 export function CatalogImport({
+  ref,
   language,
   notReady,
   disabled,
@@ -60,6 +75,7 @@ export function CatalogImport({
   held,
   today,
 }: ImportProps & {
+  ref?: React.Ref<TakesFetched<{ academicYear: number }>>;
   /** Runs one preview, and says the refusal it answers with, if any. */
   onPreview: ImportProps["onImport"];
   held: Held<number> | undefined;
@@ -78,7 +94,7 @@ export function CatalogImport({
   };
   const [chosen, setChosen] = useState<Chosen>({ files: [], reads: [] });
   /** What the import would leave, with the very content and year a confirmation sends (#478). */
-  const [preview, setPreview] = useState<{ crawls: unknown[]; academicYear: number; said: Imported } | undefined>(undefined);
+  const [preview, setPreview] = useState<{ imports: () => Promise<CatalogAnswer>; academicYear: number; said: Imported } | undefined>(undefined);
   const [previewing, setPreviewing] = useState(false);
   /** Counts the previews asked for, so the answer to one that was overtaken is dropped. */
   const asked = useRef(0);
@@ -97,18 +113,25 @@ export function CatalogImport({
     setPreview(undefined);
   };
 
-  const look = ({ files, reads }: Chosen, academicYear: number): void => {
+  const look = ({ files, reads, fetched }: Chosen, academicYear: number): void => {
     forget();
     const mine = asked.current;
     setPreviewing(true);
     onPreview(async () => {
-      const found = crawlsIn(reads);
-      const answer = "refused" in found ? found.refused : await previewCatalog(api, academicYear, found.crawls);
+      const found = fetched === undefined ? crawlsIn(reads) : { published: fetched.content };
+      const answer =
+        "refused" in found
+          ? found.refused
+          : "published" in found
+            ? await previewPublished(api, academicYear, found.published)
+            : await previewCatalog(api, academicYear, found.crawls);
       if (asked.current !== mine) return undefined;
       setPreviewing(false);
       const said: Imported = { of: "catalog-preview", academicYear, files: crawlFiles({ files, reads }), answer };
       if ("refused" in found || answer.kind !== "previewed") return said;
-      setPreview({ crawls: found.crawls, academicYear, said });
+      const imports = (): Promise<CatalogAnswer> =>
+        "published" in found ? importPublished(api, academicYear, found.published) : importCatalog(api, academicYear, found.crawls);
+      setPreview({ imports, academicYear, said });
       return undefined;
     });
   };
@@ -120,6 +143,22 @@ export function CatalogImport({
     pick(undefined);
   };
 
+  const take = (choice: Chosen, itsYear: number | undefined): void => {
+    setStated(itsYear);
+    // a file that says its year outranks a year picked before it was chosen
+    if (itsYear !== undefined) pick(undefined);
+    setChosen(choice);
+    if (choice.files.length === 0) forget();
+    else look(choice, itsYear ?? pickedNow.current ?? now);
+  };
+
+  useImperativeHandle(ref, () => ({
+    take: ({ academicYear, ...fetched }) => {
+      heading.current?.focus();
+      take({ files: [{ name: fetched.name }], reads: [], fetched }, academicYear);
+    },
+  }));
+
   const submit = (): void => {
     // the button is about to go off, so the focus goes where the news will be
     heading.current?.focus();
@@ -128,11 +167,14 @@ export function CatalogImport({
       look(chosen, year);
       return;
     }
-    const { crawls, academicYear } = preview;
+    const { imports, academicYear } = preview;
     const files = crawlFiles(chosen);
     onImport(async () => {
-      const answer = await importCatalog(api, academicYear, crawls);
-      if (answer.kind === "imported") clear();
+      const answer = await imports();
+      if (answer.kind === "imported") {
+        chosen.fetched?.onImported();
+        clear();
+      }
       // it may have been written, or the Catalog may not be what was previewed: the next press looks again
       else forget();
       return { of: "catalog", academicYear, files, answer };
@@ -168,13 +210,7 @@ export function CatalogImport({
         multiple
         waiting={previewing}
         onChoose={(files, reads) => {
-          const its = crawlFiles({ files, reads }).find((file) => file.year !== undefined)?.year;
-          setStated(its);
-          // a file that says its year outranks a year picked before it was chosen
-          if (its !== undefined) pick(undefined);
-          setChosen({ files, reads });
-          if (files.length === 0) forget();
-          else look({ files, reads }, its ?? pickedNow.current ?? now);
+          take({ files, reads }, crawlFiles({ files, reads }).find((file) => file.year !== undefined)?.year);
         }}
         onSubmit={submit}
         beside={
@@ -199,7 +235,8 @@ export function CatalogImport({
           id={yearId}
           data-import-year
           value={year}
-          disabled={disabled}
+          // a published Catalog is of the one year it says
+          disabled={disabled || chosen.fetched !== undefined}
           onChange={(event) => {
             const academicYear = Number(event.target.value);
             pick(academicYear);
@@ -239,51 +276,64 @@ export function CatalogImport({
 }
 
 export function RequirementsImport({
+  ref,
   language,
   notReady,
   disabled,
   onImport,
   imported,
   held,
-}: ImportProps & { held: Held<ListedRequirements> | undefined }): React.JSX.Element {
+}: ImportProps & { ref?: React.Ref<TakesFetched>; held: Held<ListedRequirements> | undefined }): React.JSX.Element {
   const [file, setFile] = useState<File | undefined>(undefined);
   /** The import that waits for the student's word, because it would replace the file named `taken`. */
-  const [asking, setAsking] = useState<{ content: unknown; taken: string } | undefined>(undefined);
+  const [asking, setAsking] = useState<{ content: unknown; taken: string; onImported?: (() => void) | undefined } | undefined>(undefined);
   const submit = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  const imports = async (name: string, content: unknown): Promise<Imported> => {
+  const imports = async (name: string, content: unknown, onImported?: () => void): Promise<Imported> => {
     const answer = await importRequirements(api, name, content);
-    if (answer.kind === "imported") setFile(undefined);
+    if (answer.kind === "imported") {
+      setFile(undefined);
+      onImported?.();
+    }
     return { of: "requirements", name, answer };
   };
 
-  const send = (chosen: File): void => {
+  const send = (name: string, reading: () => JsonFile | Promise<JsonFile>, onImported?: () => void): void => {
     setAsking(undefined);
     onImport(async () => {
-      const name = requirementsName(chosen.name);
       const refused = (reason: "not-listed" | "body-not-json" | "file-not-readable"): Imported => ({
         of: "requirements",
         name,
         answer: { kind: "refused", reason, warnings: [] },
       });
-      const read = await readJsonFile(chosen);
+      const read = await reading();
       if (!read.ok) return refused(read.reason);
       // listed at the press and not off the screen: a file dropped in since is one to ask about too
       const listed = await fetchRequirements(api);
       if (listed.kind === "unauthorized") return { of: "requirements", name, answer: listed };
       if (listed.kind !== "served") return refused("not-listed");
       const taken = takenBy(name, listed.held);
-      if (taken === undefined) return imports(name, read.value);
-      setAsking({ content: read.value, taken });
+      if (taken === undefined) return imports(name, read.value, onImported);
+      setAsking({ content: read.value, taken, onImported });
       return undefined;
     });
   };
 
   const keep = (): void => {
     setAsking(undefined);
-    submit.current?.focus();
+    // with no file chosen Import is off, and cannot take the focus
+    (file === undefined ? heading : submit).current?.focus();
   };
+
+  useImperativeHandle(ref, () => ({
+    take: ({ name, content, onImported }) => {
+      // what was chosen before is not what is being imported now
+      setFile(undefined);
+      heading.current?.focus();
+      send(name, () => ({ ok: true, value: content }), onImported);
+    },
+  }));
 
   return (
     <ImportSection
@@ -327,7 +377,7 @@ export function RequirementsImport({
           setFile(chosen);
         }}
         onSubmit={() => {
-          if (file !== undefined) send(file);
+          if (file !== undefined) send(requirementsName(file.name), () => readJsonFile(file));
         }}
       />
       {asking === undefined ? null : (
@@ -340,7 +390,7 @@ export function RequirementsImport({
             // the button pressed is gone and Import is off, so the focus goes where the news will be
             heading.current?.focus();
             // under the name it has there, so one file is replaced and not a second one made beside it
-            onImport(() => imports(asking.taken, asking.content));
+            onImport(() => imports(asking.taken, asking.content, asking.onImported));
           }}
           onKeep={keep}
         />
@@ -514,7 +564,7 @@ function ImportForm({
   choose: StringKey;
   submit: StringKey;
   submitRef?: React.Ref<HTMLButtonElement>;
-  files: File[];
+  files: { name: string }[];
   multiple?: boolean;
   /** What was chosen is still being looked at, which is why Import is off. */
   waiting?: boolean;

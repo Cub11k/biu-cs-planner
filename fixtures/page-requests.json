@@ -27,6 +27,24 @@
         ]
       }]
     },
+    "fetchDataFile": {
+      "method": "POST",
+      "path": "/api/data/file",
+      "contentType": "application/json",
+      "body": { "kind": "catalog", "academicYear": 2027, "name": "2027-invented" }
+    },
+    "previewPublished": {
+      "method": "POST",
+      "path": "/api/catalog/2027/published/preview",
+      "contentType": "application/json",
+      "body": { "schemaVersion": 1, "academicYear": 2027, "sources": [], "offerings": [] }
+    },
+    "importPublished": {
+      "method": "POST",
+      "path": "/api/catalog/2027/published/import",
+      "contentType": "application/json",
+      "body": { "schemaVersion": 1, "academicYear": 2027, "sources": [], "offerings": [] }
+    },
     "importRequirements": {
       "method": "POST",
       "path": "/api/requirements/import",

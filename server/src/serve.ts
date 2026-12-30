@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { watchWorkspace } from "@biu-cs-planner/app";
 import { createApi } from "./api.ts";
+import { dataIndexAddress } from "./cli.ts";
 import { loggingWorkspace } from "./debug.ts";
 import { fileSystemWorkspace } from "./workspace.fs.ts";
 import { launchToken, launchUrl } from "./token.ts";
@@ -19,6 +20,10 @@ function workspacePathFromArgv(argv: string[]): string {
   // a flag is not a path: `--workspace --debug` plans in the current directory, as with no value
   return value !== undefined && value !== "" && !value.startsWith("-") ? value : process.cwd();
 }
+
+/** `--data-index` as the real CLI takes it; an address that one would refuse is no source here. */
+const dataIndexFlag = process.argv.indexOf("--data-index");
+const dataIndex = dataIndexFlag === -1 ? undefined : dataIndexAddress(process.argv[dataIndexFlag + 1] ?? "");
 
 const path = workspacePathFromArgv(process.argv);
 const token = await launchToken();
@@ -44,7 +49,12 @@ const workspace = process.argv.includes("--debug")
  * anyway, and `SIGINT` ends the process whatever is still attached to it.
  */
 const changes = await watchWorkspace(workspace);
-const api = createApi({ workspace, changes, token });
+const api = createApi({
+  workspace,
+  changes,
+  token,
+  data: dataIndex === undefined ? undefined : { address: dataIndex, fetch },
+});
 
 serve({ fetch: api.fetch, hostname: LOOPBACK_HOST, port: DEFAULT_PORT }, (info) => {
   // The URL, token and all, is the one thing the student needs off this screen: the

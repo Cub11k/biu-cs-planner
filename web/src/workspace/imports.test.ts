@@ -2,13 +2,16 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createApiClient } from "../api.ts";
 import { createWorkspace } from "./workspace.ts";
+import { fetchDataFile } from "./dataUpdates.ts";
 import {
   crawlsIn,
   fetchCatalogs,
   fetchRequirements,
   importCatalog,
+  importPublished,
   importRequirements,
   previewCatalog,
+  previewPublished,
   readJsonFile,
   requirementsName,
   statedYear,
@@ -93,6 +96,10 @@ it("builds the requests the shared table says the page sends", async () => {
   await createWorkspace(api);
   await importCatalog(api, 2027, requests.importCatalog!.body);
   await previewCatalog(api, 2027, requests.previewCatalog!.body);
+  // an entry as the check serves it, with more than names it
+  await fetchDataFile(api, { kind: "catalog", academicYear: 2027, name: "2027-invented", crawledAt: "2027-01-01T00:00:00.000Z", status: "new" });
+  await previewPublished(api, 2027, requests.previewPublished!.body);
+  await importPublished(api, 2027, requests.importPublished!.body);
   await importRequirements(api, "cs-2027", requests.importRequirements!.body.file);
 
   const built = await Promise.all(
@@ -107,6 +114,9 @@ it("builds the requests the shared table says the page sends", async () => {
     requests.createWorkspace,
     requests.importCatalog,
     requests.previewCatalog,
+    requests.fetchDataFile,
+    requests.previewPublished,
+    requests.importPublished,
     requests.importRequirements,
   ]);
 });

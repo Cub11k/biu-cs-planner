@@ -11,6 +11,8 @@ import type { ApiClient } from "../changes.ts";
 
 type CatalogImportRoute = ApiClient["api"]["catalog"][":year"]["import"]["$post"];
 type CatalogPreviewRoute = ApiClient["api"]["catalog"][":year"]["preview"]["$post"];
+type PublishedImportRoute = ApiClient["api"]["catalog"][":year"]["published"]["import"]["$post"];
+type PublishedPreviewRoute = ApiClient["api"]["catalog"][":year"]["published"]["preview"]["$post"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
 type RequirementsImportRoute = ApiClient["api"]["requirements"]["import"]["$post"];
 
@@ -29,7 +31,7 @@ type OtherYear = "stored-catalog-other-year";
 /** Files chosen together state different Academic Years, and an import is of one: nothing is sent. */
 type YearsDiffer = "academic-years-differ";
 
-type CatalogAnswer = InferResponseType<CatalogImportRoute>;
+type CatalogAnswer = InferResponseType<CatalogImportRoute> | InferResponseType<PublishedImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
@@ -115,21 +117,30 @@ type Refused<Reason, W> = { reason?: Reason; error?: Reason; crawl?: number; war
 
 /** Imports Raw Crawls into an Academic Year's Catalog, merging them into what is there: all of them or none. */
 export function importCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogImport> {
-  return sendCrawls("imported", client.api.catalog[":year"].import.$post, academicYear, crawls);
+  return sendCatalog("imported", client.api.catalog[":year"].import.$post, academicYear, crawls);
 }
 
 /** Asks what importing Raw Crawls would leave in an Academic Year's Catalog. Writes nothing. */
 export function previewCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogPreview> {
-  return sendCrawls("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
+  return sendCatalog("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
 }
 
-function sendCrawls<Kind extends string>(
+/** The same two for one published Catalog (#539), which the server merges into the year's stored one. */
+export function importPublished(client: ApiClient, academicYear: number, catalog: unknown): Promise<CatalogImport> {
+  return sendCatalog("imported", client.api.catalog[":year"].published.import.$post, academicYear, catalog);
+}
+
+export function previewPublished(client: ApiClient, academicYear: number, catalog: unknown): Promise<CatalogPreview> {
+  return sendCatalog("previewed", client.api.catalog[":year"].published.preview.$post, academicYear, catalog);
+}
+
+function sendCatalog<Kind extends string>(
   kind: Kind,
-  post: CatalogImportRoute | CatalogPreviewRoute,
+  post: CatalogImportRoute | CatalogPreviewRoute | PublishedImportRoute | PublishedPreviewRoute,
   academicYear: number,
-  crawls: unknown[],
+  json: unknown,
 ): Promise<CatalogAnswered<Kind>> {
-  const request = { param: { year: String(academicYear) }, json: crawls } as InferRequestType<CatalogImportRoute>;
+  const request = { param: { year: String(academicYear) }, json } as InferRequestType<CatalogImportRoute>;
   return askApi(
     () => post(request),
     {

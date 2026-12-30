@@ -38,6 +38,8 @@ const CATALOG_REFUSAL_STRING = {
   "body-not-json": "workspaceImportNotJson",
   "unsafe-keys": "workspaceImportUnsafe",
   "not-a-raw-crawl": "workspaceCatalogNotACrawl",
+  "not-a-catalog": "workspaceCatalogNotOne",
+  "other-academic-year": "workspaceCatalogOtherYear",
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
   "stored-catalog-other-year": "workspaceImportNotDone",
@@ -109,7 +111,7 @@ const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefi
   word !== undefined && Object.hasOwn(table, word) ? table[word]! : otherwise;
 
 /** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
-const ltr = (text: string): string => `\u2066${text}\u2069`;
+export const ltr = (text: string): string => `\u2066${text}\u2069`;
 
 /** A file's name, which may be Hebrew: isolated, and read in its own direction. */
 export const nameSaid = (name: string): string => `\u2068${name}\u2069`;

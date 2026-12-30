@@ -531,6 +531,7 @@ describe("this repository", () => {
         .map((e) => e.from)
         .sort(),
     ).toEqual([
+      "core/src/catalog/merge.ts#id",
       "core/src/shoham/import.ts#groupIndexOf",
       "core/src/shoham/import.ts#mergePart",
       "core/src/shoham/import.ts#rowKey",

@@ -135,7 +135,7 @@ export type ImportSummary = {
  * publishes hours per Group, so this is only settled once every Lesson Type is covered --
  * 89-132 is its lecture's 4 plus a tirgul's 2, and a single detail record cannot say so.
  */
-function creditsOf(offering: Offering): Offering["credits"] {
+export function creditsOf(offering: Offering): Offering["credits"] {
   const perLessonType = new Map<string, number | undefined>();
   for (const group of offering.groups) {
     // The first Group of a Lesson Type that has hours speaks for the type. Zero hours is a
@@ -151,7 +151,7 @@ function creditsOf(offering: Offering): Offering["credits"] {
   return { known: true, total: (hours as number[]).reduce((sum, h) => sum + h, 0) };
 }
 
-function summarise(catalog: Catalog): ImportSummary {
+export function summarise(catalog: Catalog): ImportSummary {
   let groups = 0;
   let meetings = 0;
   let exams = 0;
@@ -163,7 +163,7 @@ function summarise(catalog: Catalog): ImportSummary {
   return { offerings: catalog.offerings.length, groups, meetings, exams };
 }
 
-type Imported<W extends Warning> = { catalog: Catalog; warnings: W[]; summary: ImportSummary; changes: ImportChanges };
+export type Imported<W extends Warning> = { catalog: Catalog; warnings: W[]; summary: ImportSummary; changes: ImportChanges };
 
 export function importRawCrawl(
   crawl: RawCrawl,

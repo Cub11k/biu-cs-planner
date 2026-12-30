@@ -16,14 +16,16 @@ import {
   type StatusResult,
 } from "./workspace.ts";
 import { fileWarningsSaid } from "./fileWarnings.ts";
-import { CatalogImport, RequirementsImport } from "./Imports.tsx";
+import { DataUpdates } from "./DataUpdates.tsx";
+import { dataSaid, type DataSaid } from "./dataUpdates.ts";
+import { CatalogImport, RequirementsImport, type TakesFetched } from "./Imports.tsx";
 import { fetchCatalogs, fetchRequirements, type Held, type ListedRequirements } from "./imports.ts";
 import { importSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
  * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
- * holds with an import of each (`./Imports.tsx`), and the State File's backups by day, with a
+ * holds with an import of each (`./Imports.tsx`), "Check for data updates" (`./DataUpdates.tsx`, #539), and the State File's backups by day, with a
  * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker and settings come later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
@@ -140,6 +142,10 @@ export function WorkspaceScreen({
   const [creating, setCreating] = useState(false);
   const [imported, setImported] = useState<Imported | undefined>(undefined);
   const [importing, setImporting] = useState(false);
+  /** What the last act on the data source came to (#539), or that it is under way. */
+  const [data, setData] = useState<DataSaid | undefined>(undefined);
+  const catalogImport = useRef<TakesFetched<{ academicYear: number }>>(null);
+  const requirementsImport = useRef<TakesFetched>(null);
   /** One act at a time, so the account on screen is of the last one. */
   const busy = sending || creating || importing;
 
@@ -150,6 +156,7 @@ export function WorkspaceScreen({
     setRestored([]);
     setCreated(undefined);
     setImported(undefined);
+    setData(undefined);
   };
 
   useEffect(() => {
@@ -246,6 +253,19 @@ export function WorkspaceScreen({
     });
   };
 
+  /** A look at the data source or a file fetched from it. It writes nothing, so nothing is read again. */
+  const runData = (under: DataSaid, work: () => Promise<DataSaid | (() => void)>): void => {
+    onActed();
+    retireAccounts();
+    setImporting(true);
+    setData(under);
+    void work().then((outcome) => {
+      setImporting(false);
+      setData(typeof outcome === "function" ? undefined : outcome);
+      if (typeof outcome === "function") outcome();
+    });
+  };
+
   const said = backupsSaid(language, backups, tokenHeld);
   const served = backups.kind === "served" ? backups : undefined;
   const folder = status?.kind === "served" ? status.status : undefined;
@@ -268,6 +288,7 @@ export function WorkspaceScreen({
           {said === undefined ? null : <span>{said}</span>}
           {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
           {imported === undefined ? null : <span data-workspace-imported>{whole(importSaid(language, imported, tokenHeld))}</span>}
+          {data === undefined ? null : <span data-workspace-data>{dataSaid(language, data, tokenHeld)}</span>}
           {restored.map((line) => (
             <span key={line.key} data-workspace-restored>
               {say(language, line)}
@@ -306,7 +327,19 @@ export function WorkspaceScreen({
           </section>
         )}
 
+        <DataUpdates
+          language={language}
+          busy={busy}
+          notReady={importProps.notReady}
+          importOff={importProps.disabled}
+          onAct={runData}
+          onFetched={(entry, fetched) => {
+            if (entry.kind === "catalog") catalogImport.current?.take({ ...fetched, academicYear: entry.academicYear });
+            else requirementsImport.current?.take(fetched);
+          }}
+        />
         <CatalogImport
+          ref={catalogImport}
           {...importProps}
           onPreview={runPreview}
           held={catalogs}
@@ -314,6 +347,7 @@ export function WorkspaceScreen({
           imported={imported?.of === "requirements" ? undefined : imported}
         />
         <RequirementsImport
+          ref={requirementsImport}
           {...importProps}
           held={requirements}
           imported={imported?.of === "requirements" ? imported : undefined}
