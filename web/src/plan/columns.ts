@@ -19,8 +19,8 @@ const fromIndex = (index: number): SemesterAt => ({
 });
 
 /**
- * One group of the Plan's columns, an Academic Year or a study year, and the Semesters of it shown:
- * one after another in time, from the first one's in `academicYear`.
+ * One group of the Plan's columns, an Academic Year or a Study Year, and the Semesters of it shown.
+ * They are consecutive, and `academicYear` is the first one's.
  */
 export type PlanYear = {
   academicYear: number;
