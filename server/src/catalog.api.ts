@@ -1,17 +1,22 @@
 import { Hono, type Context } from "hono";
 import {
   getOffering,
+  importCatalog,
   importCrawl,
   listCatalogs,
   listOfferings,
+  previewCatalog,
   previewCrawl,
   readCourses,
   type CatalogRefused,
+  type ImportPreview,
+  type ImportResult,
   type QueryWarning,
   type Workspace,
 } from "@biu-cs-planner/app";
-import { rawCrawlSchema, semesterSchema, type RawCrawl } from "@biu-cs-planner/core";
-import { capped, hasDangerousKey, queries, yearSchema } from "./api.shared.ts";
+import { parseCatalogFile, rawCrawlSchema, semesterSchema, type RawCrawl } from "@biu-cs-planner/core";
+import { z } from "zod";
+import { bodyAs, capped, hasDangerousKey, queries, yearSchema } from "./api.shared.ts";
 
 /**
  * A Catalog query's answer when it has no Catalog to serve. A refusal is a conflict with the
@@ -53,7 +58,27 @@ async function answerCrawl(c: Context, workspace: Workspace, use: typeof importC
     crawls.push(parsed.data);
   }
 
-  const result = await use(workspace, crawls, { academicYear: year.data });
+  return importSaid(c, await use(workspace, crawls, { academicYear: year.data }));
+}
+
+/**
+ * Reads a request's year and published Catalog (#538) and answers with what `use` makes of it. A
+ * Catalog says its own year, and one of another year than the path's is refused rather than filed
+ * under either.
+ */
+async function answerCatalog(c: Context, workspace: Workspace, use: typeof importCatalog | typeof previewCatalog) {
+  const year = yearSchema.safeParse(c.req.param("year"));
+  if (!year.success) return c.json({ error: "bad-year" }, 400);
+  const body = await bodyAs(c, z.unknown(), "not-a-catalog");
+  if (!body.ok) return c.json({ error: body.error }, 400);
+  const { catalog } = parseCatalogFile(body.value);
+  if (catalog === undefined) return c.json({ error: "not-a-catalog" }, 400);
+  if (catalog.academicYear !== year.data) return c.json({ error: "other-academic-year" }, 400);
+  return importSaid(c, await use(workspace, catalog));
+}
+
+/** An import or a preview of one, as its answer. */
+function importSaid(c: Context, result: ImportResult | ImportPreview) {
   if ("reason" in result) {
     // the reason alone leaves the student nothing to act on, so the Warnings
     // explaining what is wrong with the stored file travel with it
@@ -93,6 +118,11 @@ export function catalogRoutes(workspace: Workspace) {
     .post("/api/catalog/:year/preview", capped, (c) => answerCrawl(c, workspace, previewCrawl))
 
     .post("/api/catalog/:year/import", capped, (c) => answerCrawl(c, workspace, importCrawl))
+
+    /** The same two for one published Catalog (#538), which is merged into the stored one and never replaces it whole. */
+    .post("/api/catalog/:year/published/preview", capped, (c) => answerCatalog(c, workspace, previewCatalog))
+
+    .post("/api/catalog/:year/published/import", capped, (c) => answerCatalog(c, workspace, importCatalog))
 
     /**
      * The Courses the Plan and Progress screens name (#292, #462): each one's name and credits, from the

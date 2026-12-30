@@ -1,5 +1,5 @@
 export { createWorkspace, workspaceStatus } from "./setup.ts";
-export { importCrawl, previewCrawl, type ImportPreview, type ImportResult } from "./catalog.ts";
+export { importCatalog, importCrawl, previewCatalog, previewCrawl, type ImportPreview, type ImportResult } from "./catalog.ts";
 // Requirements Files in the Workspace, and the student's Cohort and Programs (#287).
 export {
   importRequirementsFile,
@@ -10,6 +10,8 @@ export {
   type RequirementsImportResult,
   type RequirementsListing,
 } from "./requirements.ts";
+// What a Data Index lists that the Workspace does not have (#537).
+export { dataUpdates, type DataUpdate } from "./dataUpdates.ts";
 // Progress, Pins and ticked Manual Requirements (#288).
 export {
   nameTickCoursesOf,

@@ -75,7 +75,28 @@ it("refuses a flag it does not know rather than planning in the wrong folder", (
   });
 });
 
-it.each(["--workspace", "--host"])("refuses %s with nothing after it", (flag) => {
+it("takes the address of a Data Index, and has none unless it is given", () => {
+  expect(parseArguments(["--data-index", "https://data.invalid/index.json"], cwd)).toMatchObject({
+    kind: "launch",
+    dataIndex: "https://data.invalid/index.json",
+  });
+  expect(parseArguments([], cwd)).not.toHaveProperty("dataIndex");
+  expect(parseArguments(["--help"], cwd)).toMatchObject({ text: expect.stringContaining("--data-index") });
+});
+
+it.each([
+  "http://data.invalid/index.json",
+  "file:///etc/index.json",
+  "index.json",
+  "https://name@data.invalid/index.json",
+  "https://:secret@data.invalid/index.json",
+])("refuses --data-index %s, and does not print it back", (address) => {
+  const invocation = parseArguments(["--data-index", address], cwd);
+  expect(invocation).toMatchObject({ kind: "refusal", message: expect.stringContaining("https://") });
+  expect(invocation).not.toMatchObject({ message: expect.stringContaining(address) });
+});
+
+it.each(["--workspace", "--host", "--data-index"])("refuses %s with nothing after it", (flag) => {
   expect(parseArguments([flag], cwd)).toMatchObject({ kind: "refusal" });
   // the next flag is not the value: `--workspace --no-open` names no folder
   expect(parseArguments([flag, "--no-open"], cwd)).toMatchObject({ kind: "refusal" });

@@ -1,5 +1,6 @@
 import {
   importRawCrawls,
+  mergeCatalog,
   parseCatalogFile,
   type Catalog,
   type CatalogFileWarning,
@@ -11,8 +12,9 @@ import {
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 /**
- * Importing one Raw Crawl or several: `core` turns them into one Catalog, and the Workspace stores
- * it in one write, so either every part is in it or none is (ADR-0010).
+ * Importing one Raw Crawl or several, or one published Catalog (#538): `core` merges what is new into
+ * the year's stored Catalog, and the Workspace stores the result in one write, so either every part is
+ * in it or none is (ADR-0010).
  *
  * Two things are refused rather than done quietly. A folder that is not a Workspace yet
  * is not silently made into one — the student is offered the Workspace Layout first. And a stored
@@ -37,31 +39,42 @@ type Merged = {
 
 type ImportRefused = Extract<ImportResult, { stored: false }>;
 
-/** What importing the Raw Crawls would leave in the Workspace now, with nothing written (#478). */
+/** What an import would leave in the Workspace now, with nothing written (#478). */
 export type ImportPreview = Merged | ImportRefused;
 
-export async function previewCrawl(
-  workspace: Workspace,
-  crawls: readonly RawCrawl[],
-  options: { academicYear: number },
-): Promise<ImportPreview> {
-  const merged = await mergeCrawls(workspace, crawls, options);
+/** What is imported, merged into the year's stored Catalog when there is one. */
+type Merge = (options: { into?: Catalog }) => Merged & { catalog: Catalog; changes: ImportChanges };
+
+const ofCrawls = (crawls: readonly RawCrawl[], { academicYear }: { academicYear: number }): Merge =>
+  (stored) => importRawCrawls(crawls, { academicYear, ...stored });
+
+export const previewCrawl = (workspace: Workspace, crawls: readonly RawCrawl[], options: { academicYear: number }): Promise<ImportPreview> =>
+  preview(workspace, options.academicYear, ofCrawls(crawls, options));
+
+export const importCrawl = (workspace: Workspace, crawls: readonly RawCrawl[], options: { academicYear: number }): Promise<ImportResult> =>
+  store(workspace, options.academicYear, ofCrawls(crawls, options));
+
+/** The same two for a published Catalog, into the one stored for its own year: merged, never replacing it whole. */
+export const previewCatalog = (workspace: Workspace, catalog: Catalog): Promise<ImportPreview> =>
+  preview(workspace, catalog.academicYear, (stored) => mergeCatalog(catalog, stored));
+
+export const importCatalog = (workspace: Workspace, catalog: Catalog): Promise<ImportResult> =>
+  store(workspace, catalog.academicYear, (stored) => mergeCatalog(catalog, stored));
+
+async function preview(workspace: Workspace, academicYear: number, merge: Merge): Promise<ImportPreview> {
+  const merged = await mergeInto(workspace, academicYear, merge);
   if ("reason" in merged) return merged;
   const { catalog: _unwritten, ...preview } = merged;
   return preview;
 }
 
-export async function importCrawl(
-  workspace: Workspace,
-  crawls: readonly RawCrawl[],
-  options: { academicYear: number },
-): Promise<ImportResult> {
-  const merged = await mergeCrawls(workspace, crawls, options);
+async function store(workspace: Workspace, academicYear: number, merge: Merge): Promise<ImportResult> {
+  const merged = await mergeInto(workspace, academicYear, merge);
   if ("reason" in merged) return merged;
 
   const { catalog, ...said } = merged;
   try {
-    await workspace.write({ kind: "catalog", academicYear: options.academicYear }, catalog);
+    await workspace.write({ kind: "catalog", academicYear }, catalog);
   } catch (error) {
     if (error instanceof WorkspaceRefusedError) return { stored: false, reason: "workspace-refused" };
     throw error;
@@ -69,16 +82,16 @@ export async function importCrawl(
   return { stored: true, ...said };
 }
 
-/** The crawls merged into the Catalog as it stands now, or why they cannot be. It only reads. */
-async function mergeCrawls(
+/** What is imported merged into the Catalog as it stands now, or why it cannot be. It only reads. */
+async function mergeInto(
   workspace: Workspace,
-  crawls: readonly RawCrawl[],
-  options: { academicYear: number },
+  academicYear: number,
+  merge: Merge,
 ): Promise<({ catalog: Catalog } & Merged) | ImportRefused> {
   const status = await workspace.status();
   if (!status.ready) return { stored: false, reason: "workspace-not-ready" };
 
-  const ref = { kind: "catalog", academicYear: options.academicYear } as const;
+  const ref = { kind: "catalog", academicYear } as const;
 
   let existing: unknown;
   try {
@@ -102,9 +115,6 @@ async function mergeCrawls(
     into = parsed.catalog;
   }
 
-  const { changes, ...merged } = importRawCrawls(crawls, {
-    academicYear: options.academicYear,
-    ...(into ? { into } : {}),
-  });
+  const { changes, ...merged } = merge(into ? { into } : {});
   return into ? { ...merged, changes } : merged;
 }
