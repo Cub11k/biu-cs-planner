@@ -122,6 +122,7 @@ const progressBody = () => ({
 let fake: FakeApi;
 let attempts: Array<ReturnType<typeof attempt>>;
 let programs: Array<ReturnType<typeof program>>;
+let cohort: { academicYear: number; semester: "fall" | "spring" };
 /** A route answered with a page of HTML, or that the State File cannot be read. */
 let broken: { route: string; refused?: true; noView?: true } | undefined;
 let written: string[];
@@ -147,6 +148,7 @@ beforeEach(() => {
   });
   attempts = [attempt("a1", "89-110", "fall"), attempt("a2", "89-112", "fall"), attempt("a3", "89-114", "fall"), attempt("a4", "89-120", "spring")];
   programs = [program("one", "Invented Program", [requirement("core", "Invented core", "missing"), requirement("hebrew", "Invented expression", "missing", "manual"), requirement("done", "Invented and done", "satisfied")])];
+  cohort = { academicYear: 2027, semester: "fall" };
   broken = undefined;
   written = [];
   const timetableFetch = globalThis.fetch;
@@ -160,7 +162,7 @@ beforeEach(() => {
     }
     if (pathname === "/api/plan") return json(planBody());
     if (pathname === "/api/progress") return json(progressBody());
-    if (pathname === "/api/programs") return json({ cohort: { academicYear: 2027, semester: "fall" }, programs: [], version: "v0", warnings: [] });
+    if (pathname === "/api/programs") return json({ cohort, programs: [], version: "v0", warnings: [] });
     if (pathname === "/api/requirements") return json({ files: [] });
     if (pathname === "/api/courses") {
       return json({ courses: [INTRO, LOGIC, ONLINE, LATER].map(({ courseNumber, nameEnglish: en, nameHebrew: he }) => ({ courseNumber, name: { he, en }, credits: 4 })) });
@@ -225,6 +227,18 @@ it("draws the week, the exams, the Plan and Progress with their Warnings, at onc
     expect(right, name).toBeLessThanOrEqual(1440);
   }
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(900);
+});
+
+it.each(["en", "he"] as const)("draws the Plan by study year for a Spring Cohort, as the Plan screen does, in %s (#553)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [attempt("a4", "89-120", "spring")];
+  await mount({ language });
+  const headings = (): string[] => [...pane("plan").querySelectorAll('[data-study-year="1"] :is(h3, h4)')].map((heading) => heading.textContent!);
+  const said = (semester: "semesterSpring" | "semesterFall", years: string): string => `${t(language, semester)} ${years}`;
+  await vi.waitFor(() =>
+    expect(headings()).toEqual([t(language, "planStudyYear", { year: 1 }), said("semesterSpring", "2026-27"), said("semesterFall", "2027-28")]),
+  );
+  expect(pane("plan").querySelectorAll("[data-year]")).toHaveLength(0);
 });
 
 it("names the primary Variant on the Week and the Exams", async () => {

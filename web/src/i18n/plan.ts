@@ -8,7 +8,7 @@
  */
 export const planEnglish = {
   /**
-   * The Plan screen (#292): a column per Semester, grouped by Academic Year, and a card per
+   * The Plan screen (#292): a column per Semester, grouped by year, and a card per
    * Attempt. A Semester is said as `planSemesterSaid`, from the Semester's own name and the
    * Academic Year's span (`academicYear`).
    */
@@ -26,6 +26,8 @@ export const planEnglish = {
   planNoCohort: "No cohort is chosen, so the Plan starts at your first course. Set your cohort on the Progress screen.",
   planEmpty: "Your Plan has no courses yet. Add one to a semester, or start from the Suggested Layout.",
   planSemesterSaid: "{semester} {year}",
+  /** A study year, which heads the columns of a student who did not start in the Fall (#553). */
+  planStudyYear: "Year {year}",
   planSummerShow: "Show summer",
   planSummerHide: "Hide summer",
   planSummerShowOf: "Show summer: {semester}",
@@ -111,6 +113,7 @@ export const planHebrew: Record<keyof typeof planEnglish, string> = {
   planNoCohort: "לא נבחר מחזור, ולכן התוכנית מתחילה בקורס הראשון שלך. אפשר לבחור מחזור במסך ההתקדמות.",
   planEmpty: "אין עדיין קורסים בתוכנית שלך. אפשר להוסיף קורס לסמסטר, או להתחיל מהפריסה המומלצת.",
   planSemesterSaid: "{semester} {year}",
+  planStudyYear: "שנה {year}",
   planSummerShow: "הצגת הקיץ",
   planSummerHide: "הסתרת הקיץ",
   planSummerShowOf: "הצגת הקיץ: {semester}",

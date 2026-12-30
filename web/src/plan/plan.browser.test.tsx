@@ -279,26 +279,85 @@ function type(input: HTMLInputElement, value: string): void {
 }
 
 it("starts the columns at the Cohort, a column per Semester grouped by Academic Year", async () => {
-  cohort = { academicYear: 2027, semester: "spring" };
+  cohort = { academicYear: 2027, semester: "fall" };
   // later than the Cohort, so the columns starting at the Cohort are told from starting at the Attempt
   attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2028, semester: "fall", status: "planned" }];
   const mounted = await mount();
   await served(mounted);
+  await vi.waitFor(() => expect(column(mounted, "2027-fall")).not.toBeNull());
 
   const years = [...mounted.querySelectorAll<HTMLElement>("section[data-year]")].map((year) => year.dataset.year);
-  // a Spring Cohort's third study year ends in the Fall after it
-  expect(years).toEqual(["2027", "2028", "2029", "2030"]);
+  expect(years).toEqual(["2027", "2028", "2029"]);
   const first = mounted.querySelector<HTMLElement>('section[data-year="2027"]')!;
   expect(first.getAttribute("aria-label")).toBe(t("en", "academicYear", { first: "2026", second: "27" }));
-  // nothing before the Cohort: its Academic Year starts at its Spring
-  expect(column(mounted, "2027-fall")).toBeNull();
-  expect(column(mounted, "2027-spring")).not.toBeNull();
+  // the year is over the column, so the column does not say it again
+  expect(column(mounted, "2028-fall")!.querySelector("h3")!.textContent).toBe(t("en", "semesterFall"));
   expect(column(mounted, "2028-fall")!.getAttribute("aria-label")).toBe(
     t("en", "planSemesterSaid", {
       semester: t("en", "semesterFall"),
       year: t("en", "academicYear", { first: "2027", second: "28" }),
     }),
   );
+});
+
+/** Every group of columns as it is read: its heading, and its columns' headings in the order they stand. */
+const groupsRead = (mounted: HTMLElement): string[][] =>
+  [...mounted.querySelectorAll<HTMLElement>("section[data-year], section[data-study-year]")].map((group) =>
+    [...group.querySelectorAll("h2, h3")].map((heading) => heading.textContent!),
+  );
+
+/** The three study years of a student who started in Spring 2027, as each language says them (#553). */
+const SPRING_YEARS = {
+  en: [
+    ["Year 1", "Semester B 2026-27", "Semester A 2027-28"],
+    ["Year 2", "Semester B 2027-28", "Semester A 2028-29"],
+    ["Year 3", "Semester B 2028-29", "Semester A 2029-30"],
+  ],
+  he: [
+    ["שנה 1", "סמסטר ב 2026-27", "סמסטר א 2027-28"],
+    ["שנה 2", "סמסטר ב 2027-28", "סמסטר א 2028-29"],
+    ["שנה 3", "סמסטר ב 2028-29", "סמסטר א 2029-30"],
+  ],
+};
+
+it.each(["en", "he"] as const)("pairs each Spring with the Fall after it, by study year, for a Spring Cohort, in %s (#553)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  const mounted = await mount(language);
+  await served(mounted);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS[language]));
+
+  // side by side, the Spring on the side the line begins
+  const [spring, fall] = ["2027-spring", "2028-fall"].map((key) => column(mounted, key)!.getBoundingClientRect());
+  expect(spring!.top).toBe(fall!.top);
+  if (language === "he") expect(spring!.left).toBeGreaterThan(fall!.left);
+  else expect(spring!.left).toBeLessThan(fall!.left);
+
+  // the group's own Summer opens between the two, and another year is a whole study year
+  mounted.querySelector<HTMLButtonElement>('button[data-summer-toggle="2027"]')!.click();
+  const between = `${t(language, "semesterSummer")} 2026-27`;
+  const [year, ...pair] = SPRING_YEARS[language][0]!;
+  await vi.waitFor(() => expect(groupsRead(mounted)[0]).toEqual([year, pair[0], between, pair[1]]));
+  mounted.querySelector<HTMLButtonElement>("button[data-plan-add-year]")!.click();
+  await vi.waitFor(() => expect(groupsRead(mounted)).toHaveLength(4));
+  expect(groupsRead(mounted)[3]).toEqual([
+    t(language, "planStudyYear", { year: 4 }),
+    `${t(language, "semesterSpring")} 2029-30`,
+    `${t(language, "semesterFall")} 2030-31`,
+  ]);
+});
+
+it("shows an exemption from before a Spring Cohort by its Academic Year, before Year 1 (#553)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "fall", status: "exempt" }];
+  const mounted = await mount();
+  await served(mounted);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual([["2026-27", "Semester A"], ...SPRING_YEARS.en]));
+
+  expect(card(column(mounted, "2027-fall")!, "a1")).not.toBeNull();
+  // that Academic Year's Summer is Year 1's, and is offered there alone
+  expect(mounted.querySelectorAll('[data-summer-toggle="2027"]')).toHaveLength(1);
+  expect(mounted.querySelector('[data-study-year="1"] [data-summer-toggle="2027"]')).not.toBeNull();
 });
 
 it("collapses an empty Summer, opens one that holds an Attempt, and opens and closes on request", async () => {

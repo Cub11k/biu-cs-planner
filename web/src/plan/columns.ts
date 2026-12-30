@@ -1,6 +1,6 @@
 /**
  * The Plan screen's columns (#292), derived and never stored: the Semesters from the student's
- * Cohort onward, grouped by Academic Year, and which of the served totals a column shows. Pure, so the rules are
+ * Cohort onward, grouped by year, and which of the served totals a column shows. Pure, so the rules are
  * tested without a browser.
  */
 import type { Attempt, Grade, Semester, SemesterAt, SemesterCredits } from "./plan.ts";
@@ -18,8 +18,21 @@ const fromIndex = (index: number): SemesterAt => ({
   semester: SEMESTERS[index % 3]!,
 });
 
-/** One Academic Year of the Plan and the Semesters of it shown, in the order of the year. */
-export type PlanYear = { academicYear: number; semesters: Semester[] };
+/**
+ * One group of the Plan's columns, an Academic Year or a study year, and the Semesters of it shown:
+ * one after another in time, from the first one's in `academicYear`.
+ */
+export type PlanYear = {
+  academicYear: number;
+  semesters: Semester[];
+  /** Which study year it is, where the columns are grouped by them. */
+  studyYear?: number;
+};
+
+/** Each Semester of a group with its own Academic Year, since a study year can span two. */
+export function semestersOf({ academicYear, semesters }: PlanYear): SemesterAt[] {
+  return semesters.map((_, after) => fromIndex(semesterIndex({ academicYear, semester: semesters[0]! }) + after));
+}
 
 export type ColumnsInput = {
   cohort: SemesterAt | null | undefined;
@@ -28,7 +41,7 @@ export type ColumnsInput = {
   thisYear: number;
   /** How many study years from the Cohort are shown however few Attempts there are. */
   degreeYears?: number;
-  /** Academic Years the student asked for beyond those. */
+  /** Years the student asked for beyond those. */
   extraYears?: number;
 };
 
@@ -37,8 +50,10 @@ export type ColumnsInput = {
  * student started, so no Attempt is ever off the screen — to the later of the last Attempt and the
  * end of a standard degree counted from the Cohort, plus any years the student added.
  *
- * A study year begins at the Cohort's own Semester (`core`'s `studyPointAt`), so a Spring Cohort's
- * third study year ends in the Fall of the Academic Year after its third.
+ * A study year begins at the Cohort's own Semester (`core`'s `studyPointAt`). A Fall Cohort's is an
+ * Academic Year. Any other's spans two, so from the Cohort on the columns are grouped by study year
+ * (#553): Spring 2027 stands with Fall 2028. What is before the Cohort is in no study year, and stays
+ * grouped by Academic Year.
  */
 export function planYears({
   cohort,
@@ -50,17 +65,31 @@ export function planYears({
   const indices = attempts.map(semesterIndex);
   const anchor = cohort ?? (indices.length === 0 ? { academicYear: thisYear, semester: "fall" as const } : undefined);
   const first = Math.min(...indices, ...(anchor === undefined ? [] : [semesterIndex(anchor)]));
-  const start = fromIndex(first);
-  const from = anchor ?? start;
+  if (cohort != null && cohort.semester !== "fall") {
+    const began = semesterIndex(cohort);
+    const count = Math.max(degreeYears, ...indices.map((index) => Math.floor((index - began) / 3) + 1)) + extraYears;
+    const studyYears = Array.from({ length: count }, (_, before): PlanYear => ({
+      academicYear: cohort.academicYear + before,
+      semesters: [0, 1, 2].map((after) => fromIndex(began + after).semester),
+      studyYear: before + 1,
+    }));
+    return [...academicYears(first, began), ...studyYears];
+  }
+  const from = anchor ?? fromIndex(first);
   const degreeEnd = from.academicYear + degreeYears - 1 + (from.semester === "fall" ? 0 : 1);
   const lastYear = Math.max(degreeEnd, ...attempts.map((attempt) => attempt.academicYear)) + extraYears;
+  return academicYears(first, semesterIndex({ academicYear: lastYear + 1, semester: "fall" }));
+}
 
+/** The Semesters from `first` up to but not including `end`, by Academic Year. */
+function academicYears(first: number, end: number): PlanYear[] {
   const years: PlanYear[] = [];
-  for (let academicYear = start.academicYear; academicYear <= lastYear; academicYear++) {
-    years.push({
-      academicYear,
-      semesters: SEMESTERS.filter((semester) => semesterIndex({ academicYear, semester }) >= first),
-    });
+  for (let { academicYear } = fromIndex(first); Math.max(first, academicYear * 3) < end; academicYear++) {
+    const shown = (semester: Semester): boolean => {
+      const index = semesterIndex({ academicYear, semester });
+      return index >= first && index < end;
+    };
+    years.push({ academicYear, semesters: SEMESTERS.filter(shown) });
   }
   return years;
 }
