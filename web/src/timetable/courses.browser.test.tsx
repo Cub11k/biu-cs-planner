@@ -194,7 +194,7 @@ it("tags a Year-long Course, in the list, in the search and where it is open", a
   expect(panel.querySelector("h2 [data-year-long]")!.textContent).toBe(t("en", "trayYearLong"));
 });
 
-/** One lecture of three hours, tall enough to say its times. */
+/** One lecture on Sunday, from `start` to `end`. */
 const long = (index: number, start: string, end: string): Offering => {
   const offering = course(index, "sunday");
   const [lecture] = offering.groups;
@@ -624,17 +624,22 @@ function cutAcross(name: HTMLElement): number {
 }
 
 it.each(
-  (["en", "he"] as const).flatMap((language) => [4, 5].map((abreast) => ({ language, abreast }))),
-)("cuts no letter of a Course name across its line, in $abreast Groups side by side on a phone, in $language (#529)", async ({ language, abreast }) => {
+  (["en", "he"] as const).flatMap((language) =>
+    [{ abreast: 4, days: 5, least: 11 }, { abreast: 5, days: 5, least: 9 }, { abreast: 4, days: 6, least: 9 }].map((week) => ({ language, ...week })),
+  ),
+)("cuts no letter of a Course name across its line, in $abreast Groups side by side in a week of $days days on a phone, in $language (#529)", async ({ language, abreast, days, least }) => {
   await page.viewport(390, 844);
   const offerings = SEVEN.slice(0, abreast).map((_, index) => long(index, "12:00", "15:00"));
-  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] }, language);
+  // Friday is shown once something is on it
+  const blockedTimes = days === 6 ? [{ semester: "fall" as const, day: "friday" as const, start: "08:00", end: "09:00", label: "work" }] : [];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })], blockedTimes }, language);
   await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(abreast));
+  expect(mounted.querySelectorAll(".day-column")).toHaveLength(days);
 
   for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
     // half a pixel is the edge of a letter, not a part of it
     expect(cutAcross(name)).toBeLessThan(0.5);
-    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(abreast === 4 ? 11 : 9);
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(least);
   }
 });
 
