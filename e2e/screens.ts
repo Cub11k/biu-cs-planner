@@ -165,6 +165,12 @@ export const workspace = (page: Page, language: Language = "en") => {
       await page.getByLabel(say("Choose a Requirements File…")).setInputFiles(jsonFile(name, file));
       await page.getByRole("button", { name: say("Import the Requirements File") }).click();
     },
+    /** Types a number in one of the settings and leaves it, which saves it. */
+    setNumber: async (label: "Exam spacing, in days" | "Credit load limit for a semester", number: string) => {
+      const field = page.getByRole("textbox", { name: say(label), exact: true });
+      await field.fill(number);
+      await field.blur();
+    },
     /** Found in English only. */
     restores: page.getByRole("button", { name: "Restore the backup from" }),
     chooseCrawls: (crawls: Record<string, unknown>) =>

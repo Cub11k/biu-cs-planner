@@ -15,6 +15,8 @@ import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
 import type { WorkspaceStatus } from "./workspace/workspace.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
+  NumberSettings,
+  SettingsChange,
   SettingsNotice,
   SettingsRefusal,
   SettingsUnread,
@@ -114,6 +116,11 @@ export type ScreenProps = {
    * needs `useSettings` to report it, which is #218's labelling work.
    */
   fileWarnings: readonly SettingsWarning[] | undefined;
+  /** The preferences the Workspace screen shows and changes (#542), as `AppShellProps` has them. */
+  numberSettings: NumberSettings | undefined;
+  /** The shell is saying that the last change to a preference was not saved, or may not have been. */
+  settingNotSaved: boolean;
+  onSetting: ((change: SettingsChange) => void) | undefined;
 };
 
 /** One screen that is built: where it lives, what the navigation calls it, and the screen. */
@@ -140,6 +147,10 @@ export type AppShellProps = {
    * read, or a change is already in flight (`./settings.ts`). The switch is then disabled.
    */
   onLanguage: ((language: Language) => void) | undefined;
+  /** The number preferences the State File holds, or `undefined` while that is not known (#542). */
+  numberSettings?: NumberSettings | undefined;
+  /** How one of them is changed, or `undefined` for *not now*, as `onLanguage` is. */
+  onSetting?: ((change: SettingsChange) => void) | undefined;
   /** What the last change to a preference did, when it did nothing (#115). */
   settingsNotice?: SettingsNotice | undefined;
   /** The Warnings the settings were read with; `settings-unreadable` is the one shown. */
@@ -224,6 +235,7 @@ type UnreadableSetting = Extract<SettingsWarning, { kind: "settings-unreadable" 
 const SETTING_NAME_STRING = new Map<string, StringKey>([
   ["language", "settingLanguage"],
   ["examSpacingDays", "settingExamSpacing"],
+  ["creditLoadLimit", "settingCreditLoadLimit"],
 ]);
 
 /**
@@ -271,6 +283,8 @@ export function AppShell({
   screens,
   language,
   onLanguage,
+  numberSettings,
+  onSetting,
   settingsNotice,
   settingsWarnings = [],
   settingsUnread,
@@ -519,6 +533,9 @@ export function AppShell({
             onRevision,
             notices,
             fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
+            numberSettings,
+            settingNotSaved: settingsNotice !== undefined,
+            onSetting,
           })}
         </>
       )}
@@ -625,7 +642,7 @@ function historyNotice(
 
 /**
  * What the shell says about the last change to a preference, and nothing when there has been none
- * or it went through: a language that changed flips the whole document, which is its own account.
+ * or it went through: a language that changed flips the whole document, and a number stands in its field.
  */
 function settingsSaid(
   language: Language,

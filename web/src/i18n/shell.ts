@@ -211,8 +211,8 @@ export const shellEnglish = {
   historyNotDone: "Nothing changed.",
 
   /**
-   * The student's preferences in the State File (#115, ADR-0014): the language, and the Exam
-   * spacing that has no control yet. Three kinds of string, because they are three things:
+   * The student's preferences in the State File (#115, ADR-0014): the language, the Exam
+   * spacing and the credit load limit. Three kinds of string, because they are three things:
    *
    * - why a change the student asked for **did not happen** — a preference is a change to a
    *   guarded document, so it can be refused, one sentence per reason the route can give;
@@ -221,7 +221,7 @@ export const shellEnglish = {
    * - the **name of a preference**, which those Warnings substitute and which is not a sentence.
    *
    * There is nothing here for a change that worked. A language that changed flips the whole
-   * document, which is its own account; the Exam spacing has no control to report from.
+   * document, which is its own account, and a number that changed stands in its field.
    *
    * ---
    *
@@ -259,24 +259,24 @@ export const shellEnglish = {
   settingsNotDone: "Your preference was not changed.",
   /**
    * The State File could not be read at all, so there were no preferences to read out of it and
-   * the app is on its defaults. Said because otherwise a Hebrew student's app is in English and
+   * the app goes on without them. Said because otherwise a Hebrew student's app is in English and
    * the switch is disabled with no account of either — a control that cannot be used and says
    * nothing is the shape of failure #111 is about.
    *
    * It claims only what is true of both ways to get here — an unreadable file and a Workspace
-   * that would not read it — and it says "instead of them" rather than "nothing was lost",
-   * because whether anything was lost is exactly what could not be established.
+   * that would not read it — and it does not say "nothing was lost", because whether anything was
+   * lost is exactly what could not be established. Nor that defaults are on screen: the numbers on
+   * "Files and backups" are shown empty then (#542).
    */
   settingsUnread:
-    "Your saved preferences could not be read, so the app is showing its defaults instead of " +
-    "them.",
+    "Your saved preferences could not be read, so the app is not using them.",
   /**
    * …and the same failure on a page that **had** already read them. It must be a second sentence
    * rather than the one above: a student reading Hebrew whose file was corrupted a moment ago is
-   * not looking at defaults, and telling them they are would be a claim the page can see is false.
+   * looking at their own language. It names only the language: the numbers are taken away (#542).
    */
   settingsUnreread:
-    "Your saved preferences could not be read just now, so what is on screen is the last version " +
+    "Your saved preferences could not be read just now, so the language on screen is the last one " +
     "this page read.",
   /**
    * `core`'s `settings-unreadable` Warning, which it raises per field it could not read
@@ -301,9 +301,10 @@ export const shellEnglish = {
     "A saved preference could not be read: {setting}. It is showing its default instead, and " +
     "your next change will save that default over it. Nothing else in your saved work was " +
     "affected.",
-  /** The names of the two preferences, for the Warning above to substitute. */
+  /** The names of the preferences, for the Warning above to substitute. */
   settingLanguage: "language",
   settingExamSpacing: "exam spacing",
+  settingCreditLoadLimit: "credit load limit",
   /**
    * The two ways the server will not talk to this page, which are **two** states and not one
    * (#126). The remedy is the same — a fresh address from the terminal — and the cause is not:
@@ -527,10 +528,9 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
     "היישום לא הצליח ליצור גיבוי של העבודה השמורה שלכם לפני שינויה, ולכן ההעדפה לא שונתה.",
   settingsNotDone: "ההעדפה לא שונתה.",
   settingsUnread:
-    "לא ניתן היה לקרוא את ההעדפות השמורות שלכם, ולכן היישום מציג את ברירות המחדל " +
-    "במקומן.",
+    "לא ניתן היה לקרוא את ההעדפות השמורות שלכם, ולכן היישום אינו משתמש בהן.",
   settingsUnreread:
-    "לא ניתן היה לקרוא את ההעדפות השמורות שלכם כרגע, ולכן מוצגת הגרסה האחרונה שהדף קרא.",
+    "לא ניתן היה לקרוא את ההעדפות השמורות שלכם כרגע, ולכן מוצגת השפה האחרונה שהדף קרא.",
   settingsUnreadable:
     "לא ניתן היה לקרוא חלק מההעדפות השמורות שלכם, ולכן הן מוצגות כברירת המחדל, " +
     "והשינוי הבא שלכם ישמור את ברירות המחדל במקומן. שאר העבודה השמורה לא נפגעה.",
@@ -539,6 +539,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
     "והשינוי הבא שלכם ישמור את ברירת המחדל במקומה. שאר העבודה השמורה לא נפגעה.",
   settingLanguage: "שפה",
   settingExamSpacing: "מרווח בין בחינות",
+  settingCreditLoadLimit: "מגבלת נקודות זכות לסמסטר",
   tokenMissing:
     "לדף הזה אין אסימון הפעלה. הפעילו את היישום מהמסוף ופתחו את הכתובת שהוא מדפיס.",
   tokenRetired:

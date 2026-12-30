@@ -20,13 +20,15 @@ import { DataUpdates } from "./DataUpdates.tsx";
 import { dataSaid, type DataSaid } from "./dataUpdates.ts";
 import { CatalogImport, RequirementsImport, type TakesFetched } from "./Imports.tsx";
 import { fetchCatalogs, fetchRequirements, type Held, type ListedRequirements } from "./imports.ts";
+import { Settings } from "./Settings.tsx";
 import { importSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
  * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
- * holds with an import of each (`./Imports.tsx`), "Check for data updates" (`./DataUpdates.tsx`, #539), and the State File's backups by day, with a
- * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker and settings come later.
+ * holds with an import of each (`./Imports.tsx`), "Check for data updates" (`./DataUpdates.tsx`, #539),
+ * the settings that are a number (`./Settings.tsx`, #542), and the State File's backups by day, with a
+ * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker comes later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
  * #238). It is still an ordinary edit: one request, one guarded save based on the revision on
@@ -109,6 +111,9 @@ export function WorkspaceScreen({
   onRevision,
   notices,
   fileWarnings,
+  numberSettings,
+  settingNotSaved,
+  onSetting,
 }: ScreenProps): React.JSX.Element {
   /** Re-reads this screen asks for itself: after a restore, a stale listing, a create, an import or a refused preview. */
   const [asked, setAsked] = useState(0);
@@ -352,6 +357,8 @@ export function WorkspaceScreen({
           held={requirements}
           imported={imported?.of === "requirements" ? imported : undefined}
         />
+
+        <Settings language={language} held={numberSettings} onChange={onSetting} notSaved={settingNotSaved} />
 
         <section aria-labelledby="workspace-backups" className="mt-6">
           <h2 id="workspace-backups" className="font-semibold">
