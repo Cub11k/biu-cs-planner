@@ -62,7 +62,7 @@ export async function variantAction(mounted: HTMLElement, which: string): Promis
   return item;
 }
 
-/** Chooses the Exam Timeline in place of the week. */
+/** Chooses the Exams in place of the week. */
 export async function showExams(mounted: HTMLElement): Promise<void> {
   (await found<HTMLButtonElement>(mounted, '[data-view="exams"]', "there is no choice of the exams")).click();
 }

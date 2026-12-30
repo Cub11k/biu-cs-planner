@@ -4,6 +4,9 @@
  * and a border or a mark in one at 3:1 on what is behind it. In a browser, because the colors are the ones
  * the stylesheet resolves for the week's own classes, so a changed token or a changed tint is both seen.
  * The stripes of a Clash and the Exams' cards are held the same way (#572, #575).
+ *
+ * Not held here: the dashed border of a Group that would Clash if picked, on the hatching inside it. On the
+ * week around it, it is held as any other's.
  */
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

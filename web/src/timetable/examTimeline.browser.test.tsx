@@ -403,6 +403,7 @@ it("draws no exam period of another Variant of the same name while the new one's
   await until(() => expect(fake.sent.some((r) => r.pathname.endsWith("/exams") && r.search.includes("position=1"))).toBe(true));
   expect(cards(mounted)).toEqual([]);
   expect(timeline(mounted)!.textContent).toBe(t("en", "examsLoading"));
+  expect(chooses(mounted, "calendar")).toBeNull();
   release();
   await until(() => expect(cards(mounted)).toHaveLength(3));
 });
@@ -445,6 +446,7 @@ it("says with no Catalog that the dates could not be read, and links to where on
 
   await until(() => expect(timeline(mounted)?.textContent).toContain(t("en", "examsUnread")));
   expect(timeline(mounted)!.querySelector("a")).not.toBeNull();
+  expect(chooses(mounted, "calendar")).toBeNull();
   expect(mounted.querySelector("[data-exam-unpublished]")).toBeNull();
 });
 

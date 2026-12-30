@@ -107,7 +107,7 @@ export function calendarInUrl(browser: VariantUrlBrowser | undefined): boolean {
   }
 }
 
-/** Puts what the panel shows into the URL. The calendar stays there beside the week, for the Exams to open on. */
+/** Puts what the panel shows into the URL. The Exam Calendar stays there beside the week, for the Exams to open on. */
 export function keepViewInUrl(browser: VariantUrlBrowser | undefined, view: "week" | "exams", calendar: boolean): void {
   try {
     if (browser === undefined) return;
