@@ -211,8 +211,8 @@ export const shellEnglish = {
   historyNotDone: "Nothing changed.",
 
   /**
-   * The student's preferences in the State File (#115, ADR-0014): the language, and the Exam
-   * spacing that has no control yet. Three kinds of string, because they are three things:
+   * The student's preferences in the State File (#115, ADR-0014): the language, the Exam
+   * spacing and the credit load limit. Three kinds of string, because they are three things:
    *
    * - why a change the student asked for **did not happen** — a preference is a change to a
    *   guarded document, so it can be refused, one sentence per reason the route can give;
@@ -221,7 +221,7 @@ export const shellEnglish = {
    * - the **name of a preference**, which those Warnings substitute and which is not a sentence.
    *
    * There is nothing here for a change that worked. A language that changed flips the whole
-   * document, which is its own account; the Exam spacing has no control to report from.
+   * document, which is its own account, and a number that changed stands in its field.
    *
    * ---
    *
@@ -301,9 +301,10 @@ export const shellEnglish = {
     "A saved preference could not be read: {setting}. It is showing its default instead, and " +
     "your next change will save that default over it. Nothing else in your saved work was " +
     "affected.",
-  /** The names of the two preferences, for the Warning above to substitute. */
+  /** The names of the preferences, for the Warning above to substitute. */
   settingLanguage: "language",
   settingExamSpacing: "exam spacing",
+  settingCreditLoadLimit: "credit load limit",
   /**
    * The two ways the server will not talk to this page, which are **two** states and not one
    * (#126). The remedy is the same — a fresh address from the terminal — and the cause is not:
@@ -539,6 +540,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
     "והשינוי הבא שלכם ישמור את ברירת המחדל במקומה. שאר העבודה השמורה לא נפגעה.",
   settingLanguage: "שפה",
   settingExamSpacing: "מרווח בין בחינות",
+  settingCreditLoadLimit: "מגבלת נקודות זכות לסמסטר",
   tokenMissing:
     "לדף הזה אין אסימון הפעלה. הפעילו את היישום מהמסוף ופתחו את הכתובת שהוא מדפיס.",
   tokenRetired:

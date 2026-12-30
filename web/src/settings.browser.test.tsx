@@ -21,6 +21,7 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import "./index.css";
 import { App } from "./App.tsx";
 import { t, type Language } from "./i18n/strings.ts";
@@ -50,9 +51,10 @@ let host: HTMLElement | undefined;
 let root: Root | undefined;
 const realFetch = globalThis.fetch;
 
-/** The fake server's State File: the two preferences, and the revision they are. */
+/** The fake server's State File: the preferences, and the revision they are. */
 let language: string | null;
 let examSpacingDays: number;
+let creditLoadLimit: number;
 let version: number;
 /** Whether there is a State File at all; `undefined` is what a first save is based on. */
 let hasFile: boolean;
@@ -79,6 +81,8 @@ let unconfirmedChange: boolean;
 let unreadableRead: { status: number } | undefined;
 /** Holds the settings GET open, so a test can look at the switch before an answer exists. */
 let settingsHeld: Promise<void> | undefined;
+/** Holds the answer to a change back, once it is made. */
+let changeHeld: Promise<void> | undefined;
 /** While set, the folder is not a Workspace, until it is created (#483). */
 let notWorkspace: boolean;
 /** The Workspace's change count, which moving is how the page hears the folder changed. */
@@ -116,6 +120,7 @@ const conflict = (body: unknown, status = 409): Response =>
 const settings = () => ({
   language,
   examSpacingDays,
+  creditLoadLimit,
   version: hasFile ? `v${version}` : undefined,
   warnings,
 });
@@ -139,6 +144,7 @@ function change(body: Record<string, unknown>): Response {
 
   if (typeof body.language === "string") language = body.language;
   if (typeof body.examSpacingDays === "number") examSpacingDays = body.examSpacingDays;
+  if (typeof body.creditLoadLimit === "number") creditLoadLimit = body.creditLoadLimit;
   hasFile = true;
   version += 1;
   if (unconfirmedChange) {
@@ -152,6 +158,7 @@ function change(body: Record<string, unknown>): Response {
 beforeEach(() => {
   language = "en";
   examSpacingDays = 3;
+  creditLoadLimit = 24;
   version = 1;
   hasFile = true;
   warnings = [];
@@ -162,6 +169,7 @@ beforeEach(() => {
   unconfirmedChange = false;
   unreadableRead = undefined;
   settingsHeld = undefined;
+  changeHeld = undefined;
   changeCount = 0;
   notWorkspace = false;
   sent = [];
@@ -181,7 +189,11 @@ beforeEach(() => {
     sent.push({ method, pathname, body });
 
     if (pathname === "/api/settings") {
-      if (method === "PATCH") return change((body ?? {}) as Record<string, unknown>);
+      if (method === "PATCH") {
+        const answer = change((body ?? {}) as Record<string, unknown>);
+        if (changeHeld !== undefined) await changeHeld;
+        return answer;
+      }
       if (settingsHeld !== undefined) await settingsHeld;
       if (unreadableRead !== undefined) return unreadable(unreadableRead.status);
       if (refuseRead !== undefined) return conflict({ reason: refuseRead, warnings: [] });
@@ -891,4 +903,128 @@ it("asks for the set up on every screen until the folder is a Workspace, then sh
   } finally {
     history.replaceState(null, "", "/");
   }
+});
+
+/** The two fields of "Settings" on "Files and backups" (#542), found by their labels, once the settings are read. */
+async function openFields(chosen: Language = "en"): Promise<{ mounted: HTMLElement; spacing: HTMLInputElement; limit: HTMLInputElement }> {
+  language = chosen;
+  history.replaceState(null, "", "/workspace");
+  const mounted = mount();
+  return vi.waitFor(() => {
+    const field = (label: "settingsSpacing" | "settingsCreditLimit") =>
+      page.getByRole("textbox", { name: t(chosen, label), exact: true }).element() as HTMLInputElement;
+    const found = { mounted, spacing: field("settingsSpacing"), limit: field("settingsCreditLimit") };
+    if (found.spacing.value === "") throw new Error("the settings have not been read yet");
+    return found;
+  });
+}
+
+afterEach(async () => {
+  history.replaceState(null, "", "/");
+  await page.viewport(1920, 900);
+});
+
+it.each(["en", "he"] as const)("shows the numbers the file holds, and saves each once Enter or leaving its field confirms it, in %s at 390 px (#542)", async (chosen) => {
+  await page.viewport(390, 844);
+  const { spacing, limit } = await openFields(chosen);
+  expect([spacing.value, limit.value]).toEqual(["3", "24"]);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+
+  await userEvent.fill(spacing, "0");
+  expect(changesSent()).toEqual([]);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(examSpacingDays).toBe(0));
+  // Enter leaves the student in the field
+  expect(document.activeElement).toBe(spacing);
+
+  await userEvent.fill(limit, "18");
+  await userEvent.tab();
+  await vi.waitFor(() => expect(creditLoadLimit).toBe(18));
+  expect(changesSent()).toEqual([
+    { examSpacingDays: 0, basedOn: "v1" },
+    { creditLoadLimit: 18, basedOn: "v2" },
+  ]);
+  await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["0", "18"]));
+
+  // what the file holds already is no change
+  await userEvent.fill(limit, "18 ");
+  await userEvent.tab();
+  await vi.waitFor(() => expect(limit.value).toBe("18"));
+  expect(changesSent()).toHaveLength(2);
+});
+
+it.each(["-1", "2.5", "", "three", "99999999999999999999"])("says beside its field that “%s” is no such number, keeps it, and sends nothing (#542)", async (typed) => {
+  const { mounted, spacing } = await openFields();
+  await userEvent.fill(spacing, typed);
+  expect(mounted.querySelector("[data-setting-refused]")).toBeNull();
+  await userEvent.tab();
+
+  const refused = await vi.waitFor(() => {
+    const found = mounted.querySelector("[data-setting-refused]");
+    if (found === null) throw new Error("nothing was said");
+    return found;
+  });
+  expect(refused.textContent).toBe(t("en", "settingsNotACount"));
+  expect(spacing.getAttribute("aria-describedby")!.split(" ")).toContain(refused.id);
+  expect(spacing.getAttribute("aria-invalid")).toBe("true");
+  expect(spacing.value).toBe(typed);
+  expect(changesSent()).toEqual([]);
+
+  await userEvent.fill(spacing, "5");
+  expect(mounted.querySelector("[data-setting-refused]")).toBeNull();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(examSpacingDays).toBe(5));
+});
+
+it("sends a second number once the first one's save is answered, and not on its spent revision (#542)", async () => {
+  const [held, release] = hold();
+  changeHeld = held;
+  const { spacing, limit } = await openFields();
+  await userEvent.fill(spacing, "7");
+  await userEvent.tab();
+  await vi.waitFor(() => expect(changesSent()).toHaveLength(1));
+  await userEvent.fill(limit, "30");
+  await userEvent.keyboard("{Enter}");
+  expect(spacing.value).toBe("7");
+  expect(limit.value).toBe("30");
+  expect(changesSent()).toHaveLength(1);
+
+  release();
+
+  await vi.waitFor(() => expect(creditLoadLimit).toBe(30));
+  expect(changesSent()).toEqual([
+    { examSpacingDays: 7, basedOn: "v1" },
+    { creditLoadLimit: 30, basedOn: "v2" },
+  ]);
+});
+
+it("says a number that was not saved as the other preferences are said, and shows the one the file holds (#542)", async () => {
+  const { mounted, spacing } = await openFields();
+  refuseChange = { reason: "backup-refused" };
+  await userEvent.fill(spacing, "9");
+  await userEvent.keyboard("{Enter}");
+
+  await vi.waitFor(() => expect(said(mounted)).toContain(t("en", "settingsBackupRefused")));
+  await vi.waitFor(() => expect(spacing.value).toBe("3"));
+});
+
+it.each([
+  ["refused", (): void => void (refuseRead = "state-file-unreadable"), "settingsUnread"],
+  ["not readable", (): void => void (unreadableRead = { status: 200 }), "settingsReadAnswerUnreadable"],
+] as const)("shows no number while the answer with the settings is %s (#542, #184)", async (_, arrange, sentence) => {
+  arrange();
+  history.replaceState(null, "", "/workspace");
+  const mounted = mount();
+  await vi.waitFor(() => expect(said(mounted)).toContain(t("en", sentence)));
+
+  const fields = [...mounted.querySelectorAll<HTMLInputElement>("[data-setting]")];
+  expect(fields.map(({ value, disabled }) => [value, disabled])).toEqual([["", true], ["", true]]);
+});
+
+it("takes the numbers away when a later answer cannot be read (#542, #184)", async () => {
+  const { mounted, spacing } = await openFields();
+  unreadableRead = { status: 200 };
+  changeCount += 1;
+  await vi.waitFor(() => expect(said(mounted)).toContain(t("en", "settingsReadAnswerUnreadable")), 5000);
+  expect([spacing.value, spacing.disabled]).toEqual(["", true]);
 });

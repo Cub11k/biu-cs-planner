@@ -200,6 +200,15 @@ export const workspaceEnglish = {
   requirementsWarnEquivalenceLoop: "The equivalences at {at} lead back to where they start, so all of them are read as {course}.",
   requirementsWarnCreditsMissing: "{at}: the credits of {course} are missing, so it counts as 0 credits.",
 
+  /** The settings that are a number (#542). */
+  settingsHeading: "Settings",
+  settingsSpacing: "Exam spacing, in days",
+  settingsSpacingAbout:
+    "You are warned when two exams are fewer days apart than this. 0 turns that warning off; two exams on one day are still shown as a clash.",
+  settingsCreditLimit: "Credit load limit for a semester",
+  settingsCreditLimitAbout: "The Plan warns you when a semester holds more credits than this.",
+  settingsNotACount: "Not saved: this has to be a whole number, 0 or more.",
+
   workspaceBackups: "Backups",
   workspaceBackupsAbout:
     "Each time your work is saved, a copy of what the save replaced is kept. Restoring one puts it back; your settings stay as they are, and Undo takes the restore back.",
@@ -423,6 +432,14 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
     "{at} מקבלת רק קורסים שמעבר למכסה של {id}, וזו מובילה חזרה לנקודת ההתחלה, ולכן ההגדרה לא נלקחה בחשבון.",
   requirementsWarnEquivalenceLoop: "השקילויות ב-{at} חוזרות לנקודת ההתחלה, ולכן כולן נקראות כ-{course}.",
   requirementsWarnCreditsMissing: "{at}: נקודות הזכות של {course} חסרות, ולכן הוא נספר כ-0 נקודות.",
+
+  settingsHeading: "הגדרות",
+  settingsSpacing: "מרווח בין בחינות, בימים",
+  settingsSpacingAbout:
+    "תופיע אזהרה כשבין שתי בחינות יש פחות ימים מזה. 0 מבטל את האזהרה הזו; שתי בחינות באותו יום עדיין יוצגו כהתנגשות.",
+  settingsCreditLimit: "מגבלת נקודות זכות לסמסטר",
+  settingsCreditLimitAbout: "התוכנית תזהיר כשבסמסטר יש יותר נקודות זכות מזה.",
+  settingsNotACount: "לא נשמר: צריך להיות מספר שלם, 0 או יותר.",
 
   workspaceBackups: "גיבויים",
   workspaceBackupsAbout:

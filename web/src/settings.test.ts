@@ -37,13 +37,14 @@ const served = (over: Record<string, unknown> = {}): Response =>
   Response.json({
     language: "en",
     examSpacingDays: 3,
+    creditLoadLimit: 24,
     version: VERSION,
     warnings: [],
     ...over,
   });
 
 it("asks for the preferences at /api/settings, with the launch token", async () => {
-  const { sent, api } = client(() => served({ language: "he", examSpacingDays: 5 }));
+  const { sent, api } = client(() => served({ language: "he", examSpacingDays: 5, creditLoadLimit: 18 }));
 
   const result = await fetchSettings(api);
 
@@ -54,6 +55,7 @@ it("asks for the preferences at /api/settings, with the launch token", async () 
     kind: "served",
     language: "he",
     examSpacingDays: 5,
+    creditLoadLimit: 18,
     version: VERSION,
     warnings: [],
   });
