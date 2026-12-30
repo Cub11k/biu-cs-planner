@@ -55,6 +55,10 @@ let nextId: number;
 let refuseNextEdit: string | undefined;
 /** While set, a read of the Plan waits on it, so a test can look at the screen mid-re-read (#377). */
 let heldRead: Promise<void> | undefined;
+/** While set, the read of the Cohort and the Programs waits on it (#558). */
+let heldPrograms: Promise<void> | undefined;
+/** While set, that read is answered with a page of HTML. */
+let programsBroken: boolean;
 /** While set, an edit to an Attempt is made and its answer waits on it, so a test can look at the screen mid-save (#479). */
 let heldEdit: Promise<void> | undefined;
 /** The reason the next read of the Plan is refused with, rather than served. */
@@ -107,6 +111,8 @@ beforeEach(() => {
   refuseNextEdit = undefined;
   heldRead = undefined;
   heldEdit = undefined;
+  heldPrograms = undefined;
+  programsBroken = false;
   refuseNextRead = undefined;
   layout = { create: [], skipped: [] };
   canUndo = false;
@@ -131,7 +137,11 @@ beforeEach(() => {
       version += 1;
       return json({ label: "add-attempt", at: 1, version: `v${version}`, canUndo: false, canRedo: true, warnings: [] });
     }
-    if (pathname === "/api/programs") return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
+    if (pathname === "/api/programs") {
+      if (heldPrograms !== undefined) await heldPrograms;
+      if (programsBroken) return new Response("<html>500</html>", { status: 500 });
+      return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
+    }
     if (pathname === "/api/requirements") return json({ files: requirementsFiles });
     if (pathname === "/api/courses") return json({ courses: COURSES });
     if (pathname === "/api/plan" && method === "GET") {
@@ -358,6 +368,56 @@ it("shows an exemption from before a Spring Cohort by its Academic Year, before 
   // that Academic Year's Summer is Year 1's, and is offered there alone
   expect(mounted.querySelectorAll('[data-summer-toggle="2027"]')).toHaveLength(1);
   expect(mounted.querySelector('[data-study-year="1"] [data-summer-toggle="2027"]')).not.toBeNull();
+});
+
+it("draws no column until the Cohort has been read, and then groups them once (#558)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  let answer = (): void => {};
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  const mounted = await mount();
+  // the Plan and the Courses have answered, and been drawn if they were going to be
+  await vi.waitFor(() => {
+    for (const path of ["/api/plan", "/api/courses", "/api/programs"]) expect(lastSent("GET", path), path).toBeDefined();
+  });
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+
+  expect(groupsRead(mounted)).toEqual([]);
+  expect(unread(mounted)).toBe(t("en", "planLoading"));
+
+  answer();
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en));
+  expect(unread(mounted)).toBe("");
+
+  // a later read takes nothing away, neither while it is on its way nor when it cannot be had
+  programsBroken = true;
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  const reads = sent.filter(({ pathname }) => pathname === "/api/programs").length;
+  await mount("en", 1);
+  await vi.waitFor(() => expect(sent.filter(({ pathname }) => pathname === "/api/programs").length).toBe(reads + 1));
+  expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en);
+  answer();
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en);
+  expect(mounted.textContent).not.toContain(t("en", "planCohortUnread"));
+});
+
+it.each(["en", "he"] as const)("says the Cohort could not be read over the columns drawn without it, until it can be, in %s (#558)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  programsBroken = true;
+  const mounted = await mount(language);
+  await served(mounted);
+
+  await vi.waitFor(() => expect(mounted.textContent).toContain(t(language, "planCohortUnread")));
+  expect(mounted.querySelector("section[data-year]")!.getAttribute("data-year")).toBe("2027");
+  // not known is not the same as not chosen
+  expect(mounted.textContent).not.toContain(t(language, "planNoCohort"));
+
+  programsBroken = false;
+  await mount(language, 1);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS[language]));
+  expect(mounted.textContent).not.toContain(t(language, "planCohortUnread"));
 });
 
 it("collapses an empty Summer, opens one that holds an Attempt, and opens and closes on request", async () => {
@@ -1526,6 +1586,23 @@ it("puts the focus on the Summer's button when its only card is removed and it c
 
   await vi.waitFor(() => expect(card(mounted, "s1")).toBeNull());
   expect(document.activeElement).toBe(mounted.querySelector('button[data-summer-toggle="2028"]'));
+});
+
+it.each(["fall", "spring"])("keeps the focus in the Plan when the only exemption from before a %s Cohort is removed by keyboard, and its column goes (#558)", async (semester) => {
+  cohort = { academicYear: 2027, semester };
+  attempts = [...attempts, { id: "e1", courseNumber: "89-220", academicYear: 2026, semester: "fall", status: "exempt" }];
+  const mounted = await mount();
+  await served(mounted);
+  await vi.waitFor(() => expect(column(mounted, "2026-fall")).not.toBeNull());
+  await openCard(mounted, "e1");
+
+  removeButton(mounted, "e1").focus();
+  await userEvent.keyboard("{Enter}");
+
+  await vi.waitFor(() => expect(card(mounted, "e1")).toBeNull());
+  await vi.waitFor(() => expect(column(mounted, "2026-fall")).toBeNull());
+  // the first of the columns left
+  expect(document.activeElement).toBe(mounted.querySelector("section[data-semester]"));
 });
 
 it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {

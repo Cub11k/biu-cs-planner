@@ -4,14 +4,15 @@ import { fetchCourses, type CourseFacts } from "./plan.ts";
 
 /**
  * One read a screen draws with and never edits through, re-asked as the screen's own answer is. One
- * that could not be had keeps what was last read, as the answer kept over it does (#406).
+ * that could not be had keeps what was last read, as the answer kept over it does (#406); while
+ * nothing has been read yet, it is `unread`.
  */
-export function useRead<T>(changes: number, read: () => Promise<T | undefined>, initial: T): T {
+export function useRead<T>(changes: number, read: () => Promise<T | undefined>, initial: T, unread: T = initial): T {
   const [value, setValue] = useState<T>(initial);
   useEffect(() => {
     let current = true;
     void read().then((fresh) => {
-      if (current && fresh !== undefined) setValue(fresh);
+      if (current) setValue((held) => fresh ?? (held === initial ? unread : held));
     });
     return () => {
       current = false;

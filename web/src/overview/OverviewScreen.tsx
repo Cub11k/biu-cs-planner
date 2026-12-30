@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import type { ScreenDefinition, ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t } from "../i18n/strings.ts";
-import { PLAN_SCREEN, PlanEmpty, planShown, PlanWarnings, PlanYears, readChoices, readPlan, unreadSaid } from "../plan/PlanScreen.tsx";
+import { PLAN_SCREEN, PlanEmpty, planOnceCohortRead, planShown, PlanWarnings, PlanYears, readPlan, unreadSaid, useChoices } from "../plan/PlanScreen.tsx";
 import type { CourseFacts, PlanResult } from "../plan/plan.ts";
 import { readCourses, useRead } from "../plan/useRead.ts";
 import { isolated, namesFor } from "../progress/names.ts";
@@ -203,11 +203,13 @@ function PlanPane({
   tokenHeld,
   today,
   changes,
-  plan,
+  plan: answer,
   kept,
   courses,
 }: PaneProps & { plan: { kind: "loading" } | PlanResult; kept: boolean; courses: readonly CourseFacts[] }): React.JSX.Element {
-  const cohort = useRead(changes, readChoices, undefined)?.cohort;
+  const choices = useChoices(changes);
+  const plan = planOnceCohortRead(answer, choices);
+  const cohort = choices === "unread" ? undefined : choices?.cohort;
   const shown = plan.kind === "served" ? planShown({ language, served: plan, courses, cohort, today }) : undefined;
   return (
     <Pane
