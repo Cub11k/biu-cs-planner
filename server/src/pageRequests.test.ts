@@ -66,3 +66,15 @@ it("imports a Catalog and a Requirements File, and says when one is replaced", a
   expect(await (await send("importRequirements")).json()).toMatchObject({ replaced: true });
   expect(await readdir(join(root, "requirements"))).toEqual(["cs-2027.json"]);
 });
+
+it("takes a published Catalog, and names a file of the data source rather than giving its address (#538)", async () => {
+  await send("createWorkspace");
+  // no source is configured here, so a request the route understands is refused for that and not as a bad one
+  const file = await send("fetchDataFile");
+  expect([file.status, await file.json()]).toEqual([409, { reason: "no-source-configured" }]);
+
+  expect((await send("previewPublished")).status).toBe(200);
+  expect(await readdir(join(root, "catalogs"))).toEqual([]);
+  expect((await send("importPublished")).status).toBe(200);
+  expect(await readdir(join(root, "catalogs"))).toEqual(["2027.json"]);
+});

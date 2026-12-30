@@ -38,6 +38,8 @@ const CATALOG_REFUSAL_STRING = {
   "body-not-json": "workspaceImportNotJson",
   "unsafe-keys": "workspaceImportUnsafe",
   "not-a-raw-crawl": "workspaceCatalogNotACrawl",
+  "not-a-catalog": "workspaceCatalogNotOne",
+  "other-academic-year": "workspaceCatalogOtherYear",
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
   "stored-catalog-other-year": "workspaceImportNotDone",

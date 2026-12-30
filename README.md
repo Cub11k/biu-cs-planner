@@ -49,6 +49,7 @@ and opens a browser.
 | `--workspace <path>` | the Workspace folder to use (default: the current directory) |
 | `--no-open` | print the URL but open no browser |
 | `--host <address>` | the address to bind; loopback only, because serving further out needs a password and there is none yet ([ADR-0004](docs/adr/0004-localhost-auth-bearer-token.md)) |
+| `--data-index <url>` | where "Check for data updates" looks: the `https:` address of a data source's `index.json`. There is no default, and nothing is fetched until you press that button |
 | `--debug` | for finding a problem: print to the terminal why the Workspace could not read or write something, file paths included; never the launch token |
 | `--help` | the same list, and the `rotate-token` command below |
 
@@ -164,6 +165,11 @@ crawler repo, and published Catalogs and Requirements Files live in a separate d
 [ADR-0005](docs/adr/0005-crawler-separate-repo-near-raw-output.md) and
 [ADR-0006](docs/adr/0006-data-repo-separate-from-code.md). You import your own files, or crawl
 your own.
+
+Whoever publishes such files makes their index with `npm run data-index -- <folder>`. It reads the
+folder's `catalogs/*.json` and `requirements/*.json` as the app would, and writes `index.json`
+beside them, or says which file the app could not import and writes nothing. Served over `https:`,
+that index is what `--data-index` takes.
 
 ## Documentation
 
