@@ -408,7 +408,7 @@ it.each([
 });
 
 const priority = () => pane()!.querySelector<HTMLSelectElement>('select[data-generator="priority"]')!;
-/** As a student changes it from the keyboard: the focus on it, and its value moved. */
+/** Chooses what comes first, with the focus on the control as a student has it. */
 const prefer = (key: Priority): void => {
   priority().focus();
   priority().value = key;

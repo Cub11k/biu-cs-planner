@@ -41,7 +41,7 @@ type Shown = Extract<TimetableState, { kind: "served" }>;
 /** The answer on screen, `undefined` within it for one that could not be had, and what it was asked for. */
 type Read = { askedFor: Shown; priority: Priority; answer: Candidates | undefined };
 
-/** The choices of what comes first, in the order they are ranked by when none is chosen. */
+/** The choices of what comes first, in the default order: the first is the default. */
 const PRIORITY_STRING: Record<Priority, StringKey> = {
   "blocked-time": "generatorPriorityBlocked",
   "free-days": "generatorPriorityFreeDays",
@@ -303,7 +303,7 @@ function Found({
   );
 }
 
-/** The four numbers a candidate is ranked by, in the order they count when none is put first. */
+/** The four numbers a candidate is ranked by, in the default order. */
 const whyOf = (language: Language, candidate: Candidate): string[] => [
   t(language, "generatorBlocked", { minutes: candidate.blockedMinutes }),
   candidate.freeDays === 1

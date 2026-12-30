@@ -13,7 +13,7 @@ type CandidatesRoute = ApiClient["api"]["timetable"][":year"][":semester"]["cand
 export type Candidates = Extract<InferResponseType<CandidatesRoute>, { candidates: unknown }>;
 export type Candidate = Candidates["candidates"][number];
 
-/** What a student can have a week ranked by first (#559). */
+/** What a student can have the candidates ranked by first (#559). */
 export type Priority = NonNullable<InferRequestType<CandidatesRoute>["query"]["priority"]>;
 
 const pathOf = (query: TimetableQuery) => ({ year: String(query.academicYear), semester: query.semester });
