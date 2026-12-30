@@ -14,6 +14,9 @@ export const generatorEnglish = {
   generatorPriorityGaps: "Fewer gaps",
   generatorPriorityStart: "A later start",
   generatorLoading: "Working out timetables…",
+  /** That the list is there, said where a screen reader heard that it was being worked out (#562). */
+  generatorCount: "{count} suggestions",
+  generatorCountOne: "1 suggestion",
   generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
   generatorNothingToCombine: "No course to schedule here has groups to choose from.",
@@ -58,6 +61,8 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorPriorityGaps: "פחות חלונות",
   generatorPriorityStart: "התחלה מאוחרת יותר",
   generatorLoading: "מחשב הצעות למערכת שעות…",
+  generatorCount: "{count} הצעות",
+  generatorCountOne: "הצעה אחת",
   generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
   generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",

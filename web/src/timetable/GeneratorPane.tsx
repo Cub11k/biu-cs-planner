@@ -181,7 +181,16 @@ export function GeneratorPane({
             ) : found === undefined ? (
               <p>{t(language, "generatorUnread")}</p>
             ) : noCatalog ? null : (
-              <SearchSaid language={language} found={found} />
+              <>
+                {found.candidates.length > 0 && (
+                  <p data-generator="count" className="text-ink-soft">
+                    {found.candidates.length === 1
+                      ? t(language, "generatorCountOne")
+                      : t(language, "generatorCount", { count: found.candidates.length })}
+                  </p>
+                )}
+                <SearchSaid language={language} found={found} />
+              </>
             )}
           </div>
           <div ref={told} className="mb-3 empty:hidden">

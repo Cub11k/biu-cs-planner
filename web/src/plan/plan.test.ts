@@ -4,6 +4,7 @@ import { columnCredits, gradeOf, planYears, retakeSemester, semestersOf } from "
 import {
   addAttempt,
   fetchChoices,
+  fetchProgramNames,
   fetchCourses,
   fetchPlan,
   moveAttempt,
@@ -133,34 +134,10 @@ it("reads the Cohort and the Programs off the Programs route, and nothing when t
     programWarnings: [],
     warnings: [],
   };
-  const CS = { he: "מדעי המחשב", en: "Computer Science" };
-  const chosen = client((request) =>
-    new URL(request.url).pathname === "/api/requirements"
-      ? Response.json({
-          files: [
-            { name: "cs-2027", status: "read", program: { id: "cs", name: CS }, cohorts: [], tracks: [], warnings: [] },
-            { name: "math-2027", status: "not-requirements", warnings: [] },
-          ],
-        })
-      : Response.json(PROGRAMS),
-  );
-  // a double major's Programs come with the names their files give them (#361), and none for a file that gives none
-  expect(await fetchChoices(chosen.api)).toEqual({
-    cohort: { academicYear: 2027, semester: "spring" },
-    programs: ["cs-2027", "math-2027"],
-    names: { "cs-2027": CS },
-  });
-  expect(chosen.sent.map((request) => new URL(request.url).pathname)).toEqual(["/api/programs", "/api/requirements"]);
-  // a listing that cannot be had names nothing, and the Programs are still had
-  const unlisted = client((request) =>
-    new URL(request.url).pathname === "/api/requirements" ? new Response("nope", { status: 500 }) : Response.json(PROGRAMS),
-  );
-  expect(await fetchChoices(unlisted.api)).toMatchObject({ programs: ["cs-2027", "math-2027"], names: {} });
-
-  // one Program has nothing to choose between, so `requirements/` is not listed for it
-  const single = client(() => Response.json({ ...PROGRAMS, programs: [{ requirementsFile: "cs-2027" }] }));
-  expect(await fetchChoices(single.api)).toEqual({ cohort: PROGRAMS.cohort, programs: ["cs-2027"] });
-  expect(single.sent).toHaveLength(1);
+  // the Cohort waits for nothing else, so `requirements/` is not listed for the names here (#562)
+  const chosen = client(() => Response.json(PROGRAMS));
+  expect(await fetchChoices(chosen.api)).toEqual({ cohort: PROGRAMS.cohort, programs: ["cs-2027", "math-2027"] });
+  expect(chosen.sent.map((request) => new URL(request.url).pathname)).toEqual(["/api/programs"]);
 
   const none = client(() => Response.json({ cohort: null, programs: [], programWarnings: [], warnings: [] }));
   expect(await fetchChoices(none.api)).toEqual({ cohort: null, programs: [] });
@@ -174,6 +151,21 @@ it("reads the Cohort and the Programs off the Programs route, and nothing when t
       }).api,
     ),
   ).toBeUndefined();
+});
+
+it("reads each Program's name off its file (#361), none for a file that gives none, and nothing when they cannot be had", async () => {
+  const CS = { he: "מדעי המחשב", en: "Computer Science" };
+  const listed = client(() =>
+    Response.json({
+      files: [
+        { name: "cs-2027", status: "read", program: { id: "cs", name: CS }, cohorts: [], tracks: [], warnings: [] },
+        { name: "math-2027", status: "not-requirements", warnings: [] },
+      ],
+    }),
+  );
+  expect(await fetchProgramNames(listed.api)).toEqual({ "cs-2027": CS });
+  expect(await fetchProgramNames(client(() => new Response("nope", { status: 500 })).api)).toBeUndefined();
+  expect(await fetchProgramNames(client(() => Response.json({})).api)).toBeUndefined();
 });
 
 it("reads the Courses, and nothing when they cannot be had", async () => {

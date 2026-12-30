@@ -211,6 +211,8 @@ function PlanPane({
   const plan = planOnceCohortRead(answer, choices);
   const cohort = choices === "unread" ? undefined : choices?.cohort;
   const shown = plan.kind === "served" ? planShown({ language, served: plan, courses, cohort, today }) : undefined;
+  /** The Plan screen has its columns without a Course too, to add one in. */
+  const hasColumns = shown !== undefined && shown.served.attempts.length > 0;
   return (
     <Pane
       language={language}
@@ -225,8 +227,8 @@ function PlanPane({
         {shown !== undefined && (
           <>
             <PlanWarnings language={language} shown={shown} opens={false} />
-            <PlanEmpty language={language} shown={shown} />
-            {shown.served.attempts.length > 0 && <PlanYears language={language} shown={shown} heading="h3" className="grid-cols-1" />}
+            <PlanEmpty language={language} shown={shown} columns={hasColumns} />
+            {hasColumns && <PlanYears language={language} shown={shown} heading="h3" className="grid-cols-1" />}
           </>
         )}
       </div>

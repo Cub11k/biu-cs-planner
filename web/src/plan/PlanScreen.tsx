@@ -12,6 +12,7 @@ import {
   addAttempt,
   fetchChoices,
   fetchPlan,
+  fetchProgramNames,
   moveAttempt,
   planFromSuggestedLayout,
   removeAttempt,
@@ -338,12 +339,23 @@ export function PlanWarnings({ language, shown, opens = true }: { language: Lang
   );
 }
 
-/** That no Cohort is chosen or it could not be read, and that the Plan has no Course yet. */
-export function PlanEmpty({ language, shown: { cohort, served } }: { language: Language; shown: PlanShown }): React.JSX.Element {
+/**
+ * That no Cohort is chosen or it could not be read, and that the Plan has no Course yet. The first two are
+ * about where the columns start, so without `columns` they are not said (#562).
+ */
+export function PlanEmpty({
+  language,
+  shown: { cohort, served },
+  columns = true,
+}: {
+  language: Language;
+  shown: PlanShown;
+  columns?: boolean;
+}): React.JSX.Element {
   return (
     <>
-      {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
-      {cohort === undefined && <p className="mb-3 text-sm text-ink-soft">{t(language, "planCohortUnread")}</p>}
+      {columns && cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+      {columns && cohort === undefined && <p className="mb-3 text-sm text-ink-soft">{t(language, "planCohortUnread")}</p>}
       {served.attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
     </>
   );
@@ -491,6 +503,34 @@ const LOADING: PlanState = { kind: "loading" };
 export const planOnceCohortRead = (plan: PlanState, choices: ReturnType<typeof useChoices>): PlanState =>
   plan.kind === "served" && choices === undefined ? LOADING : plan;
 
+const readProgramNames = () => fetchProgramNames(api);
+
+/**
+ * Which Program's Suggested Layout the action follows, for a student with two (#352). Each is said by its own
+ * name, which is read here since nothing else waits for it (#562), and by its file name until then or
+ * when no readable file gives one (#361).
+ */
+function LayoutProgram({
+  language,
+  changes,
+  programs,
+  ...select
+}: { language: Language; changes: number; programs: readonly string[] } & React.ComponentProps<"select">): React.JSX.Element {
+  const names = useRead(changes, readProgramNames, undefined);
+  return (
+    <label className="flex items-center gap-2 text-ink-soft">
+      <span>{t(language, "planLayoutProgram")}</span>
+      <select data-plan-layout-program className={FIELD} {...select}>
+        {programs.map((program) => (
+          <option key={program} value={program}>
+            {localized(language, names?.[program]) ?? program}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function PlanScreen({
   language,
   tokenHeld,
@@ -635,23 +675,14 @@ export function PlanScreen({
         <p className="text-sm text-ink-soft">{t(language, "planHint")}</p>
         <div className="ms-auto flex flex-wrap items-center gap-2 text-sm">
           {programs.length < 2 ? null : (
-            <label className="flex items-center gap-2 text-ink-soft">
-              <span>{t(language, "planLayoutProgram")}</span>
-              <select
-                data-plan-layout-program
-                value={layoutFrom}
-                disabled={served === undefined || sending}
-                onChange={(event) => setLayoutProgram(event.target.value)}
-                className={FIELD}
-              >
-                {programs.map((program) => (
-                  <option key={program} value={program}>
-                    {/* the Program's own name, and its file name when no readable file gives one (#361) */}
-                    {localized(language, choices?.names?.[program]) ?? program}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LayoutProgram
+              language={language}
+              changes={changes}
+              programs={programs}
+              value={layoutFrom}
+              disabled={served === undefined || sending}
+              onChange={(event) => setLayoutProgram(event.target.value)}
+            />
           )}
           <button
             type="button"

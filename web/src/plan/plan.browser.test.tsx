@@ -57,7 +57,9 @@ let refuseNextEdit: string | undefined;
 let heldRead: Promise<void> | undefined;
 /** While set, the read of the Cohort and the Programs waits on it (#558). */
 let heldPrograms: Promise<void> | undefined;
-/** While set, that read is answered with a page of HTML. */
+/** While set, the listing of the Requirements Files waits on it (#562). */
+let heldRequirements: Promise<void> | undefined;
+/** While set, the read of the Cohort is answered with a page of HTML. */
 let programsBroken: boolean;
 /** While set, an edit to an Attempt is made and its answer waits on it, so a test can look at the screen mid-save (#479). */
 let heldEdit: Promise<void> | undefined;
@@ -112,6 +114,7 @@ beforeEach(() => {
   heldRead = undefined;
   heldEdit = undefined;
   heldPrograms = undefined;
+  heldRequirements = undefined;
   programsBroken = false;
   refuseNextRead = undefined;
   layout = { create: [], skipped: [] };
@@ -142,7 +145,10 @@ beforeEach(() => {
       if (programsBroken) return new Response("<html>500</html>", { status: 500 });
       return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
     }
-    if (pathname === "/api/requirements") return json({ files: requirementsFiles });
+    if (pathname === "/api/requirements") {
+      if (heldRequirements !== undefined) await heldRequirements;
+      return json({ files: requirementsFiles });
+    }
     if (pathname === "/api/courses") return json({ courses: COURSES });
     if (pathname === "/api/plan" && method === "GET") {
       if (heldRead !== undefined) await heldRead;
@@ -963,6 +969,25 @@ it("names each Program in the layout picker by its own name, and by its file nam
   const hebrew = await mount("he");
   await vi.waitFor(() => expect(hebrew.querySelector("select[data-plan-layout-program] option")?.textContent).toBe("מדעי המחשב"));
   expect(await texts(hebrew)).toEqual(["מדעי המחשב", "מתמטיקה", "gone-2027"]);
+});
+
+it("draws a double major's columns before the names of the Programs are read, and the names once they are (#562)", async () => {
+  programs = [{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }];
+  requirementsFiles = [
+    { name: "cs-2027", status: "read", program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } }, cohorts: [], tracks: [], warnings: [] },
+  ];
+  let answer = (): void => {};
+  heldRequirements = new Promise((resolve) => (answer = resolve));
+  const mounted = await mount();
+  await served(mounted);
+  const texts = (): string[] => [...mounted.querySelectorAll("select[data-plan-layout-program] option")].map((option) => option.textContent!);
+
+  await vi.waitFor(() => expect(lastSent("GET", "/api/requirements")).toBeDefined());
+  expect(column(mounted, "2027-fall")).not.toBeNull();
+  expect(texts()).toEqual(["cs-2027", "math-2027"]);
+
+  answer();
+  await vi.waitFor(() => expect(texts()).toEqual(["Computer Science", "math-2027"]));
 });
 
 it("says the Suggested Layout added nothing when every Course is already there", async () => {

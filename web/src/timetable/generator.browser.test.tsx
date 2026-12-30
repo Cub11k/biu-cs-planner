@@ -414,6 +414,8 @@ const prefer = (key: Priority): void => {
   priority().value = key;
   priority().dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** What the dialog's live region says (#562). */
+const announced = () => pane()!.querySelector('[role="status"]')!.textContent;
 const only = (index: number): Candidates => ({ ...FOUND, candidates: [FOUND.candidates[index]!] });
 const groupsListed = () => listed().map((candidate) => /\d\d$/.exec(candidate.querySelector("ul:last-of-type")!.textContent!)![0]);
 /** Long enough for an answer that has arrived to have been drawn, if it was going to be. */
@@ -423,10 +425,11 @@ const frames = async (): Promise<void> => {
 
 /** #559: the choice is one of the read's own parameters, so another choice is another answer. */
 it.each([
-  ["en", "What matters most", ["Time to keep free", "Free days", "Fewer gaps", "A later start"]],
-  ["he", "מה הכי חשוב", ["זמן להשאיר פנוי", "ימים פנויים", "פחות חלונות", "התחלה מאוחרת יותר"]],
-] as const)("asks again with what the student puts first, and lists the new answer, in %s", async (language, label, options) => {
+  ["en", "What matters most", ["Time to keep free", "Free days", "Fewer gaps", "A later start"], "2 suggestions", "1 suggestion"],
+  ["he", "מה הכי חשוב", ["זמן להשאיר פנוי", "ימים פנויים", "פחות חלונות", "התחלה מאוחרת יותר"], "2 הצעות", "הצעה אחת"],
+] as const)("asks again with what the student puts first, and lists and announces the new answer, in %s", async (language, label, options, two, one) => {
   await openPane(language);
+  expect(announced()).toBe(two);
   expect(priority().labels![0]!.textContent).toContain(label);
   expect([...priority().options].map((option) => option.textContent)).toEqual(options);
   expect(priority().value).toBe("blocked-time");
@@ -437,13 +440,13 @@ it.each([
   prefer("gaps");
 
   // the list there is stays until the next one, and is said to be on its way
-  await vi.waitFor(() => expect(pane()!.textContent).toContain(t(language, "generatorLoading")));
+  await vi.waitFor(() => expect(announced()).toBe(t(language, "generatorLoading")));
   await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "gaps"]));
   expect(groupsListed()).toEqual(["02", "01"]);
   answer();
 
   await vi.waitFor(() => expect(groupsListed()).toEqual(["01"]));
-  expect(pane()!.textContent).not.toContain(t(language, "generatorLoading"));
+  expect(announced()).toBe(one);
   expect(document.activeElement).toBe(priority());
 });
 
@@ -511,6 +514,7 @@ it("says when a limit stopped the search, with candidates found and without", as
   found = { ...FOUND, stopped: "time" };
   await openPane();
   expect(said()).toBe(t("en", "generatorStopped"));
+  expect(announced()).toBe(`2 suggestions${t("en", "generatorStopped")}`);
   expect(listed()).toHaveLength(2);
 
   close();
@@ -551,7 +555,7 @@ it.each([
   found = { ...FOUND, candidates: [], ...over, leftOut: "leftOut" in over ? [...over.leftOut] : [] };
   await openPane();
 
-  expect(said()).toBe(t("en", key));
+  expect(announced()).toBe(t("en", key));
   expect(listed()).toEqual([]);
 });
 

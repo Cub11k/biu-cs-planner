@@ -198,31 +198,15 @@ export type ProgramName = Extract<ListedRequirements, { status: "read" }>["progr
 /**
  * What the student chose on the Progress screen: their Cohort, which the columns start at, and
  * their Programs by Requirements File name, in order, which New Plan from Suggested Layout chooses
- * among (#352). `names` holds each readable file's own Program name, by file name, for that choice
- * (#361); a file missing from it is shown by its file name.
+ * among (#352).
  */
-export type Choices = { cohort: Cohort; programs: string[]; names?: Record<string, ProgramName> };
+export type Choices = { cohort: Cohort; programs: string[] };
 
 /**
  * The student's Cohort and Programs, or `undefined` when they could not be had. A read the screen
- * draws by and never edits through: both are set on the Progress screen (#331). Only a double major
- * has a Program to choose, so only then is `requirements/` listed for the Programs' names (#361).
+ * draws by and never edits through: both are set on the Progress screen (#331).
  */
-export async function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
-  const choices = await fetchProgramChoices(client);
-  if (choices === undefined || choices.programs.length < 2) return choices;
-  const files = await askFor(
-    () => client.api.requirements.$get(),
-    (body: Extract<InferResponseType<RequirementsRoute>, { files: unknown }>) =>
-      Array.isArray(body.files) ? body.files : undefined,
-  );
-  const names = Object.fromEntries(
-    (files ?? []).flatMap((file) => (file.status === "read" ? [[file.name, file.program.name] as const] : [])),
-  );
-  return { ...choices, names };
-}
-
-function fetchProgramChoices(client: ApiClient): Promise<Choices | undefined> {
+export function fetchChoices(client: ApiClient): Promise<Choices | undefined> {
   return askFor(
     () => client.api.programs.$get(),
     (body: Extract<InferResponseType<ProgramsRoute>, { programs: unknown }>) => ({
@@ -233,6 +217,19 @@ function fetchProgramChoices(client: ApiClient): Promise<Choices | undefined> {
           )
         : [],
     }),
+  );
+}
+
+/** Each readable Requirements File's own Program name, by file name (#361), or `undefined` when they could not be had. */
+export function fetchProgramNames(client: ApiClient): Promise<Record<string, ProgramName> | undefined> {
+  return askFor(
+    () => client.api.requirements.$get(),
+    (body: Extract<InferResponseType<RequirementsRoute>, { files: unknown }>) =>
+      Array.isArray(body.files)
+        ? Object.fromEntries(
+            body.files.flatMap((file) => (file.status === "read" ? [[file.name, file.program.name] as const] : [])),
+          )
+        : undefined,
   );
 }
 
