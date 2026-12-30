@@ -1,7 +1,7 @@
 {
   "name": "biu-cs-planner",
-  "version": "0.2.0",
-  "description": "A local course planner for Bar-Ilan University Computer Science students: lay a degree out across Semesters and build the weekly Timetable for an Academic Year, offline, in a folder you own.",
+  "version": "0.3.0",
+  "description": "A local course planner for Bar-Ilan University Computer Science students: lay a degree out across Semesters, build the weekly Timetable for an Academic Year or have some suggested, and see its Exams, offline, in a folder you own.",
   "keywords": [
     "bar-ilan",
     "biu",
@@ -68,6 +68,6 @@
     "playwright": "^1.63.0",
     "typescript": "^5",
     "vitest": "^5.0.1",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   }
 }

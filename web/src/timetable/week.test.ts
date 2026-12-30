@@ -285,15 +285,18 @@ describe("what a tile says", () => {
 
     expect(text.name).toBe("Introduction to Computer Science");
     expect(text.detail).toEqual(["89-110", "Lecture", "01"]);
-    expect(text.times).toBeUndefined();
+    // said, but not drawn: a block this short has no room for them (#529)
+    expect(text.times).toBe("15:00–18:00");
+    expect(text.timesFit).toBe(false);
   });
 
-  it("adds the times once the block is tall enough to hold them", () => {
+  it("draws the times once the block is tall enough to hold them", () => {
     const text = tileText({ ...base, heightPx: 180 });
 
     expect(text.detail).toEqual(["89-110", "Lecture", "01"]);
     // kept out of the detail line so the component can isolate their direction
     expect(text.times).toBe("15:00–18:00");
+    expect(text.timesFit).toBe(true);
   });
 
   it("wraps the name to two lines, or one in a short block", () => {

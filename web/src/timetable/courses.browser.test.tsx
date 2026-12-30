@@ -194,12 +194,15 @@ it("tags a Year-long Course, in the list, in the search and where it is open", a
   expect(panel.querySelector("h2 [data-year-long]")!.textContent).toBe(t("en", "trayYearLong"));
 });
 
-/** One lecture of three hours, tall enough to say its times. */
+/** One lecture on Sunday, from `start` to `end`. */
 const long = (index: number, start: string, end: string): Offering => {
   const offering = course(index, "sunday");
   const [lecture] = offering.groups;
   return { ...offering, groups: [{ ...lecture!, meetings: [{ semester: "fall", day: "sunday", start, end }] }] };
 };
+
+/** The same with no English name, which an answer leaves out rather than sends empty. */
+const hebrewOnly = ({ nameEnglish: _, ...offering }: Offering, nameHebrew: string): Offering => ({ ...offering, nameHebrew });
 
 it.each(
   (["en", "he"] as const).flatMap((language) => ([[1440, 900], [390, 844]] as const).map(([width, height]) => ({ language, width, height }))),
@@ -597,10 +600,81 @@ it.each(
   }
 });
 
+/** How far the letters of a name drawn along its tile reach past what the tile shows of them, on either side of its line. */
+function cutAcross(name: HTMLElement): number {
+  const { fontWeight, fontSize, fontFamily, writingMode } = getComputedStyle(name);
+  expect(writingMode).toBe("vertical-rl");
+  const context = document.createElement("canvas").getContext("2d")!;
+  const measured = (times: number): TextMetrics => {
+    context.font = `${fontWeight} ${times * parseFloat(fontSize)}px ${fontFamily}`;
+    return context.measureText(name.textContent!);
+  };
+  // measured large, because a canvas rounds what letters take to whole pixels
+  const ink = measured(100);
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  // the letters lie on their side, with their feet to the left
+  const baseline = range.getBoundingClientRect().left + measured(1).fontBoundingBoxDescent;
+  const tile = name.closest<HTMLElement>(".tile")!;
+  const [box, inside] = [name.getBoundingClientRect(), tile.getBoundingClientRect().left + tile.clientLeft];
+  return Math.max(
+    Math.max(box.left, inside) - (baseline - ink.actualBoundingBoxDescent / 100),
+    baseline + ink.actualBoundingBoxAscent / 100 - Math.min(box.right, inside + tile.clientWidth),
+  );
+}
+
+it.each(
+  (["en", "he"] as const).flatMap((language) =>
+    [{ abreast: 4, days: 5, least: 11 }, { abreast: 5, days: 5, least: 9 }, { abreast: 4, days: 6, least: 9 }].map((week) => ({ language, ...week })),
+  ),
+)("cuts no letter of a Course name across its line, in $abreast Groups side by side in a week of $days days on a phone, in $language (#529)", async ({ language, abreast, days, least }) => {
+  await page.viewport(390, 844);
+  const offerings = SEVEN.slice(0, abreast).map((_, index) => long(index, "12:00", "15:00"));
+  // Friday is shown once something is on it
+  const blockedTimes = days === 6 ? [{ semester: "fall" as const, day: "friday" as const, start: "08:00", end: "09:00", label: "work" }] : [];
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })], blockedTimes }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(abreast));
+  expect(mounted.querySelectorAll(".day-column")).toHaveLength(days);
+
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    // half a pixel is the edge of a letter, not a part of it
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(least);
+  }
+});
+
+it("draws a Course name along a narrow tile at 11 px on a wide screen too (#529)", async () => {
+  await page.viewport(1440, 900);
+  const offerings = SEVEN.map((_, index) => long(index, "12:00", "15:00"));
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(7));
+
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(getComputedStyle(name).fontSize).toBe("11px");
+  }
+});
+
+it.each(["en", "he"] as const)("says the times of a tile too short to draw them, in %s (#529)", async (language) => {
+  await page.viewport(1440, 900);
+  const short = long(0, "12:00", "13:00");
+  const mounted = await openWeek({ offerings: [short], variants: [variant({ picks: [lectureOf(short)] })] }, language);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(1));
+
+  const [title, lecture] = language === "en" ? [short.nameEnglish, "Lecture"] : [short.nameHebrew, "הרצאה"];
+  await expect
+    .element(page.getByRole("button", { name: `${title} ${short.courseNumber} · ${lecture} · 01 · 12:00–13:00`, exact: true }))
+    .toBeInTheDocument();
+  const drawn = drawnLines(mounted.querySelector<HTMLElement>(".day-column .tile-detail")!).join("");
+  expect(drawn).toContain(short.courseNumber);
+  expect(drawn).not.toContain("12:00");
+  expect(drawn).not.toContain("13:00");
+});
+
 it("cuts a name in the other language at its end and not at its beginning (#521)", async () => {
   await page.viewport(390, 844);
   const nameHebrew = "אלגוריתמים ומבני נתונים למתקדמים ולמתחילים גם יחד בסמסטר הזה";
-  const offerings = [1, 2].map((index) => ({ ...long(index, "12:00", "15:00"), nameHebrew, nameEnglish: undefined }));
+  const offerings = [1, 2].map((index) => hebrewOnly(long(index, "12:00", "15:00"), nameHebrew));
   const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
   await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(2));
 
@@ -610,7 +684,7 @@ it("cuts a name in the other language at its end and not at its beginning (#521)
 
   // and on a wide screen it stands where the line under it does
   await page.viewport(1440, 900);
-  const alone = { ...long(3, "12:00", "15:00"), nameHebrew: "אלגברה", nameEnglish: undefined };
+  const alone = hebrewOnly(long(3, "12:00", "15:00"), "אלגברה");
   root!.unmount();
   host!.remove();
   fake.restore();

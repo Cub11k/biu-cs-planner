@@ -510,6 +510,12 @@
     white-space: nowrap;
   }
 
+  /* a block too short for its times: only read out (#529) */
+  .tile-times.is-unseen {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
   /* a time range is never broken, so on a phone's column it is drawn smaller, over the tile's padding */
   @container (max-width: 4.5rem) {
     .tile-times > bdi {
@@ -547,6 +553,8 @@
       width: auto;
       /* over the tile's padding: a vertical name's block axis runs across the tile */
       margin-block: -0.1875rem;
+      /* room for the letters that go under the line, which its height is short of (#529) */
+      padding-block: 0.1em;
       font-size: 0.6875rem;
       writing-mode: vertical-rl;
       white-space: nowrap;
@@ -1480,6 +1488,29 @@
 
     .day-column .tile-name {
       font-size: 0.6875rem;
+    }
+
+    /* four or more side by side: their edges give way to the name, whose letters they would cut (#529) */
+    .day-column .tile[data-crowded] {
+      border-width: 1px;
+      padding-inline: 0;
+    }
+
+    .day-column .tile.is-picked[data-crowded] {
+      border-inline-start-width: 2px;
+    }
+
+    /* letters take more room over the line than under it */
+    @container (max-width: 1rem) {
+      .day-column .tile[data-crowded] .tile-name {
+        padding-block: 0 0.15em;
+      }
+    }
+
+    @container (max-width: 0.6875rem) {
+      .day-column .tile[data-crowded] .tile-name {
+        font-size: 0.5625rem;
+      }
     }
 
     /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */
