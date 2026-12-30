@@ -1012,7 +1012,7 @@ it("sends two numbers confirmed during one save one after the other (#542)", asy
   release();
 
   await vi.waitFor(() => expect([examSpacingDays, creditLoadLimit]).toEqual([8, 30]));
-  expect(changesSent().map(({ basedOn }) => basedOn)).toEqual(["v1", "v2", "v3"]);
+  expect(changesSent()).toMatchObject([{ basedOn: "v1" }, { basedOn: "v2" }, { basedOn: "v3" }]);
   await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["8", "30"]));
 });
 
