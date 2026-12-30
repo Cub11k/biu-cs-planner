@@ -568,6 +568,70 @@ it("previews several crawls together, imports them in one press and one request,
   ]);
 });
 
+it.each(["en", "he"] as const)("says in the preview which of the crawls chosen is older than what is stored, with both dates, in %s (#551)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const older = { kind: "source-older", query: "2027-cs", crawledAt: "2026-09-13T12:00:00.000Z", stored: "2026-12-23T12:00:00.000Z", crawl: 1 };
+  importAnswer = json({ summary: { offerings: 2027, groups: 7, meetings: 0, exams: 0 }, warnings: [older], changes: [] });
+  const crawls = ["maths", "cs"].map((name) => jsonFile(`${name}.json`, { meta: { label: `2027-${name}` }, rows: [] }));
+  await choose(mounted, "catalogs", ...crawls);
+  await previews(mounted, "2026-27", 2027, language);
+
+  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  expect([...section(mounted, "catalogs").querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
+    `${nameSaid("cs.json")}: ${t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: date!, stored: stored! })}`,
+  ]);
+  expect(imports()).toEqual([]);
+  // a Warning, so it can be confirmed
+  expect(submit(mounted, "catalogs").disabled).toBe(false);
+});
+
+it.each(["en", "he"] as const)("previews and imports a finished Catalog chosen by hand, under the year it states and with its Warnings, in %s (#550)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const older = { kind: "source-older", query: "2026-cs", crawledAt: "2026-01-05T12:00:00.000Z", stored: "2026-02-06T12:00:00.000Z" };
+  importAnswer = json({ summary: { offerings: 4, groups: 7, meetings: 0, exams: 0 }, warnings: [older], changes: [] });
+  // named as a crawl is, which says nothing of what it holds
+  const catalog = { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] };
+  await choose(mounted, "catalogs", jsonFile("2027-cs-crawl.json", catalog));
+  await previews(mounted, "2025-26", 4, language);
+  const catalogs = section(mounted, "catalogs");
+  for (const key of ["workspaceCatalogsAbout", "workspaceCatalogChoose"] as const) expect(catalogs.textContent).toContain(t(language, key));
+
+  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  expect([...catalogs.querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
+    t(language, "importWarnSourceOlder", { query: nameSaid("2026-cs"), date: date!, stored: stored! }),
+  ]);
+  const year = catalogs.querySelector<HTMLSelectElement>("[data-import-year]")!;
+  expect([year.value, year.disabled]).toEqual(["2026", true]);
+  expect(imports()).toEqual([]);
+
+  await pressImport(mounted, "catalogs");
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t(language, "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520, files: nameSaid("2027-cs-crawl.json") })))
+      throw new Error(`the import was not said: ${said(mounted)}`);
+    if (held(mounted, "catalogs").join() !== "2026") throw new Error("the Catalog was not listed");
+  });
+  expect(sent.filter(({ pathname }) => /\/(import|preview)$/.test(pathname))).toEqual([
+    { method: "POST", pathname: "/api/catalog/2026/published/preview", body: catalog },
+    { method: "POST", pathname: "/api/catalog/2026/published/import", body: catalog },
+  ]);
+  // the next file may be a crawl of any year
+  expect(year.disabled).toBe(false);
+});
+
+it.each(["en", "he"] as const)("sends nothing of a finished Catalog chosen with another file, and says to import it alone, in %s (#550)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const catalog = jsonFile("mine.json", { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] });
+  const refusal = `${nameSaid("mine.json")}: ${t(language, "workspaceCatalogNotAlone")}`;
+  for (const other of [jsonFile("cs.json", { meta: { label: "2026-cs" }, rows: [] }), new File(["not json"], "broken.json")]) {
+    await choose(mounted, "catalogs", other, catalog);
+    await vi.waitFor(() => {
+      if (!said(mounted).includes(refusal)) throw new Error(`it was not refused: ${said(mounted)}`);
+    });
+    expect(previewSaid(mounted)).toBe("");
+  }
+  expect(sent.filter(({ pathname }) => /\/(import|preview)$/.test(pathname))).toEqual([]);
+});
+
 it("sends nothing of files that state different years, or beside one that is not JSON, and names them", async () => {
   const mounted = mount({ today: new Date(2026, 11, 24) });
   const cs = jsonFile("cs.json", { meta: { label: "2027-cs" }, rows: [] });

@@ -31,6 +31,9 @@ type OtherYear = "stored-catalog-other-year";
 /** Files chosen together state different Academic Years, and an import is of one: nothing is sent. */
 type YearsDiffer = "academic-years-differ";
 
+/** A Catalog chosen with another file, where only Raw Crawls are imported together: nothing is sent. */
+type NotAlone = "catalog-not-alone";
+
 type CatalogAnswer = InferResponseType<CatalogImportRoute> | InferResponseType<PublishedImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
@@ -39,7 +42,7 @@ export type CatalogImportWarning = ServedCatalog["warnings"][number];
 export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
-export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer;
+export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer | NotAlone;
 
 type RequirementsAnswer = InferResponseType<RequirementsImportRoute>;
 type ServedRequirements = Extract<RequirementsAnswer, { listed: unknown }>;
@@ -125,7 +128,7 @@ export function previewCatalog(client: ApiClient, academicYear: number, crawls: 
   return sendCatalog("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
 }
 
-/** The same two for one published Catalog (#539), which the server merges into the year's stored one. */
+/** The same two for one finished Catalog, fetched (#539) or chosen by hand (#550), which the server merges into the year's stored one. */
 export function importPublished(client: ApiClient, academicYear: number, catalog: unknown): Promise<CatalogImport> {
   return sendCatalog("imported", client.api.catalog[":year"].published.import.$post, academicYear, catalog);
 }
@@ -202,20 +205,28 @@ export async function readJsonFile(file: Pick<File, "text">): Promise<JsonFile> 
 /** A literal pattern (ADR-0007): the crawler labels a crawl by its Academic Year first, `2027-cs`. */
 const LABEL_YEAR = /^((?:19|20|21)\d{2})(?!\d)/;
 
-/** The Academic Year a Raw Crawl states, when it states one. */
-export function statedYear(crawl: unknown): number | undefined {
-  const label = (crawl as { meta?: { label?: unknown } } | null)?.meta?.label;
+/** A file's content is a Catalog's and not a Raw Crawl's (#550). Whether it can be read as one is the server's to say. */
+const isCatalog = (content: unknown): content is { offerings: unknown; academicYear?: unknown } =>
+  typeof content === "object" && content !== null && "offerings" in content;
+
+/** The Academic Year a Raw Crawl or a Catalog states, when it states one. */
+export function statedYear(content: unknown): number | undefined {
+  if (isCatalog(content)) return typeof content.academicYear === "number" ? content.academicYear : undefined;
+  const label = (content as { meta?: { label?: unknown } } | null)?.meta?.label;
   const year = typeof label === "string" ? LABEL_YEAR.exec(label)?.[1] : undefined;
   return year === undefined ? undefined : Number(year);
 }
 
-/** The Raw Crawls in the files chosen together, or why they cannot be imported as one. */
-export function crawlsIn(reads: readonly JsonFile[]): { crawls: unknown[] } | { refused: CatalogRefused } {
+/** The Raw Crawls in the files chosen together, or the one Catalog chosen, or why they cannot be imported as one. */
+export function crawlsIn(reads: readonly JsonFile[]): { crawls: unknown[] } | { published: unknown } | { refused: CatalogRefused } {
+  const catalog = reads.findIndex((read) => read.ok && isCatalog(read.value));
+  if (catalog !== -1 && reads.length > 1) return { refused: { kind: "refused", reason: "catalog-not-alone", crawl: catalog, warnings: [] } };
   const crawls: unknown[] = [];
   for (const [crawl, read] of reads.entries()) {
     if (!read.ok) return { refused: { kind: "refused", reason: read.reason, crawl, warnings: [] } };
     crawls.push(read.value);
   }
+  if (catalog !== -1) return { published: crawls[0] };
   const years = new Set(crawls.map(statedYear).filter((year) => year !== undefined));
   return years.size > 1 ? { refused: { kind: "refused", reason: "academic-years-differ", warnings: [] } } : { crawls };
 }

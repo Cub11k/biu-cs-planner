@@ -260,14 +260,16 @@ export const trackSchema = trackHeadSchema.extend({
 // --- Policies, overlap, layout ----------------------------------------------------------------
 
 /**
- * BIU's rules where they are not yet confirmed (`docs/design.md`, "Open facts").
+ * BIU's rules on grades (`docs/design.md`, "Policies").
  *
- * - `passingGrade`: a numeric grade below it is not a pass, whatever the status says.
+ * - `passingGrade`: a numeric grade below it is not a pass, whatever the status says. Its
+ *   default is not yet confirmed.
  * - `gradeAttempt`: which passing Attempt's grade counts when a Course was passed more than once,
  *   as ADR-0009 frames it for minimum-grade Prerequisites: `best` or `latest` *passing* Attempt.
  *   It never decides whether the Course was passed: any passing Attempt completes it, so a pass
  *   followed by a failed retake is still a pass under either policy (ruled on #327). The default
- *   is `best`.
+ *   is `best`, BIU's rule when a Course is taken again (ruled by the maintainer on 2026-12-30). The
+ *   Moeds of one Semester are one Attempt, whose one grade is the latest Moed's.
  */
 export const policiesSchema = z.object({
   passingGrade: z.number().default(60),

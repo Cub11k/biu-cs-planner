@@ -1769,6 +1769,48 @@ it("leaves the Catalog of another year as it is, and says so once for all the pa
   expect(result.warnings).toEqual([{ kind: "academic-year-mismatch", catalog: 2026, part: 2027 }]);
 });
 
+/** A crawl of a query, made on a day of 2026. */
+const queried = (label: string, day: string) => ({ rows: [row()], meta: { label, scraped_at: at2026(day) } });
+const at2026 = (day: string): string => `2026-${day}T10:00:00.000Z`;
+
+it("warns of a crawl older than the stored Catalog's of the same query, naming both dates and which crawl it is (#551)", () => {
+  const into = importRawCrawls([queried("2027-cs", "12-23"), queried("2027-maths", "12-23")], inYear).catalog;
+  const olderFrom = (...crawls: Parameters<typeof importRawCrawls>[0][number][]) =>
+    importRawCrawls(crawls, { ...inYear, into }).warnings.filter((w) => w.kind === "source-older");
+  const older = (query: string, day: string, crawl: number) => ({ kind: "source-older", query, crawledAt: at2026(day), stored: at2026("12-23"), crawl });
+
+  expect(olderFrom(queried("2027-cs", "09-13"))).toEqual([older("2027-cs", "09-13", 0)]);
+  // of several of one query only the newest is compared, whichever was chosen first
+  expect(olderFrom(queried("2027-cs", "12-25"), queried("2027-cs", "09-13"))).toEqual([]);
+  expect(olderFrom(queried("2027-cs", "09-13"), queried("2027-cs", "12-25"))).toEqual([]);
+  expect(olderFrom(queried("2027-cs", "11-01"), queried("2027-cs", "09-13"))).toEqual([older("2027-cs", "11-01", 0)]);
+  // and a newer crawl of another query does not speak for this one
+  expect(olderFrom(queried("2027-cs", "12-25"), queried("2027-maths", "09-13"))).toEqual([older("2027-maths", "09-13", 1)]);
+
+  for (const crawl of [
+    queried("2027-cs", "12-25"),
+    queried("2027-cs", "12-23"),
+    { rows: [row()], meta: { label: "2027-cs", scraped_at: "last week" } },
+    queried("2027-physics", "09-13"),
+    crawledOn("09-13", { rows: [row()] }),
+    { rows: [row()] },
+  ]) {
+    expect(olderFrom(crawl)).toEqual([]);
+  }
+});
+
+it("compares with the Catalog stored before the import, and stores an older crawl all the same (#551)", () => {
+  const [september, december] = [queried("2027-cs", "09-13"), queried("2027-cs", "12-23")];
+  expect(importRawCrawls([december, september], inYear).warnings).toEqual([]);
+
+  const into = importRawCrawls([december], inYear).catalog;
+  const { catalog, warnings } = importRawCrawls([{ ...september, rows: [row({ group: "02" })] }], { ...inYear, into });
+  // before what it takes out, as a published Catalog's is
+  expect(warnings.map(({ kind }) => kind)).toEqual(["source-older", "group-superseded"]);
+  expect(catalog.offerings[0]!.groups.map(({ number }) => number)).toEqual(["02"]);
+  expect(catalog.sources.map(({ crawledAt }) => crawledAt)).toEqual([at2026("12-23"), at2026("09-13")]);
+});
+
 /** What a row's hours are when the Importer warns of them: an end before the start, and no range at all. */
 const WRONG = "18:00 - 15:00";
 const kindsFrom = (crawls: Parameters<typeof importRawCrawls>[0], into?: Catalog) =>

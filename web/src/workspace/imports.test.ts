@@ -159,6 +159,22 @@ it("takes the crawls chosen together, and refuses them all for one that cannot b
   expect(crawlsIn([read("2027-cs"), read(), read("2026-cs")])).toMatchObject({ refused: { reason: "academic-years-differ" } });
 });
 
+it("tells a Catalog from a Raw Crawl by its content, and takes it only alone (#550)", () => {
+  const catalog = { ok: true, value: { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] } } as const;
+  const crawl = { ok: true, value: { meta: { label: "2026-cs" }, rows: [] } } as const;
+  expect(crawlsIn([catalog])).toEqual({ published: catalog.value });
+  expect(statedYear(catalog.value)).toBe(2026);
+  // one this version cannot read is the server's to refuse, as a Catalog
+  expect(crawlsIn([{ ok: true, value: { offerings: null, academicYear: "2026" } }])).toEqual({ published: { offerings: null, academicYear: "2026" } });
+  expect(statedYear({ offerings: null, academicYear: "2026" })).toBeUndefined();
+
+  const refused = (crawl: number) => ({ refused: { kind: "refused", reason: "catalog-not-alone", crawl, warnings: [] } });
+  expect(crawlsIn([crawl, catalog])).toEqual(refused(1));
+  expect(crawlsIn([catalog, catalog])).toEqual(refused(0));
+  // whatever else is wrong with the files beside it
+  expect(crawlsIn([{ ok: false, reason: "body-not-json" }, catalog])).toEqual(refused(1));
+});
+
 it("keeps which of the crawls sent a refusal is about", async () => {
   const { api } = client(() => Response.json({ error: "not-a-raw-crawl", crawl: 1 }, { status: 400 }));
   expect(await previewCatalog(api, 2027, [{}, {}])).toEqual({ kind: "refused", reason: "not-a-raw-crawl", crawl: 1, warnings: [] });
