@@ -457,7 +457,7 @@ export function AppShell({
       {/* what does not fit beside the screens goes under them, since how wide their names are is the font's to say (#507) */}
       <header
         data-language-of={language}
-        className="flex min-h-13 flex-wrap items-stretch gap-1 border-b border-rule bg-paper px-1.5 sm:px-4"
+        className="flex min-h-13 flex-wrap items-stretch gap-1 border-b border-rule bg-paper px-1 sm:px-4"
       >
         {/*
           The screens, as a navigation landmark with the open one marked `aria-current="page"`, so
@@ -465,11 +465,12 @@ export function AppShell({
           navigation with nowhere else to go is a dead end of its own.
         */}
         {inNavigation.length > 1 && (
-          <nav aria-label={t(language, "navScreens")} className="flex flex-wrap">
+          <nav aria-label={t(language, "navScreens")} className="flex grow flex-wrap gap-x-0.5 sm:grow-0 sm:gap-x-0">
             {inNavigation.map((screen) =>
               link(
                 screen,
-                `flex min-h-11 items-center border-y-2 border-t-transparent px-1 text-sm whitespace-nowrap sm:px-3.5 sm:text-base ${
+                // on a phone the names share what the row has left, so that a wide font takes the space between them first (#566)
+                `flex min-h-11 grow items-center justify-center border-y-2 border-t-transparent text-sm whitespace-nowrap sm:grow-0 sm:px-3.5 sm:text-base ${
                   screen === open ? "border-b-ink font-semibold text-ink" : "border-b-transparent text-ink-soft"
                 }`,
               ),

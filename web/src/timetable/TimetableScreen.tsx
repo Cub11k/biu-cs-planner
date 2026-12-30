@@ -89,8 +89,8 @@ type Served = Extract<TimetableResult, { kind: "served" }>;
 
 /**
  * An edit made while the re-read a refused (#334), unreadable or `no-view` answer (#440) asked for is
- * in flight, while an undo or redo or its re-read is (#455), or while held edits are still being sent (#345): sent on the answer that re-read, or the
- * last of them, brings, or dropped and said so when it brings none. `madeOn` is the week on screen
+ * in flight, while an undo or redo or its re-read is (#455), or while earlier edits are still being sent
+ * (#345, #566): sent on the answer that re-read, or the last of them, brings, or dropped and said so when it brings none. `madeOn` is the week on screen
  * when it was made, because an edit is about the Variant it was made on or about none.
  */
 type HeldEdit = {
@@ -497,9 +497,9 @@ function SemesterTimetable({
   /** How many edits are held, so the screen can say so while they wait. */
   const [heldEditCount, setHeldEditCount] = useState(0);
   /**
-   * Drains of `heldEdits` begun, and those whose last answer has been drawn (#345). While one is in
-   * flight, an edit made now would go out on a revision the held edits are about to spend, so it is
-   * held too and sent after them. Begun is a ref, so a click sees a drain the moment it starts; done
+   * Drains of `heldEdits` begun, and those whose last answer has been drawn (#345). An edit sent at once
+   * is a drain of one (`sendNow`, #566). While one is in flight, an edit made now would go out on a
+   * revision it is about to spend, so it is held too and sent after it. Begun is a ref, so a click sees a drain the moment it starts; done
    * is state, so the drain ends with the render that draws its last answer and not before.
    */
   const drainsBegun = useRef(0);
@@ -652,6 +652,12 @@ function SemesterTimetable({
     held.length > 0 ||
     heldEdits.current.length > 0 ||
     drainsBegun.current > drainsDone;
+
+  /** Sends an edit that nothing holds, and holds the ones made before its answer is drawn. */
+  const sendNow = (sent: Promise<TimetableResult>): Promise<TimetableResult> => {
+    drainsBegun.current += 1;
+    return sent.finally(() => setDrainsDone((count) => count + 1));
+  };
 
   const offerings = catalog.kind === "served" ? catalog.offerings : [];
   /**
@@ -928,7 +934,7 @@ function SemesterTimetable({
       const query = { academicYear, semester, variant: on.variantName, position: on.variantPosition };
       return edit(query, on.version).then((answer) => settle(answer, tabsBefore, follow));
     };
-    return holding() ? hold(timetable, sendOn, still) : sendOn(timetable);
+    return holding() ? hold(timetable, sendOn, still) : sendNow(sendOn(timetable));
   };
 
   /**
@@ -1333,7 +1339,7 @@ function SemesterTimetable({
       );
       return;
     }
-    void save(group, remove, on.version, query, on, tabsBefore);
+    void sendNow(save(group, remove, on.version, query, on, tabsBefore));
   };
 
   /**
