@@ -1,6 +1,6 @@
 # BIU CS Planner
 
-A local course planner for Bar-Ilan CS students: degree Plan across Semesters plus a Timetable per Academic Year. Status: 0.2.0 is released on npm, with the Timetable, Plan, Progress and Workspace screens.
+A local course planner for Bar-Ilan CS students: degree Plan across Semesters plus a Timetable per Academic Year. Status: 0.3.0 is the current version, with the Overview, Timetable, Plan, Progress and Workspace screens.
 
 ## Read first
 
