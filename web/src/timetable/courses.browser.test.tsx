@@ -633,6 +633,9 @@ it.each(
       { width: 360, abreast: 4, days: 5, least: 9 },
       { width: 360, abreast: 5, days: 5, least: 9 },
       { width: 430, abreast: 5, days: 5, least: 9 },
+      // lanes of 12 px and little more, where a Pick's thick edge would take the name's room (#534)
+      { width: 375, abreast: 5, days: 5, least: 9 },
+      { width: 378, abreast: 5, days: 5, least: 9 },
     ].map((week) => ({ language, ...week })),
   ),
 )("cuts no letter of a Course name across its line, in $abreast Groups side by side in a week of $days days at $width px, in $language (#529)", async ({ language, width, abreast, days, least }) => {
@@ -648,6 +651,8 @@ it.each(
     // half a pixel is the edge of a letter, not a part of it
     expect(cutAcross(name)).toBeLessThan(0.5);
     expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(least);
+    // where the lanes have the room, the name is drawn
+    if (name.closest(".tile")!.getBoundingClientRect().width >= 12) expect(getComputedStyle(name).clipPath).toBe("none");
   }
 });
 
@@ -716,6 +721,28 @@ it("draws the Pick among eight Groups side by side, and gives the count its focu
   await until(() => expect(tileOf("08")).toBeUndefined());
   expect(tileOf("04")).toBeDefined();
   expect(document.activeElement).toBe(mounted.querySelector("[data-more-groups]"));
+});
+
+it("gives the focus to the count at the Pick's own time, and not to one of an earlier day (#534)", async () => {
+  await page.viewport(390, 844);
+  const [lecture] = long(0, "12:00", "15:00").groups;
+  const groupsOn = (day: "sunday" | "tuesday", from: number) =>
+    Array.from({ length: 8 }, (_, index) => ({
+      ...lecture!,
+      number: String(from + index),
+      meetings: [{ semester: "fall" as const, day, start: index === 7 ? "13:00" : "12:00", end: "16:00" }],
+    }));
+  const offering = { ...FIRST, groups: [...groupsOn("sunday", 10), ...groupsOn("tuesday", 20)] };
+  const picks = [{ ...lectureOf(offering), groupNumber: "27", meetings: offering.groups.at(-1)!.meetings }];
+  const mounted = await openWeek({ offerings: [offering], variants: [variant({ picks, tray: [FIRST.courseNumber] })] });
+  await openCourse(mounted, FIRST.courseNumber);
+  await until(() => expect(mounted.querySelectorAll("[data-more-groups]")).toHaveLength(2));
+
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.focus();
+  await userEvent.keyboard("{Enter}");
+
+  await until(() => expect(mounted.querySelector(".day-column .tile.is-picked")).toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelectorAll("[data-more-groups]")[1]);
 });
 
 it("draws every Group of eight again where the week has the room (#534)", async () => {

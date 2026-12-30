@@ -118,6 +118,8 @@ export type ScreenProps = {
   fileWarnings: readonly SettingsWarning[] | undefined;
   /** The preferences the Workspace screen shows and changes (#542), as `AppShellProps` has them. */
   numberSettings: NumberSettings | undefined;
+  /** The shell is saying that the last change to a preference was not saved, or may not have been. */
+  settingNotSaved: boolean;
   onSetting: ((change: SettingsChange) => void) | undefined;
 };
 
@@ -532,6 +534,7 @@ export function AppShell({
             notices,
             fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
             numberSettings,
+            settingNotSaved: settingsNotice !== undefined,
             onSetting,
           })}
         </>

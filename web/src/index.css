@@ -1517,7 +1517,7 @@
       }
     }
 
-    @container (max-width: 0.75rem) {
+    @container (max-width: 0.78rem) {
       .day-column .tile[data-crowded] .tile-name {
         font-size: 0.5625rem;
         padding-block: 0;

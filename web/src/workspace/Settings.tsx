@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import type { NumberSettings, SettingsChange } from "../settings.ts";
 
@@ -11,56 +11,110 @@ export function countOf(text: string): number | undefined {
   return Number.isSafeInteger(count) ? count : undefined;
 }
 
+const NUMBERS = [
+  { setting: "examSpacingDays", label: "settingsSpacing", about: "settingsSpacingAbout" },
+  { setting: "creditLoadLimit", label: "settingsCreditLimit", about: "settingsCreditLimitAbout" },
+] as const;
+
 export type SettingsProps = {
   language: Language;
   /** What the State File holds, or `undefined` while that is not known: then no number is shown (#184). */
   held: NumberSettings | undefined;
   /** Changes one, or `undefined` for *not now*: see `SettingsUse.choose`. */
   onChange: ((change: SettingsChange) => void) | undefined;
+  /** The shell is saying that the last change to a preference was not saved, or may not have been. */
+  notSaved: boolean;
 };
 
 /**
  * The two numbers the checks go by (#542): Exam spacing and the credit load limit. They are saved as
  * the language is, off the undo stack (ADR-0013, ADR-0014), and the shell says what a refused save came to.
  */
-export function Settings(props: SettingsProps): React.JSX.Element {
+export function Settings({ language, held, onChange, notSaved }: SettingsProps): React.JSX.Element {
   const headingId = useId();
+  const [typed, setTyped] = useState<{ [K in keyof NumberSettings]?: Typed }>({});
+  /** A number was due while a change was in flight, whose answer it waits for. */
+  const waited = useRef(false);
+
+  // an effect and not the press itself: another change may be in flight, and one goes out at a time
+  useEffect(() => {
+    const due = NUMBERS.filter(({ setting }) => {
+      const field = typed[setting];
+      return field !== undefined && field.is !== "typing" && countOf(field.text) !== undefined;
+    });
+    if (due.length === 0 || onChange === undefined) {
+      waited.current = due.length > 0;
+      return;
+    }
+    if (held === undefined) return;
+    // sending one after a save that failed would take down the sentence about it
+    const givenUp = waited.current && notSaved;
+    waited.current = false;
+    const next = { ...typed };
+    let change: SettingsChange | undefined;
+    for (const { setting } of due) {
+      const { text, is } = typed[setting]!;
+      const count = countOf(text)!;
+      // answered, whatever the answer: the field shows what the file holds again
+      if (is === "sent" || givenUp || count === held[setting]) delete next[setting];
+      else if (change === undefined) {
+        next[setting] = { text, is: "sent" };
+        change = { [setting]: count };
+      }
+    }
+    setTyped(next);
+    if (change !== undefined) onChange(change);
+  });
+
   return (
     <section aria-labelledby={headingId} data-settings className="mt-6">
       <h2 id={headingId} className="font-semibold">
-        {t(props.language, "settingsHeading")}
+        {t(language, "settingsHeading")}
       </h2>
-      <NumberField {...props} setting="examSpacingDays" label="settingsSpacing" about="settingsSpacingAbout" />
-      <NumberField {...props} setting="creditLoadLimit" label="settingsCreditLimit" about="settingsCreditLimitAbout" />
+      {NUMBERS.map(({ setting, label, about }) => (
+        <NumberField
+          key={setting}
+          language={language}
+          setting={setting}
+          label={label}
+          about={about}
+          stored={held?.[setting]}
+          typed={typed[setting]}
+          onType={(text) => setTyped((now) => ({ ...now, [setting]: { text, is: "typing" } }))}
+          onConfirm={() =>
+            setTyped((now) => {
+              const field = now[setting];
+              return field?.is === "typing" ? { ...now, [setting]: { ...field, is: "confirmed" } } : now;
+            })
+          }
+        />
+      ))}
     </section>
   );
 }
 
-/** One of them. What is typed is sent once Enter or leaving the field confirms it, and not before. */
+/** One of them. What is typed is confirmed by Enter or by leaving the field, and not before. */
 function NumberField({
   language,
-  held,
-  onChange,
   setting,
   label,
   about,
-}: SettingsProps & { setting: keyof NumberSettings; label: StringKey; about: StringKey }): React.JSX.Element {
+  stored,
+  typed,
+  onType,
+  onConfirm,
+}: {
+  language: Language;
+  setting: keyof NumberSettings;
+  label: StringKey;
+  about: StringKey;
+  stored: number | undefined;
+  typed: Typed | undefined;
+  onType: (text: string) => void;
+  onConfirm: () => void;
+}): React.JSX.Element {
   const id = useId();
-  const [typed, setTyped] = useState<Typed | undefined>(undefined);
-  const stored = held?.[setting];
   const refused = typed?.is === "confirmed" && countOf(typed.text) === undefined;
-
-  // an effect and not the press itself: the other field's save may be in flight, and this waits for it
-  useEffect(() => {
-    if (typed === undefined || typed.is === "typing" || refused || stored === undefined || onChange === undefined) return;
-    const count = countOf(typed.text);
-    // answered, whatever the answer: the field shows what the file holds again
-    if (typed.is === "sent" || count === stored) return setTyped(undefined);
-    setTyped({ ...typed, is: "sent" });
-    onChange({ [setting]: count });
-  });
-
-  const confirm = (): void => setTyped((now) => (now?.is === "typing" ? { ...now, is: "confirmed" } : now));
   return (
     <div className="mt-3">
       <label htmlFor={id}>{t(language, label)}</label>
@@ -78,9 +132,9 @@ function NumberField({
         disabled={stored === undefined}
         aria-invalid={refused}
         aria-describedby={refused ? `${id}-not ${id}-about` : `${id}-about`}
-        onChange={(event) => setTyped({ text: event.target.value, is: "typing" })}
-        onBlur={confirm}
-        onKeyDown={(event) => event.key === "Enter" && confirm()}
+        onChange={(event) => onType(event.target.value)}
+        onBlur={onConfirm}
+        onKeyDown={(event) => event.key === "Enter" && onConfirm()}
         className="field mt-1 w-24"
       />
       {refused && (

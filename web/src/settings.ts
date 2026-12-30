@@ -251,11 +251,11 @@ export type SettingsUse = {
    * `undefined` for an unauthorized or unreachable answer too, which the screen already says once
    * from the Catalog — two sentences about one dead server is noise.
    *
-   *   - `"never"` — this page has never had them, so what is on screen **is** the schema's
-   *     defaults.
-   *   - `"again"` — it had them and a later read was refused, so what is on screen is the last
-   *     version it read. Distinguished because the sentence for `"never"` would be **false** here:
-   *     a student reading Hebrew whose file was corrupted a moment ago is not looking at defaults,
+   *   - `"never"` — this page has never had them, so the language is a guess and no number is
+   *     shown.
+   *   - `"again"` — it had them and a later read was refused, so the language is the last
+   *     it read, and the numbers are taken away. Distinguished because the sentence for `"never"` would be **false** here:
+   *     a student reading Hebrew whose file was corrupted a moment ago is not without their language,
    *     and telling them they are is the kind of untruth #111 is about.
    *   - `"answer-unreadable"` — the answer itself could not be read, so the file was not reached
    *     at all as far as this page can tell. Neither of the other two sentences is true of it:

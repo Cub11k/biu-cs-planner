@@ -112,6 +112,7 @@ export function WorkspaceScreen({
   notices,
   fileWarnings,
   numberSettings,
+  settingNotSaved,
   onSetting,
 }: ScreenProps): React.JSX.Element {
   /** Re-reads this screen asks for itself: after a restore, a stale listing, a create, an import or a refused preview. */
@@ -357,7 +358,7 @@ export function WorkspaceScreen({
           imported={imported?.of === "requirements" ? imported : undefined}
         />
 
-        <Settings language={language} held={numberSettings} onChange={onSetting} />
+        <Settings language={language} held={numberSettings} onChange={onSetting} notSaved={settingNotSaved} />
 
         <section aria-labelledby="workspace-backups" className="mt-6">
           <h2 id="workspace-backups" className="font-semibold">

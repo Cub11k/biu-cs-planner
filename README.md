@@ -27,8 +27,9 @@ Semesters, and build the weekly Timetable for an Academic Year.
   screen, to look at and not to edit.
 - **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham
   and a Requirements File, and lists backups to restore from. "Check for data updates" gets new
-  ones from a data source, if you start the app with one. Under "Settings" there you choose how far
-  apart exams should be and how many credits a semester should hold. Edits can be undone and redone.
+  ones from a data source, if you start the app with one. Edits can be undone and redone.
+  Under "Settings" there you choose how far apart exams should be and how many credits a semester
+  may hold, which undo leaves alone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
   browser is only the screen. It goes to the network only when you press "Check for data updates"
   or choose a file it listed. The planner is used mostly around registration windows.

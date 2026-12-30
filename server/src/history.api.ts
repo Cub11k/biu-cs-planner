@@ -10,8 +10,8 @@ import type { EditHistories, HistoryMove } from "./history.ts";
  * sends it was based on.
  *
  * **Every field optional**, which is what makes this a PATCH rather than a PUT. A body carries
- * the preferences it means to change and says nothing about the others, so the one control that
- * exists today — the language switch — cannot reset the Exam spacing by not mentioning it. A
+ * the preferences it means to change and says nothing about the others, so a control that sets
+ * one of them — the language switch, say — cannot reset the Exam spacing by not mentioning it. A
  * whole-object write from a page that knows about one preference would do exactly that, with
  * whatever value it happened to have read, or the schema's default if it had read none.
  *

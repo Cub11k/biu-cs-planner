@@ -357,7 +357,7 @@ export function installFakeApi(options: {
       });
     }
     if (pathname === "/api/settings") {
-      return json({ language: "en", examSpacingDays: 3, version: `v${fake.version}`, warnings: [] });
+      return json({ language: "en", examSpacingDays: 3, creditLoadLimit: 24, version: `v${fake.version}`, warnings: [] });
     }
     if (!pathname.startsWith("/api/timetable")) {
       const catalogKey = `${pathname.split("/")[3]}/${url.searchParams.get("semester")}`;

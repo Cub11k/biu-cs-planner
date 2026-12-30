@@ -425,6 +425,11 @@ export function foldTiles(
     const rest = run.filter((tile) => !keys.has(tile.key));
     if (rest.length === 0) return run;
     for (const hidden of runsOf(rest)) {
+      // alone at its time, it takes the lane that its count would
+      if (hidden.length === 1) {
+        shown.push({ ...hidden[0]!, lane: room });
+        continue;
+      }
       const { day, startMinutes } = hidden[0]!;
       more.push({
         key: `more:${day}:${startMinutes}`,

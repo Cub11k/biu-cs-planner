@@ -998,6 +998,47 @@ it("sends a second number once the first one's save is answered, and not on its 
   ]);
 });
 
+it("sends two numbers confirmed during one save one after the other (#542)", async () => {
+  const [held, release] = hold();
+  changeHeld = held;
+  const { spacing, limit } = await openFields();
+  await userEvent.fill(spacing, "7");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(changesSent()).toHaveLength(1));
+  await userEvent.fill(limit, "30");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(spacing, "8");
+  await userEvent.keyboard("{Enter}");
+  release();
+
+  await vi.waitFor(() => expect([examSpacingDays, creditLoadLimit]).toEqual([8, 30]));
+  expect(changesSent().map(({ basedOn }) => basedOn)).toEqual(["v1", "v2", "v3"]);
+  await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["8", "30"]));
+});
+
+it("gives up a number that waited for a save that failed, so that what is said of it stays (#542)", async () => {
+  const [held, release] = hold();
+  changeHeld = held;
+  const { mounted, spacing, limit } = await openFields();
+  refuseChange = { reason: "backup-refused" };
+  await userEvent.fill(spacing, "7");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(changesSent()).toHaveLength(1));
+  refuseChange = undefined;
+  await userEvent.fill(limit, "30");
+  await userEvent.keyboard("{Enter}");
+  release();
+
+  await vi.waitFor(() => expect([spacing.value, limit.value]).toEqual(["3", "24"]));
+  expect(said(mounted)).toContain(t("en", "settingsBackupRefused"));
+  expect(changesSent()).toHaveLength(1);
+
+  // and confirmed again it is sent
+  await userEvent.fill(limit, "30");
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(creditLoadLimit).toBe(30));
+});
+
 it("says a number that was not saved as the other preferences are said, and shows the one the file holds (#542)", async () => {
   const { mounted, spacing } = await openFields();
   refuseChange = { reason: "backup-refused" };

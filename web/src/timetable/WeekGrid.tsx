@@ -99,15 +99,14 @@ export function WeekGrid({
       : { onClick: onOpen && (() => onOpen(group.courseNumber)) };
 
   const week = useRef<HTMLDivElement>(null);
-  /** How many blocks side by side a day has room for; all of them until it is measured. */
-  const [fits, setFits] = useState(Infinity);
+  /** How wide a day is inside its line, in pixels; there is room for everything until it is measured. */
+  const [room, setRoom] = useState(Infinity);
+  const fits = Math.max(2, Math.floor(room / LEAST_LANE_PX));
   useLayoutEffect(() => {
     // Sunday's, which every week has; the days are of one width
     const column = week.current!.querySelector<HTMLElement>(".day-column")!;
-    const measure = (): void => {
-      const room = column.getBoundingClientRect().width - column.clientLeft;
-      setFits(Math.max(2, Math.floor(room / LEAST_LANE_PX)));
-    };
+    // not `clientLeft`, which in Hebrew is the side without the line
+    const measure = (): void => setRoom(column.getBoundingClientRect().width - (column.offsetWidth - column.clientWidth));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(column);
@@ -123,13 +122,16 @@ export function WeekGrid({
   );
 
   /** The tile that has the focus. */
-  const focused = useRef<string>(undefined);
+  const focused = useRef<Tile>(undefined);
   // a Pick taken back by its own tile may go behind the count, and its focus with it
   useLayoutEffect(() => {
-    if (focused.current === undefined || drawn.some((tile) => tile.key === focused.current)) return;
+    const lost = focused.current;
+    if (lost === undefined || drawn.some(({ key }) => key === lost.key)) return;
     focused.current = undefined;
     onHighlight?.(undefined);
-    focusWhenLost(week.current!.querySelector<HTMLElement>("[data-more-groups]"));
+    // the count at its time, and not one of another day
+    const count = more.find((block) => block.day === lost.day && block.startMinutes <= lost.startMinutes && lost.startMinutes < block.endMinutes);
+    focusWhenLost(week.current!.querySelector<HTMLElement>(`[data-more-at="${count?.key}"]`));
   });
 
   const blocked = blockedTiles(blockedTimes, semester);
@@ -181,7 +183,7 @@ export function WeekGrid({
                 <GroupTile
                   key={tile.key}
                   tile={tile}
-                  tight={tile.lanes > fits}
+                  tight={room / tile.lanes < LEAST_LANE_PX + 1}
                   range={range}
                   hourPx={hourPx}
                   language={language}
@@ -189,7 +191,7 @@ export function WeekGrid({
                   highlighted={tile.groupKey === highlighted}
                   other={open !== undefined && tile.group.courseNumber !== open}
                   onHighlight={onHighlight}
-                  onFocused={(has) => (focused.current = has ? tile.key : undefined)}
+                  onFocused={(has) => (focused.current = has ? tile : undefined)}
                   press={press(tile.group)}
                 />
               ))}
@@ -335,6 +337,7 @@ function MoreBlock({
     <Pressable
       className="tile is-more"
       data-more-groups={count}
+      data-more-at={block.key}
       aria-label={t(language, "weekMoreGroupsLabel", { count, course: courseName })}
       onClick={onOpen && (() => onOpen(courseNumber))}
       style={{ top: box.topPx, height: box.heightPx, insetInlineStart: `${box.startPercent}%`, width: `${box.widthPercent}%` }}
@@ -358,7 +361,7 @@ function GroupTile({
   press,
 }: {
   tile: Tile;
-  /** More are side by side than there is room for. */
+  /** Its lane has no room for a Pick's thick edge beside the name. */
   tight: boolean;
   range: HourRange;
   hourPx: number;

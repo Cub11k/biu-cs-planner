@@ -249,6 +249,13 @@ describe("more Groups at one time than a day has room for (#534)", () => {
     expect(drawn).toEqual(["01", "50", "11", "60", "61"]);
     expect(lanes.slice(-2)).toEqual(["0/1", "0/1"]);
   });
+
+  it("draws one that is alone at its time in the lane of its count", () => {
+    const joined = [...at(4, "10:00", "12:00"), group("50", "הרצאה", [["sunday", "11:00", "14:00"]]), ...at(2, "12:00", "14:00", 11)];
+    const { drawn, lanes, more } = fold(joined, 3, ["50"]);
+    expect(more).toEqual([{ lane: "2/3", hours: "10:00-12:00", behind: ["02", "03", "04"] }]);
+    expect(lanes[drawn.indexOf("12")]).toBe("2/3");
+  });
 });
 
 describe("the days the week shows", () => {
