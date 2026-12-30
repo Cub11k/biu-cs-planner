@@ -5,8 +5,8 @@ Semesters, and build the weekly Timetable for an Academic Year.
 
 > **Status: early, and honest about it.** With `0.3.0` you can go from an empty folder to a
 > Timetable marked as the one you registered with, all in the page: set the Workspace up, import a
-> Catalog and a Requirements File, let "Suggest a week" list clash-free timetables, and see the
-> week, the exam period, the Plan and Progress together in the Overview.
+> Catalog and a Requirements File, let "Suggest a week" list timetables with no two Meetings overlapping, and
+> see the week, the exam period, the Plan and Progress together in the Overview.
 > The app does not register you at the university, and it ships no course data. Real Requirements
 > Files for BIU's Programs are not published yet.
 > See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
@@ -17,8 +17,9 @@ Semesters, and build the weekly Timetable for an Academic Year.
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
   File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and an Exam
   Timeline that shows the exam period with Exam Clashes and dates that are too close together.
-  "Suggest a week" lists clash-free combinations of Groups for the Courses in the Tray, best
-  first, and makes a new Variant of the one you choose.
+  "Suggest a week" lists the combinations of Groups for the Courses in the Tray in which no two
+  Meetings overlap, best first, and makes a new Variant of the one you choose. One that meets in
+  a Blocked Time is ranked lower, not left out.
 - **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
   evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
   Variant and the Plan disagree.
@@ -48,7 +49,7 @@ and opens a browser.
 | `--workspace <path>` | the Workspace folder to use (default: the current directory) |
 | `--no-open` | print the URL but open no browser |
 | `--host <address>` | the address to bind; loopback only, because serving further out needs a password and there is none yet ([ADR-0004](docs/adr/0004-localhost-auth-bearer-token.md)) |
-| `--debug` | print why the Workspace refused or failed anything to the terminal, file paths included; never the launch token |
+| `--debug` | for finding a problem: print to the terminal why the Workspace could not read or write something, file paths included; never the launch token |
 | `--help` | the same list, and the `rotate-token` command below |
 
 If port 8900 is taken it uses the next free one and says so. Stop it with Ctrl-C.
