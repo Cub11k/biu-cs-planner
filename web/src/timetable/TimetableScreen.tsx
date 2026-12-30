@@ -59,9 +59,10 @@ import {
 } from "./blockedTimes.ts";
 import { shownTabIndex, VariantTabs, variantTabId } from "./VariantTabs.tsx";
 import {
-  dropExamsFromUrl,
+  calendarInUrl,
   examsInUrl,
   keepVariantInUrl,
+  keepViewInUrl,
   pageUrl,
   semesterInUrl,
   variantInUrl,
@@ -283,9 +284,12 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
   /** What "Suggest a week" ranks by first (#559): page state, kept over a change of Semester and never stored. */
   const [priority, setPriority] = useState<Priority>("blocked-time");
-  const chooseView = (next: TimetableView): void => {
-    if (next === "week") dropExamsFromUrl(pageUrl());
+  /** Whether the Exams are the Exam Calendar (#573), kept while the week is shown and over a change of Semester. */
+  const [asCalendar, setAsCalendar] = useState(() => calendarInUrl(pageUrl()));
+  const chooseView = (next: TimetableView, calendar = asCalendar): void => {
+    keepViewInUrl(pageUrl(), next, calendar);
     setView(next);
+    setAsCalendar(calendar);
   };
   const show = (academicYear: number, semester: Semester): void => {
     const next = { academicYear, semester };
@@ -309,6 +313,7 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         {...shown}
         view={view}
         onView={chooseView}
+        asCalendar={asCalendar}
         priority={priority}
         onPriority={setPriority}
       />
@@ -316,7 +321,7 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   );
 }
 
-/** What the panel beside the Courses shows: the week, or the Exam Timeline in its place (#485). */
+/** What the panel beside the Courses shows: the week, or the Exams in its place (#485). */
 type TimetableView = "week" | "exams";
 
 const VIEW_STRING = { week: "viewWeek", exams: "viewExams" } as const satisfies Record<TimetableView, StringKey>;
@@ -347,13 +352,16 @@ function SemesterTimetable({
   notices,
   onUnsent,
   view,
+  asCalendar,
   onView,
   priority,
   onPriority,
 }: ScreenProps &
   SemesterInUrl & {
     view: TimetableView;
-    onView: (view: TimetableView) => void;
+    asCalendar: boolean;
+    /** As the Exam Timeline or the Exam Calendar, whichever was shown last, unless it is said which. */
+    onView: (view: TimetableView, calendar?: boolean) => void;
     priority: Priority;
     onPriority: (priority: Priority) => void;
   }): React.JSX.Element {
@@ -1208,7 +1216,7 @@ function SemesterTimetable({
       : undefined;
 
   const exams = useExams(timetable, catalog, { academicYear, semester });
-  /** How often the line under the week went to the Exam Timeline, which has the focus each time. */
+  /** How often the line under the week went to the Exams, which have the focus each time. */
   const [examsAsked, setExamsAsked] = useState(0);
   useEffect(() => {
     if (examsAsked > 0) document.getElementById(weekPanelId)?.querySelector<HTMLElement>("[data-exam-timeline]")?.focus();
@@ -1657,7 +1665,14 @@ function SemesterTimetable({
             {unread !== undefined && <WeekUnread language={language} tokenHeld={tokenHeld} timetable={unread} />}
             {/* an unread week still draws the Groups of an open Course, which the Catalog knows */}
             {view === "exams" && unread === undefined && (
-              <ExamTimeline language={language} state={exams} open={selected} nameOf={nameOf} onOpen={openCourse} />
+              <ExamTimeline
+                language={language}
+                state={exams}
+                open={selected}
+                nameOf={nameOf}
+                onOpen={openCourse}
+                calendar={{ chosen: asCalendar, onChoose: (chosen) => onView("exams", chosen), today }}
+              />
             )}
             {view === "week" && (unread === undefined || chosen !== undefined) && (
               <WeekGrid

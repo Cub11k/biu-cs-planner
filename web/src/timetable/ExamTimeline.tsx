@@ -3,6 +3,7 @@ import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
+import { ExamCalendar, gapSaid } from "./ExamCalendar.tsx";
 import {
   dateSaid,
   examTimeline,
@@ -25,6 +26,8 @@ export type ExamTimelineProps = {
   nameOf: (courseNumber: string) => string;
   /** Without it the timeline is drawn and holds no control. */
   onOpen?: ((courseNumber: string) => void) | undefined;
+  /** The choice of the Exam Calendar in its place (#573). Without it there is the timeline alone. */
+  calendar?: { chosen: boolean; onChoose: (chosen: boolean) => void; today: Date } | undefined;
 };
 
 /** Where something is on the axis, in percent of it, for the style sheet to place from the start side. */
@@ -44,13 +47,16 @@ export const listed = (language: Language, items: readonly string[]): string =>
  * It decides nothing: which Exams are too close and which Clash is `core`'s (`checkExams`). Where there
  * is no room for the axis, on a phone, the style sheet draws the same cards as a list, and the clashing
  * and the crowded ones say so in words. A screen reader hears all of it on each card, in either form.
+ *
+ * The Exam Calendar is the same exam period by date (`ExamCalendar`): the card, what it says, what is under
+ * it and the states with nothing to draw are here for both.
  */
-export function ExamTimeline({ language, state, open, nameOf, onOpen }: ExamTimelineProps): React.JSX.Element {
+export function ExamTimeline({ language, state, open, nameOf, onOpen, calendar }: ExamTimelineProps): React.JSX.Element {
   return (
     // the focus comes here from the line under the week
     <section aria-label={t(language, "examsHeading")} tabIndex={onOpen && -1} className="exam-view" data-exam-timeline={state.kind}>
       {state.kind === "served" ? (
-        <Period language={language} period={state.period} open={open} nameOf={nameOf} onOpen={onOpen} />
+        <Period language={language} period={state.period} open={open} nameOf={nameOf} onOpen={onOpen} calendar={calendar} />
       ) : (
         <div className="flex flex-col items-start gap-2.5 px-6 py-7">
           <p>
@@ -72,6 +78,7 @@ function Period({
   open,
   nameOf,
   onOpen,
+  calendar,
 }: Omit<ExamTimelineProps, "state"> & { period: ExamPeriod }): React.JSX.Element {
   const { lanes, gaps, clashes, months } = examTimeline(period);
   // drawn where nothing opens, it is in a pane that has an `h2` of its own
@@ -86,14 +93,70 @@ function Period({
     const others = sameDay.get(sittingKey(sitting));
     return others && t(language, "examSameDay", { courses: listed(language, others.map((other) => nameOf(other.courseNumber))) });
   };
-  const said = (sitting: TimelineSitting): string =>
-    sittingSaid(language, sitting, nameOf(sitting.courseNumber), sameDaySaid(sitting), crowded.get(sittingKey(sitting)), period.spacingDays);
+  const said = (sitting: TimelineSitting, date?: Intl.DateTimeFormatOptions): string =>
+    sittingSaid(language, sitting, nameOf(sitting.courseNumber), sameDaySaid(sitting), crowded.get(sittingKey(sitting)), period.spacingDays, date);
+  const isOther = (courseNumber: string): boolean => open !== undefined && open !== courseNumber;
+  const card = (
+    { sitting, later }: { sitting: TimelineSitting; later: boolean },
+    words: string,
+    first: React.ReactNode,
+    tight?: React.ReactNode,
+  ): React.JSX.Element => {
+    const key = sittingKey(sitting);
+    const together = sameDaySaid(sitting);
+    return (
+      <Pressable
+        key={key}
+        aria-label={words}
+        title={words}
+        data-exam-sitting={key}
+        data-later={later}
+        className={`exam-card ${later ? "is-later" : ""} ${isOther(sitting.courseNumber) ? "is-other" : ""} ${together === undefined ? "" : "is-clashing"}`}
+        onClick={onOpen && (() => onOpen(sitting.courseNumber))}
+      >
+        <span className="exam-date">{first}</span>
+        <span className="exam-detail">
+          {sitting.time}, {moedName(language, sitting.moed)}
+        </span>
+        {/* drawn only where there is no axis and no grid to show it */}
+        {together === undefined ? tight : <span className="exam-words">{whole(together)}</span>}
+      </Pressable>
+    );
+  };
 
   return (
     <>
       {lanes.length === 0 && yearLong.length === 0 && <p className="px-6 pt-7">{t(language, "examsNone")}</p>}
 
-      {lanes.length > 0 && (
+      {lanes.length > 0 && calendar !== undefined && (
+        <div className="exam-choice">
+          <div role="group" aria-label={t(language, "examsChoice")} className="segments">
+            {([false, true] as const).map((which) => (
+              <button
+                key={String(which)}
+                type="button"
+                data-exams-as={which ? "calendar" : "timeline"}
+                aria-pressed={calendar.chosen === which}
+                onClick={() => calendar.onChoose(which)}
+                className={`variant-tab ${calendar.chosen === which ? "is-selected" : ""}`}
+              >
+                {t(language, which ? "examsCalendar" : "examsTimeline")}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {lanes.length > 0 && calendar?.chosen === true && (
+        <ExamCalendar
+          language={language}
+          period={period}
+          today={calendar.today}
+          card={(exam) => card(exam, said(exam.sitting, WHOLE_DATE), whole(nameOf(exam.sitting.courseNumber)))}
+        />
+      )}
+
+      {lanes.length > 0 && calendar?.chosen !== true && (
         <div className="exam-timeline">
           {/* what these three draw, each card says for itself */}
           <div className="exam-months" aria-hidden="true">
@@ -140,43 +203,25 @@ function Period({
               {lanes.map((lane) => (
                 <li
                   key={lane.courseNumber}
-                  className={`exam-lane ${open !== undefined && open !== lane.courseNumber ? "is-other" : ""}`}
+                  className={`exam-lane ${isOther(lane.courseNumber) ? "is-other" : ""}`}
                   data-exam-lane={lane.courseNumber}
                 >
                   <Pressable className="exam-name" onClick={onOpen && (() => onOpen(lane.courseNumber))}>
                     {whole(nameOf(lane.courseNumber))}
                   </Pressable>
                   <ul className="exam-track" style={{ "--rows": lane.rows } as CSSProperties}>
-                    {lane.cards.map(({ sitting, later, at, row }) => {
-                      const key = sittingKey(sitting);
-                      const together = sameDaySaid(sitting);
-                      const words = said(sitting);
-                      return (
-                        <li key={key} className="exam-place" style={placed(at, { "--row-at": row })}>
-                          <Pressable
-                            aria-label={words}
-                            title={words}
-                            data-exam-sitting={key}
-                            data-later={later}
-                            className={`exam-card ${later ? "is-later" : ""} ${together === undefined ? "" : "is-clashing"}`}
-                            onClick={onOpen && (() => onOpen(lane.courseNumber))}
-                          >
-                            <span className="exam-date">{dateSaid(language, sitting.date)}</span>
-                            <span className="exam-detail">
-                              {sitting.time}, {moedName(language, sitting.moed)}
-                            </span>
-                            {/* drawn only where there is no axis to show it */}
-                            {together !== undefined ? (
-                              <span className="exam-words">{whole(together)}</span>
-                            ) : (
-                              tightDays.has(sitting.date) && (
-                                <span className="exam-words">{afterAnother(language, sitting.daysSincePrevious ?? 0)}</span>
-                              )
-                            )}
-                          </Pressable>
-                        </li>
-                      );
-                    })}
+                    {lane.cards.map(({ sitting, later, at, row }) => (
+                      <li key={sittingKey(sitting)} className="exam-place" style={placed(at, { "--row-at": row })}>
+                        {card(
+                          { sitting, later },
+                          said(sitting),
+                          dateSaid(language, sitting.date),
+                          tightDays.has(sitting.date) && (
+                            <span className="exam-words">{afterAnother(language, sitting.daysSincePrevious ?? 0)}</span>
+                          ),
+                        )}
+                      </li>
+                    ))}
                   </ul>
                 </li>
               ))}
@@ -212,6 +257,9 @@ function Period({
   );
 }
 
+/** In the Exam Calendar a card says its date in full, since the page around it only draws it. */
+const WHOLE_DATE = { weekday: "long", day: "numeric", month: "long", year: "numeric" } as const;
+
 const afterAnother = (language: Language, days: number): string =>
   days === 1 ? t(language, "examAfterAnotherOne") : t(language, "examAfterAnother", { days });
 
@@ -223,16 +271,17 @@ function sittingSaid(
   sameDay: string | undefined,
   crowded: Extract<ExamWarning, { kind: "exam-spacing" }> | undefined,
   spacing: number,
+  date?: Intl.DateTimeFormatOptions,
 ): string {
   const days = sitting.daysSincePrevious ?? 0;
   return [
     t(language, "examSitting", {
       course,
       moed: moedName(language, sitting.moed),
-      date: dateSaid(language, sitting.date),
+      date: dateSaid(language, sitting.date, date),
       time: sitting.time,
     }),
-    ...(days === 0 ? [] : [days === 1 ? t(language, "examGapOne") : t(language, "examGap", { days })]),
+    ...(days === 0 ? [] : [gapSaid(language, days)]),
     ...(sameDay === undefined ? [] : [sameDay]),
     ...(crowded === undefined
       ? []

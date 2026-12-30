@@ -1,5 +1,5 @@
 /**
- * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline, Variants, the Tray,
+ * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline and the Exam Calendar, Variants, the Tray,
  * Plan Diffs and registration, Blocked Times, and the names of Days and Lesson Types.
  *
  * One of the tables `./strings.ts` composes into one `t()`; a string is added to the file of the
@@ -18,13 +18,17 @@ export const timetableEnglish = {
   yearPrevious: "Previous academic year",
   yearNext: "Next academic year",
 
-  /** The choice in the row above the week (#485): the week, or the Exam Timeline in its place. */
+  /** The choice in the row above the week (#485): the week, or the Exams in its place. */
   viewChoice: "Week or exams",
   viewWeek: "Week",
   viewExams: "Exams",
+  /** The choice over the Exams (#573): the Exam Timeline, or the Exam Calendar in its place. */
+  examsChoice: "Timeline or calendar",
+  examsTimeline: "Timeline",
+  examsCalendar: "Calendar",
 
   /**
-   * The Exam Timeline (#485). Every sentence after `examsNonePicked` is about an answer that carried the
+   * The Exam Timeline (#485) and the Exam Calendar (#573). Every sentence after `examsNonePicked` is about an answer that carried the
    * exam period: one that did not is `examsUnread`, never an empty timeline (#184's ruling).
    */
   examsHeading: "Exam period",
@@ -47,7 +51,7 @@ export const timetableEnglish = {
   examAfterAnother: "{days} days after another",
   examAfterAnotherOne: "1 day after another",
   examUnpublished: "No published exam yet: {courses}. This is not the whole exam period.",
-  /** In the line under the week, where each opens the Exam Timeline. */
+  /** In the line under the week, where each opens the Exams. */
   weekExamClash: "Exam clash on {date}: {courses}",
   weekExamGaps: "{count} exam gaps under {spacing} days",
   weekExamGapsOne: "1 exam gap under {spacing} days",
@@ -343,6 +347,9 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   viewChoice: "שבוע או בחינות",
   viewWeek: "שבוע",
   viewExams: "בחינות",
+  examsChoice: "ציר זמן או לוח שנה",
+  examsTimeline: "ציר זמן",
+  examsCalendar: "לוח שנה",
 
   examsHeading: "תקופת הבחינות",
   examsLoading: "קורא את מועדי הבחינות…",

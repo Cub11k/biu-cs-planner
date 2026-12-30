@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApiClient } from "../api.ts";
-import { clashDays, examTimeline, fetchExams, moedName, type ExamPeriod, type ExamSitting } from "./exams.ts";
+import { clashDays, examCalendar, examTimeline, fetchExams, moedName, type ExamPeriod, type ExamSitting } from "./exams.ts";
 
 /**
  * The exam period's reader (#419): what the typed client asks for, and that every answer which is not
@@ -104,4 +104,76 @@ it("names a Moed in the page's language, with a geresh or without, and shows any
   expect(moedName("en", "מועד ג")).toBe("Moed C");
   expect(moedName("he", "מועד ב'")).toBe("מועד ב");
   expect(moedName("en", "מועד מיוחד")).toBe("מועד מיוחד");
+});
+
+describe("the Exam Calendar's grid (#573)", () => {
+  const months = (...dates: string[]) => examCalendar(period(dates.map((date) => at("89-110", date))));
+  /** Where a day is in its month's grid: which week, and which column from Sunday. */
+  const place = (month: ReturnType<typeof months>[number], date: string): [week: number, column: number] => {
+    const cell = month.lead + month.days.findIndex((day) => day.date === date);
+    return [Math.floor(cell / 7), cell % 7];
+  };
+
+  it("starts a month at its own weekday, a Sunday first and a Saturday last", () => {
+    const [august] = months("2027-08-03");
+    expect([august!.start, august!.lead, august!.days.length]).toEqual(["2027-08-01", 0, 31]);
+    expect(place(august!, "2027-08-07")).toEqual([0, 6]);
+    expect(place(august!, "2027-08-08")).toEqual([1, 0]);
+
+    const [may] = months("2027-05-20");
+    expect([may!.start, may!.lead]).toEqual(["2027-05-01", 6]);
+    expect(place(may!, "2027-05-02")).toEqual([1, 0]);
+    // and so runs to a sixth week
+    expect(place(may!, "2027-05-31")).toEqual([5, 1]);
+  });
+
+  it("goes over the end of a year, with a month that has no Exam between two that do", () => {
+    expect(months("2026-11-26", "2027-01-07").map(({ start, days }) => [start, days.length])).toEqual([
+      ["2026-11-01", 30],
+      ["2026-12-01", 31],
+      ["2027-01-01", 31],
+    ]);
+  });
+
+  it("gives February its 29th in a leap year, with the Exam on it", () => {
+    const [leap] = months("2028-02-29");
+    expect(leap!.days.at(-1)).toMatchObject({ date: "2028-02-29", exams: [{ later: false }], gap: undefined });
+    expect(months("2027-02-10")[0]!.days).toHaveLength(28);
+  });
+
+  it("is one month of one Exam alone, and nothing of none or of a Year-long Course's", () => {
+    const [only, ...more] = months("2027-01-21");
+    expect(more).toEqual([]);
+    expect(only!.days.filter(({ exams }) => exams.length > 0).map(({ date }) => date)).toEqual(["2027-01-21"]);
+    expect(months()).toEqual([]);
+    const { sittings, ...rest } = period([at("89-110", "2027-01-21")]);
+    expect(examCalendar({ ...rest, sittings: sittings.map((sitting) => ({ ...sitting, yearLong: true })) })).toEqual([]);
+  });
+
+  it.each(["Asia/Jerusalem", "Pacific/Kiritimati", "America/Los_Angeles"])("has every day once in a month that changes to summer time (%s)", (zone) => {
+    vi.stubEnv("TZ", zone);
+    try {
+      // the clocks go forward on 2027-03-26 in Israel
+      if (zone === "Asia/Jerusalem") {
+        expect(new Date(2027, 2, 1).getTimezoneOffset()).not.toBe(new Date(2027, 2, 31).getTimezoneOffset());
+      }
+      const [march] = months("2027-03-25", "2027-03-28");
+      expect(march!.days.map(({ date }) => Number(date.slice(8)))).toEqual(Array.from({ length: 31 }, (_, index) => index + 1));
+      expect(place(march!, "2027-03-28")).toEqual([4, 0]);
+      expect(march!.days[27]!.gap).toMatchObject({ days: 3 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("takes the days between, and which are too few, from where the timeline does", () => {
+    const [first, second, third] = [at("89-110", "2027-01-21"), at("89-112", "2027-01-23"), at("89-110", "2027-02-06", "מועד ב'")];
+    const served = period([first, second, third], [{ kind: "exam-spacing", sitting: second, nearbyCount: 1, nearby: [first] }]);
+    const days = examCalendar(served).flatMap((month) => month.days.filter(({ exams }) => exams.length > 0));
+    expect(days.flatMap(({ gap }) => (gap === undefined ? [] : [gap]))).toEqual(
+      examTimeline(served).gaps.map(({ start: _start, end: _end, ...gap }) => gap),
+    );
+    expect(days.map(({ gap }) => gap?.tight)).toEqual([undefined, true, false]);
+    expect(days.map(({ exams }) => exams[0]!.later)).toEqual([false, false, true]);
+  });
 });
