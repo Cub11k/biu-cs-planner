@@ -483,12 +483,14 @@ export type TileText = {
   /** The course number, the Lesson Type and the Group, which the week draws with " · " between them. */
   detail: string[];
   /**
-   * The times, once the block is tall enough to hold them. Separate from `detail` because
+   * The times. Separate from `detail` because
    * they have to be rendered inside their own direction isolate: the dash between two
    * clock times is bidi-neutral, so in a Hebrew paragraph "15:00–18:00" would otherwise
    * be reordered into "18:00–15:00".
    */
-  times: string | undefined;
+  times: string;
+  /** Whether the block is tall enough to draw them; in one that is not they are only read out (#529). */
+  timesFit: boolean;
   nameLines: 1 | 2;
 };
 
@@ -501,14 +503,11 @@ export function tileText(input: {
   endMinutes: number;
   heightPx: number;
 }): TileText {
-  const fits = input.heightPx >= TIMES_FIT_ABOVE_PX;
-
   return {
     name: input.name,
     detail: [input.courseNumber, input.lessonTypeName, input.groupNumber],
-    times: fits
-      ? `${formatClock(input.startMinutes)}–${formatClock(input.endMinutes)}`
-      : undefined,
+    times: `${formatClock(input.startMinutes)}–${formatClock(input.endMinutes)}`,
+    timesFit: input.heightPx >= TIMES_FIT_ABOVE_PX,
     nameLines: input.heightPx < ONE_LINE_BELOW_PX ? 1 : 2,
   };
 }

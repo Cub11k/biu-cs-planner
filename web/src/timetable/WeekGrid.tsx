@@ -186,7 +186,7 @@ export function WeekGrid({
 }
 
 /** The line under the name: a " · " belongs to the part after it, and is not drawn where that part starts a line (#526). */
-function TileDetail({ parts, times }: { parts: readonly string[]; times?: string | undefined }): React.JSX.Element {
+function TileDetail({ parts, times, timesFit }: { parts: readonly string[]; times?: string; timesFit?: boolean }): React.JSX.Element {
   return (
     <span className="tile-detail">
       {parts.map((part, index) => (
@@ -196,7 +196,7 @@ function TileDetail({ parts, times }: { parts: readonly string[]; times?: string
         </span>
       ))}
       {times !== undefined && (
-        <span className="tile-times">
+        <span className={timesFit ? "tile-times" : "tile-times is-unseen"}>
           <span className="tile-separator"> · </span>
           {/* isolated and left-to-right: the dash between two clock times is bidi-neutral,
               so in Hebrew "15:00–18:00" would otherwise be reordered into "18:00–15:00" */}
@@ -301,6 +301,7 @@ function GroupTile({
     <Pressable
       className={tileClass(tile.group, clashes, highlighted, other)}
       data-lesson-slot={lessonSlot(tile.group.lessonType)}
+      data-crowded={tile.lanes > 3 || undefined}
       // a toggle on the open Course, because clicking a Group already picked removes that Pick;
       // "pressed" is what a screen reader says instead of the ink a sighted student sees — and `mixed`
       // while the Picks have not been read, which is neither pressed nor not (#111).
@@ -328,7 +329,7 @@ function GroupTile({
       <span className="tile-name" dir="auto">
         {whole(text.name)}
       </span>
-      <TileDetail parts={text.detail} times={text.times} />
+      <TileDetail parts={text.detail} times={text.times} timesFit={text.timesFit} />
     </Pressable>
   );
 }
