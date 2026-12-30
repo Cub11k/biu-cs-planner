@@ -1,7 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { validator } from "hono/validator";
 import { generateVariantOf, readCandidates, type TimetableRef } from "@biu-cs-planner/app";
-import { groupPickSchema, semesterSchema } from "@biu-cs-planner/core";
+import { generatorPrioritySchema, groupPickSchema, semesterSchema } from "@biu-cs-planner/core";
 import { z } from "zod";
 import { answer, basedOnSchema, bodyAs, capped, yearSchema, type RouteDependencies } from "./api.shared.ts";
 
@@ -11,6 +11,7 @@ const nameSchema = z.string().min(1).max(200).regex(/\S/);
 const candidatesQuerySchema = z.object({
   variant: nameSchema.optional(),
   position: z.string().regex(/^\d{1,4}$/).optional(),
+  priority: generatorPrioritySchema.optional(),
 });
 
 /**
@@ -73,17 +74,16 @@ export function generatorRoutes({ workspace, into }: RouteDependencies) {
       "/api/timetable/:year/:semester/candidates",
       validator("query", (query, c) => {
         const parsed = candidatesQuerySchema.safeParse(query);
-        return parsed.success ? parsed.data : c.json({ error: "bad-variant" } as const, 400);
+        if (parsed.success) return parsed.data;
+        const error = parsed.error.issues.some(({ path }) => path[0] === "priority") ? "bad-priority" : "bad-variant";
+        return c.json({ error } as const, 400);
       }),
       async (c) => {
         const ref = semesterRef(c);
         if (!ref.ok) return c.json({ error: ref.error }, 400);
-        const { variant, position } = c.req.valid("query");
-        const result = await readCandidates(workspace, {
-          ...ref.at,
-          variant,
-          position: position === undefined ? undefined : Number(position),
-        });
+        const { variant, position, priority } = c.req.valid("query");
+        const at = { ...ref.at, variant, position: position === undefined ? undefined : Number(position) };
+        const result = await readCandidates(workspace, at, priority);
         return answer(c, result, ({ kind: _served, ...read }) => read);
       },
     )

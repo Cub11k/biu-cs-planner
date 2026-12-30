@@ -254,6 +254,7 @@ function WarningSaid({
 /** A served Plan, worked out into what the columns draw: for the Plan screen, and for its pane on the Overview (#488). */
 export type PlanShown = {
   served: Extract<PlanResult, { kind: "served" }>;
+  /** `null` when none is chosen, and `undefined` when it could not be read. */
   cohort: Choices["cohort"] | undefined;
   names: Names;
   courses: ReadonlyMap<string, CourseFacts>;
@@ -337,11 +338,12 @@ export function PlanWarnings({ language, shown, opens = true }: { language: Lang
   );
 }
 
-/** That no Cohort is chosen, and that the Plan has no Course yet. */
+/** That no Cohort is chosen or it could not be read, and that the Plan has no Course yet. */
 export function PlanEmpty({ language, shown: { cohort, served } }: { language: Language; shown: PlanShown }): React.JSX.Element {
   return (
     <>
       {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+      {cohort === undefined && <p className="mb-3 text-sm text-ink-soft">{t(language, "planCohortUnread")}</p>}
       {served.attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
     </>
   );
@@ -476,7 +478,18 @@ export function PlanYears({
 }
 
 export const readPlan = (): Promise<PlanResult> => fetchPlan(api);
-export const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
+const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
+
+/** The student's Cohort and Programs: `undefined` until the first read has answered, `"unread"` while none could be had. */
+export const useChoices = (changes: number): Choices | "unread" | undefined =>
+  useRead<Choices | "unread" | undefined>(changes, readChoices, undefined, "unread");
+
+/** One object, so that an effect about the Plan on screen does not run again for each draw. */
+const LOADING: PlanState = { kind: "loading" };
+
+/** The Plan to draw: still loading until the Cohort's first read has answered, since the columns are grouped by it (#558). */
+export const planOnceCohortRead = (plan: PlanState, choices: ReturnType<typeof useChoices>): PlanState =>
+  plan.kind === "served" && choices === undefined ? LOADING : plan;
 
 export function PlanScreen({
   language,
@@ -491,11 +504,12 @@ export function PlanScreen({
   notices,
 }: ScreenProps): React.JSX.Element {
   const editing = useEditing(readPlan, workspaceChanges + stepRereads, onEdited, keepOverUnreachable);
-  const plan = editing.answer;
   /** No edit may be sent: one is in flight, or the revision on screen is spent (#377). */
   const sending = editing.sending || editing.spent;
   const changes = workspaceChanges + stepRereads + editing.rereads;
-  const choices = useRead(changes, readChoices, undefined);
+  const chosen = useChoices(changes);
+  const plan = planOnceCohortRead(editing.answer, chosen);
+  const choices = chosen === "unread" ? undefined : chosen;
   const cohort = choices?.cohort;
   const programs = choices?.programs ?? [];
   /** Whose Suggested Layout the action follows when the student has two Programs (#352); page state. */
@@ -518,7 +532,7 @@ export function PlanScreen({
   const [open, setOpen] = useState<string | undefined>(undefined);
   /** Whether the last press began in what is open: text selected out of a field ends beside it, and is no press there. */
   const pressedInside = useRef(false);
-  /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column. */
+  /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column, else the first one. */
   const editedWith = useRef<string[] | undefined>(undefined);
 
   useEffect(() => {
@@ -896,7 +910,8 @@ function Column({
 
 /**
  * Where the focus is, as selectors to find it by after an edit: the control, what opened it, its
- * column, and the Summer's button when its only card is gone and it collapsed.
+ * column, the Summer's button when its only card is gone and it collapsed, and the first column when
+ * the card's own went with it (#558).
  */
 function focusedOn(open: string | undefined): string[] | undefined {
   const control = document.activeElement;
@@ -908,6 +923,7 @@ function focusedOn(open: string | undefined): string[] | undefined {
     `[data-plan-opens="${CSS.escape(open ?? "")}"]`,
     `section[data-semester="${column}"]`,
     `[data-summer-toggle="${column.split("-")[0]}"]`,
+    "section[data-semester]",
   ];
 }
 

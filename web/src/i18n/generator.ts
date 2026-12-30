@@ -7,6 +7,12 @@
 export const generatorEnglish = {
   generatorOpen: "Suggest a week",
   generatorHeading: "Suggested timetables for {name}",
+  /** The control that says what the suggestions are ranked by first, and its four choices (#559). */
+  generatorPriority: "What matters most",
+  generatorPriorityBlocked: "Time to keep free",
+  generatorPriorityFreeDays: "Free days",
+  generatorPriorityGaps: "Fewer gaps",
+  generatorPriorityStart: "A later start",
   generatorLoading: "Working out timetables…",
   generatorUnread: "The suggestions could not be read, so none are shown. That does not mean there are none.",
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
@@ -46,6 +52,11 @@ export const generatorEnglish = {
 export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorOpen: "הצעת שבוע",
   generatorHeading: "מערכות שעות מוצעות עבור {name}",
+  generatorPriority: "מה הכי חשוב",
+  generatorPriorityBlocked: "זמן להשאיר פנוי",
+  generatorPriorityFreeDays: "ימים פנויים",
+  generatorPriorityGaps: "פחות חלונות",
+  generatorPriorityStart: "התחלה מאוחרת יותר",
   generatorLoading: "מחשב הצעות למערכת שעות…",
   generatorUnread: "לא ניתן היה לקרוא את ההצעות, ולכן אף אחת אינה מוצגת. אין פירוש הדבר שאין הצעות.",
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",

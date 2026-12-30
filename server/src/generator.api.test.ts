@@ -101,6 +101,37 @@ it("serves the ranked candidates of the Variant asked for, and stores nothing", 
   expect(await week()).toEqual(before);
 });
 
+it("ranks by the priority asked for first (#559)", async () => {
+  // a second lecture, on two days and with no gap, where the first has one day and a gap
+  const at = (day: "sunday" | "monday", start: string, end: string) => ({ semester: "fall", day, start, end }) as const;
+  const base = offering("89-110");
+  await fileSystemWorkspace(root).write(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+      academicYear: 2027,
+      sources: [],
+      offerings: [
+        {
+          ...base,
+          groups: [
+            { ...base.groups[0]!, meetings: [at("sunday", "10:00", "11:00"), at("sunday", "13:00", "14:00")] },
+            { ...base.groups[0]!, number: "02", meetings: [at("sunday", "10:00", "11:00"), at("monday", "10:00", "11:00")] },
+          ],
+        },
+      ],
+    },
+  );
+  const first = async (query: string) => {
+    const { candidates } = (await (await get(`${CANDIDATES}${query}`)).json()) as { candidates: { choices: unknown[] }[] };
+    return candidates[0]!.choices;
+  };
+
+  expect(await first("")).toEqual([CHOICE]);
+  expect(await first("?priority=blocked-time")).toEqual([CHOICE]);
+  expect(await first("?priority=gaps")).toEqual([{ ...CHOICE, groupNumber: "02" }]);
+});
+
 it("makes a Variant of one, answering with it, and one undo removes it", async () => {
   const made = await post(GENERATED, await candidate());
 
@@ -158,6 +189,9 @@ it("refuses a request that is not the shape of one", async () => {
   for (const [path, error] of [
     [`${CANDIDATES}?position=x`, "bad-variant"],
     [`${CANDIDATES}?variant=`, "bad-variant"],
+    [`${CANDIDATES}?priority=exams`, "bad-priority"],
+    [`${CANDIDATES}?priority=`, "bad-priority"],
+    [`${CANDIDATES}?priority=gaps&priority=start`, "bad-priority"],
     ["/api/timetable/20x7/fall/candidates", "bad-year"],
     ["/api/timetable/2027/autumn/candidates", "bad-semester"],
   ]) {

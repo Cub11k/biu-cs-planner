@@ -125,6 +125,8 @@ let programs: Array<ReturnType<typeof program>>;
 let cohort: { academicYear: number; semester: "fall" | "spring" };
 /** A route answered with a page of HTML, or that the State File cannot be read. */
 let broken: { route: string; refused?: true; noView?: true } | undefined;
+/** While set, the read of the Cohort waits on it (#558). */
+let heldPrograms: Promise<void> | undefined;
 let written: string[];
 let host: HTMLElement | undefined;
 let root: Root | undefined;
@@ -150,6 +152,7 @@ beforeEach(() => {
   programs = [program("one", "Invented Program", [requirement("core", "Invented core", "missing"), requirement("hebrew", "Invented expression", "missing", "manual"), requirement("done", "Invented and done", "satisfied")])];
   cohort = { academicYear: 2027, semester: "fall" };
   broken = undefined;
+  heldPrograms = undefined;
   written = [];
   const timetableFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -162,6 +165,7 @@ beforeEach(() => {
     }
     if (pathname === "/api/plan") return json(planBody());
     if (pathname === "/api/progress") return json(progressBody());
+    if (pathname === "/api/programs" && heldPrograms !== undefined) await heldPrograms;
     if (pathname === "/api/programs") return json({ cohort, programs: [], version: "v0", warnings: [] });
     if (pathname === "/api/requirements") return json({ files: [] });
     if (pathname === "/api/courses") {
@@ -239,6 +243,29 @@ it.each(["en", "he"] as const)("draws the Plan by study year for a Spring Cohort
     expect(headings()).toEqual([t(language, "planStudyYear", { year: 1 }), said("semesterSpring", "2026-27"), said("semesterFall", "2027-28")]),
   );
   expect(pane("plan").querySelectorAll("[data-year]")).toHaveLength(0);
+});
+
+it("draws no column of the Plan until the Cohort has been read (#558)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  let answer = (): void => {};
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  await mount();
+  // the panes beside it are drawn, and so would this one be
+  await shows("week", "Invented Intro");
+  await shows("progress", "Invented core");
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  expect(pane("plan").querySelectorAll("[data-semester]")).toHaveLength(0);
+  await shows("plan", t("en", "planLoading"));
+
+  answer();
+  await vi.waitFor(() => expect(pane("plan").querySelector('[data-study-year="1"] h3')?.textContent).toBe(t("en", "planStudyYear", { year: 1 })));
+});
+
+it.each(["en", "he"] as const)("says in the Plan that the Cohort could not be read, over its columns, in %s (#558)", async (language) => {
+  broken = { route: "/api/programs" };
+  await mount({ language });
+  await shows("plan", t(language, "planCohortUnread"));
+  expect(pane("plan").querySelectorAll("[data-semester]").length).toBeGreaterThan(0);
 });
 
 it("names the primary Variant on the Week and the Exams", async () => {

@@ -70,7 +70,7 @@ import {
 import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
-import { generateVariant, type Candidate, type Candidates } from "./generator.ts";
+import { generateVariant, type Candidate, type Candidates, type Priority } from "./generator.ts";
 import { ExamTimeline } from "./ExamTimeline.tsx";
 import { useExams } from "./useExams.ts";
 
@@ -281,6 +281,8 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   );
   /** Kept over a change of Semester: a student comparing exam periods stays with them. */
   const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
+  /** What "Suggest a week" ranks by first (#559): page state, kept over a change of Semester and never stored. */
+  const [priority, setPriority] = useState<Priority>("blocked-time");
   const chooseView = (next: TimetableView): void => {
     if (next === "week") dropExamsFromUrl(pageUrl());
     setView(next);
@@ -301,7 +303,15 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         over, the next: an edit in flight when the Semester changes answers into the one it was made
         on, which is no longer mounted, and the one shown reads its own week.
       */}
-      <SemesterTimetable key={`${shown.academicYear}/${shown.semester}`} {...props} {...shown} view={view} onView={chooseView} />
+      <SemesterTimetable
+        key={`${shown.academicYear}/${shown.semester}`}
+        {...props}
+        {...shown}
+        view={view}
+        onView={chooseView}
+        priority={priority}
+        onPriority={setPriority}
+      />
     </div>
   );
 }
@@ -338,8 +348,15 @@ function SemesterTimetable({
   onUnsent,
   view,
   onView,
+  priority,
+  onPriority,
 }: ScreenProps &
-  SemesterInUrl & { view: TimetableView; onView: (view: TimetableView) => void }): React.JSX.Element {
+  SemesterInUrl & {
+    view: TimetableView;
+    onView: (view: TimetableView) => void;
+    priority: Priority;
+    onPriority: (priority: Priority) => void;
+  }): React.JSX.Element {
   /** The Course that is open: view state, and never a State File edit. */
   const [selected, setSelected] = useState<string | undefined>(undefined);
   /** The search that adds a Course is open. */
@@ -1523,6 +1540,8 @@ function SemesterTimetable({
           timetable={timetable}
           offerings={offerings}
           nameOf={nameOf}
+          priority={priority}
+          onPriority={onPriority}
           onMake={onMakeGenerated}
           notices={strip}
           onGoneUnseen={onUnsent}

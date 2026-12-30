@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { daySchema, type Day, type Offering, type Semester } from "../catalog/schema.ts";
 import { clockAsEnd, clockAsStart } from "../clock.ts";
 import type { GroupPick } from "../state/schema.ts";
@@ -11,8 +12,9 @@ import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timeta
  * search is depth first over those Lesson Types and leaves a branch at its first Clash. A Course with
  * several Offerings in the Semester is tried through each, all its Groups from one of them (#450).
  *
- * **Ranked by a fixed default order**: fewer minutes inside a Blocked Time, then more free days,
- * then fewer gap minutes, then a later earliest start. A Blocked Time is ranked against and never a
+ * **Ranked by a default order**: fewer minutes inside a Blocked Time, then more free days, then
+ * fewer gap minutes, then a later earliest start. The student may have one of the four compared
+ * first, and the others keep that order after it (#559). A Blocked Time is ranked against and never a
  * reason to drop a candidate. **Exam spacing is not a key**: Exams belong to a Course and not to a
  * Group, so every candidate over one Tray has the same spacing.
  *
@@ -27,6 +29,10 @@ import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timeta
  * shortcut: a Pick does not say which Offering it is of, so a combination the Tray would read as an
  * earlier Offering with more Lesson Types is not a candidate; lift that if Picks ever name their Offering.
  */
+
+/** What a candidate can be ranked by first (#559), in the default order: the first is the default. */
+export const generatorPrioritySchema = z.enum(["blocked-time", "free-days", "gaps", "start"]);
+export type GeneratorPriority = z.infer<typeof generatorPrioritySchema>;
 
 /** What the search needs of an Offering, which a Catalog Offering satisfies. */
 type GeneratorOffering = Pick<Offering, "courseNumber" | "semesters" | "groups">;
@@ -54,6 +60,8 @@ export type GeneratorInput = {
   courses: readonly GeneratorCourse[];
   blockedTimes: readonly WeeklySpan[];
   limits: GeneratorLimits;
+  /** The key compared first; `blocked-time`, which is the default order, unless said. */
+  priority?: GeneratorPriority | undefined;
   /** How many candidates come back at most. */
   top?: number;
 };
@@ -157,18 +165,31 @@ function candidateOf(chosen: readonly Choice[], blocked: readonly Range[][]): Ca
 const startMinutes = ({ earliestStart }: Candidate): number =>
   earliestStart === null ? Infinity : (clockAsStart(earliestStart) ?? Infinity);
 
-/** Whether `a` ranks strictly before `b`. */
-function ranksBefore(a: Candidate, b: Candidate): boolean {
-  if (a.blockedMinutes !== b.blockedMinutes) return a.blockedMinutes < b.blockedMinutes;
-  if (a.freeDays !== b.freeDays) return a.freeDays > b.freeDays;
-  if (a.gapMinutes !== b.gapMinutes) return a.gapMinutes < b.gapMinutes;
-  return startMinutes(a) > startMinutes(b);
+/** What each key counts, less being better. */
+const COUNTED: Record<GeneratorPriority, (candidate: Candidate) => number> = {
+  "blocked-time": (candidate) => candidate.blockedMinutes,
+  "free-days": (candidate) => -candidate.freeDays,
+  gaps: (candidate) => candidate.gapMinutes,
+  start: (candidate) => -startMinutes(candidate),
+};
+
+/** Whether `a` ranks strictly before `b`, by each of `keys` in turn. */
+function ranksBefore(a: Candidate, b: Candidate, keys: readonly GeneratorPriority[]): boolean {
+  for (const key of keys) {
+    const ofA = COUNTED[key](a);
+    const ofB = COUNTED[key](b);
+    if (ofA !== ofB) return ofA < ofB;
+  }
+  return false;
 }
 
 export function generateCandidates(input: GeneratorInput): Generated {
   const { maxIterations, maxMillis, now } = input.limits;
   const deadline = now() + maxMillis;
   const top = input.top ?? DEFAULT_TOP;
+  const inOrder = generatorPrioritySchema.options;
+  const first = input.priority ?? inOrder[0]!;
+  const keys = [first, ...inOrder.filter((key) => key !== first)];
   const inSemester = (span: WeeklySpan): boolean => span.semester === input.semester;
 
   const leftOut: LeftOutCourse[] = [];
@@ -239,7 +260,7 @@ export function generateCandidates(input: GeneratorInput): Generated {
     const ways = courses[index];
     if (ways === undefined) {
       const candidate = candidateOf(chosen, blocked);
-      const at = candidates.findIndex((held) => ranksBefore(candidate, held));
+      const at = candidates.findIndex((held) => ranksBefore(candidate, held, keys));
       candidates.splice(at === -1 ? candidates.length : at, 0, candidate);
       candidates.length = Math.min(candidates.length, top);
       return;

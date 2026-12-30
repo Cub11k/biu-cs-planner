@@ -2,7 +2,7 @@
  * Asking the API for the Generator's candidates for the Variant shown, and to make a Variant of one
  * (#445). Both routes declare what they take in `ApiType`, so neither request is cast.
  */
-import type { InferResponseType } from "hono/client";
+import type { InferRequestType, InferResponseType } from "hono/client";
 import { askApi, askFor } from "../body.ts";
 import type { ApiClient } from "./offerings.ts";
 import { positionOf, timetable, type StateFileVersion, type TimetableQuery, type TimetableResult } from "./picks.ts";
@@ -13,10 +13,17 @@ type CandidatesRoute = ApiClient["api"]["timetable"][":year"][":semester"]["cand
 export type Candidates = Extract<InferResponseType<CandidatesRoute>, { candidates: unknown }>;
 export type Candidate = Candidates["candidates"][number];
 
+/** What a student can have the candidates ranked by first (#559). */
+export type Priority = NonNullable<InferRequestType<CandidatesRoute>["query"]["priority"]>;
+
 const pathOf = (query: TimetableQuery) => ({ year: String(query.academicYear), semester: query.semester });
 
-/** The candidates, or `undefined` for *not had*, which is never an empty list in its place (#184). */
-export function fetchCandidates(client: ApiClient, query: TimetableQuery): Promise<Candidates | undefined> {
+/** The candidates, ranked by `priority` first, or `undefined` for *not had*, which is never an empty list in its place (#184). */
+export function fetchCandidates(
+  client: ApiClient,
+  query: TimetableQuery,
+  priority?: Priority,
+): Promise<Candidates | undefined> {
   return askFor(
     () =>
       client.api.timetable[":year"][":semester"].candidates.$get({
@@ -24,6 +31,7 @@ export function fetchCandidates(client: ApiClient, query: TimetableQuery): Promi
         query: {
           variant: query.variant,
           position: query.position === undefined ? undefined : String(query.position),
+          priority,
         },
       }),
     (body: Candidates) =>
