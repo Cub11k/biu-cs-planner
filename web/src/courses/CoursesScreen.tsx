@@ -325,5 +325,6 @@ const FoundCourses = memo(function FoundCourses({
 export const COURSES_SCREEN: ScreenDefinition = {
   path: COURSES_PATH,
   label: "courses",
+  plainLink: true,
   render: (props) => <CoursesScreen {...props} />,
 };

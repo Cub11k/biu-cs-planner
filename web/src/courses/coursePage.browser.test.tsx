@@ -329,6 +329,25 @@ it("goes from a Course to its Prerequisite and back, a page at a time, and to th
   expect(location.search).toBe("?year=2027&semester=fall&department=89");
 });
 
+it("goes from a Course to the whole list by the bar's own link, and back to the Course (#568)", async () => {
+  await mount(`${FALL}&department=89&course=89-220`);
+  await drawn();
+  const entries = history.length;
+  const press = (): void => host!.querySelector<HTMLElement>('nav a[data-screen="/courses"]')!.click();
+  press();
+  await vi.waitFor(() => expect(host!.querySelector('a[data-course="89-220"]')).not.toBeNull());
+  expect(host!.querySelector("[data-course-page]")).toBeNull();
+  expect(location.pathname + location.search).toBe("/courses");
+  expect(host!.querySelector<HTMLSelectElement>('[data-filter="department"]')!.value).toBe("");
+  // already there, so a second press is no place to come back from
+  press();
+  expect(history.length).toBe(entries + 1);
+
+  history.back();
+  await vi.waitFor(() => expect(said(heading()).trim()).toBe("Invented Structures"));
+  expect(location.search).toBe("?year=2027&semester=fall&department=89&course=89-220");
+});
+
 it("links to the Timetable of the Semester and to the Plan", async () => {
   await mount("/courses?year=2027&semester=spring&course=89-140");
   await drawn();

@@ -20,18 +20,20 @@ import { useCallback, useEffect, useState } from "react";
 
 /** The part of `window` this needs, so a test can hand it a stand-in. */
 export type LocationBrowser = {
-  location: Pick<Location, "pathname">;
+  location: Pick<Location, "pathname" | "search">;
   history: Pick<History, "pushState">;
   addEventListener(type: "popstate", listener: () => void): void;
   removeEventListener(type: "popstate", listener: () => void): void;
+  dispatchEvent(event: Event): boolean;
 };
 
 /**
  * The path the page is on, and how to move to another. Moving pushes a history entry, so back
  * returns; moving to the path already open does nothing, so a second click on the open screen's
- * link is not an entry back has to step over.
+ * link is not an entry back has to step over. With `plain` it is a move all the same while the URL has a
+ * query: to the screen as its path alone shows it (#568).
  */
-export function useLocationPath(browser?: LocationBrowser): [string, (path: string) => void] {
+export function useLocationPath(browser?: LocationBrowser): [string, (path: string, plain?: boolean) => void] {
   // No window at all is a render to a string (`renderToStaticMarkup` in the node tests), which has
   // no URL and no history: it is drawn at the landing path and nothing can move it.
   const source = browser ?? (typeof window === "undefined" ? undefined : window);
@@ -45,10 +47,14 @@ export function useLocationPath(browser?: LocationBrowser): [string, (path: stri
   }, [source]);
 
   const go = useCallback(
-    (to: string): void => {
-      if (source === undefined || source.location.pathname === to) return;
+    (to: string, plain = false): void => {
+      if (source === undefined) return;
+      const open = source.location.pathname === to;
+      if (open && !(plain && source.location.search !== "")) return;
       source.history.pushState(null, "", to);
       setPath(to);
+      // the path is the same, so the open screen has to be told, as it is of back and forward
+      if (open) source.dispatchEvent(new PopStateEvent("popstate"));
     },
     [source],
   );

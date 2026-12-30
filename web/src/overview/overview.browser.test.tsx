@@ -122,7 +122,7 @@ const progressBody = () => ({
 let fake: FakeApi;
 let attempts: Array<ReturnType<typeof attempt>>;
 let programs: Array<ReturnType<typeof program>>;
-let cohort: { academicYear: number; semester: "fall" | "spring" };
+let cohort: { academicYear: number; semester: "fall" | "spring" } | null;
 /** A route answered with a page of HTML, or that the State File cannot be read. */
 let broken: { route: string; refused?: true; noView?: true } | undefined;
 /** While set, the read of the Cohort waits on it (#558). */
@@ -447,6 +447,20 @@ it("says what is empty in each pane, and draws no exam period without a Catalog"
   await shows("plan", t("en", "planEmpty"));
   await shows("progress", t("en", "progressNoProgram"));
   expect(linkOf("week").textContent).toBe("Week");
+});
+
+it.each([
+  ["no Cohort is chosen", "planNoCohort", (): void => { cohort = null; }],
+  ["the Cohort could not be read", "planCohortUnread", (): void => { broken = { route: "/api/programs" }; }],
+] as const)("says that %s over the Plan's columns, and not where it draws none (#562)", async (_when, sentence, arrange) => {
+  arrange();
+  await mount();
+  await shows("plan", t("en", sentence));
+
+  attempts = [];
+  render({ workspaceChanges: 1 });
+  await shows("plan", t("en", "planEmpty"));
+  expect(pane("plan").textContent).not.toContain(t("en", sentence));
 });
 
 it("gives a double major both credits first, then what each Program has left, and says when nothing is", async () => {

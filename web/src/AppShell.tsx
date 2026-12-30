@@ -134,6 +134,11 @@ export type ScreenDefinition = {
    * needed. It is also where a folder that is not a Workspace yet is set up, so the shell links there.
    */
   inMenu?: true;
+  /**
+   * Its link leads to its plain path from its own pages too, which its query names (#568). Without it the
+   * link does nothing while the screen is open, so a Semester kept in the query is not lost to a press.
+   */
+  plainLink?: true;
   /** A line beside the navigation that only this screen has, such as the Semester it shows. */
   subtitle?: (language: Language, today: Date) => string;
   render: (props: ScreenProps) => React.JSX.Element;
@@ -554,7 +559,7 @@ function ScreenLink({
 }: {
   screen: ScreenDefinition;
   open: boolean;
-  go: (path: string) => void;
+  go: (path: string, plain?: boolean) => void;
   className: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -563,7 +568,7 @@ function ScreenLink({
       href={screen.path}
       data-screen={screen.path}
       aria-current={open ? "page" : undefined}
-      onClick={onPlainClick(() => go(screen.path))}
+      onClick={onPlainClick(() => go(screen.path, screen.plainLink))}
       className={className}
     >
       {children}
