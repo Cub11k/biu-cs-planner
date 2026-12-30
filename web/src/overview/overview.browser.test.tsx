@@ -17,7 +17,7 @@ import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { SCREENS } from "../screens.tsx";
 import type { Offering } from "../timetable/catalog.ts";
-import { chooseSemester } from "../timetable/driving.ts";
+import { chooseSemester, cutAcross } from "../timetable/driving.ts";
 import { installFakeApi, type FakeApi, type FakeExams } from "../timetable/fakeTimetableApi.ts";
 import type { GroupPick } from "../timetable/picks.ts";
 
@@ -530,6 +530,18 @@ it.each(["en", "he"] as const)("never breaks a course number or an Academic Year
   await vi.waitFor(() => expect(pane("progress").querySelector("[data-credits]")).not.toBeNull());
 
   expect(brokenAcross(host!, host!, { from: 320, to: 390 })).toEqual([]);
+});
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => [5, 6].map((abreast) => ({ language, abreast }))),
+)("cuts no letter of a Course name across its line, in $abreast Picks side by side on a wide screen, in $language (#546)", async ({ language, abreast }) => {
+  fake.variants[1]!.picks = Array.from({ length: abreast }, (_, index) => ({ ...pickOf(LOGIC), groupNumber: `0${index + 1}` }));
+  await mount({ language, width: 1040 });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".day-column .tile")).toHaveLength(abreast));
+  for (const name of pane("week").querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(getComputedStyle(name).clipPath).toBe("none");
+  }
 });
 
 it.each(["en", "he"] as const)("cuts no course number and no time in a tile of the week, however wide it is, in %s (#526)", async (language) => {

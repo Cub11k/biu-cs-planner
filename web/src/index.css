@@ -561,6 +561,37 @@
     }
   }
 
+  /* a narrow one, whatever the window: its edges give way to the name, whose letters they would cut (#529, #546) */
+  .day-column .tile[data-crowded] {
+    border-width: 1px;
+    padding-inline: 0;
+  }
+
+  .day-column .tile.is-picked[data-crowded="true"] {
+    border-inline-start-width: 2px;
+  }
+
+  /* letters take more room over the line than under it */
+  @container (max-width: 1rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      padding-block: 0 0.15em;
+    }
+  }
+
+  @container (max-width: 0.78rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      font-size: 0.5625rem;
+      padding-block: 0;
+    }
+  }
+
+  /* Picks alone can be more than there is room for (#534): one too narrow for its name is a block without it */
+  @container (max-width: 0.5625rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      clip-path: inset(50%);
+    }
+  }
+
   /* the count of the Groups a day has no room for (#534): as wide as a name of 9 px along it needs, and no wider */
   .day-column .tile.is-more {
     border: 1px solid var(--pencil);
@@ -1498,37 +1529,6 @@
 
     .day-column .tile-name {
       font-size: 0.6875rem;
-    }
-
-    /* four or more side by side: their edges give way to the name, whose letters they would cut (#529) */
-    .day-column .tile[data-crowded] {
-      border-width: 1px;
-      padding-inline: 0;
-    }
-
-    .day-column .tile.is-picked[data-crowded="true"] {
-      border-inline-start-width: 2px;
-    }
-
-    /* letters take more room over the line than under it */
-    @container (max-width: 1rem) {
-      .day-column .tile[data-crowded] .tile-name {
-        padding-block: 0 0.15em;
-      }
-    }
-
-    @container (max-width: 0.78rem) {
-      .day-column .tile[data-crowded] .tile-name {
-        font-size: 0.5625rem;
-        padding-block: 0;
-      }
-    }
-
-    /* Picks alone can be more than there is room for (#534): one too narrow for its name is a block without it */
-    @container (max-width: 0.5625rem) {
-      .day-column .tile[data-crowded] .tile-name {
-        clip-path: inset(50%);
-      }
     }
 
     /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */

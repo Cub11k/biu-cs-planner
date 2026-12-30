@@ -27,6 +27,7 @@ let sent: { method: string; pathname: string; body: unknown }[];
 let ready: boolean;
 let updates: () => Response | Promise<Response>;
 let file: () => Response;
+let previewed: () => Response;
 let imported: () => Response;
 let held: string[];
 
@@ -40,6 +41,7 @@ beforeEach(() => {
   held = [];
   updates = lists(CATALOG, RULES, HAD);
   file = () => json({ content: CATALOG_FILE });
+  previewed = () => json(SUMMARY);
   imported = () => json(SUMMARY);
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
@@ -56,6 +58,7 @@ beforeEach(() => {
     if (pathname === "/api/backups") return json({ snapshots: [] });
     if (pathname === "/api/requirements") return json({ files: held.map((name) => ({ name, status: "not-requirements", warnings: [] })) });
     if (pathname === "/api/requirements/import") return json({ listed: { name: "x", program: RULES_FILE.program, warnings: [] }, replaced: held.length > 0 });
+    if (pathname.endsWith("/published/preview")) return previewed();
     if (pathname.endsWith("/published/import")) return imported();
     if (pathname.startsWith("/api/catalog/")) return json(SUMMARY);
     throw new Error(`the fake was not arranged for ${method} ${pathname}`);
@@ -169,6 +172,24 @@ it.each(["en", "he"] as const)("takes a Catalog through its preview, writes noth
   await until("it was still offered", () => entry("2026-invented").querySelector("button") === null);
   expect(entry("invented-2027").querySelector("button")).not.toBeNull();
   expect(year.disabled).toBe(false);
+});
+
+it.each(["en", "he"] as const)("says in the preview that a download is older than what is stored, with both dates, and imports it once confirmed, in %s (#544)", async (language) => {
+  const older = { kind: "source-older", query: "2026-cs", crawledAt: "2026-01-05T12:00:00.000Z", stored: "2026-02-06T12:00:00.000Z" };
+  previewed = () => json({ ...SUMMARY, warnings: [older] });
+  mount(language);
+  await check();
+  await choose("2026-invented");
+  const warnings = (): string[] => [...host.querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent!);
+  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  const sentence = t(language, "importWarnSourceOlder", { query: nameSaid("2026-cs"), date: date!, stored: stored! });
+  await until("the preview did not say it", () => warnings().length === 1);
+  expect(warnings()).toEqual([sentence]);
+  expect(to("/import")).toEqual([]);
+
+  await pressImport();
+  await says("workspaceCatalogImported", { year: "2025-26", offerings: 4, groups: 7, files: nameSaid("2026-invented") }, language);
+  expect(to("/import")).toHaveLength(1);
 });
 
 it("sends nothing of a declined Catalog, and offers it still; nor marks it had for a file imported in its place", async () => {

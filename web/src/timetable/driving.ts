@@ -1,4 +1,4 @@
-/** What a student presses to reach the Timetable's controls (#484), for the browser tests that need one. */
+/** What a student presses to reach the Timetable's controls (#484), and how a name on the week is measured, for the browser tests that need one. */
 import { vi } from "vitest";
 
 const found = <T extends Element>(mounted: HTMLElement, selector: string, what: string): Promise<T> =>
@@ -65,4 +65,34 @@ export async function variantAction(mounted: HTMLElement, which: string): Promis
 /** Chooses the Exam Timeline in place of the week. */
 export async function showExams(mounted: HTMLElement): Promise<void> {
   (await found<HTMLButtonElement>(mounted, '[data-view="exams"]', "there is no choice of the exams")).click();
+}
+
+/**
+ * How far the letters of a name drawn along its tile reach past what is seen of them, on either side of its
+ * line. For Groups side by side at one time: every tile after this one is taken to be beside it.
+ */
+export function cutAcross(name: HTMLElement): number {
+  const { fontWeight, fontSize, fontFamily, writingMode } = getComputedStyle(name);
+  if (writingMode !== "vertical-rl") throw new Error(`the name is not drawn along its tile: ${writingMode}`);
+  const context = document.createElement("canvas").getContext("2d")!;
+  const measured = (times: number): TextMetrics => {
+    context.font = `${fontWeight} ${times * parseFloat(fontSize)}px ${fontFamily}`;
+    return context.measureText(name.textContent!);
+  };
+  // measured large, because a canvas rounds what letters take to whole pixels
+  const ink = measured(100);
+  const range = document.createRange();
+  range.selectNodeContents(name);
+  // the letters lie on their side, with their feet to the left
+  const baseline = range.getBoundingClientRect().left + measured(1).fontBoundingBoxDescent;
+  const tile = name.closest<HTMLElement>(".tile")!;
+  const [box, inside] = [name.getBoundingClientRect(), tile.getBoundingClientRect().left + tile.clientLeft];
+  let [from, to] = [Math.max(box.left, inside), Math.min(box.right, inside + tile.clientWidth)];
+  // a tile wider than its lane has the next one drawn over it (#546)
+  for (let next = tile.nextElementSibling; next !== null; next = next.nextElementSibling) {
+    const over = next.getBoundingClientRect();
+    if (over.left > tile.getBoundingClientRect().left) to = Math.min(to, over.left);
+    else from = Math.max(from, over.right);
+  }
+  return Math.max(from - (baseline - ink.actualBoundingBoxDescent / 100), baseline + ink.actualBoundingBoxAscent / 100 - to);
 }

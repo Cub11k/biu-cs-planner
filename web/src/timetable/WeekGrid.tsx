@@ -33,6 +33,12 @@ export const HOUR_PX = 66;
  */
 export const LEAST_LANE_PX = 12;
 
+/**
+ * Narrower than this, a block has the thin edges of `data-crowded` in `index.css`. A Pick's own edges take
+ * 21 px, and from there to 25 px they still cut the letters of a name of 11 px (#546).
+ */
+const CROWDED_LANE_PX = 28;
+
 export type WeekGridProps = {
   language: Language;
   semester: Semester;
@@ -183,7 +189,7 @@ export function WeekGrid({
                 <GroupTile
                   key={tile.key}
                   tile={tile}
-                  tight={room / tile.lanes < LEAST_LANE_PX + 1}
+                  lanePx={room / tile.lanes}
                   range={range}
                   hourPx={hourPx}
                   language={language}
@@ -349,7 +355,7 @@ function MoreBlock({
 
 function GroupTile({
   tile,
-  tight,
+  lanePx,
   range,
   hourPx,
   language,
@@ -361,8 +367,8 @@ function GroupTile({
   press,
 }: {
   tile: Tile;
-  /** Its lane has no room for a Pick's thick edge beside the name. */
-  tight: boolean;
+  /** How wide its lane is, in pixels. */
+  lanePx: number;
   range: HourRange;
   hourPx: number;
   language: Language;
@@ -389,7 +395,8 @@ function GroupTile({
     <Pressable
       className={tileClass(tile.group, clashes, highlighted, other)}
       data-lesson-slot={lessonSlot(tile.group.lessonType)}
-      data-crowded={tight ? "tight" : tile.lanes > 3 || undefined}
+      // "tight" has no room for a Pick's thick edge beside the name
+      data-crowded={lanePx < LEAST_LANE_PX + 1 ? "tight" : lanePx < CROWDED_LANE_PX || undefined}
       // a toggle on the open Course, because clicking a Group already picked removes that Pick;
       // "pressed" is what a screen reader says instead of the ink a sighted student sees — and `mixed`
       // while the Picks have not been read, which is neither pressed nor not (#111).

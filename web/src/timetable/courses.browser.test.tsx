@@ -13,7 +13,7 @@ import "../index.css";
 import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
-import { catalogRow, chooseSemester, openCourse, shownSemester, showCourses } from "./driving.ts";
+import { catalogRow, chooseSemester, cutAcross, openCourse, shownSemester, showCourses } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakeVariant } from "./fakeTimetableApi.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
@@ -600,29 +600,6 @@ it.each(
   }
 });
 
-/** How far the letters of a name drawn along its tile reach past what the tile shows of them, on either side of its line. */
-function cutAcross(name: HTMLElement): number {
-  const { fontWeight, fontSize, fontFamily, writingMode } = getComputedStyle(name);
-  expect(writingMode).toBe("vertical-rl");
-  const context = document.createElement("canvas").getContext("2d")!;
-  const measured = (times: number): TextMetrics => {
-    context.font = `${fontWeight} ${times * parseFloat(fontSize)}px ${fontFamily}`;
-    return context.measureText(name.textContent!);
-  };
-  // measured large, because a canvas rounds what letters take to whole pixels
-  const ink = measured(100);
-  const range = document.createRange();
-  range.selectNodeContents(name);
-  // the letters lie on their side, with their feet to the left
-  const baseline = range.getBoundingClientRect().left + measured(1).fontBoundingBoxDescent;
-  const tile = name.closest<HTMLElement>(".tile")!;
-  const [box, inside] = [name.getBoundingClientRect(), tile.getBoundingClientRect().left + tile.clientLeft];
-  return Math.max(
-    Math.max(box.left, inside) - (baseline - ink.actualBoundingBoxDescent / 100),
-    baseline + ink.actualBoundingBoxAscent / 100 - Math.min(box.right, inside + tile.clientWidth),
-  );
-}
-
 it.each(
   (["en", "he"] as const).flatMap((language) =>
     [
@@ -653,6 +630,27 @@ it.each(
     expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(least);
     // where the lanes have the room, the name is drawn
     if (name.closest(".tile")!.getBoundingClientRect().width >= 12) expect(getComputedStyle(name).clipPath).toBe("none");
+  }
+});
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => (["Picks", "Groups of the open Course"] as const).map((what) => ({ language, what }))),
+)("cuts no letter of a Course name across its line, in six $what side by side at 850 px, in $language (#546)", async ({ language, what }) => {
+  await page.viewport(850, 900);
+  const six = SEVEN.slice(0, 6).map((_, index) => long(index, "12:00", "15:00"));
+  const groups = six.map(({ groups: [lecture] }, index) => ({ ...lecture!, number: `0${index + 1}` }));
+  const offerings = what === "Picks" ? six : [{ ...FIRST, groups }];
+  const mounted = await openWeek(
+    { offerings, variants: [variant(what === "Picks" ? { picks: offerings.map(lectureOf) } : { tray: [FIRST.courseNumber] })] },
+    language,
+  );
+  if (what !== "Picks") await openCourse(mounted, FIRST.courseNumber);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(6));
+
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(getComputedStyle(name).clipPath).toBe("none");
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(9);
   }
 });
 

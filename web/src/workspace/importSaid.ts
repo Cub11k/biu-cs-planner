@@ -78,6 +78,7 @@ const CATALOG_WARNING_STRING = {
   "lid-not-unique": "importWarnLidNotUnique",
   "exam-unreadable": "importWarnExamUnreadable",
   "academic-year-mismatch": "importWarnYearMismatch",
+  "source-older": "importWarnSourceOlder",
   "provenance-missing": "importWarnProvenanceMissing",
   // the stored Catalog's own, which the Timetable says in the same words
   "file-unreadable": "warningFileUnreadable",
@@ -276,6 +277,13 @@ export function catalogWarningSaid(language: Language, warning: CatalogImportWar
   if ("catalog" in warning) {
     values.catalog = yearSaid(language, warning.catalog);
     values.part = yearSaid(language, warning.part);
+  }
+  if ("query" in warning) {
+    const crawls = [warning.crawledAt, warning.stored].map((at) => new Date(at));
+    const days = crawls.map((at) => at.toLocaleDateString(language, { dateStyle: "medium" }));
+    // two crawls of one day are told apart by the hour
+    const [date, stored] = days[0] === days[1] ? crawls.map((at) => at.toLocaleString(language, { dateStyle: "medium", timeStyle: "medium" })) : days;
+    Object.assign(values, { query: nameSaid(warning.query), date, stored });
   }
   return t(language, keyOf(CATALOG_WARNING_STRING, warning.kind, "importWarnUnknown"), values);
 }

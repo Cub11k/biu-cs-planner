@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LANGUAGES, t } from "../i18n/strings.ts";
 import type { CatalogChanges, CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
-import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
+import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
 
 const MEETING = { semester: "fall", day: "monday", start: "10:00", end: "12:00" } as const;
 const GROUP = { courseNumber: "89-110", semesters: ["fall"], group: "01", lessonType: "הרצאה" } as const;
@@ -27,6 +27,7 @@ const CATALOG_WARNINGS: { [K in (CatalogImportWarning | StoredCatalogWarning)["k
   "lid-not-unique": { lid: "900101" },
   "exam-unreadable": { courseNumber: "89-110" },
   "academic-year-mismatch": { catalog: 2026, part: 2027 },
+  "source-older": { query: "2027-cs", crawledAt: "2027-01-05T12:00:00.000Z", stored: "2027-02-06T12:00:00.000Z" },
   "provenance-missing": {},
   "file-unreadable": {},
   "schema-version-too-new": { found: 9 },
@@ -77,6 +78,19 @@ it("names what a Warning is about", () => {
   for (const part of ["89-110", "01", "Lecture", "Semester A"]) expect(superseded).toContain(part);
   expect(requirementsWarningSaid("en", { kind: "duplicate-id", namespace: "pool", id: "core", at: "pools[3]", first: "pools[0]" }))
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
+});
+
+it.each(LANGUAGES)("names the query and both dates of an older source, and the hours of two crawls of one day, in %s (#544)", (language) => {
+  const crawled = "2027-01-05T09:10:00.000Z";
+  const said = (stored: string): string => catalogWarningSaid(language, { kind: "source-older", query: "2027-cs", crawledAt: crawled, stored });
+  const at = (date: string, timeStyle?: "medium"): string =>
+    new Date(date).toLocaleString(language, { dateStyle: "medium", ...(timeStyle && { timeStyle }) });
+
+  const [later, sameDay] = ["2027-02-06T09:10:00.000Z", "2027-01-05T09:40:00.000Z"];
+  expect(said(later)).toBe(t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: at(crawled), stored: at(later) }));
+  expect(said(sameDay)).toBe(
+    t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: at(crawled, "medium"), stored: at(sameDay, "medium") }),
+  );
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
