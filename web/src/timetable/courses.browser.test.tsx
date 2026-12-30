@@ -651,12 +651,15 @@ it.each(
   }
 });
 
-/** One Course with this many lectures at one hour, and the one of `picked` a Pick. */
+/** One Course with this many lectures at one hour, the last starting an hour after the others, and the one of `picked` a Pick. */
 async function manyGroups(language: Language, count: number, picked?: string) {
   await page.viewport(390, 844);
   const [lecture] = long(0, "12:00", "15:00").groups;
   const offering = { ...FIRST, groups: Array.from({ length: count }, (_, index) => ({ ...lecture!, number: `0${index + 1}` })) };
-  const picks = picked === undefined ? [] : [{ ...lectureOf(offering), groupNumber: picked }];
+  offering.groups[count - 1]!.meetings = [{ semester: "fall", day: "sunday", start: "13:00", end: "16:00" }];
+  const picks = offering.groups
+    .filter(({ number }) => number === picked)
+    .map(({ meetings }) => ({ ...lectureOf(offering), groupNumber: picked!, meetings: [...meetings] }));
   const mounted = await openWeek({ offerings: [offering], variants: [variant({ picks, tray: [FIRST.courseNumber] })] }, language);
   await openCourse(mounted, FIRST.courseNumber);
   const more = await vi.waitFor(() => {
