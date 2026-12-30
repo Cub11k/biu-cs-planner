@@ -5,7 +5,8 @@
  * the stylesheet resolves for the week's own classes, so a changed token or a changed tint is both seen.
  *
  * Not held here, because the light scheme never did: a hue at 55%, as the dashed border of a Group not
- * picked and the planned part of a Progress bar have it. Words beside each say the same.
+ * picked and the planned part of a Progress bar have it, whose words say the same; and the small text of a
+ * Pick that Clashes, where a stripe of red pen runs under it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../index.css";

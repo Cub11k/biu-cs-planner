@@ -129,7 +129,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 
 **Numbers are kept whole.** A course number (89-110) and an Academic Year (2026-27) never break at their hyphen. `whole` in `web/src/i18n/whole.tsx` draws a text with them kept on one line, and is used wherever a screen says one (#474).
 
-**Light and dark.** Every color is a CSS token, and the dark scheme redefines the tokens rather than filtering the page: the ground becomes a dark desk, "paper" a raised surface, and each Lesson Type hue is lifted until it reads on a dark tile, and kept less saturated than a Clash, a Warning or what can be pressed (#569). It follows the operating system, and an explicit choice overrides it in both directions. Component styles never hold raw color values.
+**Light and dark.** Every color is a CSS token, and the dark scheme redefines the tokens rather than filtering the page: the ground becomes a dark desk, "paper" a raised surface, and each Lesson Type hue is lifted until it reads on a dark tile. It follows the operating system, and an explicit choice overrides it in both directions. Component styles never hold raw color values.
 
 ### Grid and Picks
 
