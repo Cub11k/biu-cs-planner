@@ -16,7 +16,7 @@ import { SEMESTERS, semesterSaid } from "../timetable/SemesterMenu.tsx";
 import { pageUrl, type SemesterInUrl } from "../timetable/variantUrl.ts";
 import { fetchCatalogs } from "../workspace/imports.ts";
 import { CatalogUnserved } from "./CatalogUnserved.tsx";
-import { CoursePage } from "./CoursePage.tsx";
+import { CoursePage, nothingEdited } from "./CoursePage.tsx";
 import { asksOfGroups, departmentOf, findCourses, knownFilters, NO_FILTERS, type Filters, type FoundCourse } from "./search.ts";
 import { COURSES_PATH, coursesUrl, DAYS, goTo, leaveListAt, listLeft, placeInUrl, type CoursesPlace } from "./url.ts";
 
@@ -62,8 +62,12 @@ export function CoursesScreen(props: ScreenProps): React.JSX.Element {
   /** Shows another Semester or other filters, in place of the history entry: typing is no place to go back to. */
   const show = (next: Partial<CoursesPlace>): void => {
     const shown = { ...place, at, ...next };
-    window.history.replaceState(null, "", coursesUrl(shown));
     setPlace(shown);
+    try {
+      window.history.replaceState(null, "", coursesUrl(shown));
+    } catch {
+      // a browser may refuse a write for each of many letters: a reload then opens the last one kept
+    }
   };
 
   return (
@@ -102,8 +106,6 @@ export function CoursesScreen(props: ScreenProps): React.JSX.Element {
 const LOADING = { kind: "loading" } as const;
 const NO_OFFERINGS: readonly Offering[] = [];
 
-/** `useEditing` is asked for its reading alone here: nothing is ever sent. */
-const nothingEdited = (): void => undefined;
 const readCatalogs = () => fetchCatalogs(api);
 
 /**
@@ -149,6 +151,8 @@ function CoursesList({
   const known = useMemo(() => knownFilters(drawn, offerings), [drawn, offerings]);
   const found = useMemo(() => findCourses(offerings, semester, known), [offerings, semester, known]);
   const semesterName = semesterSaid(language, academicYear, semester);
+  // what this Semester ignores there is nothing to clear of
+  const inForce = catalog.kind === "served" ? knownFilters(filters, offerings) : filters;
 
   const set = (next: Partial<Filters>): void => onShow({ filters: { ...filters, ...next } });
   const choice = (name: "department" | "lessonType" | "day", label: string, options: readonly (readonly [string, string])[]) => (
@@ -241,7 +245,7 @@ function CoursesList({
                   ? t(language, "progressCoursesOne")
                   : t(language, "progressCoursesMany", { count: found.length })}
         </p>
-        {Object.values(filters).some((value) => value !== "") && (
+        {Object.values(inForce).some((value) => value !== "") && (
           <button
             type="button"
             data-courses-clear=""

@@ -19,7 +19,7 @@ it("keeps the Semester, the search, every filter and the Course through the URL 
 });
 
 it("ignores what it cannot read", () => {
-  expect(at("/courses?year=20x7&semester=winter&day=someday&from=9&until=25:00&course=algebra&other=1")).toEqual({
+  expect(at("/courses?year=20x7&semester=winter&day=someday&from=9&until=25:00&course=&other=1")).toEqual({
     at: undefined,
     filters: NO_FILTERS,
     course: undefined,

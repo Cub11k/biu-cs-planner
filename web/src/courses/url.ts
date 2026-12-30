@@ -14,7 +14,7 @@ export type CoursesPlace = {
   /** `undefined` when the URL names none, which opens the Semester the screen chooses. */
   at: SemesterInUrl | undefined;
   filters: Filters;
-  /** The Course whose page is open. */
+  /** The Course whose page is open, by whatever number a Catalog lists it. */
   course: string | undefined;
 };
 
@@ -23,9 +23,6 @@ export const DAYS: readonly Day[] = [...WEEK_DAYS, "friday"];
 /** Each filter's name in the query. */
 const FILTERS = Object.keys(NO_FILTERS) as (keyof Filters)[];
 const COURSE = "course";
-
-/** A course number, as the server takes one (`server/src/catalog.api.ts`). */
-const COURSE_NUMBER = /^\S{2}-\S+$/;
 
 /** `undefined` outside a browser, where nothing is named. */
 export function placeInUrl(browser: VariantUrlBrowser | undefined): CoursesPlace {
@@ -41,7 +38,7 @@ export function placeInUrl(browser: VariantUrlBrowser | undefined): CoursesPlace
       from: time(asked.from),
       until: time(asked.until),
     },
-    course: course !== null && COURSE_NUMBER.test(course) ? course : undefined,
+    course: course === null || course.trim() === "" ? undefined : course,
   };
 }
 

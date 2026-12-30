@@ -33,7 +33,7 @@ const INTRO = offering("89-110", "Invented Intro", [group("01", LECTURE, [meetin
 /** Two Offerings in the Fall, one of them over the year. */
 const WORKSHOP = [
   offering("89-140", undefined, [group("01", "סדנה", [meeting("sunday", "16:00", "18:00")])], { exams: { known: true, sittings: [] } }),
-  offering("89-140", undefined, [group("02", "סדנה", [meeting("monday", "16:00", "18:00")])], {
+  offering("89-140", undefined, [group("02", "סדנה", [meeting("monday", "16:00", "18:00", "spring")])], {
     ...YEAR,
     exams: { known: true, sittings: [sitting("מועד א'", "2027-02-01", "09:00")] },
   }),
@@ -142,11 +142,19 @@ it.each(["en", "he"] as const)("keeps each Offering of a Course apart, and says 
   expect(second!.querySelector("h3")!.textContent).toContain(t(language, "trayYearLong"));
   expect(said(first!)).toContain("16:00–18:00");
   expect(second!.querySelectorAll("[data-course-group]")).toHaveLength(1);
+  // it meets, though not in this Semester
+  expect(second!.textContent).not.toContain(t(language, "noFixedTime"));
+  expect(said(second!)).toContain(t(language, "courseGroupElsewhere", { semester: t(language, "semesterFall") }));
   expect(first!.querySelector("h4")!.textContent).toBe(t(language, "lessonWorkshop"));
 
   const [none, year] = [...section("exams").querySelectorAll("[data-offering]")];
   expect(none!.textContent).toContain(t(language, "courseExamsNone"));
   expect(year!.textContent).toContain(t(language, "courseExamsYear"));
+
+  fake.catalogs[2027]!.push(offering("89-150", "Invented Empty", []));
+  await mount(`${FALL}&course=89-150`, { language });
+  await drawn(language);
+  expect(section("groups").textContent).toContain(t(language, "courseNoGroups"));
 
   // not known is not none
   await mount(`${FALL}&course=89-110`, { language });
@@ -209,7 +217,7 @@ it.each(["en", "he"] as const)("says what each Program of a double major says, a
       countsAs: "89-110",
       requirements: [{ id: "core", name: text("Core") }, { id: "intro", course: "89-110" }],
     }),
-    program("math", { listed: false }),
+    program("math", { listed: false, incomplete: true }),
     { requirementsFile: "gone", status: "missing" },
   ]);
   await mount(`${FALL}&course=89-220`, { language });
@@ -223,6 +231,8 @@ it.each(["en", "he"] as const)("says what each Program of a double major says, a
   expect(math).toContain(named("Program math"));
   expect(math).toContain(t(language, "coursePrerequisitesUnknown"));
   expect(math).not.toContain(t(language, "coursePrerequisitesNone"));
+  expect(math).toContain(t(language, "courseProgramIncomplete"));
+  expect(cs).not.toContain(t(language, "courseProgramIncomplete"));
   expect(gone).toContain(t(language, "progressProgramMissing", { file: "gone" }));
 
   const [toward, toNone, alsoGone] = programs("counts-toward");
@@ -266,6 +276,8 @@ it.each(["en", "he"] as const)("opens a Course the Semester does not offer, with
     t(language, "courseNotOffered", { semester: `${t(language, "semesterFall")}, ${year}` }),
   );
   expect(section("groups")).toBeNull();
+  // one sentence, whose year is an element of its own, is not laid out as three rows
+  expect(getComputedStyle(host!.querySelector("[data-not-offered]")!).display).toBe("block");
   expect(said(section("counts-toward"))).toContain("Core");
 
   // and one no Catalog can be asked about is not said to be not offered

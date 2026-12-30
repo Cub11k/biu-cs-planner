@@ -8,7 +8,7 @@ import { localized, namesFor, type Names } from "../progress/names.ts";
 import { programTitle, PROGRESS_SCREEN, Unevaluated, useRequirementsFiles } from "../progress/ProgressScreen.tsx";
 import { onPlainClick } from "../route.ts";
 import type { CatalogState } from "../timetable/CatalogPane.tsx";
-import { courseName, type Offering } from "../timetable/catalog.ts";
+import { courseName, isUntimedIn, type Offering } from "../timetable/catalog.ts";
 import { creditsSaid, isYearLongCourse, YearLongTag } from "../timetable/CourseList.tsx";
 import { isYearLong } from "../timetable/courses.ts";
 import { Times } from "../timetable/CoursePanel.tsx";
@@ -127,9 +127,9 @@ export function CoursePage({ language, tokenHeld, changes, courseNumber, at, pla
           <CatalogUnserved language={language} tokenHeld={tokenHeld} catalog={catalog} academicYear={at.academicYear} />
         </div>
       ) : first === undefined ? (
-        <p data-not-offered="" className="note mt-6">
-          {whole(t(language, "courseNotOffered", { semester: semesterName }))}
-        </p>
+        <div className="note mt-6">
+          <p data-not-offered="">{whole(t(language, "courseNotOffered", { semester: semesterName }))}</p>
+        </div>
       ) : (
         <>
           <Section name="groups" title={t(language, "courseGroups")}>
@@ -178,8 +178,8 @@ export function CoursePage({ language, tokenHeld, changes, courseNumber, at, pla
   );
 }
 
-/** `useEditing` is asked for its reading alone here: nothing is ever sent. */
-const nothingEdited = (): void => undefined;
+/** `useEditing` is asked for its reading alone on this screen: nothing is ever sent. */
+export const nothingEdited = (): void => undefined;
 
 function Section({ name, title, children }: { name: string; title: string; children: React.ReactNode }): React.JSX.Element {
   return (
@@ -248,7 +248,11 @@ function Groups({
               .map((group, index) => (
                 <li key={index} data-course-group={group.number} className="px-3 py-2.5">
                   <span className="font-semibold">
-                    <Times language={language} group={group} semester={at.semester} />
+                    {group.meetings.length > 0 && isUntimedIn(group, at.semester) ? (
+                      whole(t(language, "courseGroupElsewhere", { semester: semesterSaid(language, at.academicYear, at.semester) }))
+                    ) : (
+                      <Times language={language} group={group} semester={at.semester} />
+                    )}
                   </span>
                   <span className="block text-sm text-ink-soft">
                     {/* a lecturer's name comes in Hebrew, whatever the direction of the line */}
@@ -340,6 +344,11 @@ function InPrograms({
                 </p>
               )}
               {children(program)}
+              {program.incomplete === true && (
+                <p data-incomplete="" className="mt-1 text-ink-soft">
+                  {t(language, "courseProgramIncomplete")}
+                </p>
+              )}
             </>
           )}
         </div>

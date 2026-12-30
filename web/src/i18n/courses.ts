@@ -41,6 +41,10 @@ export const coursesEnglish = {
   courseSetUnknown: "The Requirements File does not say which courses these are.",
   courseCountsNone: "None of its requirements takes this course.",
   /** When an Equivalence reads the Course as another number. */
+  /** When the reader left a part of the Requirements File out. */
+  courseProgramIncomplete: "Part of this Requirements File could not be read, so what is said here may not be all of it.",
+  /** Of a Year-long Course's Group whose Meetings are all in its other Semester. */
+  courseGroupElsewhere: "No meetings in {semester}",
   courseCountsAs: "In this program it counts as {course}.",
   courseProgramsReading: "Reading what your programs say of it…",
   courseProgramsUnread: "What your programs say of it could not be read.",
@@ -77,10 +81,12 @@ export const coursesHebrew: Record<keyof typeof coursesEnglish, string> = {
   courseConcurrent: "אפשר ללמוד באותו סמסטר",
   courseSetUnknown: "קובץ הדרישות אינו מציין אילו קורסים אלה.",
   courseCountsNone: "אף אחת מהדרישות שלה אינה מקבלת את הקורס הזה.",
-  courseCountsAs: "בתוכנית הזו הוא נחשב כקורס {course}.",
-  courseProgramsReading: "קורא מה התוכניות שלך אומרות עליו…",
-  courseProgramsUnread: "לא ניתן היה לקרוא מה התוכניות שלך אומרות עליו.",
+  courseProgramIncomplete: "חלק מקובץ הדרישות הזה לא ניתן היה לקריאה, ולכן ייתכן שלא הכול נאמר כאן.",
+  courseGroupElsewhere: "אין לה מפגשים ב{semester}",
+  courseCountsAs: "בתוכנית הלימודים הזו הוא נחשב כקורס {course}.",
+  courseProgramsReading: "קורא מה תוכניות הלימודים שלך אומרות עליו…",
+  courseProgramsUnread: "לא ניתן היה לקרוא מה תוכניות הלימודים שלך אומרות עליו.",
   courseNoProgram: "עדיין לא בחרת תוכנית לימודים, ולכן לא ידוע מה היא אומרת על הקורס הזה.",
-  courseChooseProgram: "בחירת תוכנית במסך ההתקדמות",
+  courseChooseProgram: "בחירת תוכנית לימודים במסך ההתקדמות",
   courseOpenTimetable: "פתיחת מערכת השעות",
 };

@@ -9,6 +9,7 @@ import {
   type OfferingPattern,
   type Prerequisite,
   type RequirementsFile,
+  type RequirementsFileWarning,
   type StateFileWarning,
 } from "@biu-cs-planner/core";
 import { readStateFile, type EditRefused } from "./edit.ts";
@@ -136,6 +137,8 @@ export type CourseInProgram =
       status: "read";
       /** Whether the file has an entry for the Course, without which its Prerequisites are not known. */
       listed: boolean;
+      /** Set when the reader left something out of the file, so that what is not here may be in it. */
+      incomplete?: true;
       /** The number the Program knows it by, when an Equivalence makes that another one. */
       countsAs?: string;
       credits?: number;
@@ -164,6 +167,9 @@ function withSets(file: RequirementsFile, prerequisite: Prerequisite): CoursePre
   if (!("of" in prerequisite)) return prerequisite;
   return { kind: prerequisite.kind, of: prerequisite.of.map((child) => withSets(file, child)) };
 }
+
+/** The Warnings of a Requirements File that say a part of it was not read. */
+const LEFT_OUT: ReadonlySet<string> = new Set<RequirementsFileWarning["kind"]>(["entry-dropped", "list-unreadable", "nested-too-deep"]);
 
 function coursesIn(prerequisite: CoursePrerequisite): string[] {
   if (prerequisite.kind === "passed") return [prerequisite.course];
@@ -208,6 +214,7 @@ export async function readCourse(
       status: "read",
       program: names.program,
       listed: course !== undefined,
+      ...("warnings" in entry.listed && entry.listed.warnings.some(({ kind }) => LEFT_OUT.has(kind)) ? { incomplete: true as const } : {}),
       ...(countsAs === courseNumber ? {} : { countsAs }),
       ...(course?.credits === undefined ? {} : { credits: course.credits }),
       ...(course?.offeringPattern === undefined ? {} : { offeringPattern: course.offeringPattern }),

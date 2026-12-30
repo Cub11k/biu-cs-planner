@@ -31,7 +31,7 @@ export const offering = (courseNumber: string, nameEnglish: string | undefined, 
 export type FakeCoursesApi = {
   /** The Offerings of each Academic Year there is a Catalog for. */
   catalogs: Record<number, Offering[]>;
-  /** The body of `GET /api/courses/:courseNumber`, for a Course; one not here is known to no Program. */
+  /** The body of `GET /api/courses/:courseNumber`, for a Course; for one not here no Program is chosen. */
   courses: Record<string, unknown>;
   /** Routes answered otherwise, by the start of their path. */
   instead: Record<string, () => Response | Promise<Response>>;

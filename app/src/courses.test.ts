@@ -322,3 +322,14 @@ it("refuses when the State File cannot be read, rather than claim that no Progra
   workspace.seed(REF, { notAStateFile: true });
   expect(await readCourse(workspace, "89-110", { stateFile: "me" })).toMatchObject({ kind: "refused", reason: "state-file-unreadable" });
 });
+
+it("says when the reader left a part of a file out, which may be the Prerequisites asked for", async () => {
+  const mistyped = { ...MATH, courses: [{ number: "89-110", prerequisites: { kind: "passed", course: 89100 } }] };
+  const { programs } = await read(
+    student([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027" }], { "math-2027": mistyped, "cs-2027": CS }),
+    "89-110",
+  );
+  expect(programs[0]).toMatchObject({ status: "read", incomplete: true });
+  expect(programs[0]).not.toHaveProperty("prerequisites");
+  expect(programs[1]).not.toHaveProperty("incomplete");
+});

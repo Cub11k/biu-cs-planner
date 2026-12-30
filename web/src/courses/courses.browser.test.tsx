@@ -104,9 +104,9 @@ it.each(["en", "he"] as const)("finds a Course by the search and the filters, an
   expect(fake.written).toEqual([]);
 });
 
-it("lists another Semester, of the years there is a Catalog for, and opens a reload of its URL as it was", async () => {
+it.each(["en", "he"] as const)("lists another Semester, of the years there is a Catalog for, and opens a reload of its URL as it was, in %s", async (language) => {
   fake.catalogs[2026] = [offering("89-900", "Invented Old", [group("01", LECTURE)], { semesters: ["spring"] })];
-  await mount({ at: "/courses" });
+  await mount({ language, at: "/courses" });
   await lists("88-101", "89-110", "89-140");
   expect([...semesterField().options].map(({ value }) => value)).toEqual(["2027/fall", "2027/spring", "2027/summer", "2026/fall", "2026/spring", "2026/summer"]);
 
@@ -115,12 +115,12 @@ it("lists another Semester, of the years there is a Catalog for, and opens a rel
   await userEvent.selectOptions(semesterField(), "2026/spring");
   await lists("89-900");
   const entries = history.length;
-  await page.getByLabelText("Search by name or number").fill("old");
+  await page.getByLabelText(t(language, "catalogSearch")).fill("old");
   await vi.waitFor(() => expect(location.search).toBe("?year=2026&semester=spring&search=old"));
   // typing is no step for back to undo
   expect(history.length).toBe(entries);
 
-  await mount();
+  await mount({ language });
   await lists("89-900");
   expect(field("search").value).toBe("old");
   expect(semesterField().value).toBe("2026/spring");
@@ -141,6 +141,7 @@ it("ignores a value of the URL it does not know", async () => {
   await lists("88-101", "89-110", "89-140");
   expect(field<HTMLSelectElement>("department").value).toBe("");
   expect(field<HTMLSelectElement>("lessonType").value).toBe("");
+  expect(host!.querySelector("[data-courses-clear]")).toBeNull();
 });
 
 it("opens on the newest Catalog when there is none for today's year", async () => {
@@ -179,18 +180,18 @@ it.each(["en", "he"] as const)("says what is wrong when there is nothing to list
   expect(host!.querySelector("main [data-workspace-link]")).toBeNull();
 });
 
-it("sends the student to set the Workspace up when the folder is not one", async () => {
-  await mount({ at: "/courses" });
+it.each(["en", "he"] as const)("sends the student to set the Workspace up when the folder is not one, in %s", async (language) => {
+  await mount({ language, at: "/courses" });
   root!.render(
     <AppShell
       screens={SCREENS}
-      language="en"
+      language={language}
       onLanguage={() => undefined}
       today={TODAY}
       workspaceStatus={{ ready: false, missing: ["catalogs", "requirements", "backups"] }}
     />,
   );
-  await expect.element(page.getByRole("link", { name: t("en", "setUp"), exact: true })).toBeInTheDocument();
+  await expect.element(page.getByRole("link", { name: t(language, "setUp"), exact: true })).toBeInTheDocument();
 });
 
 it("does not show the Semester before under the name of the one just chosen", async () => {
