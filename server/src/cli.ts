@@ -59,8 +59,9 @@ Options:
                       State Files (default: the current directory)
   --no-open           print the URL but do not open a browser
   --host <address>    the address to bind (default: ${LOOPBACK_HOST})
-  --debug             print why the Workspace refused or failed anything to this
-                      terminal, file paths included; never the launch token
+  --debug             for finding a problem: print to the terminal why the Workspace
+                      could not read or write something, file paths included; never
+                      the launch token
   --data-index <url>  where "Check for data updates" looks: the https address of a
                       data source's index.json. There is no default, and nothing is
                       fetched until you press that button

@@ -17,7 +17,11 @@ it("plans in the current directory when no Workspace is named", () => {
 it("logs Workspace refusals and failures only under --debug, and says so in --help", () => {
   expect(parseArguments(["--debug"], cwd)).toMatchObject({ kind: "launch", debug: true });
   const help = parseArguments(["--help"], cwd);
-  expect(help.kind === "help" && help.text).toContain("--debug");
+  // the README's words for it, which claim no more than the log prints (#535)
+  expect(help.kind === "help" && help.text.replaceAll(/\s+/g, " ")).toContain(
+    "--debug for finding a problem: print to the terminal why the Workspace could not read or write " +
+      "something, file paths included; never the launch token",
+  );
 });
 
 it("resolves --workspace against the current directory", () => {
