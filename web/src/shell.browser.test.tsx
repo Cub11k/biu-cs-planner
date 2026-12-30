@@ -25,6 +25,7 @@ import { SCREENS as REAL_SCREENS } from "./screens.tsx";
 import { SCHEME_ATTRIBUTE, SCHEME_STORAGE_KEY } from "./scheme.ts";
 import { claimLaunchToken, TOKEN_STORAGE_KEY } from "./token.ts";
 import { TIMETABLE_SCREEN } from "./timetable/TimetableScreen.tsx";
+import { OVERVIEW_SCREEN } from "./overview/OverviewScreen.tsx";
 import { openCourse } from "./timetable/driving.ts";
 
 const ROOT = document.documentElement;
@@ -296,6 +297,24 @@ it("adds no history entry for a click on the screen already open", async () => {
 
   expect(history.length).toBe(before);
   expect(location.pathname).toBe("/");
+});
+
+it.each([
+  ["the Timetable", "/", "year=2027&semester=spring&variant=A"],
+  ["the Overview", "/overview", "year=2027&semester=spring"],
+])("keeps the Semester and the Variant of %s when its own link is pressed (#568)", async (_name, path, query) => {
+  history.replaceState(null, "", `${path}?${query}`);
+  const mounted = await mount({ screens: [TIMETABLE_SCREEN, OVERVIEW_SCREEN] });
+  const said = (): string | null | undefined => mounted.querySelector("[data-semester-shown]")?.textContent;
+  await vi.waitFor(() => expect(said()).toContain(t("en", "semesterSpring")));
+  const entries = history.length;
+
+  link(mounted, path).click();
+  for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+
+  expect(history.length).toBe(entries);
+  expect(location.pathname + location.search).toBe(`${path}?${query}`);
+  expect(said()).toContain(t("en", "semesterSpring"));
 });
 
 /**
