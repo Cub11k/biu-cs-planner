@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
-import { courseName, type Offering } from "./catalog.ts";
+import { courseName, matchesSearch, offeringsByCourse, type Offering } from "./catalog.ts";
 import { isYearLongCourse, YearLongTag } from "./CourseList.tsx";
 import { lessonTypeName } from "./lessonType.ts";
 import type { GroupPick } from "./picks.ts";
@@ -41,11 +41,7 @@ export function CoursePicker({
 }: CoursePickerProps): React.JSX.Element {
   const [search, setSearch] = useState("");
   const searchId = useId();
-  const courses = new Map<string, Offering[]>();
-  for (const offering of offerings) {
-    courses.set(offering.courseNumber, [...(courses.get(offering.courseNumber) ?? []), offering]);
-  }
-  const matches = [...courses].filter(([, given]) => given.some((offering) => matchesSearch(offering, search)));
+  const matches = [...offeringsByCourse(offerings)].filter(([, given]) => given.some((offering) => matchesSearch(offering, search)));
 
   return (
     <div className="flex flex-col gap-3">
@@ -131,18 +127,8 @@ function picked(
 }
 
 /** One Group is not "1 groups", and Hebrew's singular is a different word again. */
-function groupCount(language: Language, count: number): string {
+export function groupCount(language: Language, count: number): string {
   return count === 1
     ? t(language, "groupsCountOne")
     : t(language, "groupsCount", { count });
-}
-
-/** Course number or either name; the student types whichever they remember. */
-function matchesSearch(offering: Offering, search: string): boolean {
-  const needle = search.trim().toLowerCase();
-  if (needle === "") return true;
-
-  return [offering.courseNumber, offering.nameHebrew, offering.nameEnglish ?? ""].some((field) =>
-    field.toLowerCase().includes(needle),
-  );
 }

@@ -1,3 +1,4 @@
+import { coursesEnglish, coursesHebrew } from "./courses.ts";
 import { generatorEnglish, generatorHebrew } from "./generator.ts";
 import { overviewEnglish, overviewHebrew } from "./overview.ts";
 import { planEnglish, planHebrew } from "./plan.ts";
@@ -24,7 +25,7 @@ export type Language = (typeof LANGUAGES)[number];
 
 /**
  * Every English string, composed from one table per screen (`./shell.ts`, `./overview.ts`, `./plan.ts`,
- * `./progress.ts`, `./timetable.ts`, `./generator.ts`, `./workspace.ts`), so a feature adds its strings to its own screen's file and
+ * `./progress.ts`, `./courses.ts`, `./timetable.ts`, `./generator.ts`, `./workspace.ts`), so a feature adds its strings to its own screen's file and
  * two features on two screens never edit one file (#366).
  */
 const english = {
@@ -32,6 +33,7 @@ const english = {
   ...overviewEnglish,
   ...planEnglish,
   ...progressEnglish,
+  ...coursesEnglish,
   ...timetableEnglish,
   ...generatorEnglish,
   ...workspaceEnglish,
@@ -46,6 +48,7 @@ type Tables = [
   typeof overviewEnglish,
   typeof planEnglish,
   typeof progressEnglish,
+  typeof coursesEnglish,
   typeof timetableEnglish,
   typeof generatorEnglish,
   typeof workspaceEnglish,
@@ -71,6 +74,7 @@ const hebrew: Record<StringKey, string> = {
   ...overviewHebrew,
   ...planHebrew,
   ...progressHebrew,
+  ...coursesHebrew,
   ...timetableHebrew,
   ...generatorHebrew,
   ...workspaceHebrew,
