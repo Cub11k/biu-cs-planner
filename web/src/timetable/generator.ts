@@ -13,16 +13,17 @@ type CandidatesRoute = ApiClient["api"]["timetable"][":year"][":semester"]["cand
 export type Candidates = Extract<InferResponseType<CandidatesRoute>, { candidates: unknown }>;
 export type Candidate = Candidates["candidates"][number];
 
-/** What a student can have the candidates ranked by first (#559). */
-export type Priority = NonNullable<InferRequestType<CandidatesRoute>["query"]["priority"]>;
+/** What the candidates are ranked by, in the order it is compared (#582): each key once. */
+export type Order = NonNullable<InferRequestType<CandidatesRoute>["query"]["order"]>;
+export type OrderKey = Order[number];
 
 const pathOf = (query: TimetableQuery) => ({ year: String(query.academicYear), semester: query.semester });
 
-/** The candidates, ranked by `priority` first, or `undefined` for *not had*, which is never an empty list in its place (#184). */
+/** The candidates, ranked in `order`, or `undefined` for *not had*, which is never an empty list in its place (#184). */
 export function fetchCandidates(
   client: ApiClient,
   query: TimetableQuery,
-  priority?: Priority,
+  order?: Order,
 ): Promise<Candidates | undefined> {
   return askFor(
     () =>
@@ -31,7 +32,7 @@ export function fetchCandidates(
         query: {
           variant: query.variant,
           position: query.position === undefined ? undefined : String(query.position),
-          priority,
+          order,
         },
       }),
     (body: Candidates) =>

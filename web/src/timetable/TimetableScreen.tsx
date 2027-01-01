@@ -72,8 +72,9 @@ import {
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
+import { DEFAULT_ORDER } from "./GeneratorOrder.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
-import { generateVariant, type Candidate, type Candidates, type Priority } from "./generator.ts";
+import { generateVariant, type Candidate, type Candidates, type Order } from "./generator.ts";
 import { ExamTimeline } from "./ExamTimeline.tsx";
 import { useExams } from "./useExams.ts";
 
@@ -284,8 +285,8 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   );
   /** Kept over a change of Semester: a student comparing exam periods stays with them. */
   const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
-  /** What "Suggest a week" ranks by first (#559): page state, kept over a change of Semester and never stored. */
-  const [priority, setPriority] = useState<Priority>("blocked-time");
+  /** What "Suggest a week" ranks by, in order (#582): page state, kept over a change of Semester and never stored. */
+  const [order, setOrder] = useState(DEFAULT_ORDER);
   /** Whether the Exams are the Exam Calendar (#573), kept while the week is shown and over a change of Semester. */
   const [asCalendar, setAsCalendar] = useState(() => calendarInUrl(pageUrl()));
   const chooseView = (next: TimetableView, calendar = asCalendar): void => {
@@ -316,8 +317,8 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         view={view}
         onView={chooseView}
         asCalendar={asCalendar}
-        priority={priority}
-        onPriority={setPriority}
+        order={order}
+        onOrder={setOrder}
       />
     </div>
   );
@@ -356,16 +357,16 @@ function SemesterTimetable({
   view,
   asCalendar,
   onView,
-  priority,
-  onPriority,
+  order,
+  onOrder,
 }: ScreenProps &
   SemesterInUrl & {
     view: TimetableView;
     asCalendar: boolean;
     /** As the Exam Timeline or the Exam Calendar, whichever was shown last, unless it is said which. */
     onView: (view: TimetableView, calendar?: boolean) => void;
-    priority: Priority;
-    onPriority: (priority: Priority) => void;
+    order: Order;
+    onOrder: (order: Order) => void;
   }): React.JSX.Element {
   /** The Course that is open: view state, and never a State File edit. */
   const [selected, setSelected] = useState<string | undefined>(undefined);
@@ -1564,8 +1565,8 @@ function SemesterTimetable({
           timetable={timetable}
           offerings={offerings}
           nameOf={nameOf}
-          priority={priority}
-          onPriority={onPriority}
+          order={order}
+          onOrder={onOrder}
           onMake={onMakeGenerated}
           notices={strip}
           onGoneUnseen={onUnsent}

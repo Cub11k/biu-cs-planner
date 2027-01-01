@@ -18,6 +18,7 @@ const TIMETABLE = "/api/timetable/2027/fall";
 const CANDIDATES = `${TIMETABLE}/candidates`;
 const GENERATED = `${TIMETABLE}/variants/generated`;
 const LECTURE = "הרצאה";
+const DEFAULT = "order=blocked-time&order=free-days&order=gaps&order=start";
 
 const offering = (courseNumber: string): Offering => ({
   courseNumber,
@@ -101,7 +102,7 @@ it("serves the ranked candidates of the Variant asked for, and stores nothing", 
   expect(await week()).toEqual(before);
 });
 
-it("ranks by the priority asked for first (#559)", async () => {
+it("ranks by the order asked for (#582)", async () => {
   // a second lecture, on two days and with no gap, where the first has one day and a gap
   const at = (day: "sunday" | "monday", start: string, end: string) => ({ semester: "fall", day, start, end }) as const;
   const base = offering("89-110");
@@ -128,8 +129,8 @@ it("ranks by the priority asked for first (#559)", async () => {
   };
 
   expect(await first("")).toEqual([CHOICE]);
-  expect(await first("?priority=blocked-time")).toEqual([CHOICE]);
-  expect(await first("?priority=gaps")).toEqual([{ ...CHOICE, groupNumber: "02" }]);
+  expect(await first(`?${DEFAULT}`)).toEqual([CHOICE]);
+  expect(await first("?order=gaps&order=blocked-time&order=free-days&order=start")).toEqual([{ ...CHOICE, groupNumber: "02" }]);
 });
 
 it("makes a Variant of one, answering with it, and one undo removes it", async () => {
@@ -189,9 +190,13 @@ it("refuses a request that is not the shape of one", async () => {
   for (const [path, error] of [
     [`${CANDIDATES}?position=x`, "bad-variant"],
     [`${CANDIDATES}?variant=`, "bad-variant"],
-    [`${CANDIDATES}?priority=exams`, "bad-priority"],
-    [`${CANDIDATES}?priority=`, "bad-priority"],
-    [`${CANDIDATES}?priority=gaps&priority=start`, "bad-priority"],
+    // a key twice, one left out, and one there is not (#582)
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=gaps&order=start`, "bad-order"],
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=start`, "bad-order"],
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=exams&order=start`, "bad-order"],
+    [`${CANDIDATES}?${DEFAULT}&order=gaps`, "bad-order"],
+    [`${CANDIDATES}?order=`, "bad-order"],
+    [`${CANDIDATES}?order=gaps`, "bad-order"],
     ["/api/timetable/20x7/fall/candidates", "bad-year"],
     ["/api/timetable/2027/autumn/candidates", "bad-semester"],
   ]) {

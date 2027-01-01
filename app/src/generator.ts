@@ -7,7 +7,7 @@ import {
   variantAt,
   variantPosition,
   type Generated,
-  type GeneratorPriority,
+  type GeneratorKey,
   type Group,
   type GroupChoice,
   type GroupPick,
@@ -54,11 +54,11 @@ export type CandidatesResult =
     })
   | { kind: "refused"; reason: EditRefusal; warnings: StateFileWarning[] };
 
-/** The candidates for the Tray of the Variant `at` names, ranked by `priority` first. Writes nothing. */
+/** The candidates for the Tray of the Variant `at` names, ranked by the keys in `order`. Writes nothing. */
 export async function readCandidates(
   workspace: Workspace,
   at: TimetableRef,
-  priority?: GeneratorPriority,
+  order?: readonly GeneratorKey[],
 ): Promise<CandidatesResult> {
   const loaded = await readStateFile(workspace, at.stateFile ?? DEFAULT_STATE_FILE);
   if ("refused" in loaded) return { kind: "refused", reason: loaded.refused, warnings: loaded.warnings };
@@ -82,7 +82,7 @@ export async function readCandidates(
         picks: picks.filter((pick) => pick.courseNumber === courseNumber),
       })),
       blockedTimes: timetableAt(state, at)?.blockedTimes ?? [],
-      priority,
+      order,
       limits: { ...GENERATOR_LIMITS, now: () => Date.now() },
     }),
     version: loaded.version,

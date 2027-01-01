@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../api.ts";
-import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { academicYearSpan } from "./calendar.ts";
 import { CatalogNotice } from "./CatalogPane.tsx";
 import type { Offering, Semester } from "./catalog.ts";
 import { Dialog } from "./Dialog.tsx";
-import { fetchCandidates, type Candidate, type Candidates, type Priority } from "./generator.ts";
+import { fetchCandidates, type Candidate, type Candidates, type Order } from "./generator.ts";
+import { GeneratorOrder } from "./GeneratorOrder.tsx";
 import { inLessonOrder, lessonSlot, lessonTypeName } from "./lessonType.ts";
 import { SEMESTER_STRING } from "./SemesterMenu.tsx";
 import type { TimetableState } from "./TimetableNotices.tsx";
@@ -25,9 +26,9 @@ export type GeneratorPaneProps = {
   offerings: readonly Offering[];
   /** The Course name to show; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
-  /** What the student has the candidates ranked by first (#559), which outlives this Semester's pane. */
-  priority: Priority;
-  onPriority: (priority: Priority) => void;
+  /** What the student has the candidates ranked by, in order (#582), which outlives this Semester's pane. */
+  order: Order;
+  onOrder: (order: Order) => void;
   /** `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
   onMake: (choices: Candidate["choices"], basedOn: Candidates["version"]) => Promise<MadeAnswer>;
   /** The screen's own notices, said in here once a candidate was pressed: the dialog covers their strip. */
@@ -39,15 +40,7 @@ export type GeneratorPaneProps = {
 type Shown = Extract<TimetableState, { kind: "served" }>;
 
 /** The answer on screen, `undefined` within it for one that could not be had, and what it was asked for. */
-type Read = { askedFor: Shown; priority: Priority; answer: Candidates | undefined };
-
-/** The choices of what comes first, in the default order: the first is the default. */
-const PRIORITY_STRING: Record<Priority, StringKey> = {
-  "blocked-time": "generatorPriorityBlocked",
-  "free-days": "generatorPriorityFreeDays",
-  gaps: "generatorPriorityGaps",
-  start: "generatorPriorityStart",
-};
+type Read = { askedFor: Shown; order: Order; answer: Candidates | undefined };
 
 type VariantShown = { variantName: string; variantPosition?: number | undefined };
 const sameVariant = (a: VariantShown, b: VariantShown): boolean =>
@@ -65,8 +58,8 @@ export function GeneratorPane({
   timetable,
   offerings,
   nameOf,
-  priority,
-  onPriority,
+  order,
+  onOrder,
   onMake,
   notices,
   onGoneUnseen,
@@ -91,22 +84,26 @@ export function GeneratorPane({
     if (!open || shown === undefined) return;
     let current = true;
     const query = { academicYear, semester, variant: shown.variantName, position: shown.variantPosition };
-    void fetchCandidates(api, query, priority).then((answer) => {
-      if (current) setRead({ askedFor: shown, priority, answer });
-    });
+    const ask = (): void =>
+      void fetchCandidates(api, query, order).then((answer) => {
+        if (current) setRead({ askedFor: shown, order, answer });
+      });
+    // a key is often moved more than one place, and the server does nothing else while it searches
+    const soon = setTimeout(ask, read !== undefined && read.order !== order ? 250 : 0);
     return () => {
       current = false;
+      clearTimeout(soon);
     };
-  }, [open, shown, academicYear, semester, priority]);
+  }, [open, shown, academicYear, semester, order]);
 
   // the last answer stays while the next is on its way, but only over the Variant it is about: the
   // server answers about the primary when the one asked for is gone
   const about =
     read !== undefined && shown !== undefined && sameVariant(read.answer ?? read.askedFor, shown) ? read : undefined;
   const found = about?.answer;
-  /** What is on screen is of another priority or an earlier State File, and the next one is on its way. */
+  /** What is on screen is of another order or an earlier State File, and the next one is on its way. */
   const old =
-    about?.priority !== priority ||
+    about?.order !== order ||
     (found !== undefined && about.askedFor !== shown && found.version !== shown?.version);
   const noCatalog = found !== undefined && (found.catalogRefused !== null || found.catalogWarnings.length > 0);
 
@@ -155,24 +152,14 @@ export function GeneratorPane({
           onClose={() => show(false)}
           data-generator="pane"
         >
-          <label className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>{t(language, "generatorPriority")}</span>
-            <select
-              data-generator="priority"
-              value={priority}
-              onChange={(event) => {
-                setGone(undefined);
-                onPriority(event.target.value as Priority);
-              }}
-              className="field"
-            >
-              {(Object.keys(PRIORITY_STRING) as Priority[]).map((key) => (
-                <option key={key} value={key}>
-                  {t(language, PRIORITY_STRING[key])}
-                </option>
-              ))}
-            </select>
-          </label>
+          <GeneratorOrder
+            language={language}
+            order={order}
+            onOrder={(next) => {
+              setGone(undefined);
+              onOrder(next);
+            }}
+          />
           {/* there for as long as the dialog is, since a live region that arrives with its text may go unread */}
           <div role="status" ref={said} tabIndex={-1}>
             {gone !== undefined && sameVariant(gone, shown) && <p className="note mb-3">{t(language, "generatorGone")}</p>}

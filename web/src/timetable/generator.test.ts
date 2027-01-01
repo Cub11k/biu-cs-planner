@@ -26,12 +26,12 @@ it("asks for the candidates of the Variant named, or of the primary", async () =
 
   expect(await fetchCandidates(api, { ...FALL_2027, variant: "B", position: 1 })).toEqual(found);
   await fetchCandidates(api, FALL_2027);
-  await fetchCandidates(api, { ...FALL_2027, variant: "B" }, "gaps");
+  await fetchCandidates(api, { ...FALL_2027, variant: "B" }, ["gaps", "start", "free-days", "blocked-time"]);
 
   expect(sent.map(routeOf)).toEqual([
     ["GET", "/api/timetable/2027/fall/candidates?variant=B&position=1"],
     ["GET", "/api/timetable/2027/fall/candidates"],
-    ["GET", "/api/timetable/2027/fall/candidates?variant=B&priority=gaps"],
+    ["GET", "/api/timetable/2027/fall/candidates?variant=B&order=gaps&order=start&order=free-days&order=blocked-time"],
   ]);
 });
 

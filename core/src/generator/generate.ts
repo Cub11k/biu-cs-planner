@@ -13,9 +13,8 @@ import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timeta
  * several Offerings in the Semester is tried through each, all its Groups from one of them (#450).
  *
  * **Ranked by a default order**: fewer minutes inside a Blocked Time, then more free days, then
- * fewer gap minutes, then a later earliest start. The student may have one of the four compared
- * first, and the others keep that order after it (#559). A Blocked Time is ranked against and never a
- * reason to drop a candidate. **Exam spacing is not a key**: Exams belong to a Course and not to a
+ * fewer gap minutes, then a later earliest start. The student may have the four compared in any other
+ * order (#582). A Blocked Time is ranked against and never a reason to drop a candidate. **Exam spacing is not a key**: Exams belong to a Course and not to a
  * Group, so every candidate over one Tray has the same spacing.
  *
  * **Limits.** `core` reads no clock of its own, so the time limit is measured by the `now` it is
@@ -30,9 +29,16 @@ import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timeta
  * earlier Offering with more Lesson Types is not a candidate; lift that if Picks ever name their Offering.
  */
 
-/** What a candidate can be ranked by first (#559), in the default order: the first is the default. */
-export const generatorPrioritySchema = z.enum(["blocked-time", "free-days", "gaps", "start"]);
-export type GeneratorPriority = z.infer<typeof generatorPrioritySchema>;
+/** What a candidate is ranked by, in the default order. */
+const generatorKeySchema = z.enum(["blocked-time", "free-days", "gaps", "start"]);
+export type GeneratorKey = z.infer<typeof generatorKeySchema>;
+export const DEFAULT_GENERATOR_ORDER: readonly GeneratorKey[] = generatorKeySchema.options;
+
+/** The order the keys are compared in (#582): each of them, once. */
+export const generatorOrderSchema = z
+  .array(generatorKeySchema)
+  .length(DEFAULT_GENERATOR_ORDER.length)
+  .refine((order) => new Set(order).size === order.length);
 
 /** What the search needs of an Offering, which a Catalog Offering satisfies. */
 type GeneratorOffering = Pick<Offering, "courseNumber" | "semesters" | "groups">;
@@ -60,8 +66,8 @@ export type GeneratorInput = {
   courses: readonly GeneratorCourse[];
   blockedTimes: readonly WeeklySpan[];
   limits: GeneratorLimits;
-  /** The key compared first; `blocked-time`, which is the default order, unless said. */
-  priority?: GeneratorPriority | undefined;
+  /** The keys in the order they are compared; `DEFAULT_GENERATOR_ORDER` unless said. */
+  order?: readonly GeneratorKey[] | undefined;
   /** How many candidates come back at most. */
   top?: number;
 };
@@ -166,7 +172,7 @@ const startMinutes = ({ earliestStart }: Candidate): number =>
   earliestStart === null ? Infinity : (clockAsStart(earliestStart) ?? Infinity);
 
 /** What each key counts, less being better. */
-const COUNTED: Record<GeneratorPriority, (candidate: Candidate) => number> = {
+const COUNTED: Record<GeneratorKey, (candidate: Candidate) => number> = {
   "blocked-time": (candidate) => candidate.blockedMinutes,
   "free-days": (candidate) => -candidate.freeDays,
   gaps: (candidate) => candidate.gapMinutes,
@@ -174,7 +180,7 @@ const COUNTED: Record<GeneratorPriority, (candidate: Candidate) => number> = {
 };
 
 /** Whether `a` ranks strictly before `b`, by each of `keys` in turn. */
-function ranksBefore(a: Candidate, b: Candidate, keys: readonly GeneratorPriority[]): boolean {
+function ranksBefore(a: Candidate, b: Candidate, keys: readonly GeneratorKey[]): boolean {
   for (const key of keys) {
     const ofA = COUNTED[key](a);
     const ofB = COUNTED[key](b);
@@ -187,9 +193,7 @@ export function generateCandidates(input: GeneratorInput): Generated {
   const { maxIterations, maxMillis, now } = input.limits;
   const deadline = now() + maxMillis;
   const top = input.top ?? DEFAULT_TOP;
-  const inOrder = generatorPrioritySchema.options;
-  const first = input.priority ?? inOrder[0]!;
-  const keys = [first, ...inOrder.filter((key) => key !== first)];
+  const keys = input.order ?? DEFAULT_GENERATOR_ORDER;
   const inSemester = (span: WeeklySpan): boolean => span.semester === input.semester;
 
   const leftOut: LeftOutCourse[] = [];

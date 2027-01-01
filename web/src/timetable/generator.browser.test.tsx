@@ -8,13 +8,14 @@
  * Every wait is on something the screen shows, never on time. Fixture data is invented (ADR-0006).
  */
 import { createRoot, type Root } from "react-dom/client";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { chooseSemester } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
-import type { Candidates, Priority } from "./generator.ts";
+import type { Candidates, OrderKey } from "./generator.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 const LECTURE = "הרצאה";
@@ -62,16 +63,17 @@ let editGate: Promise<void> | undefined;
 let answered = 0;
 /** How many times it was asked. */
 let asked = 0;
-/** The priority each of those asked with. */
-let priorities: Array<string | null>;
-/** What the candidates route answers for one priority, held back until its `gate`, over `found`. */
-let foundBy: Partial<Record<Priority, { found: Candidates | undefined; gate?: Promise<void> }>>;
+/** The order each of those asked with. */
+let orders: string[];
+/** What the candidates route answers for one first key, held back until its `gate`, over `found`. */
+let foundBy: Partial<Record<OrderKey, { found: Candidates | undefined; gate?: Promise<void> }>>;
 /** The Variant the candidates route says its answer is about; the one asked for unless set. */
 let answersAbout: string | undefined;
 /** Set to answer a candidate made with no view (#451). */
 let noView: boolean;
 
-beforeEach(() => {
+beforeEach(async () => {
+  await page.viewport(1440, 900);
   startedAt = `${location.pathname}${location.search}${location.hash}`;
   found = FOUND;
   refuse = undefined;
@@ -79,7 +81,7 @@ beforeEach(() => {
   editGate = undefined;
   answered = 0;
   asked = 0;
-  priorities = [];
+  orders = [];
   foundBy = {};
   answersAbout = undefined;
   noView = false;
@@ -105,10 +107,10 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
     if (pathname.endsWith("/candidates")) {
       const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
       const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
-      const by = foundBy[searchParams.get("priority") as Priority];
+      const by = foundBy[searchParams.get("order") as OrderKey];
       const body = by === undefined ? found : by.found;
       asked += 1;
-      priorities.push(searchParams.get("priority"));
+      orders.push(searchParams.getAll("order").join());
       await gate;
       await by?.gate;
       answered += 1;
@@ -407,12 +409,20 @@ it.each([
   expect(listed().map((candidate) => candidate.querySelector("ul:last-of-type")!.textContent)).toEqual([first, second]);
 });
 
-const priority = () => pane()!.querySelector<HTMLSelectElement>('select[data-generator="priority"]')!;
-/** Chooses what comes first, with the focus on the control as a student has it. */
-const prefer = (key: Priority): void => {
-  priority().focus();
-  priority().value = key;
-  priority().dispatchEvent(new Event("change", { bubbles: true }));
+const DEFAULT = "blocked-time,free-days,gaps,start";
+const order = () => pane()!.querySelector<HTMLDetailsElement>('[data-generator="order"]')!;
+/** The keys as the list has them, top first. */
+const keys = () => [...order().querySelectorAll<HTMLElement>("[data-generator-key]")].map((row) => row.dataset.generatorKey);
+const mover = (key: OrderKey, by: 1 | -1) => order().querySelector<HTMLButtonElement>(`[data-move="${key} ${by}"]`)!;
+const backToDefault = () => order().querySelector<HTMLButtonElement>('[data-generator="order-default"]');
+/** Moves a key to the top, one place at a press. */
+const prefer = async (key: OrderKey): Promise<void> => {
+  order().open = true;
+  while (keys()[0] !== key) {
+    const at = keys().indexOf(key);
+    mover(key, -1).click();
+    await vi.waitFor(() => expect(keys().indexOf(key)).toBe(at - 1));
+  }
 };
 /** What the dialog's live region says (#562). */
 const announced = () => pane()!.querySelector('[role="status"]')!.textContent;
@@ -423,44 +433,68 @@ const frames = async (): Promise<void> => {
   for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
 };
 
-/** #559: the choice is one of the read's own parameters, so another choice is another answer. */
+/** #582: the order is one of the read's own parameters, so another order is another answer. */
 it.each([
-  ["en", "What matters most", ["Time to keep free", "Free days", "Fewer gaps", "A later start"], "2 suggestions", "1 suggestion"],
-  ["he", "מה הכי חשוב", ["זמן להשאיר פנוי", "ימים פנויים", "פחות חלונות", "התחלה מאוחרת יותר"], "2 הצעות", "הצעה אחת"],
-] as const)("asks again with what the student puts first, and lists and announces the new answer, in %s", async (language, label, options, two, one) => {
+  ["en", ["Time to keep free", "Free days", "Fewer gaps", "A later start"], "Move up: Fewer gaps", "Fewer gaps: now 2 of 4", "2 suggestions", "1 suggestion"],
+  ["he", ["זמן להשאיר פנוי", "ימים פנויים", "פחות חלונות", "התחלה מאוחרת יותר"], "העברה למעלה: פחות חלונות", "פחות חלונות: עכשיו במקום 2 מתוך 4", "2 הצעות", "הצעה אחת"],
+] as const)("moves a key by keyboard, asks again with the new order, and goes back to the default, in %s", async (language, names, up, moved, two, one) => {
   await openPane(language);
   expect(announced()).toBe(two);
-  expect(priority().labels![0]!.textContent).toContain(label);
-  expect([...priority().options].map((option) => option.textContent)).toEqual(options);
-  expect(priority().value).toBe("blocked-time");
-  expect(priorities).toEqual(["blocked-time"]);
+  expect(orders).toEqual([DEFAULT]);
+  // closed, it says the order and takes one line or two
+  expect(order().open).toBe(false);
+  const saidOrder = () => order().querySelector('[data-generator="order-said"]')!.textContent;
+  expect(saidOrder()).toBe(names.join(", "));
 
+  order().querySelector("summary")!.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(order().open).toBe(true);
+  expect(backToDefault()).toBeNull();
   let answer = () => {};
   foundBy = { gaps: { found: only(1), gate: new Promise((resolve) => (answer = resolve)) } };
-  prefer("gaps");
+  const button = () => mover("gaps", -1);
+  expect(button().getAttribute("aria-label")).toBe(up);
+  button().focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(keys()).toEqual(["blocked-time", "gaps", "free-days", "start"]));
+  expect(document.activeElement).toBe(button());
+  expect(order().querySelector("[aria-live]")!.textContent).toBe(moved);
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(keys()).toEqual(["gaps", "blocked-time", "free-days", "start"]));
+  // at the top it has nowhere to go, and keeps the focus
+  expect(document.activeElement).toBe(button());
+  expect(button().getAttribute("aria-disabled")).toBe("true");
+  await userEvent.keyboard("{Enter}");
 
-  // the list there is stays until the next one, and is said to be on its way
+  // the list there is stays until the next one, and is said to be on its way; two presses are one question
   await vi.waitFor(() => expect(announced()).toBe(t(language, "generatorLoading")));
-  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "gaps"]));
+  await vi.waitFor(() => expect(orders).toEqual([DEFAULT, "gaps,blocked-time,free-days,start"]));
   expect(groupsListed()).toEqual(["02", "01"]);
   answer();
-
   await vi.waitFor(() => expect(groupsListed()).toEqual(["01"]));
   expect(announced()).toBe(one);
-  expect(document.activeElement).toBe(priority());
+
+  backToDefault()!.focus();
+  await userEvent.keyboard("{Enter}");
+  await vi.waitFor(() => expect(saidOrder()).toBe(names.join(", ")));
+  expect(backToDefault()).toBeNull();
+  expect(document.activeElement).toBe(order().querySelector("summary"));
+  await vi.waitFor(() => expect(orders.at(-1)).toBe(DEFAULT));
+  await vi.waitFor(() => expect(groupsListed()).toEqual(["02", "01"]));
 });
 
-it("never shows an answer that comes late for an earlier choice", async () => {
+it("never shows an answer that comes late for an earlier order", async () => {
   await openPane();
   let late = () => {};
   foundBy = {
     gaps: { found: only(1), gate: new Promise((resolve) => (late = resolve)) },
     start: { found: only(0) },
   };
-  prefer("gaps");
-  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "gaps"]));
-  prefer("start");
+  await prefer("gaps");
+  await vi.waitFor(() => expect(orders).toHaveLength(2));
+  await prefer("start");
   await vi.waitFor(() => expect(groupsListed()).toEqual(["02"]));
+  expect(orders).toEqual([DEFAULT, "gaps,blocked-time,free-days,start", "start,gaps,blocked-time,free-days"]);
 
   late();
   await vi.waitFor(() => expect(answered).toBe(3));
@@ -476,7 +510,7 @@ it("says the next answer is on its way after one that could not be read", async 
   let answer = () => {};
   foundBy = { gaps: { found: only(1), gate: new Promise((resolve) => (answer = resolve)) } };
 
-  prefer("gaps");
+  await prefer("gaps");
 
   await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "generatorLoading")));
   expect(pane()!.textContent).not.toContain(t("en", "generatorUnread"));
@@ -484,15 +518,16 @@ it("says the next answer is on its way after one that could not be read", async 
   await vi.waitFor(() => expect(groupsListed()).toEqual(["01"]));
 });
 
-it("keeps what was put first over closing the dialog, another Variant and another Semester", async () => {
+it("keeps the order over closing the dialog, another Variant and another Semester", async () => {
   await openPane();
-  prefer("start");
-  await vi.waitFor(() => expect(priorities).toEqual(["blocked-time", "start"]));
+  await prefer("start");
+  const chosen = "start,blocked-time,free-days,gaps";
+  await vi.waitFor(() => expect(orders).toEqual([DEFAULT, chosen]));
   const reopened = async (times: number): Promise<void> => {
     toggle().click();
-    await vi.waitFor(() => expect(priorities).toHaveLength(times));
-    expect(priorities.at(-1)).toBe("start");
-    expect(priority().value).toBe("start");
+    await vi.waitFor(() => expect(orders).toHaveLength(times));
+    expect(orders.at(-1)).toBe(chosen);
+    expect(keys().join()).toBe(chosen);
   };
 
   close();
@@ -508,6 +543,19 @@ it("keeps what was put first over closing the dialog, another Variant and anothe
   await chooseSemester(host, "spring");
   await vi.waitFor(() => expect(toggle().disabled).toBe(false));
   await reopened(5);
+});
+
+it.each(["en", "he"] as const)("fits the order open at 390 px wide, in %s", async (language) => {
+  await page.viewport(390, 800);
+  const opened = await openPane(language);
+  order().open = true;
+  const inside = opened.getBoundingClientRect();
+  for (const element of order().querySelectorAll("*:not(.sr-only)")) {
+    const box = element.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(inside.left);
+    expect(box.right).toBeLessThanOrEqual(inside.right);
+  }
+  expect(opened.scrollWidth).toBeLessThanOrEqual(opened.clientWidth);
 });
 
 it("says when a limit stopped the search, with candidates found and without", async () => {

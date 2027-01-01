@@ -178,7 +178,7 @@ While a Course is open the others step back by **losing their Lesson Type's colo
 
 - It lists the clash-free Group combinations for the Tray of the Variant shown, best first, five at most (`core/src/generator/generate.ts`, #443). A combination, a **candidate**, is one Group for every Lesson Type of every Tray Course whose Offering is known; a Course with none is named as left out, never silently dropped. A Course with several Offerings in the Semester is tried through each, all its Groups from one of them and never two mixed, starting with the one its Tray entry describes (#335, #450). A combination the Tray would read as an earlier-listed Offering with more Lesson Types, because both number those Groups alike, is not a candidate: a Pick does not record its Offering. The search says when it passed one over, so the dialog never claims that every combination Clashes when one of those may not, and it names the Semesters of the Offering a choice is from when the Course has several (#471). The Variant's own Picks are not kept fixed.
 - **The default ranking, in this order:** fewer minutes inside a Blocked Time, more free days (of Sunday to Friday), fewer gap minutes between Meetings on one day, a later earliest start. A Blocked Time is ranked against and never drops a candidate. Exam spacing is not a key: Exams belong to a Course and not to a Group, so every candidate over one Tray has the same spacing.
-- **One top priority** (#559): the student can have any one of those four keys compared first, and the other three follow in the order above; the first is the default. The dialog's control over the suggestions asks for it, and it is a parameter of the search (`priority` on the candidates read), because the best five by one key are not the best five by another. It is kept while the Timetable is open and is stored nowhere; if it ever is, ADR-0014 decides where. Ordering all four keys by hand was the other option and was not chosen.
+- **The student's order** (#582): the four keys can be compared in any order, and the one above is the default. The dialog says the order over the suggestions in one line, which opens to move a key up or down and to go back to the default. It is a parameter of the search (`order` on the candidates read: each key once, or the request is refused), because the best five in one order are not the best five in another. It is kept while the Timetable is open and is stored nowhere; if it ever is, ADR-0014 decides where.
 - It runs under hard time and iteration limits (`GENERATOR_LIMITS` in `app/src/generator.ts`). A search a limit stopped says so and still lists the best found up to then, which may not be the best there is.
 - The candidates are computed on every read and never stored. "Suggest a week" lists them in a dialog, each with a small drawing of its week, and "Use this week" records one as a new Variant, `<source name> (generated N)`, or `<source name> (מוצעת N)` when the page is in Hebrew, which is an ordinary name from then on (#517), beside the one it was generated for and with its Tray: one undo step, never primary and never registered, refused when the Catalog no longer holds one of its Groups, or as stale when the State File changed since the candidate was worked out. The student then adjusts it by hand (#444, #445).
 
@@ -363,7 +363,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 6. Plan Diffs
    - Built: computed and applied in `core/src/plan/diffs.ts` (PR #353, #355), served with every Timetable answer, shown as a list under the Timetable's Courses (#484), and "mark registered" with "apply all" (`core/src/plan/registration.ts`).
 7. Generator
-   - Built, its first slice (#442): the search and the ranking in `core`, served at `/api/timetable/:year/:semester/candidates`, and the "Suggest a week" dialog that makes a Variant of a candidate; and one top priority the student chooses (#559). Generating across several Semesters and picking into an existing Variant are not.
+   - Built, its first slice (#442): the search and the ranking in `core`, served at `/api/timetable/:year/:semester/candidates`, and the "Suggest a week" dialog that makes a Variant of a candidate; and the order of its four keys, which the student arranges (#582). Generating across several Semesters and picking into an existing Variant are not.
 8. Data repo index and "check for data updates"
    - Built (#540), with no source configured by default.
 9. Hebrew translations
@@ -375,7 +375,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
 - Docker image and platform installers
 - A form-based Requirement editor
 - Manual English name edits (an overrides file in the Workspace)
-- Tuning the Generator further than one top priority (#559): ordering all its keys, weights, new keys such as a latest end, and storing the choice
+- Tuning the Generator further than the order of its keys (#582): weights, new keys such as a latest end, and storing the order
 
 ## Open facts
 

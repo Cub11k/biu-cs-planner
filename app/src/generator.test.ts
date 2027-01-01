@@ -122,12 +122,12 @@ it("ranks the combinations of the Variant's Tray against the Semester's Blocked 
   });
 });
 
-it("ranks by the priority asked for first (#559)", async () => {
+it("ranks by the order asked for (#582)", async () => {
   const workspace = ready([variant({ tray: ["89-110"] })], {
     blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
   });
 
-  const result = await readCandidates(workspace, FALL_2027, "start");
+  const result = await readCandidates(workspace, FALL_2027, ["start", "blocked-time", "free-days", "gaps"]);
 
   // the later Group, which the Blocked Time puts second otherwise
   expect(result).toMatchObject({ candidates: [{ choices: [lecture("89-110", "02")] }, { choices: [lecture("89-110")] }] });
