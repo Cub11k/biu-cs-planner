@@ -255,6 +255,7 @@ const EDIT_LABEL_STRING = new Map<string, StringKey>([
   ["create-variant", "editCreateVariant"],
   ["duplicate-variant", "editDuplicateVariant"],
   ["generate-variant", "editGenerateVariant"],
+  ["fill-variant", "editFillVariant"],
   ["rename-variant", "editRenameVariant"],
   ["delete-variant", "editDeleteVariant"],
   ["set-primary-variant", "editSetPrimaryVariant"],

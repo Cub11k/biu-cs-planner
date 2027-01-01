@@ -26,8 +26,11 @@ export type PickChange = PickSlot & { groupNumber: string } & (
     | { kind: "gone" }
   );
 
+/** What the comparison reads of an Offering. */
+type OfferingGroups = Pick<Offering, "courseNumber" | "semesters" | "groups">;
+
 /** What a Variant's Picks are compared with: this Semester's Offerings in the year's Catalog. */
-const inSemester = (offerings: readonly Offering[], { semester }: Pick<VariantRef, "semester">): Offering[] =>
+const inSemester = (offerings: readonly OfferingGroups[], { semester }: Pick<VariantRef, "semester">): OfferingGroups[] =>
   offerings.filter((offering) => offering.semesters.includes(semester));
 
 /** The Semesters a Group meets in, as one comparable string. */
@@ -45,7 +48,7 @@ const semestersMet = (meetings: readonly PickedMeeting[]): string =>
  * shortcut: a Pick whose own Group is gone while the other Offering has one of its number reads as
  * moved there; lift that if Picks ever name their Offering.
  */
-function groupNow(pick: GroupPick, offerings: readonly Offering[], ofCourse: readonly GroupPick[]): Group | undefined {
+function groupNow(pick: GroupPick, offerings: readonly OfferingGroups[], ofCourse: readonly GroupPick[]): Group | undefined {
   const read = offeringFor(offerings, pick.courseNumber, ofCourse);
   const groups = offerings
     .filter((offering) => offering.courseNumber === pick.courseNumber)
@@ -60,10 +63,10 @@ function groupNow(pick: GroupPick, offerings: readonly Offering[], ofCourse: rea
 }
 
 /** The Picks the Catalog no longer agrees with, in the order they are in. `offerings` is the whole year's, or `undefined` with none to ask. */
-function changesAmong(
+export function changesAmong(
   picks: readonly GroupPick[],
   at: Pick<VariantRef, "semester">,
-  offerings: readonly Offering[] | undefined,
+  offerings: readonly OfferingGroups[] | undefined,
 ): PickChange[] {
   if (offerings === undefined || picks.length === 0) return [];
   const here = inSemester(offerings, at);

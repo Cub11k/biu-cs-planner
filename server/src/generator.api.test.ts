@@ -90,6 +90,8 @@ it("serves the ranked candidates of the Variant asked for, and stores nothing", 
     variantName: "A",
     variantPosition: 0,
     trayCourses: 1,
+    canFill: false,
+    filling: false,
     candidates: [{ choices: [CHOICE], blockedMinutes: 0, freeDays: 5, gapMinutes: 0, earliestStart: "10:00" }],
     leftOut: [],
     passedOver: false,
@@ -197,10 +199,44 @@ it("refuses a request that is not the shape of one", async () => {
     [`${CANDIDATES}?${DEFAULT}&order=gaps`, "bad-order"],
     [`${CANDIDATES}?order=`, "bad-order"],
     [`${CANDIDATES}?order=gaps`, "bad-order"],
+    [`${CANDIDATES}?suggest=some`, "bad-suggest"],
     ["/api/timetable/20x7/fall/candidates", "bad-year"],
     ["/api/timetable/2027/autumn/candidates", "bad-semester"],
   ]) {
     const answer = await get(path!);
     expect([answer.status, await answer.json()]).toEqual([400, { error }]);
   }
+});
+
+it("fills in a Variant with what it misses, and one undo takes that back (#583)", async () => {
+  await fileSystemWorkspace(root).write(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+      academicYear: 2027,
+      sources: [],
+      offerings: [offering("89-110"), { ...offering("89-120"), groups: [{ ...offering("89-120").groups[0]!, meetings: [] }] }],
+    },
+  );
+  await post(`${TIMETABLE}/tray`, { courseNumber: "89-120", basedOn: (await week()).version });
+  const PICK = { ...CHOICE, meetings: [{ semester: "fall", day: "tuesday", start: "10:00", end: "12:00" }] };
+  expect((await post(`${TIMETABLE}/picks`, { ...PICK, basedOn: (await week()).version })).status).toBe(200);
+  const read = async (query: string) => (await (await get(`${CANDIDATES}${query}`)).json()) as { candidates: unknown[] };
+  const missing = { ...CHOICE, courseNumber: "89-120" };
+  expect(await read("")).toMatchObject({ canFill: true, filling: true, candidates: [{ choices: [missing] }] });
+  expect(await read("?suggest=new")).toMatchObject({ filling: false, candidates: [{ choices: [CHOICE, missing] }] });
+
+  const { word: _word, ...fill } = await candidate({ choices: [missing] });
+  const FILLED = `${TIMETABLE}/variants/filled`;
+  const filled = await post(FILLED, fill);
+
+  expect(filled.status).toBe(200);
+  const view = (await filled.json()) as View;
+  expect(view).toMatchObject({ variantName: "A", variants: [{ name: "A" }], picks: [CHOICE, missing] });
+  // nothing is missing any more
+  expect((await post(FILLED, { ...fill, basedOn: view.version })).status).toBe(409);
+  expect((await post(FILLED, { ...fill, choices: [] })).status).toBe(400);
+  const undone = await post("/api/history/undo", { basedOn: view.version });
+  expect(await undone.json()).toMatchObject({ label: "fill-variant" });
+  expect((await week()).picks).toMatchObject([CHOICE]);
 });

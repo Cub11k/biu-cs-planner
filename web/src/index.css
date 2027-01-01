@@ -1539,6 +1539,12 @@
     background: var(--lesson);
   }
 
+  /* a Pick the candidate is beside: there already, where the rest is new (#583) */
+  .small-week i[data-kept] {
+    border: 1px solid color-mix(in srgb, var(--lesson) 55%, var(--paper));
+    background: color-mix(in srgb, var(--lesson) 22%, var(--paper));
+  }
+
   /* An Untimed Group sits here and never on the grid. */
   .untimed .tile {
     position: static;

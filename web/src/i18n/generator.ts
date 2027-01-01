@@ -18,6 +18,13 @@ export const generatorEnglish = {
   generatorKeyMoved: "{key}: now {place} of {count}",
   generatorOrderDefault: "Back to the default order",
   generatorOrderIsDefault: "The order is the default again",
+  /** What to suggest, when there is a choice of it (#583). */
+  generatorSuggest: "Suggest",
+  generatorSuggestFill: "Keep what I picked and fill in the rest",
+  generatorSuggestNew: "A whole new week",
+  /** Over the list, when a Pick of a Group no longer offered gives way to what is suggested. */
+  generatorReplaces: "{course}: {group} is no longer offered, so it is replaced.",
+  generatorFillLegend: "In the drawings, what you picked is pale and what is new is in full color.",
   generatorLoading: "Working out timetables…",
   /** That the list is there, said where a screen reader heard that it was being worked out (#562). */
   generatorCount: "{count} suggestions",
@@ -30,6 +37,13 @@ export const generatorEnglish = {
   generatorNonePassedOver:
     "There is no timetable to suggest. Some combinations were not suggested, because a course here is " +
     "offered in two ways and its groups could be mistaken for the other one's. One of those may have no clash.",
+  generatorNoneBeside: "Nothing fits beside what you picked: every combination of the others has a clash.",
+  generatorNonePassedOverBeside:
+    "Nothing that can be suggested fits beside what you picked. Some combinations were not suggested, because a " +
+    "course here is offered in two ways and its groups could be mistaken for the other one's. One of those may fit.",
+  generatorStoppedNoneBeside:
+    "The search stopped at its limit before finding anything that fits beside what you picked. There may still be something.",
+  generatorTryNew: "Suggest a whole new week",
   generatorStopped:
     "The search stopped at its limit before trying every combination, so there may be a better one than these.",
   generatorStoppedNone:
@@ -50,11 +64,14 @@ export const generatorEnglish = {
   generatorNoStart: "No meetings at a fixed time",
   generatorMake: "Use this week",
   generatorKeeps: "Using one makes a new variant. The one you have stays.",
+  generatorFills: "Using one adds its groups to this variant.",
   generatorGone: "That variant was not made: the catalog or your variants changed. The suggestions were worked out again.",
+  generatorNotFilled: "Those groups were not added: the catalog or your variants changed. The suggestions were worked out again.",
   /** In the name of the Variant made, before a number: "A (generated 1)". At most 40 characters. */
   generatorVariantWord: "generated",
   /** The undo stack's name for it, said by the shell. */
   editGenerateVariant: "making a suggested variant",
+  editFillVariant: "filling in a variant",
 } as const;
 
 export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
@@ -70,6 +87,11 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorKeyMoved: "{key}: עכשיו במקום {place} מתוך {count}",
   generatorOrderDefault: "חזרה לסדר הרגיל",
   generatorOrderIsDefault: "הסדר חזר לסדר הרגיל",
+  generatorSuggest: "מה להציע",
+  generatorSuggestFill: "להשאיר את מה שבחרתי ולהשלים את השאר",
+  generatorSuggestNew: "שבוע חדש לגמרי",
+  generatorReplaces: "{course}: {group}. הקבוצה כבר לא מוצעת, ולכן היא מוחלפת.",
+  generatorFillLegend: "בציורים, מה שבחרתם בהיר, ומה שחדש בצבע מלא.",
   generatorLoading: "מחשב הצעות למערכת שעות…",
   generatorCount: "{count} הצעות",
   generatorCountOne: "הצעה אחת",
@@ -80,6 +102,13 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorNonePassedOver:
     "אין מערכת שעות להציע. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות והקבוצות שלו " +
     "עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שלאחד מהם אין התנגשות.",
+  generatorNoneBeside: "שום דבר לא משתלב לצד מה שבחרתם: בכל צירוף של השאר יש התנגשות.",
+  generatorNonePassedOverBeside:
+    "שום דבר שאפשר להציע לא משתלב לצד מה שבחרתם. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות " +
+    "והקבוצות שלו עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שאחד מהם משתלב.",
+  generatorStoppedNoneBeside:
+    "החיפוש נעצר במגבלה שלו לפני שנמצא משהו שמשתלב לצד מה שבחרתם. ייתכן שבכל זאת יש כזה.",
+  generatorTryNew: "הצעת שבוע חדש לגמרי",
   generatorStopped: "החיפוש נעצר במגבלה שלו לפני שנוסו כל הצירופים, ולכן ייתכן שיש מערכת טובה מאלה.",
   generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
   generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
@@ -97,7 +126,10 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorNoStart: "אין מפגשים בשעה קבועה",
   generatorMake: "שימוש בשבוע הזה",
   generatorKeeps: "השימוש יוצר חלופה חדשה. הקיימת נשארת.",
+  generatorFills: "השימוש מוסיף את הקבוצות שלה לחלופה הזו.",
   generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
+  generatorNotFilled: "הקבוצות לא נוספו: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
   generatorVariantWord: "מוצעת",
   editGenerateVariant: "יצירת חלופה מוצעת",
+  editFillVariant: "השלמת חלופה",
 };

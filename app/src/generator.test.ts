@@ -8,9 +8,9 @@ import {
   type Semester,
   type State,
 } from "@biu-cs-planner/core";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { restoring, editStateFile, type EditHistory, type StateEdit } from "./edit.ts";
-import { generateVariantOf, readCandidates } from "./generator.ts";
+import { fillVariantWith, generateVariantOf, readCandidates, type Suggest } from "./generator.ts";
 import { DEFAULT_STATE_FILE, type TimetableRef } from "./picks.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
 import { WorkspaceRefusedError } from "./workspace.ts";
@@ -80,8 +80,8 @@ const stored = async (workspace: MemoryWorkspace): Promise<State> =>
 
 const now = async (workspace: MemoryWorkspace) => ({ basedOn: (await workspace.readStateFile(REF))?.version });
 
-async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027) {
-  const result = await readCandidates(workspace, at);
+async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027, suggest?: Suggest) {
+  const result = await readCandidates(workspace, at, { suggest });
   if (result.kind !== "served") throw new Error(result.reason);
   return result;
 }
@@ -127,7 +127,7 @@ it("ranks by the order asked for (#582)", async () => {
     blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
   });
 
-  const result = await readCandidates(workspace, FALL_2027, ["start", "blocked-time", "free-days", "gaps"]);
+  const result = await readCandidates(workspace, FALL_2027, { order: ["start", "blocked-time", "free-days", "gaps"] });
 
   // the later Group, which the Blocked Time puts second otherwise
   expect(result).toMatchObject({ candidates: [{ choices: [lecture("89-110", "02")] }, { choices: [lecture("89-110")] }] });
@@ -155,7 +155,7 @@ it("searches every Offering of a Course, the one the Variant's Picks belong to f
     variant({ picks: [{ courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07", meetings: [] }] }),
   ]);
 
-  expect((await served(workspace)).candidates.map((c) => c.choices)).toEqual([
+  expect((await served(workspace, FALL_2027, "new")).candidates.map((c) => c.choices)).toEqual([
     YEAR_LONG_300,
     [{ ...lecture("89-300"), semesters: ["fall"] }],
   ]);
@@ -334,4 +334,82 @@ it("refuses a stale revision as every edit does", async () => {
     await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-110")], "generated", { basedOn: undefined }),
   ).toMatchObject({ kind: "refused", reason: "state-file-changed" });
   expect(await workspace.readStateFile(REF)).toEqual(before);
+});
+
+describe("filling in a Variant (#583)", () => {
+  const picked = (courseNumber: string, groupNumber: string, ...meetings: Meeting[]) => ({
+    ...lecture(courseNumber, groupNumber),
+    meetings,
+  });
+  const SUNDAY = meeting("sunday", "10:00", "12:00");
+  const A = { ...FALL_2027, variant: "A" };
+
+  it("is what is suggested while the Variant has a Pick and misses one, unless a new week is asked for", async () => {
+    const workspace = ready([
+      variant({ tray: ["89-110", "89-120"], picks: [picked("89-110", "01", SUNDAY)] }),
+      variant({ name: "B", primary: false, tray: ["89-120"] }),
+      variant({ name: "C", primary: false, picks: [picked("89-110", "01", SUNDAY)] }),
+    ]);
+
+    expect(await served(workspace)).toMatchObject({
+      canFill: true,
+      filling: true,
+      trayCourses: 2,
+      // what it adds, and the whole week it makes
+      candidates: [{ choices: [lecture("89-120")], freeDays: 4 }],
+    });
+    const whole = await readCandidates(workspace, FALL_2027, { suggest: "new" });
+    expect(whole).toMatchObject({ canFill: true, filling: false, candidates: [{}, {}] });
+    // with no Pick, and with nothing missing, there is only the whole new week
+    for (const name of ["B", "C"]) {
+      const read = await readCandidates(workspace, { ...FALL_2027, variant: name }, { suggest: "fill" });
+      expect(read).toMatchObject({ canFill: false, filling: false });
+    }
+  });
+
+  it("records what is missing and replaces a Pick no longer offered, in one undo step that takes back only that", async () => {
+    const other = { ...picked("89-300", "01"), lessonType: "lecture" };
+    const workspace = ready([
+      variant({ tray: ["89-120"], picks: [picked("89-110", "09", SUNDAY), other], registered: true }),
+      variant({ name: "B", primary: false }),
+    ]);
+    const before = await stored(workspace);
+    const edits: StateEdit[] = [];
+    const history: EditHistory = { push: (edit) => edits.push(edit), wrote: () => {} };
+
+    const result = await fillVariantWith(workspace, A, [lecture("89-110", "02"), lecture("89-120")], {
+      ...(await now(workspace)),
+      history,
+    });
+
+    expect(result).toMatchObject({ kind: "served", view: { variantName: "A", pickChanges: [] } });
+    const { timetables } = await stored(workspace);
+    expect(timetables[0]?.variants).toEqual([
+      {
+        ...before.timetables[0]!.variants[0],
+        picks: [picked("89-110", "02", meeting("sunday", "14:00", "16:00")), other, picked("89-120", "01", ...YEAR_LONG)],
+      },
+      before.timetables[0]!.variants[1],
+    ]);
+    expect(edits.map((edit) => edit.label)).toEqual(["fill-variant"]);
+    await editStateFile(workspace, DEFAULT_STATE_FILE, restoring("undo", edits[0]!.previous), await now(workspace));
+    expect(await stored(workspace)).toEqual(before);
+  });
+
+  it.each([
+    ["a Group the Catalog does not hold", A, [lecture("89-120", "09")], "group-not-in-catalog"],
+    ["a Lesson Type that has a Pick", A, [lecture("89-110", "02")], "group-not-in-catalog"],
+    ["a Course the Tray does not hold", A, [lecture("89-300")], "group-not-in-catalog"],
+    ["a Variant the file does not hold", { ...A, variant: "Z" }, [lecture("89-120")], "variant-not-found"],
+  ])("records nothing for %s", async (_what, at, choices, kind) => {
+    const workspace = ready([variant({ tray: ["89-120"], picks: [picked("89-110", "01", SUNDAY)] })]);
+    const before = await workspace.readStateFile(REF);
+
+    expect(await fillVariantWith(workspace, at, choices, await now(workspace))).toMatchObject({ kind });
+    expect(await fillVariantWith(workspace, at, choices, { basedOn: undefined })).toMatchObject({
+      kind: "refused",
+      reason: "state-file-changed",
+    });
+    expect(await workspace.readStateFile(REF)).toEqual(before);
+  });
 });

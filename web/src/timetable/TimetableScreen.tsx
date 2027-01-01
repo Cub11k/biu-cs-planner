@@ -74,7 +74,7 @@ import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
 import { DEFAULT_ORDER } from "./GeneratorOrder.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
-import { generateVariant, type Candidate, type Candidates, type Order } from "./generator.ts";
+import { fillVariant, generateVariant, type Candidate, type Candidates, type Order } from "./generator.ts";
 import { ExamTimeline } from "./ExamTimeline.tsx";
 import { useExams } from "./useExams.ts";
 
@@ -1141,19 +1141,21 @@ function SemesterTimetable({
 
   /**
    * "Use this week" for one of the Generator's candidates (#445): an ordinary edit, and the
-   * Variant made is the one shown next. One the server would no longer make wrote nothing, so the
+   * Variant made, or filled in (#583), is the one shown next. One the server would no longer make wrote nothing, so the
    * Timetable is read again in its place, as after a stale Plan Diff.
    *
-   * `basedOn` is the revision the candidate was worked out from and not the one on screen, so a
+   * It is sent on the revision the candidate was worked out from and not the one on screen, so a
    * candidate of a Tray edited since is refused as stale.
    */
   const onMakeGenerated = async (
-    choices: Candidate["choices"],
-    basedOn: Candidates["version"],
+    { choices }: Candidate,
+    { filling, version }: Candidates,
   ): Promise<MadeAnswer> => {
     let gone = false;
     const answer = await sendEdit(async (query) => {
-      const made = await generateVariant(api, query, choices, t(language, "generatorVariantWord"), basedOn);
+      const made = await (filling
+        ? fillVariant(api, query, choices, version)
+        : generateVariant(api, query, choices, t(language, "generatorVariantWord"), version));
       if (made.kind !== "candidate-gone") return made;
       gone = true;
       if (left.current) onUnsent();

@@ -51,17 +51,17 @@ export type {
 } from "./timetable/exams.ts";
 export { findMeetingClashes } from "./timetable/clashes.ts";
 // The Generator: the clash-free Group combinations of a Tray, ranked (#443).
-export { DEFAULT_GENERATOR_ORDER, generateCandidates, generatorOrderSchema } from "./generator/generate.ts";
+export { generateCandidates, missingGroups } from "./generator/generate.ts";
+export type { Generated, GeneratorInput } from "./generator/generate.ts";
+export { DEFAULT_GENERATOR_ORDER, generatorOrderSchema } from "./generator/week.ts";
 export type {
   Candidate,
-  Generated,
   GeneratorCourse,
-  GeneratorInput,
   GeneratorKey,
   GeneratorLimits,
   GroupChoice,
   LeftOutCourse,
-} from "./generator/generate.ts";
+} from "./generator/week.ts";
 export type { GroupRef, MeetingClash, PickedGroup, WeeklySpan } from "./timetable/clashes.ts";
 export {
   parseStateFile,
@@ -79,6 +79,7 @@ export {
   clashesIn,
   DEFAULT_VARIANT_NAME,
   recordPick,
+  recordPicks,
   removePick,
   variantAt,
 } from "./state/picks.ts";

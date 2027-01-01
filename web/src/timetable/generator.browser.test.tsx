@@ -9,13 +9,14 @@
  */
 import { createRoot, type Root } from "react-dom/client";
 import { page, userEvent } from "vitest/browser";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { chooseSemester } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
 import type { Candidates, OrderKey } from "./generator.ts";
+import type { GroupPick, PickChange } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 const LECTURE = "הרצאה";
@@ -34,6 +35,8 @@ const FOUND: Candidates = {
   variantName: "A",
   variantPosition: 0,
   trayCourses: 1,
+  canFill: false,
+  filling: false,
   candidates: [
     { choices: choices("02"), blockedMinutes: 0, freeDays: 4, gapMinutes: 30, earliestStart: "10:00" },
     { choices: choices("01"), blockedMinutes: 60, freeDays: 1, gapMinutes: 0, earliestStart: null },
@@ -71,6 +74,11 @@ let foundBy: Partial<Record<OrderKey, { found: Candidates | undefined; gate?: Pr
 let answersAbout: string | undefined;
 /** Set to answer a candidate made with no view (#451). */
 let noView: boolean;
+/** What each of those asked to have suggested. */
+let suggests: Array<string | null>;
+/** Variant A's Picks, and those of them the Catalog no longer agrees with. */
+let picksOfA: GroupPick[];
+let changesOfA: PickChange[];
 
 beforeEach(async () => {
   await page.viewport(1440, 900);
@@ -85,6 +93,9 @@ beforeEach(async () => {
   foundBy = {};
   answersAbout = undefined;
   noView = false;
+  suggests = [];
+  picksOfA = [];
+  changesOfA = [];
 });
 afterEach(() => {
   history.replaceState(null, "", startedAt);
@@ -97,9 +108,10 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
   fake = installFakeApi({
     offerings: [OFFERING],
     variants: [
-      { name: "A", primary: true, picks: [], tray: ["89-110"] },
+      { name: "A", primary: true, picks: picksOfA, tray: ["89-110"] },
       { name: "B", primary: false, picks: [], tray: ["89-110"] },
     ],
+    pickChanges: { A: changesOfA },
   });
   const rest = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -108,7 +120,10 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       const variantName = answersAbout ?? searchParams.get("variant") ?? "A";
       const about = { variantName, variantPosition: variantName === "A" ? 0 : 1, version: `v${fake.version}` };
       const by = foundBy[searchParams.get("order") as OrderKey];
-      const body = by === undefined ? found : by.found;
+      let body = by === undefined ? found : by.found;
+      suggests.push(searchParams.get("suggest"));
+      // a whole new week, where there was a choice and that is what was asked for
+      if (body?.canFill && searchParams.get("suggest") === "new") body = { ...FOUND, canFill: true };
       asked += 1;
       orders.push(searchParams.getAll("order").join());
       await gate;
@@ -116,7 +131,8 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       answered += 1;
       return body === undefined ? new Response("<html>500</html>", { status: 500 }) : Response.json({ ...body, ...about });
     }
-    if (!pathname.endsWith("/variants/generated")) return rest(input, init);
+    const fills = pathname.endsWith("/variants/filled");
+    if (!fills && !pathname.endsWith("/variants/generated")) return rest(input, init);
     const body = JSON.parse(String(init?.body)) as { basedOn: string; choices: ReturnType<typeof choices> };
     fake.sent.push({ method: "POST", pathname, search: "", body });
     await editGate;
@@ -124,6 +140,10 @@ async function openPane(language: Language = "en"): Promise<HTMLElement> {
       return Response.json({ reason: refuse ?? "state-file-changed", warnings: [] }, { status: 409 });
     }
     fake.version += 1;
+    if (fills) {
+      fake.variants[0]!.picks.push(...body.choices.map((choice) => ({ ...choice, meetings: [] })));
+      return rest(pathname.replace("/variants/filled", "?variant=A&position=0"));
+    }
     fake.variants.push({
       name: "A (generated 1)",
       primary: false,
@@ -556,6 +576,127 @@ it.each(["en", "he"] as const)("fits the order open at 390 px wide, in %s", asyn
     expect(box.right).toBeLessThanOrEqual(inside.right);
   }
   expect(opened.scrollWidth).toBeLessThanOrEqual(opened.clientWidth);
+});
+
+/** Variant A with a Pick of another Course, on Sunday, and a suggestion for what it still misses. */
+function halfMade(): void {
+  picksOfA = [
+    {
+      courseNumber: "89-120",
+      lessonType: LECTURE,
+      groupNumber: "01",
+      meetings: [{ semester: "fall", day: "sunday", start: "10:00", end: "12:00" }],
+    },
+  ];
+  found = { ...FOUND, trayCourses: 2, canFill: true, filling: true, candidates: [FOUND.candidates[0]!] };
+}
+const suggesting = () => pane()!.querySelector<HTMLSelectElement>('select[data-generator="suggest"]');
+const choose = (value: string): void => {
+  suggesting()!.focus();
+  suggesting()!.value = value;
+  suggesting()!.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const blocks = (candidate: HTMLElement) =>
+  [...candidate.querySelectorAll<HTMLElement>(".small-week i")].map((block) => block.dataset.kept !== undefined);
+
+/** #583: the two ways, when a Variant has a Pick and still misses one. */
+describe.each([
+  ["en", "Suggest", ["Keep what I picked and fill in the rest", "A whole new week"]],
+  ["he", "מה להציע", ["להשאיר את מה שבחרתי ולהשלים את השאר", "שבוע חדש לגמרי"]],
+] as const)("with a half-made Variant, in %s", (language, label, ways) => {
+  it("opens on filling it in, marks what is new, and adds it to the Variant shown", async () => {
+    halfMade();
+    OFFERING.groups[1]!.meetings = [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }];
+    await openPane(language);
+    OFFERING.groups[1]!.meetings = [];
+
+    expect(suggesting()!.labels![0]!.textContent).toContain(label);
+    expect([...suggesting()!.options].map((option) => option.textContent)).toEqual(ways);
+    expect(suggesting()!.value).toBe("fill");
+    // the Pick's block pale, and the new one not
+    expect(blocks(listed()[0]!)).toEqual([true, false]);
+    expect(pane()!.textContent).toContain(t(language, "generatorFillLegend"));
+    expect(pane()!.textContent).toContain(t(language, "generatorFills"));
+
+    make(0).click();
+    await vi.waitFor(() => expect(pane()).toBeNull());
+    expect(fake.sent.filter(({ pathname }) => pathname.endsWith("/filled")).map(({ body }) => body)).toEqual([
+      { variant: "A", position: 0, choices: choices("02"), basedOn: "v0" },
+    ]);
+    expect(generated()).toEqual([]);
+    expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B"]);
+    await vi.waitFor(() => expect(weeks().length).toBeGreaterThan(0));
+    expect(tab("A").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("suggests a whole new week when that is chosen, and opens on filling in the next time", async () => {
+    halfMade();
+    await openPane(language);
+
+    choose("new");
+    await vi.waitFor(() => expect(listed()).toHaveLength(2));
+    expect(suggests).toEqual([null, "new"]);
+    expect(suggesting()!.value).toBe("new");
+    expect(blocks(listed()[0]!)).toEqual([]);
+    expect(pane()!.textContent).toContain(t(language, "generatorKeeps"));
+
+    close();
+    toggle().click();
+    await vi.waitFor(() => expect(suggesting()?.value).toBe("fill"));
+    choose("new");
+    await vi.waitFor(() => expect(listed()).toHaveLength(2));
+    make(1).click();
+    await vi.waitFor(() => expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]));
+  });
+
+  it("offers no choice where there is none", async () => {
+    await openPane(language);
+
+    expect(listed()).toHaveLength(2);
+    expect(suggesting()).toBeNull();
+  });
+
+  it.each([
+    [{}, "generatorNoneBeside"],
+    [{ passedOver: true }, "generatorNonePassedOverBeside"],
+    [{ stopped: "time" }, "generatorStoppedNoneBeside"],
+  ] as const)("says that nothing fits beside the Picks, and offers a whole new week (%o)", async (over, said) => {
+    halfMade();
+    found = { ...found!, candidates: [], ...over };
+    await openPane(language);
+
+    expect(announced()).toBe(t(language, said));
+    pane()!.querySelector<HTMLElement>('[data-generator="try-new"]')!.click();
+
+    await vi.waitFor(() => expect(listed()).toHaveLength(2));
+    expect(suggesting()!.value).toBe("new");
+    expect(document.activeElement).toBe(suggesting());
+    expect(pane()!.querySelector('[data-generator="try-new"]')).toBeNull();
+  });
+});
+
+it("says which Pick no longer offered is replaced, and does not draw it", async () => {
+  halfMade();
+  const gone = { courseNumber: "89-110", lessonType: LECTURE, groupNumber: "09" };
+  picksOfA.push({ ...gone, meetings: [{ semester: "fall", day: "monday", start: "10:00", end: "12:00" }] });
+  changesOfA = [{ ...gone, kind: "gone" }, { courseNumber: "89-120", lessonType: LECTURE, groupNumber: "01", kind: "gone" }];
+  await openPane();
+
+  // the other one nothing takes the place of, so it stays
+  expect([...pane()!.querySelectorAll('[data-generator="replaces"]')].map((line) => line.textContent)).toEqual([
+    "Intro: Lecture 09 is no longer offered, so it is replaced.",
+  ]);
+  expect(blocks(listed()[0]!)).toEqual([true]);
+});
+
+it("says the Groups were not added when one of them is gone", async () => {
+  halfMade();
+  await openPane();
+  refuse = "group-not-in-catalog";
+
+  make(0).click();
+
+  await vi.waitFor(() => expect(pane()!.textContent).toContain(t("en", "generatorNotFilled")));
 });
 
 it("says when a limit stopped the search, with candidates found and without", async () => {
