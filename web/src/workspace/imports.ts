@@ -40,7 +40,7 @@ type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
 /** The Groups an import adds, removes and moves, by Offering. */
 export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
-/** A Variant that holds a Pick the import moved or dropped (#586). */
+/** A Variant that holds a Pick which has moved or is gone by the year's Catalog, this import's doing or not (#586). */
 export type ChangedVariant = NonNullable<ServedCatalog["changedVariants"]>[number];
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];

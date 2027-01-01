@@ -579,7 +579,7 @@
   }
 
   /* and the band of a changed Pick is then a band alone, whose word is read out (#586) */
-  @container (max-width: 3.25rem) {
+  @container (max-width: 4.25rem) {
     .tile-mark {
       height: 0.375rem;
     }

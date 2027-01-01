@@ -235,4 +235,10 @@ it("takes a moved Pick's new times from the Catalog and not from the request, an
 
   expect((await post("/api/history/undo", { basedOn: now.version })).status).toBe(200);
   expect(await read()).toMatchObject({ picks: was.picks, pickChanges: was.pickChanges });
+
+  // and the same of every moved Pick, with no slot named
+  const all = (await (await post(NEW_TIMES, { basedOn: (await read()).version })).json()) as typeof was;
+  expect(all).toMatchObject({ picks: [{ ...LECTURE, meetings: after }], pickChanges: [] });
+  await post("/api/history/undo", { basedOn: all.version });
+  expect(await read()).toMatchObject({ picks: was.picks, pickChanges: was.pickChanges });
 });

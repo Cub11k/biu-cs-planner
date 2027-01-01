@@ -228,6 +228,16 @@ describe.each(["en", "he"] as const)("in %s", (language) => {
   });
 });
 
+it.each(["en", "he"] as const)("never cuts the word on a block, however wide the week is, in %s", async (language) => {
+  const mounted = await open(language);
+  for (let width = 320; width <= 1000; width += 20) {
+    mounted.style.width = `${width}px`;
+    for (const mark of all(mounted, ".tile [data-pick-change]")) {
+      if (mark.getBoundingClientRect().height > 8) expect(mark.scrollWidth, `${width}`).toBeLessThanOrEqual(mark.clientWidth);
+    }
+  }
+});
+
 it("is rid of a Pick that is gone by choosing another Group, or by pressing it", async () => {
   const mounted = await open("en");
   await openProgramming(mounted);

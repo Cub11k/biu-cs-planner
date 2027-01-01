@@ -194,17 +194,18 @@ it("marks an entry complete once every Lesson Type is picked", () => {
   });
 });
 
-it("keeps a picked Lesson Type the Offering no longer has as a chip of its own", () => {
+it("needs the Lesson Type of a gone Pick even when the Offering has lost all of that type (#586)", () => {
   // a re-import dropped the lab, and the Pick of it is still on the week
   let state = recordPick(empty(), A, pick("89-210", "מעבדה", "01"));
   state = recordPick(state, A, pick("89-210", "הרצאה", "01"));
 
-  expect(trayEntries(state, A, OFFERINGS)[0]).toMatchObject({
+  const { chips, complete } = trayEntries(state, A, OFFERINGS)[0]!;
+  expect({ chips, complete }).toEqual({
     chips: [
       { lessonType: "הרצאה", groupNumber: "01" },
-      { lessonType: "מעבדה", groupNumber: "01" },
+      { lessonType: "מעבדה" },
     ],
-    complete: true,
+    complete: false,
   });
 });
 

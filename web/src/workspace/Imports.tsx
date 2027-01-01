@@ -21,9 +21,10 @@ import {
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
-import { InAppLink } from "../WorkspaceLink.tsx";
+import { InAppLink } from "../InAppLink.tsx";
 import { timetableUrl } from "../timetable/variantUrl.ts";
-import { SEMESTER_STRING, changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type CrawlFile, type Imported } from "./importSaid.ts";
+import { SEMESTER_STRING } from "../timetable/SemesterMenu.tsx";
+import { changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type CrawlFile, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen's Catalogs and Requirements Files: what the Workspace holds, and a file from
@@ -282,8 +283,8 @@ export function CatalogImport({
 }
 
 /**
- * The Variants that hold a Pick an import moved or dropped (#586), each a link to it, or that it could
- * not be told. Part of the import's answer, and nothing when no Pick changed.
+ * The Variants that hold a Pick which has moved or is gone by the Catalog as it is now (#586), each a link
+ * to it, or that it could not be told. Part of an import's answer, and nothing when there is none.
  */
 export function ChangedVariants({ language, imported }: { language: Language; imported: Imported }): React.JSX.Element | null {
   if (imported.of !== "catalog" || imported.answer.kind !== "imported") return null;

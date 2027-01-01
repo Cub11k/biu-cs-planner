@@ -339,6 +339,8 @@ export const timetableEnglish = {
   picksMovedCount: "{count} groups changed since you picked them. The week shows the old times.",
   picksMovedCountOne: "1 group changed since you picked it. The week shows the old times.",
   pickGoneWhatNow: "Choose another group, or press this one to remove it.",
+  /** When the course has no other group of its lesson type. */
+  pickGoneNoOther: "No other group of this kind is offered. Press this one to remove it.",
   weekPickMoved: "{group} changed since you picked it. Now: {after}.",
   weekPickGone: "{group} is no longer offered.",
 
@@ -582,15 +584,15 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
   planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
 
-  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  // --- #586 ---
   pickMoved: "השתנתה מאז שבחרתם אותה",
   pickGone: "כבר לא מוצעת",
   pickMovedShort: "השתנתה",
   pickGoneShort: "לא מוצעת",
   variantMoved: "זמנים חדשים",
-  variantGone: "קבוצה חסרה",
-  trayPickMoved: "{group}: השתנתה מאז שבחרתם אותה",
-  trayPickGone: "{group}: כבר לא מוצעת",
+  variantGone: "קבוצה לא מוצעת",
+  trayPickMoved: "{group}: הקבוצה השתנתה מאז שבחרתם אותה",
+  trayPickGone: "{group}: הקבוצה כבר לא מוצעת",
   pickMovedTimes: "כשנבחרה: {before}. עכשיו: {after}.",
   pickMovedClashes: "בזמנים החדשים היא תתנגש עם {what}.",
   pickUseNewTimes: "מעבר לזמנים החדשים",
@@ -598,9 +600,11 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   picksMovedCount: "{count} קבוצות השתנו מאז שבחרתם אותן. השבוע מציג את הזמנים הישנים.",
   picksMovedCountOne: "קבוצה אחת השתנתה מאז שבחרתם אותה. השבוע מציג את הזמנים הישנים.",
   pickGoneWhatNow: "בחרו קבוצה אחרת, או לחצו על הקבוצה הזו כדי להסיר אותה.",
-  weekPickMoved: "{group} השתנתה מאז שבחרתם אותה. עכשיו: {after}.",
-  weekPickGone: "{group} כבר לא מוצעת.",
+  pickGoneNoOther: "אין קבוצה אחרת מהסוג הזה. לחצו על הקבוצה הזו כדי להסיר אותה.",
+  weekPickMoved: "{group}: הקבוצה השתנתה מאז שבחרתם אותה. עכשיו: {after}.",
+  weekPickGone: "{group}: הקבוצה כבר לא מוצעת.",
 
+  // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
   picksRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרות הבחירות שלך.",
 };

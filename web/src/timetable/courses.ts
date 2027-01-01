@@ -7,6 +7,7 @@ import { ltr } from "../i18n/whole.tsx";
 import type { Offering, Semester } from "./catalog.ts";
 import type { Clash, PickChange, PickSlot, TrayEntry } from "./picks.ts";
 import { inLessonOrder, lessonTypeName } from "./lessonType.ts";
+import { SEMESTER_STRING } from "./SemesterMenu.tsx";
 import { groupKey } from "./week.ts";
 
 /** The first Lesson Type of the Course with no Group picked. */
@@ -54,8 +55,6 @@ export const movedPicks = (changes: readonly PickChange[]): MovedPick[] =>
 
 export type MovedPick = Extract<PickChange, { kind: "moved" }>;
 
-const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
-
 /**
  * When a moved Group met as it was picked, and when it meets now: of the Semesters that changed alone,
  * named when one of them is not the Semester shown, as a Year-long Group's other one is not.
@@ -83,10 +82,11 @@ export function timesSaid(language: Language, change: MovedPick, shown: Semester
 export function newTimesClashWith(language: Language, change: MovedPick, nameOf: (courseNumber: string) => string): string[] {
   const isIt = ({ courseNumber, lessonType }: PickSlot): boolean =>
     courseNumber === change.courseNumber && lessonType === change.lessonType;
-  return namedClashes(change.clashes).map((clash) => {
+  const names = namedClashes(change.clashes).map((clash) => {
     if ("label" in clash.with) return clash.with.label || t(language, "blockedUnlabelled");
     return groupSaid(language, isIt(clash.group) ? clash.with.group : clash.group, nameOf);
   });
+  return [...new Set(names)];
 }
 
 /** "Invented Algebra Lecture 01". */

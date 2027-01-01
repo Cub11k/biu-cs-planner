@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { isUntimedIn, meetingsInSemester, type Offering, type Semester } from "./catalog.ts";
@@ -184,6 +184,7 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                         semester={semester}
                         change={group.change}
                         nameOf={props.nameOf}
+                        others={groups.some((other) => other.lessonType === group.lessonType && groupKey(other) !== key)}
                         onNewTimes={
                           props.onNewTimes &&
                           (() => {
@@ -209,29 +210,33 @@ function ChangedNote({
   semester,
   change,
   nameOf,
+  others,
   onNewTimes,
 }: {
   language: Language;
   semester: Semester;
   change: PickChange;
   nameOf: (courseNumber: string) => string;
+  /** Whether there is another Group of its Lesson Type to choose. */
+  others: boolean;
   onNewTimes: (() => void) | undefined;
 }): React.JSX.Element {
+  const timesId = useId();
   if (change.kind === "gone") {
     return (
       <p className="note m-2" data-change-note="">
-        {t(language, "pickGoneWhatNow")}
+        {t(language, others ? "pickGoneWhatNow" : "pickGoneNoOther")}
       </p>
     );
   }
   const clashes = newTimesClashWith(language, change, nameOf);
   return (
     <div className="note m-2" data-change-note="">
-      <p>{t(language, "pickMovedTimes", timesSaid(language, change, semester))}</p>
+      <p id={timesId}>{t(language, "pickMovedTimes", timesSaid(language, change, semester))}</p>
       {clashes.length > 0 && (
         <p>{whole(t(language, "pickMovedClashes", { what: listed(language, clashes) }))}</p>
       )}
-      <button type="button" data-new-times="" disabled={onNewTimes === undefined} onClick={onNewTimes} className="button">
+      <button type="button" data-new-times="" aria-describedby={timesId} disabled={onNewTimes === undefined} onClick={onNewTimes} className="button">
         {t(language, "pickUseNewTimes")}
       </button>
     </div>

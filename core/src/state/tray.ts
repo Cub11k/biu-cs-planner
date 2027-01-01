@@ -168,8 +168,8 @@ export function trayEntries(
     ];
 
     const chips = lessonTypes.map((lessonType): TrayChip => {
-      // a Group that is gone is no Group for a Lesson Type the Course needs, which is to be picked again
-      const chosen = (needed.includes(lessonType) ? offered : mine).find((pick) => pick.lessonType === lessonType);
+      // a Group that is gone is none, so its Lesson Type is to be picked again, or the Pick removed (#586)
+      const chosen = (offering === undefined ? mine : offered).find((pick) => pick.lessonType === lessonType);
       return chosen === undefined ? { lessonType } : { lessonType, groupNumber: chosen.groupNumber };
     });
 
@@ -181,7 +181,7 @@ export function trayEntries(
       complete:
         offering === undefined
           ? null
-          : needed.every((lessonType) => offered.some((pick) => pick.lessonType === lessonType)),
+          : chips.every((chip) => chip.groupNumber !== undefined),
     };
   });
 }

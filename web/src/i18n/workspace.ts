@@ -101,7 +101,7 @@ export const workspaceEnglish = {
   workspaceCatalogImport: "Import the catalog",
   /** The counts are of the whole year's Catalog, every part merged, not of the file alone. */
   workspaceCatalogImported: "Imported {files}. The catalog for {year} now holds {offerings} offerings and {groups} groups.",
-  /** After it, the variants whose picks the import changed, each a link and what changed in it (#586). */
+  /** After it, the variants that hold a pick the catalog no longer agrees with, each a link and what is so in it (#586). */
   importPicksChanged: "Groups you picked have changed in:",
   importVariant: "{semester}, variant {name}",
   importPicksUnread: "Your timetables could not be read, so whether a group you picked has changed is not known.",
@@ -357,7 +357,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogYear: "שנה אקדמית",
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם: {files}. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
-  importPicksChanged: "קבוצות שבחרתם השתנו ב:",
+  importPicksChanged: "קבוצות שבחרתם השתנו בחלופות האלה:",
   importVariant: "{semester}, חלופה {name}",
   importPicksUnread: "לא ניתן היה לקרוא את מערכות השעות שלכם, ולכן לא ידוע אם קבוצה שבחרתם השתנתה.",
   workspaceCatalogTogether: "הקבצים האלה נכנסים יחד, ולכן או שכולם יובאו או שאף אחד מהם לא יובא: {files}.",

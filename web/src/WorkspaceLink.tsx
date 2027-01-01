@@ -1,24 +1,6 @@
+import { InAppLink } from "./InAppLink.tsx";
 import { t, type Language } from "./i18n/strings.ts";
-import { onPlainClick } from "./route.ts";
 import { WORKSPACE_SCREEN } from "./workspace/WorkspaceScreen.tsx";
-
-/**
- * A link from inside a screen to another. It moves as the navigation does, without loading the page
- * again: a browser that keeps no storage would lose its launch token to a reload (`./token.ts`). The
- * shell hears of it as it hears of back and forward, by `popstate` (`./route.ts`).
- */
-export function InAppLink({ href, ...rest }: React.ComponentProps<"a"> & { href: string }): React.JSX.Element {
-  return (
-    <a
-      href={href}
-      onClick={onPlainClick(() => {
-        window.history.pushState(null, "", href);
-        window.dispatchEvent(new PopStateEvent("popstate"));
-      })}
-      {...rest}
-    />
-  );
-}
 
 /** A link to the Workspace screen, for a sentence saying data is missing that is imported there (#464). */
 export function WorkspaceLink({ language }: { language: Language }): React.JSX.Element {

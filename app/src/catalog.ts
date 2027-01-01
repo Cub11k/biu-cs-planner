@@ -32,8 +32,8 @@ export type ImportResult =
   | ({
       stored: true;
       /**
-       * The Variants of the year that hold a Pick the new Catalog has moved or dropped (#586), or `null`
-       * when the State File could not be read to say. An import changes no Pick.
+       * The Variants of the year that hold a Pick which has moved or is gone by the new Catalog (#586),
+       * whichever import that came by, or `null` when the State File could not be read to say. An import changes no Pick.
        */
       changedVariants: ChangedVariant[] | null;
     } & Merged)

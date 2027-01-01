@@ -6,6 +6,7 @@
 import { unauthorizedSaid } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { ltr } from "../i18n/whole.tsx";
+import { SEMESTER_STRING } from "../timetable/SemesterMenu.tsx";
 import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
@@ -107,8 +108,6 @@ const REQUIREMENTS_WARNING_STRING = {
   "equivalence-loop": "requirementsWarnEquivalenceLoop",
   "course-credits-missing": "requirementsWarnCreditsMissing",
 } as const satisfies Record<RequirementsImportWarning["kind"], StringKey>;
-
-export const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
 
 /** Own keys only, because the word came off the wire: `constructor` must not find an inherited member. */
 const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefined, otherwise: StringKey): StringKey =>
