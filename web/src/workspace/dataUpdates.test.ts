@@ -35,7 +35,7 @@ it("says how many are new, or that nothing is, and never that all is had of a li
 });
 
 it("names an entry by its kind, its name and, for a Catalog, its year and the day it was crawled", () => {
-  expect(entrySaid("en", CATALOG)).toMatch(/^Catalog \u20682027-invented\u2069, 2026-27, crawled on Jan 5, 2027$/);
+  expect(entrySaid("en", CATALOG)).toMatch(/^Catalog \u20682027-invented\u2069, 2026-27, crawled on 2027-01-05$/);
   expect(entrySaid("he", RULES)).toContain("invented");
 });
 

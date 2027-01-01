@@ -11,7 +11,7 @@
  * Fixture data is invented: 89-110 is a real BIU course number, the times are not (ADR-0006).
  */
 import { createRoot, type Root } from "react-dom/client";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { afterEach, expect, it, vi } from "vitest";
 import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
@@ -518,4 +518,165 @@ it("removes nothing else when a Remove is refused and pressed again", async () =
   await until(() => expect(rows(mounted)).toHaveLength(1));
   await until(() => expect(mounted.textContent).not.toContain(t("en", "picksHeldForReread")));
   expect(fake.blockedTimes).toEqual([GYM]);
+});
+
+/** The time field in the dialog (#579). What it reads as a time is `when.test.ts`'s. */
+const clock = (mounted: HTMLElement, name: "start" | "end"): HTMLInputElement =>
+  mounted.querySelector<HTMLInputElement>(`[data-blocked-field="${name}"]`)!;
+const openList = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="listbox"]:popover-open');
+const sends = (method: string) => fake.sent.filter((request) => request.method === method);
+
+async function openForm(language: Language = "en"): Promise<HTMLElement> {
+  const mounted = await openWeek({}, language);
+  await userEvent.click(blockedAction(mounted, "new"));
+  return mounted;
+}
+
+it("takes a time in short, once the field is left or Enter is pressed, and shows it whole", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "start"), "9");
+  await userEvent.tab();
+  expect(clock(mounted, "start").value).toBe("09:00");
+  await userEvent.fill(clock(mounted, "end"), "1345");
+  await userEvent.keyboard("{Enter}");
+
+  // the Enter that took it is the one that saves
+  await until(() => expect(sends("POST")).toHaveLength(1));
+  expect(sends("POST")[0]!.body).toMatchObject({ start: "09:00", end: "13:45" });
+});
+
+it("still takes midnight as an end, and an end before the start", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "start"), "2200");
+  await userEvent.fill(clock(mounted, "end"), "0");
+  await userEvent.click(blockedAction(mounted, "save"));
+  await until(() => expect(rows(mounted)).toHaveLength(1));
+  expect(rows(mounted)[0]).toContain("22:00–00:00");
+
+  await userEvent.click(blockedAction(mounted, "new"));
+  await userEvent.fill(clock(mounted, "start"), "23");
+  await userEvent.fill(clock(mounted, "end"), "6");
+  await userEvent.click(blockedAction(mounted, "save"));
+  await until(() => expect(rows(mounted)).toHaveLength(3));
+  expect(sends("POST")[1]!.body).toMatchObject({ start: "23:00", end: "06:00" });
+});
+
+it.each(["en", "he"] as const)("says beside the field what is not a time, and sends nothing until it is one, in %s", async (language) => {
+  const mounted = await openForm(language);
+  const end = clock(mounted, "end");
+  for (const wrong of ["25:00", ""]) {
+    await userEvent.fill(end, wrong);
+    await userEvent.keyboard("{Enter}");
+    const said = mounted.querySelector<HTMLElement>(`[id="${end.getAttribute("aria-describedby")}"]`)!;
+    expect(said.textContent).toBe(t(language, "timeNotRead"));
+    expect(said.getBoundingClientRect().top).toBeGreaterThanOrEqual(end.getBoundingClientRect().bottom);
+    expect(end.value).toBe(wrong);
+    expect(end.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(end);
+  }
+  // nor from another field, or by a press that moves no focus
+  await userEvent.click(await field(mounted, t(language, "blockedLabel")));
+  await userEvent.keyboard("{Enter}");
+  expect(document.activeElement).toBe(end);
+  await userEvent.fill(end, "noon");
+  blockedAction(mounted, "save").click();
+  await until(() => expect(end.getAttribute("aria-invalid")).toBe("true"));
+  expect(sends("POST")).toHaveLength(0);
+
+  await userEvent.fill(end, "11");
+  await userEvent.click(blockedAction(mounted, "save"));
+  await until(() => expect(sends("POST")).toHaveLength(1));
+  expect(sends("POST")[0]!.body).toMatchObject({ start: "08:00", end: "11:00" });
+});
+
+it.each(["en", "he"] as const)("offers the half hours to the pointer, whole and under the field, in %s", async (language) => {
+  document.documentElement.dir = language === "he" ? "rtl" : "ltr";
+  await page.viewport(390, 700);
+  try {
+    const mounted = await openForm(language);
+    const start = clock(mounted, "start");
+    const box = start.closest(".field")!;
+    await userEvent.click(start);
+    const list = openList()!;
+    expect([...list.children].map((option) => option.textContent)).toHaveLength(48);
+    expect(list.querySelector('[aria-selected="true"]')!.textContent).toBe("08:00");
+
+    // over the dialog and past its edge, on the field, and scrolled to the value
+    const [at, under] = [list.getBoundingClientRect(), box.getBoundingClientRect()];
+    expect(Math.abs(at.left - under.left)).toBeLessThan(1);
+    expect(Math.min(at.left, 390 - at.right)).toBeGreaterThanOrEqual(0);
+    expect(at.top).toBeGreaterThanOrEqual(under.bottom);
+    const chosen = list.querySelector('[aria-selected="true"]')!.getBoundingClientRect();
+    expect(chosen.top).toBeGreaterThan(at.top);
+    expect(chosen.bottom).toBeLessThan(at.bottom);
+    expect(at.bottom).toBeGreaterThan(mounted.querySelector("dialog")!.getBoundingClientRect().bottom);
+    const bottom = document.elementFromPoint(at.left + at.width / 2, at.bottom - 8);
+    expect(list.contains(bottom)).toBe(true);
+    // the text starts where the page's text does
+    expect(getComputedStyle(start).direction).toBe("ltr");
+    expect(getComputedStyle(start).textAlign).toBe(language === "he" ? "end" : "start");
+
+    await userEvent.click(page.getByRole("option", { name: "08:30" }));
+    expect(start.value).toBe("08:30");
+    expect(openList()).toBeNull();
+    expect(document.activeElement).toBe(start);
+    expect(mounted.querySelector("form.blocked-form")).not.toBeNull();
+  } finally {
+    document.documentElement.dir = "ltr";
+    await page.viewport(1920, 900);
+  }
+});
+
+it("works its list by the keyboard, and Escape closes the list and not the dialog", async () => {
+  const mounted = await openForm();
+  const start = clock(mounted, "start");
+  const active = (): string | undefined => document.getElementById(start.getAttribute("aria-activedescendant") ?? "")?.textContent ?? undefined;
+  start.focus();
+  expect([start.getAttribute("role"), start.getAttribute("aria-expanded")]).toEqual(["combobox", "false"]);
+  await userEvent.keyboard("{ArrowDown}");
+  await until(() => expect(start.getAttribute("aria-expanded")).toBe("true"));
+  expect(document.getElementById(start.getAttribute("aria-controls")!)).toBe(openList());
+  expect(active()).toBe("08:00");
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
+  expect(active()).toBe("08:30");
+  // the list goes along with them
+  await userEvent.keyboard("{ArrowDown}".repeat(10));
+  const [at, within] = [document.getElementById(start.getAttribute("aria-activedescendant")!)!, openList()!].map((each) => each.getBoundingClientRect());
+  expect(at!.top).toBeGreaterThan(within!.top);
+  expect(at!.bottom).toBeLessThan(within!.bottom);
+
+  // given up: the value is as it was
+  await userEvent.keyboard("{Escape}");
+  await until(() => expect(start.getAttribute("aria-expanded")).toBe("false"));
+  expect(start.value).toBe("08:00");
+  expect(mounted.querySelector("dialog[open]")).not.toBeNull();
+
+  await userEvent.keyboard("{ArrowUp}{ArrowUp}{Enter}");
+  expect(start.value).toBe("07:30");
+  expect(openList()).toBeNull();
+  // that Enter was the list's and not the form's
+  expect(sends("POST")).toHaveLength(0);
+
+  // from a minute the list does not have, to the one before it; and round from the first to the last
+  await userEvent.fill(start, "0010");
+  await userEvent.keyboard("{ArrowDown}{ArrowUp}{Enter}");
+  expect(start.value).toBe("23:30");
+  await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+  expect(start.value).toBe("00:00");
+
+  // leaving the field closes the list too, and a second Escape is the dialog's
+  await userEvent.keyboard("{ArrowDown}");
+  await userEvent.tab();
+  expect(openList()).toBeNull();
+  expect(document.activeElement).toBe(clock(mounted, "end"));
+  await userEvent.keyboard("{Escape}");
+  await until(() => expect(mounted.querySelector("dialog")).toBeNull());
+});
+
+it("closes by one press of Cancel, though a time just typed is then refused", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "end"), "noon");
+  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }));
+  await until(() => expect(mounted.querySelector("dialog")).toBeNull());
+  expect(sends("POST")).toHaveLength(0);
 });

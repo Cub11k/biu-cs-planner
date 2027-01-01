@@ -8,6 +8,7 @@ import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
+import { momentDate, momentSaid } from "../when.ts";
 import type {
   CatalogChanges,
   CatalogImport,
@@ -280,10 +281,10 @@ export function catalogWarningSaid(language: Language, warning: CatalogImportWar
     values.part = yearSaid(language, warning.part);
   }
   if ("query" in warning) {
-    const crawls = [warning.crawledAt, warning.stored].map((at) => new Date(at));
-    const days = crawls.map((at) => at.toLocaleDateString(language, { dateStyle: "medium" }));
+    const crawls = [warning.crawledAt, warning.stored].map((at) => Date.parse(at));
+    const days = crawls.map(momentDate);
     // two crawls of one day are told apart by the hour
-    const [date, stored] = days[0] === days[1] ? crawls.map((at) => at.toLocaleString(language, { dateStyle: "medium", timeStyle: "medium" })) : days;
+    const [date, stored] = days[0] === days[1] ? crawls.map((at) => momentSaid(at, crawls)) : days;
     Object.assign(values, { query: nameSaid(warning.query), date, stored });
   }
   return t(language, keyOf(CATALOG_WARNING_STRING, warning.kind, "importWarnUnknown"), values);

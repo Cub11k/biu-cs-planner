@@ -1224,6 +1224,56 @@
     max-width: 100%;
   }
 
+  /* A time field (#579): its box holds the text and, at its end as a `select` has it, an arrow. */
+  .time-field {
+    min-width: 0;
+    anchor-scope: --time;
+  }
+
+  .time-field .field {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    anchor-name: --time;
+  }
+
+  .time-field .field:has(:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .time-field .field:has([aria-invalid]) {
+    border-color: var(--not-saved);
+  }
+
+  .time-field input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    outline: none;
+  }
+
+  /* a time runs left to right, and stands where the page's own text starts */
+  .time-field .field:dir(rtl) > input {
+    text-align: end;
+  }
+
+  .time-field svg {
+    flex: none;
+    width: 1rem;
+    color: var(--ink-soft);
+  }
+
+  .time-refused {
+    display: block;
+    color: var(--not-saved);
+    font-size: 0.8125rem;
+  }
+
+  .time-refused:not(:empty) {
+    margin-block-start: 0.25rem;
+  }
+
   /* A menu is a popover: with no inset it would stand in the middle, so it is hung from its button. */
   .menu-panel {
     position-area: block-end span-inline-end;
@@ -1253,6 +1303,22 @@
   }
 
   .menu-item[aria-current] {
+    font-weight: 650;
+  }
+
+  .time-field > .menu-panel {
+    position-anchor: --time;
+    min-width: max(6rem, anchor-size(width));
+    max-height: 15.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menu-item.is-active {
+    background: var(--selected);
+  }
+
+  .menu-item[aria-selected="true"] {
     font-weight: 650;
   }
 

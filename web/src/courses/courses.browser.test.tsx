@@ -98,8 +98,8 @@ it.each(["en", "he"] as const)("finds a Course by the search and the filters, an
   await page.getByLabelText(t(language, "catalogSearch")).fill("88-1");
   await lists("88-101");
   await page.getByLabelText(t(language, "catalogSearch")).fill("");
-  await page.getByLabelText(t(language, "blockedStart")).fill("10:00");
-  await page.getByLabelText(t(language, "blockedEnd")).fill("12:00");
+  await page.getByRole("combobox", { name: t(language, "blockedStart"), exact: true }).fill("10:00");
+  await page.getByRole("combobox", { name: t(language, "blockedEnd"), exact: true }).fill("12:00");
   await lists("88-101", "89-110");
   expect(fake.written).toEqual([]);
 });
@@ -218,11 +218,60 @@ it("is worked by the keyboard alone, from the Semester to a Course", async () =>
     await userEvent.tab();
     expect(document.activeElement).toBe(field(name));
   }
-  // a time field has a stop for each of its parts
-  for (let stops = 0; stops < 12 && document.activeElement?.hasAttribute("data-courses-clear") !== true; stops++) await userEvent.tab();
+  // one stop each, its list none, and nothing typed in passing
+  for (const name of ["from", "until"]) {
+    await userEvent.tab();
+    expect(document.activeElement).toBe(field(name));
+  }
+  await userEvent.tab();
   expect(document.activeElement!.textContent).toBe(t("en", "coursesClear"));
   await userEvent.tab();
   expect((document.activeElement as HTMLElement).dataset.course).toBe("89-110");
+});
+
+it.each(["en", "he"] as const)("filters by a time once it is typed or chosen, and by none that is refused or emptied, in %s (#579)", async (language) => {
+  await mount({ language, at: "/courses?year=2027&semester=fall" });
+  await lists("88-101", "89-110", "89-140");
+  const from = field("from");
+  const refusal = (): string => host!.querySelector(`[id="${from.getAttribute("aria-describedby")}"]`)?.textContent ?? "";
+  from.focus();
+  await userEvent.keyboard("10");
+  expect(location.search).not.toContain("from");
+  await userEvent.keyboard("{Enter}");
+  await lists("88-101", "89-110");
+  expect(from.value).toBe("10:00");
+  expect(location.search).toContain("from=10%3A00");
+
+  // what is not a time filters nothing, and says so
+  await userEvent.fill(from, "25");
+  await userEvent.tab();
+  await lists("88-101", "89-110", "89-140");
+  expect(from.value).toBe("25");
+  expect(refusal()).toBe(t(language, "timeNotRead"));
+  expect(location.search).not.toContain("from");
+
+  await userEvent.fill(from, "1000");
+  await userEvent.tab();
+  await lists("88-101", "89-110");
+  expect(refusal()).toBe("");
+  await userEvent.fill(from, "");
+  await userEvent.tab();
+  await lists("88-101", "89-110", "89-140");
+  expect(from.hasAttribute("aria-invalid")).toBe(false);
+
+  await userEvent.click(field("until"));
+  // an empty one opens at the hour the first classes start
+  const eight = page.getByRole("option", { name: "08:00" }).element().getBoundingClientRect();
+  const list = document.querySelector('[role="listbox"]:popover-open')!.getBoundingClientRect();
+  expect([eight.top > list.top, eight.bottom < list.bottom]).toEqual([true, true]);
+  await userEvent.click(page.getByRole("option", { name: "10:00" }));
+  await lists("89-140");
+  // clearing takes a refused time along
+  await userEvent.fill(from, "noon");
+  await userEvent.click(page.getByRole("button", { name: t(language, "coursesClear") }));
+  await lists("88-101", "89-110", "89-140");
+  expect([field("from").value, field("until").value]).toEqual(["", ""]);
+  expect(field("from").hasAttribute("aria-invalid")).toBe(false);
 });
 
 it.each(["en", "he"] as const)("fits a phone's width in %s", async (language) => {

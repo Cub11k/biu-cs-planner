@@ -8,6 +8,7 @@ import { unauthorizedSaid } from "../AppShell.tsx";
 import { askApi, type Transport } from "../body.ts";
 import type { ApiClient } from "../changes.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { momentDate } from "../when.ts";
 import { nameSaid, yearSaid } from "./importSaid.ts";
 
 type UpdatesRoute = ApiClient["api"]["data"]["updates"]["$get"];
@@ -92,6 +93,6 @@ export function dataSaid(language: Language, said: DataSaid, tokenHeld: boolean)
 /** An entry as the list names it. */
 export function entrySaid(language: Language, entry: DataUpdate): string {
   if (entry.kind === "requirements") return t(language, "dataRequirements", { name: nameSaid(entry.name) });
-  const date = new Date(entry.crawledAt).toLocaleDateString(language, { dateStyle: "medium" });
+  const date = momentDate(Date.parse(entry.crawledAt));
   return t(language, "dataCatalog", { name: nameSaid(entry.name), year: yearSaid(language, entry.academicYear), date });
 }

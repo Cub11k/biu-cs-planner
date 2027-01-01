@@ -246,6 +246,8 @@ export const timetableEnglish = {
   blockedStart: "From",
   blockedEnd: "Until",
   blockedLabel: "What for",
+  /** Under a time field that holds no time. */
+  timeNotRead: "Write a time, like 09:30.",
   blockedWrapHint: "Until earlier than from runs past midnight, and is listed as two.",
   blockedSave: "Save",
   blockedCancel: "Cancel",
@@ -487,6 +489,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   blockedStart: "משעה",
   blockedEnd: "עד שעה",
   blockedLabel: "בשביל מה",
+  timeNotRead: "יש לכתוב שעה, למשל 09:30.",
   blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ומופיעה ברשימה כשתי שורות.",
   blockedSave: "שמירה",
   blockedCancel: "ביטול",
