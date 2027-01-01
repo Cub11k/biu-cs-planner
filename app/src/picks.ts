@@ -1,16 +1,21 @@
 import {
   blockedTimeWarnings,
+  clashesAtNewTimes,
   clashesIn,
+  pickChanges,
   recordPick,
   removePick,
   resolveVariant,
   timetableAt,
   trayEntries,
+  useNewTimes,
   variantAt,
+  variantChanges,
   variantWarnings,
   type BlockedTime,
   type BlockedTimeWarning,
   type GroupPick,
+  type PickChange,
   type PlanDiff,
   type TimetableClash,
   type PickSlot,
@@ -75,9 +80,15 @@ export type TimetableRef = {
 /**
  * One Variant of a Timetable as its tab shows it: the name, whether it is the primary, and
  * `registered: true` on the one the student registered with (#297) — absent on every other, so a
- * Timetable nobody registered answers exactly as it did before the mark existed.
+ * Timetable nobody registered answers exactly as it did before the mark existed. So are `moved` and
+ * `gone`, which say that it holds a Pick the year's Catalog no longer agrees with (#586).
  */
-export type VariantTab = { name: string; primary: boolean; registered?: true };
+export type VariantTab = { name: string; primary: boolean; registered?: true; moved?: true; gone?: true };
+
+/** One Pick of the Variant shown that has moved or is gone, and what a moved one would Clash with at its new times. */
+export type ChangedPick =
+  | (Extract<PickChange, { kind: "moved" }> & { clashes: TimetableClash[] })
+  | Extract<PickChange, { kind: "gone" }>;
 
 /** One Variant's Picks, and the Clashes among them, beside the other Variants of its Timetable. */
 export type TimetableView = {
@@ -96,7 +107,13 @@ export type TimetableView = {
   /** Every Variant of the Timetable, in file order — the tabs above the week (#281). */
   variants: VariantTab[];
   picks: GroupPick[];
+  /** Of the Picks as they are stored: a moved Group counts at its old times until the student takes the new ones. */
   clashes: TimetableClash[];
+  /**
+   * The Picks of the Variant shown that the year's Catalog no longer agrees with (#586). Empty too when
+   * there is no Catalog, or none that can be read: then nothing is known to have changed.
+   */
+  pickChanges: ChangedPick[];
   /**
    * What is wrong with this Timetable's Variants **after** the edit this view answers: a name
    * two of them share, or not exactly one primary. A Warning and never a refusal, computed from
@@ -192,13 +209,15 @@ export const variantEditedIn = (state: State, at: TimetableRef): VariantRef =>
  * The Timetable as the screen shows it, built from one State.
  *
  * **Async because of the Tray**, whose chips are read off the Catalog — which `./exams.ts` argued
- * a Pick's answer should not have to read. The read is made only when the Tray has something in
- * it, so a Variant with nothing added, picked or planned costs no Catalog read, and once it has,
+ * a Pick's answer should not have to read — and because of the Picks themselves, of every Variant of the
+ * Semester, which are compared with it (#586). The read is made only when the Tray has something in
+ * it or a Variant has a Pick, so a Timetable with nothing added, picked or planned costs no Catalog read,
+ * and once it has,
  * the chips are part of the answer every edit gives: a chip that filled a poll later than the ink
  * beside it would be a Tray disagreeing with the week. A Catalog that cannot be read is not a
  * refusal and carries no Warning here — the Catalog's own routes say what is wrong with it — and
- * every entry is simply `known: false`. **It is one read for the whole view** (#356): the year's
- * Catalog, from which the Tray takes this Semester's Offerings and the Plan Diffs every Semester's.
+ * every entry is simply `known: false`, and no Pick is said to have moved or gone. **It is one read for the whole view** (#356): the year's
+ * Catalog, from which the Tray takes this Semester's Offerings, the Picks are compared with them, and the Plan Diffs take every Semester's.
  *
  * **After a save, a Catalog read that fails in any way is that same `known: false`** (#324): the
  * degrading reads `editAndAnswer` hands an edit's answer say so (`./reads.ts`), so the answer
@@ -206,26 +225,37 @@ export const variantEditedIn = (state: State, at: TimetableRef): VariantRef =>
  */
 async function view(reads: ViewReads, state: State, at: TimetableRef): Promise<TimetableView> {
   const shown = variantShownIn(state, at);
+  const variants = timetableAt(state, at)?.variants ?? [];
   const unread = trayEntries(state, shown, undefined);
   // One Catalog read per view (#356), the whole year: the Tray's chips take this Semester's
-  // Offerings from it, and the Plan Diffs every Semester's.
-  const year = unread.length === 0 ? undefined : await reads.yearOfferings(at.academicYear);
+  // Offerings from it, the Picks are compared with it, and the Plan Diffs take every Semester's.
+  const year =
+    unread.length === 0 && variants.every(({ picks }) => picks.length === 0)
+      ? undefined
+      : await reads.yearOfferings(at.academicYear);
   const tray =
     unread.length === 0
       ? unread
       : trayEntries(state, shown, year?.filter((offering) => offering.semesters.includes(at.semester)));
   // an empty Tray holds nothing planned here and nothing in the Variant, so nothing to diff
   const planDiffs = unread.length === 0 ? [] : await planDiffsOf(reads, state, shown, year);
+  const changed = variantChanges(state, at, year);
   return {
     variantName: shown.variant,
     variantPosition: shown.position,
-    variants: (timetableAt(state, at)?.variants ?? []).map((variant): VariantTab => ({
+    variants: variants.map((variant, index): VariantTab => ({
       name: variant.name,
       primary: variant.primary,
       ...(variant.registered === true ? { registered: true } : {}),
+      ...(changed[index]?.moved === true ? { moved: true } : {}),
+      ...(changed[index]?.gone === true ? { gone: true } : {}),
     })),
     picks: variantAt(state, shown)?.picks ?? [],
     clashes: clashesIn(state, shown),
+    pickChanges: pickChanges(state, shown, year).map(
+      (change): ChangedPick =>
+        change.kind === "gone" ? change : { ...change, clashes: clashesAtNewTimes(state, shown, year, change) },
+    ),
     variantWarnings: variantWarnings(state, at),
     tray,
     blockedTimes: timetableAt(state, at)?.blockedTimes ?? [],
@@ -338,6 +368,28 @@ export async function removeGroupPick(
     workspace,
     at,
     { label: "remove-pick", apply: (state) => removePick(state, variantEditedIn(state, at), slot) },
+    options,
+  );
+}
+
+/**
+ * "Use the new times" (#586): records a moved Pick again with the Meetings its Group has in the year's
+ * Catalog, or every moved Pick of the Variant when no slot is named — one save and one undo step.
+ *
+ * The Meetings are the Catalog's as it is now and not the page's, as a generated Variant's are. With
+ * none that can be read, or with nothing moved any more, nothing is written and the answer shows it.
+ */
+export async function takeNewTimes(
+  workspace: Workspace,
+  at: TimetableRef,
+  slot: PickSlot | undefined,
+  options: PickOptions,
+): Promise<TimetableResult> {
+  const offerings = await strictReads(workspace).yearOfferings(at.academicYear);
+  return editTimetable(
+    workspace,
+    at,
+    { label: "use-new-times", apply: (state) => useNewTimes(state, variantEditedIn(state, at), offerings, slot) },
     options,
   );
 }

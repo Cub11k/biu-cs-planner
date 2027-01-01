@@ -118,6 +118,7 @@ export {
   pickGroup,
   readTimetable,
   removeGroupPick,
+  takeNewTimes,
   type PickOptions,
   type TimetableRef,
   type TimetableResult,

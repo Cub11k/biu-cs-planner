@@ -2,13 +2,20 @@ import {
   importRawCrawls,
   mergeCatalog,
   parseCatalogFile,
+  semesterSchema,
+  timetableAt,
+  variantChanges,
   type Catalog,
   type CatalogFileWarning,
   type CrawlWarning,
   type ImportChanges,
   type ImportSummary,
   type RawCrawl,
+  type Semester,
+  type VariantChanges,
 } from "@biu-cs-planner/core";
+import { readStateFile } from "./edit.ts";
+import { DEFAULT_STATE_FILE } from "./picks.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 /**
@@ -22,7 +29,14 @@ import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
  * it would lose whatever it holds (docs/design.md, "Storage"; ADR-0003).
  */
 export type ImportResult =
-  | ({ stored: true } & Merged)
+  | ({
+      stored: true;
+      /**
+       * The Variants of the year that hold a Pick the new Catalog has moved or dropped (#586), or `null`
+       * when the State File could not be read to say. An import changes no Pick.
+       */
+      changedVariants: ChangedVariant[] | null;
+    } & Merged)
   | {
       stored: false;
       reason: "workspace-not-ready" | "stored-catalog-unreadable" | "workspace-refused";
@@ -36,6 +50,9 @@ type Merged = {
   /** The Groups added, removed and moved. Absent when the year had no Catalog, where every Group would be one. */
   changes?: ImportChanges;
 };
+
+/** One Variant, by its Semester, its name and its place there, and what its Picks are. */
+export type ChangedVariant = { semester: Semester; name: string; position: number } & VariantChanges;
 
 type ImportRefused = Extract<ImportResult, { stored: false }>;
 
@@ -79,7 +96,24 @@ async function store(workspace: Workspace, academicYear: number, merge: Merge): 
     if (error instanceof WorkspaceRefusedError) return { stored: false, reason: "workspace-refused" };
     throw error;
   }
-  return { stored: true, ...said };
+  return { stored: true, changedVariants: await changedVariantsIn(workspace, academicYear, catalog), ...said };
+}
+
+/** Every Variant of the year with a moved or a gone Pick. After the write, so it never throws: the import is made. */
+async function changedVariantsIn(
+  workspace: Workspace,
+  academicYear: number,
+  { offerings }: Catalog,
+): Promise<ChangedVariant[] | null> {
+  const loaded = await readStateFile(workspace, DEFAULT_STATE_FILE).catch(() => undefined);
+  if (loaded === undefined || "refused" in loaded) return null;
+  return semesterSchema.options.flatMap((semester) => {
+    const at = { academicYear, semester };
+    const { variants = [] } = timetableAt(loaded.state, at) ?? {};
+    return variantChanges(loaded.state, at, offerings).flatMap((changes, position) =>
+      changes.moved || changes.gone ? [{ semester, name: variants[position]!.name, position, ...changes }] : [],
+    );
+  });
 }
 
 /** What is imported merged into the Catalog as it stands now, or why it cannot be. It only reads. */

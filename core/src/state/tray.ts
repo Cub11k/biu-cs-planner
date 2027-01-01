@@ -17,7 +17,7 @@ import type { GroupPick, State } from "./schema.ts";
 /** Why a Course is in the Tray. A Course can be there for more than one reason at once. */
 export type TrayOrigin = "added" | "picked" | "planned";
 
-/** One Lesson Type a Course needs, with the Group picked for it once there is one. */
+/** One Lesson Type a Course needs, with the Group picked for it once there is one the Semester still offers. */
 export type TrayChip = { lessonType: string; groupNumber?: string };
 
 /** One entry of the Tray as a student sees it. */
@@ -35,8 +35,9 @@ export type TrayEntry = {
    */
   chips: TrayChip[];
   /**
-   * Every Lesson Type the Offering has is picked (`docs/design.md`, "Grid and Picks": one Pick
-   * per Lesson Type, all in the same Semester — which the Variant already is). `null` for a
+   * Every Lesson Type the Offering has is picked, from a Group still offered (`docs/design.md`,
+   * "Grid and Picks": one Pick per Lesson Type, all in the same Semester — which the Variant
+   * already is). `null` for a
    * Course the Catalog does not have, because then what it needs is not known: `false` would
    * claim something is missing, and `true` that nothing is.
    */
@@ -56,11 +57,11 @@ export type TrayOffering = {
  * Which Offering a Tray entry describes, when a Semester lists more than one for the Course — a
  * Year-long and a Fall-only Offering of one Course both answer to Fall (#335).
  *
- * **The rule: the Offering the Variant's Picks of the Course belong to.** That is the first, in
- * listing order, that has a Group for every one of those Picks — the same Lesson Type and the same
- * Group number. With no Pick of the Course, or with Picks that no single Offering holds, it is the
- * first Offering listed. The week offers the Groups of every Offering (#459), and the chips follow
- * the one picked from.
+ * **The rule: the Offering the Variant's Picks of the Course belong to.** That is the one that
+ * has a Group — the same Lesson Type and the same Group number — for the most of those Picks, and of
+ * several the first listed. So a Pick whose Group is gone (#586) leaves the Course read as the Offering
+ * its other Picks are of. With no Pick of the Course it is the first Offering listed. The week offers
+ * the Groups of every Offering (#459), and the chips follow the one picked from.
  *
  * Not the union of the Offerings' Lesson Types: a Lesson Type only one Offering has would be a chip
  * the student could never fill by picking within the Offering they are in.
@@ -74,15 +75,17 @@ export function offeringFor<Offered extends TrayOffering>(
   picks: readonly GroupPick[],
 ): Offered | undefined {
   const candidates = offerings?.filter((candidate) => candidate.courseNumber === courseNumber) ?? [];
-  if (candidates.length <= 1 || picks.length === 0) return candidates[0];
-  const holdsEveryPick = (offering: TrayOffering): boolean =>
-    picks.every((pick) =>
-      offering.groups.some(
-        (group) => group.lessonType === pick.lessonType && group.number === pick.groupNumber,
-      ),
-    );
-  return candidates.find(holdsEveryPick) ?? candidates[0];
+  const held = candidates.map((candidate) => picks.filter((pick) => holds(candidate, pick)).length);
+  return candidates[held.indexOf(Math.max(...held))];
 }
+
+/** Whether an Offering has the Group of a Pick, whenever it meets. */
+const holds = (offering: TrayOffering, pick: GroupPick): boolean =>
+  offering.groups.some((group) => group.lessonType === pick.lessonType && group.number === pick.groupNumber);
+
+/** Whether the Semester still offers the Group of a Pick, in any of the Course's Offerings. */
+export const isOffered = (offerings: readonly TrayOffering[], pick: GroupPick): boolean =>
+  offerings.some((offering) => offering.courseNumber === pick.courseNumber && holds(offering, pick));
 
 /**
  * Adds a Course to a Variant's Tray, making the Timetable and the Variant if they are not there
@@ -157,6 +160,7 @@ export function trayEntries(
   return [...origins].map(([courseNumber, why]) => {
     const mine = picks.filter((pick) => pick.courseNumber === courseNumber);
     const offering = offeringFor(offerings, courseNumber, mine);
+    const offered = mine.filter((pick) => isOffered(offerings ?? [], pick));
     const needed = [...new Set(offering?.groups.map((group) => group.lessonType) ?? [])];
     const lessonTypes = [
       ...needed,
@@ -164,7 +168,8 @@ export function trayEntries(
     ];
 
     const chips = lessonTypes.map((lessonType): TrayChip => {
-      const chosen = mine.find((pick) => pick.lessonType === lessonType);
+      // a Group that is gone is no Group for a Lesson Type the Course needs, which is to be picked again
+      const chosen = (needed.includes(lessonType) ? offered : mine).find((pick) => pick.lessonType === lessonType);
       return chosen === undefined ? { lessonType } : { lessonType, groupNumber: chosen.groupNumber };
     });
 
@@ -176,7 +181,7 @@ export function trayEntries(
       complete:
         offering === undefined
           ? null
-          : needed.every((lessonType) => mine.some((pick) => pick.lessonType === lessonType)),
+          : needed.every((lessonType) => offered.some((pick) => pick.lessonType === lessonType)),
     };
   });
 }

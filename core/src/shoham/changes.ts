@@ -1,3 +1,4 @@
+import { meetingSet } from "../catalog/meetings.ts";
 import type { Group, Meeting, Offering, Semester } from "../catalog/schema.ts";
 
 /**
@@ -79,18 +80,6 @@ export type ImportChanges = OfferingChange[];
 /** The Meetings are copied, so a report never shares an array with either Catalog it read. */
 function named(group: Group): GroupChange {
   return { number: group.number, lessonType: group.lessonType, meetings: [...group.meetings] };
-}
-
-/**
- * A Group's Meetings as one comparable string, order set aside. A Year-long row names its
- * days in one cell and nothing promises two crawls order that cell alike, so a reordering
- * is not a change worth telling a student about.
- */
-function meetingSet(meetings: Meeting[]): string {
-  return meetings
-    .map((m) => `${m.semester}|${m.day}|${m.start}|${m.end}`)
-    .sort()
-    .join("\n");
 }
 
 function groupsByKey(offering: Offering | undefined): Map<string, Group> {

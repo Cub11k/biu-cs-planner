@@ -102,6 +102,9 @@ export {
   variantWarnings,
 } from "./state/variants.ts";
 export type { VariantWarning } from "./state/variants.ts";
+// What a newer Catalog did to the Groups picked, and taking a moved one's new times (#586).
+export { clashesAtNewTimes, pickChanges, useNewTimes, variantChanges } from "./state/pickChanges.ts";
+export type { PickChange, VariantChanges } from "./state/pickChanges.ts";
 export { addToTray, offeringFor, removeFromTray, trayEntries } from "./state/tray.ts";
 export type { TrayChip, TrayEntry, TrayOffering, TrayOrigin } from "./state/tray.ts";
 export {
