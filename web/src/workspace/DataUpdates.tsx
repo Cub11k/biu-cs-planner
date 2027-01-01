@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { checkDataUpdates, entrySaid, fetchDataFile, type DataSaid, type DataUpdate, type DataUpdates as Listed } from "./dataUpdates.ts";
-import { ltr } from "./importSaid.ts";
+import { ltr } from "../i18n/whole.tsx";
 import type { Fetched } from "./Imports.tsx";
 
 const STATUS_STRING = { new: "dataStatusNew", changed: "dataStatusChanged", had: "dataStatusHad" } as const satisfies Record<DataUpdate["status"], StringKey>;

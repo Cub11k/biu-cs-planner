@@ -6,7 +6,7 @@
  * (vitest.config.ts; docs/design.md, "Development").
  */
 import { meetingsInSemester, type Day, type Meeting, type Offering, type Semester } from "./catalog.ts";
-import type { BlockedTime, Clash, GroupPick } from "./picks.ts";
+import type { BlockedTime, Clash, GroupPick, PickChange } from "./picks.ts";
 
 /** Sunday to Thursday, always. Friday joins them only when something meets on it. */
 export const WEEK_DAYS = [
@@ -107,6 +107,8 @@ export type WeekGroup = {
    * while the Picks are unread, when what it would Clash with is not known.
    */
   clashesWith?: readonly BusyWith[];
+  /** A Pick the year's Catalog no longer agrees with (#586). Its `meetings` stay as it was picked. */
+  change?: PickChange;
 };
 
 /**
@@ -164,6 +166,8 @@ export function weekGroups(input: {
    * State File has not been read, which is not the same as a Variant with no Picks in it.
    */
   picks: readonly GroupPick[] | undefined;
+  /** The Picks that have moved or are gone, as the server found them. */
+  changes?: readonly PickChange[];
   /** The Course as the student should read it; its number when nothing can name it. */
   nameOf: (courseNumber: string) => string;
 }): WeekGroup[] {
@@ -174,12 +178,14 @@ export function weekGroups(input: {
       offering?.courseNumber === pick.courseNumber
         ? offering.groups.find((held) => groupKey({ ...group, ...held }) === groupKey(group))
         : undefined;
+    const change = input.changes?.find((each) => groupKey({ ...each, number: each.groupNumber }) === groupKey(group));
     return {
       ...group,
       courseName: input.nameOf(pick.courseNumber),
       meetings: pick.meetings,
       picked: true,
       ...(listed === undefined ? {} : { lecturers: listed.lecturers }),
+      ...(change === undefined ? {} : { change }),
     };
   });
   const already = new Set(picked.map(groupKey));

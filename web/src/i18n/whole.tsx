@@ -1,6 +1,9 @@
 /** A course number, `89-110`, or an Academic Year, `2026-27`: what a line may otherwise break at its hyphen. */
 const HYPHENATED = /(\d+(?:-\d+)+)/;
 
+/** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
+export const ltr = (text: string): string => `\u2066${text}\u2069`;
+
 /**
  * Text drawn with every course number and Academic Year in it kept on one line (#474). Elements and not
  * a no-break hyphen, so what is searched for, copied and read out stays the number the student knows.

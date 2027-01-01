@@ -251,6 +251,7 @@ const SETTING_NAME_STRING = new Map<string, StringKey>([
 const EDIT_LABEL_STRING = new Map<string, StringKey>([
   ["pick-group", "editPickGroup"],
   ["remove-pick", "editRemovePick"],
+  ["use-new-times", "editUseNewTimes"],
   ["create-variant", "editCreateVariant"],
   ["duplicate-variant", "editDuplicateVariant"],
   ["generate-variant", "editGenerateVariant"],

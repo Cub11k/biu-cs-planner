@@ -320,6 +320,28 @@ export const timetableEnglish = {
   planDiffBadgeScheduledElsewhere: "Being scheduled in {semester}",
   planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
 
+  // --- #586: a Pick the catalog no longer agrees with ---
+  /** On the block, the course's row and its group. "Changed" alone is the block's, which has no room for more. */
+  pickMoved: "Changed since you picked it",
+  pickGone: "No longer offered",
+  pickMovedShort: "Changed",
+  pickGoneShort: "Not offered",
+  /** On a tab, where "changed" would read as the variant having been. */
+  variantMoved: "new times",
+  variantGone: "group gone",
+  /** The row of a course, which has several groups: "Tirgul 02: no longer offered". */
+  trayPickMoved: "{group}: changed since you picked it",
+  trayPickGone: "{group}: no longer offered",
+  pickMovedTimes: "When picked: {before}. Now: {after}.",
+  pickMovedClashes: "At its new times it would clash with {what}.",
+  pickUseNewTimes: "Use the new times",
+  picksUseNewTimes: "Use all the new times",
+  picksMovedCount: "{count} groups changed since you picked them. The week shows the old times.",
+  picksMovedCountOne: "1 group changed since you picked it. The week shows the old times.",
+  pickGoneWhatNow: "Choose another group, or press this one to remove it.",
+  weekPickMoved: "{group} changed since you picked it. Now: {after}.",
+  weekPickGone: "{group} is no longer offered.",
+
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   /**
    * Above the Course list while the Picks are not read — loading, refused, or unreadable (#119). Once
@@ -561,6 +583,24 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
 
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
+  pickMoved: "השתנתה מאז שבחרתם אותה",
+  pickGone: "כבר לא מוצעת",
+  pickMovedShort: "השתנתה",
+  pickGoneShort: "לא מוצעת",
+  variantMoved: "זמנים חדשים",
+  variantGone: "קבוצה חסרה",
+  trayPickMoved: "{group}: השתנתה מאז שבחרתם אותה",
+  trayPickGone: "{group}: כבר לא מוצעת",
+  pickMovedTimes: "כשנבחרה: {before}. עכשיו: {after}.",
+  pickMovedClashes: "בזמנים החדשים היא תתנגש עם {what}.",
+  pickUseNewTimes: "מעבר לזמנים החדשים",
+  picksUseNewTimes: "מעבר לכל הזמנים החדשים",
+  picksMovedCount: "{count} קבוצות השתנו מאז שבחרתם אותן. השבוע מציג את הזמנים הישנים.",
+  picksMovedCountOne: "קבוצה אחת השתנתה מאז שבחרתם אותה. השבוע מציג את הזמנים הישנים.",
+  pickGoneWhatNow: "בחרו קבוצה אחרת, או לחצו על הקבוצה הזו כדי להסיר אותה.",
+  weekPickMoved: "{group} השתנתה מאז שבחרתם אותה. עכשיו: {after}.",
+  weekPickGone: "{group} כבר לא מוצעת.",
+
   catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",
   picksRefused: "לא ניתן היה לקרוא או לכתוב את הקובץ שבו נשמרות הבחירות שלך.",
 };

@@ -21,7 +21,9 @@ import {
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
-import { changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type CrawlFile, type Imported } from "./importSaid.ts";
+import { InAppLink } from "../WorkspaceLink.tsx";
+import { timetableUrl } from "../timetable/variantUrl.ts";
+import { SEMESTER_STRING, changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type CrawlFile, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen's Catalogs and Requirements Files: what the Workspace holds, and a file from
@@ -276,6 +278,36 @@ export function CatalogImport({
         )}
       </ImportForm>
     </ImportSection>
+  );
+}
+
+/**
+ * The Variants that hold a Pick an import moved or dropped (#586), each a link to it, or that it could
+ * not be told. Part of the import's answer, and nothing when no Pick changed.
+ */
+export function ChangedVariants({ language, imported }: { language: Language; imported: Imported }): React.JSX.Element | null {
+  if (imported.of !== "catalog" || imported.answer.kind !== "imported") return null;
+  const { academicYear, answer } = imported;
+  const { changedVariants } = answer;
+  if (changedVariants === null) return <span data-changed-variants="unknown">{t(language, "importPicksUnread")}</span>;
+  if (changedVariants === undefined || changedVariants.length === 0) return null;
+  return (
+    <span data-changed-variants={changedVariants.length}>
+      {t(language, "importPicksChanged")}{" "}
+      {changedVariants.map(({ semester, name, position, moved, gone }, index) => (
+        <Fragment key={`${semester} ${position}`}>
+          {index > 0 && t(language, "workspaceListSeparator")}
+          <InAppLink href={timetableUrl({ academicYear, semester }, "week", { name, position })} className="link-button">
+            {t(language, "importVariant", { semester: t(language, SEMESTER_STRING[semester]), name: nameSaid(name) })}
+          </InAppLink>{" "}
+          (
+          {[...(moved ? [t(language, "variantMoved")] : []), ...(gone ? [t(language, "variantGone")] : [])].join(
+            t(language, "workspaceListSeparator"),
+          )}
+          )
+        </Fragment>
+      ))}
+    </span>
   );
 }
 

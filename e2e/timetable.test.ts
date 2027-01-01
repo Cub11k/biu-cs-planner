@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { see, withApp } from "./app.ts";
-import { timetable } from "./screens.ts";
+import { open, timetable, workspace } from "./screens.ts";
 
 it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a suggestion taken and undone", () =>
   withApp(async ({ page, stateFile }) => {
@@ -73,4 +73,45 @@ it("builds a Timetable: Picks, a Clash, a Blocked Time, a second Variant, and a 
         blockedTimes: [{ semester: "fall", day: "wednesday", start: "08:00", end: "10:00", label: "Work" }],
       },
     ]);
+  }));
+
+it("marks the Picks an import moved or dropped, and takes the new times in one step that Undo takes back (#586)", () =>
+  withApp(async ({ page, stateFile }) => {
+    const screen = timetable(page);
+    await screen.addCourse("Invented Programming");
+    await screen.openCourse("Invented Programming");
+    for (const group of ["89-110 · Lecture · 01", "89-110 · Tirgul · 01"]) {
+      await screen.group(group).click();
+      await see(screen.group(group)).toHaveAttribute("aria-pressed", "true");
+    }
+    const picked = (await stateFile()).timetables;
+
+    // a crawl with the lecture on another day, and no tirgul
+    const files = workspace(page);
+    await open(page, "Workspace");
+    const row = { code: "89110", name: "תכנות מומצא", group: "01", teachers: "", kind: "הרצאה", semester: "סמסטר א'", day: "ד'", hours: "14:00 - 16:00" };
+    await files.chooseCrawls({ "crawl.json": { meta: { label: "2027-programming" }, rows: [row] } });
+    await see(files.declineCatalog).toBeVisible();
+    await files.importCatalog.click();
+    await see(page.getByText("Groups you picked have changed in:")).toBeVisible();
+    expect((await stateFile()).timetables).toEqual(picked);
+
+    await page.getByRole("link", { name: /^Semester A, variant .*A/ }).click();
+    await see(screen.variants).toContainText(["new times"]);
+    await see(screen.variants).toContainText(["group gone"]);
+    await see(screen.trayEntry("Invented Programming")).toContainText("Lecture 01: changed since you picked it");
+    await see(screen.trayEntry("Invented Programming")).toContainText("Tirgul 01: no longer offered");
+
+    await screen.warning("Lecture 01 changed since you picked it").click();
+    await see(page.getByText(/When picked: Sunday .*10:00–12:00.*Now: Wednesday .*14:00–16:00/)).toBeVisible();
+    await page.getByRole("button", { name: "Use the new times" }).click();
+    await see(page.getByText("Changed since you picked it")).toHaveCount(0);
+    await see(screen.warning("Lecture 01 changed since you picked it")).toHaveCount(0);
+    const lecture = async () => (await stateFile()).timetables[0].variants[0].picks[0].meetings;
+    expect(await lecture()).toEqual([{ semester: "fall", day: "wednesday", start: "14:00", end: "16:00" }]);
+
+    await screen.undo();
+    await see(page.getByText("Undid using new times.")).toBeVisible();
+    await see(page.getByText("Changed since you picked it", { exact: true })).toBeVisible();
+    expect((await stateFile()).timetables).toEqual(picked);
   }));

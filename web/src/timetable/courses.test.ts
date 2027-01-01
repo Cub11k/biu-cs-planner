@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Offering } from "./catalog.ts";
-import { clashingCourses, missingLessonType, namedClashes, semesterCredits } from "./courses.ts";
+import { clashingCourses, missingLessonType, namedClashes, semesterCredits, timesSaid, type MovedPick } from "./courses.ts";
 import type { Clash, TrayEntry } from "./picks.ts";
 
 /** What the Timetable reads off the server's answers about its Courses (#484). Fixture data is invented. */
@@ -63,4 +63,25 @@ it("names a Clash once however many Meetings make it, and each pair on its own",
   ]);
   expect(named.map((clash) => clash.with)).toEqual([{ group: group("89-120") }, { label: "work" }, { label: "work" }]);
   expect([...clashingCourses(named)]).toEqual(["89-110", "89-120", "89-130"]);
+});
+
+describe("the times of a moved Pick (#586)", () => {
+  const plain = (said: { before: string; after: string }) =>
+    Object.values(said).map((text) => text.replace(/[\u2066-\u2069]/g, ""));
+  const fall = { semester: "fall", day: "sunday", start: "10:00", end: "12:00" } as const;
+  const spring = { semester: "spring", day: "monday", start: "10:00", end: "12:00" } as const;
+  const moved = (before: MovedPick["before"], after: MovedPick["after"]): MovedPick => ({
+    kind: "moved", courseNumber: "89-110", lessonType: "הרצאה", groupNumber: "01", before, after, clashes: [],
+  });
+
+  it("says the Semester only when one that is not shown changed, and that Semester alone", () => {
+    const later = { ...spring, start: "12:00", end: "14:00" };
+    const change = moved([fall, spring], [fall, later]);
+    expect(plain(timesSaid("en", change, "fall"))).toEqual(["Semester B, Monday 10:00–12:00", "Semester B, Monday 12:00–14:00"]);
+    expect(plain(timesSaid("en", change, "spring"))).toEqual(["Monday 10:00–12:00", "Monday 12:00–14:00"]);
+  });
+
+  it("says that a Group has no fixed time now", () => {
+    expect(plain(timesSaid("en", moved([fall], []), "fall"))).toEqual(["Sunday 10:00–12:00", "no fixed time"]);
+  });
 });

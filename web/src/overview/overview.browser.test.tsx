@@ -233,6 +233,20 @@ it("draws the week, the exams, the Plan and Progress with their Warnings, at onc
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(900);
 });
 
+it("marks a Pick that has moved on its week, and says so in the week's line (#586)", async () => {
+  const { meetings: before, ...slot } = pickOf(LOGIC);
+  fake.restore();
+  fake = installFakeApi({
+    offerings: [INTRO, LOGIC],
+    variants: [{ name: "Chosen", primary: true, picks: [pickOf(LOGIC)], tray: [] }],
+    pickChanges: { Chosen: [{ ...slot, kind: "moved", before, after: [], clashes: [] }] },
+  });
+  await mount();
+  await shows("week", "Invented Logic");
+  await vi.waitFor(() => expect(pane("week").querySelector('.tile [data-pick-change="moved"]')!.textContent).toBe(t("en", "pickMovedShort")));
+  await shows("week", "changed since you picked it. Now: no fixed time.");
+});
+
 it.each(["en", "he"] as const)("draws the Plan by study year for a Spring Cohort, as the Plan screen does, in %s (#553)", async (language) => {
   cohort = { academicYear: 2027, semester: "spring" };
   attempts = [attempt("a4", "89-120", "spring")];

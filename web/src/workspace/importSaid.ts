@@ -5,6 +5,7 @@
  */
 import { unauthorizedSaid } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { ltr } from "../i18n/whole.tsx";
 import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
@@ -107,14 +108,11 @@ const REQUIREMENTS_WARNING_STRING = {
   "course-credits-missing": "requirementsWarnCreditsMissing",
 } as const satisfies Record<RequirementsImportWarning["kind"], StringKey>;
 
-const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
+export const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
 
 /** Own keys only, because the word came off the wire: `constructor` must not find an inherited member. */
 const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefined, otherwise: StringKey): StringKey =>
   word !== undefined && Object.hasOwn(table, word) ? table[word]! : otherwise;
-
-/** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
-export const ltr = (text: string): string => `\u2066${text}\u2069`;
 
 /** A file's name, which may be Hebrew: isolated, and read in its own direction. */
 export const nameSaid = (name: string): string => `\u2068${name}\u2069`;

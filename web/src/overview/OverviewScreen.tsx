@@ -112,7 +112,7 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
   const nameOf = (courseNumber: string): string => courseNameIn(offerings, courseNumber, language);
   const served = timetable.kind === "served" ? timetable : undefined;
   const unread = timetable.kind === "served" || timetable.kind === "loading" ? undefined : timetable;
-  const groups = weekGroups({ offering: undefined, picks: served?.picks, nameOf, semester });
+  const groups = weekGroups({ offering: undefined, picks: served?.picks, changes: served?.pickChanges ?? [], nameOf, semester });
   const { startHour, endHour } = hourRange([...tilesFor(groups, semester), ...blockedTiles(served?.blockedTimes ?? [], semester)]);
   const hours = endHour - startHour;
   const variant =
@@ -156,6 +156,8 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
               tray={served.tray}
               catalogKnown={catalogKnown(catalog)}
               clashes={namedClashes(served.clashes)}
+              changes={served.pickChanges}
+              semester={semester}
               exams={exams}
               variantWarnings={served.variantWarnings}
               nameOf={nameOf}

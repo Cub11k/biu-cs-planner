@@ -9,8 +9,10 @@ import {
   fetchTimetable,
   recordPick,
   removePick,
+  takeNewTimes,
   type BlockedTime,
   type GroupPick,
+  type PickSlot,
   type StateFileVersion,
   type TimetableQuery,
   type TimetableResult,
@@ -32,7 +34,7 @@ import {
   type ScreenProps,
 } from "../AppShell.tsx";
 import { CatalogAccount, catalogKnown, type CatalogState } from "./CatalogPane.tsx";
-import { clashingCourses, namedClashes, semesterCredits } from "./courses.ts";
+import { clashingCourses, movedPicks, namedClashes, semesterCredits } from "./courses.ts";
 import { CourseList, creditsSaid } from "./CourseList.tsx";
 import { CoursePanel } from "./CoursePanel.tsx";
 import { CoursePicker } from "./CoursePicker.tsx";
@@ -1179,6 +1181,12 @@ function SemesterTimetable({
         }
       : undefined;
 
+  /** "Use the new times" (#586), of one moved Pick or of every one of the Variant: one edit either way. */
+  const onNewTimes =
+    timetable.kind === "served"
+      ? (slot?: PickSlot): void => void sendEdit((query, basedOn) => takeNewTimes(api, query, slot, basedOn))
+      : undefined;
+
   const planDiffs = timetable.kind === "served" ? timetable.planDiffs : [];
   /** The Plan Diff whose apply was pressed, and where it was listed: its button leaves with it (#493). */
   const applied = useRef<{ key: string; index: number } | undefined>(undefined);
@@ -1489,7 +1497,9 @@ function SemesterTimetable({
   const unread = timetable.kind === "served" || timetable.kind === "loading" ? undefined : timetable;
   const offeringsOf = (courseNumber: string) => offerings.filter((offering) => offering.courseNumber === courseNumber);
   const named = namedClashes(clashes);
-  const groups = weekGroups({ offering: chosen, picks, nameOf, semester, blockedTimes: served?.blockedTimes ?? [] });
+  const changes = served?.pickChanges ?? [];
+  const moved = movedPicks(changes).length;
+  const groups = weekGroups({ offering: chosen, picks, changes, nameOf, semester, blockedTimes: served?.blockedTimes ?? [] });
   const credits = served === undefined || served.tray.length === 0 ? undefined : semesterCredits(served.tray, offerings);
   const catalogAccount = (
     <CatalogAccount language={language} tokenHeld={tokenHeld} catalog={catalog} academicYear={yearLabel} />
@@ -1581,7 +1591,7 @@ function SemesterTimetable({
             <>
               <section aria-labelledby={`${weekPanelId}-courses`} data-courses="">
                 <div className="side-heading">
-                  <h2 id={`${weekPanelId}-courses`} className="flex-1">
+                  <h2 id={`${weekPanelId}-courses`} tabIndex={-1} className="flex-1">
                     {t(language, "trayHeading")}
                   </h2>
                   {credits !== undefined && (
@@ -1599,6 +1609,23 @@ function SemesterTimetable({
                 {served !== undefined && served.tray.length === 0 && (
                   <p className="text-ink-soft">{t(language, "trayEmpty")}</p>
                 )}
+                {moved > 0 && (
+                  <div className="note mb-2.5" data-moved-picks={moved}>
+                    <p>{moved === 1 ? t(language, "picksMovedCountOne") : t(language, "picksMovedCount", { count: moved })}</p>
+                    <button
+                      type="button"
+                      data-new-times=""
+                      onClick={() => {
+                        // the button leaves with the answer, and focus would fall to the top of the page
+                        document.getElementById(`${weekPanelId}-courses`)?.focus();
+                        onNewTimes?.();
+                      }}
+                      className="button"
+                    >
+                      {t(language, moved === 1 ? "pickUseNewTimes" : "picksUseNewTimes")}
+                    </button>
+                  </div>
+                )}
                 {served !== undefined && served.tray.length > 0 && (
                   <CourseList
                     language={language}
@@ -1606,6 +1633,7 @@ function SemesterTimetable({
                     offeringsOf={offeringsOf}
                     catalogKnown={catalogKnown(catalog)}
                     clashing={clashingCourses(named)}
+                    changes={changes}
                     nameOf={nameOf}
                     onOpen={openCourse}
                   />
@@ -1645,6 +1673,8 @@ function SemesterTimetable({
               onPick={onPick}
               highlighted={highlighted}
               onHighlight={setHighlighted}
+              nameOf={nameOf}
+              onNewTimes={onNewTimes && (({ courseNumber, lessonType }) => onNewTimes({ courseNumber, lessonType }))}
               onBack={() => closeCourse(`[data-course="${CSS.escape(selected)}"] button`)}
               onAdd={onAddToTray && (() => onAddToTray(selected))}
               onRemove={onRemoveFromTray && (() => onRemoveFromTray(selected))}
@@ -1695,6 +1725,8 @@ function SemesterTimetable({
             catalogKnown={catalogKnown(catalog)}
             open={selected}
             clashes={named}
+            changes={changes}
+            semester={semester}
             exams={served && exams}
             variantWarnings={variantWarnings}
             nameOf={nameOf}

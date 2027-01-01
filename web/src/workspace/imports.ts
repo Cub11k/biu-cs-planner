@@ -40,6 +40,8 @@ type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
 /** The Groups an import adds, removes and moves, by Offering. */
 export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
+/** A Variant that holds a Pick the import moved or dropped (#586). */
+export type ChangedVariant = NonNullable<ServedCatalog["changedVariants"]>[number];
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
 export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer | NotAlone;
@@ -71,6 +73,8 @@ type CatalogAnswered<Kind> =
       warnings: CatalogImportWarning[];
       /** Absent when the year had no Catalog to change (#496). */
       changes?: CatalogChanges;
+      /** The Variants whose Picks changed, `null` when it could not be told; absent from a preview. */
+      changedVariants?: ChangedVariant[] | null;
     }
   | CatalogRefused
   | Transport;
@@ -153,12 +157,19 @@ function sendCatalog<Kind extends string>(
         ...(crawl === undefined ? {} : { crawl }),
         warnings: warnings ?? [],
       }),
-      served: ({ summary, warnings, changes }): CatalogAnswered<Kind> | undefined => {
+      served: ({ summary, warnings, changes, changedVariants }): CatalogAnswered<Kind> | undefined => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
         if (changes !== undefined && !Array.isArray(changes)) return undefined;
         return warnings.some((warning) => warning.kind === "academic-year-mismatch")
           ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
-          : { kind, offerings: summary.offerings, groups: summary.groups, warnings, ...(changes ? { changes } : {}) };
+          : {
+              kind,
+              offerings: summary.offerings,
+              groups: summary.groups,
+              warnings,
+              ...(changes ? { changes } : {}),
+              ...(changedVariants === undefined ? {} : { changedVariants }),
+            };
       },
     },
   );
