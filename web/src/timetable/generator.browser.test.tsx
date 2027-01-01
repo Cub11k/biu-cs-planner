@@ -678,6 +678,31 @@ describe.each([
     await vi.waitFor(() => expect(fake.variants.map(({ name }) => name)).toEqual(["A", "B", "A (generated 1)"]));
   });
 
+  it("does not use a week of the way that is no longer chosen", async () => {
+    halfMade();
+    await openPane(language);
+
+    choose("new");
+    await vi.waitFor(() => expect(make(0).disabled).toBe(true));
+    await vi.waitFor(() => expect(listed()).toHaveLength(2));
+    expect(make(0).disabled).toBe(false);
+  });
+
+  it("says a whole new week once there is nothing left to fill in", async () => {
+    halfMade();
+    await openPane(language);
+    choose("new");
+    await vi.waitFor(() => expect(listed()).toHaveLength(2));
+    // completed meanwhile
+    found = FOUND;
+    choose("fill");
+
+    await vi.waitFor(() => expect(suggests).toEqual([null, "new", "fill"]));
+    await vi.waitFor(() => expect([...suggesting()!.options].map(({ value }) => value)).toEqual(["new", "year"]));
+    expect(suggesting()!.value).toBe("new");
+    expect(pane()!.textContent).toContain(t(language, "generatorKeeps"));
+  });
+
   it("does not offer to fill in where there is nothing to fill or to keep", async () => {
     await openPane(language);
 
@@ -786,6 +811,8 @@ describe.each([
     choose("year");
 
     await vi.waitFor(() => expect(otherNote()).toBe(text("generatorYearTrayEmpty", { semester: fall, other: spring })));
+    // whose Tray it is about, all the same
+    expect(pane()!.textContent).toContain(about);
     expect(smallWeeks()).toEqual([["spring", 1]]);
     make(0).click();
     await vi.waitFor(() => expect(host.textContent).toContain(text("generatorMadeElsewhere", { semester: spring })));
@@ -805,6 +832,7 @@ describe.each([
     await openPane(language);
     choose("year");
     await vi.waitFor(() => expect(suggests).toEqual([null, "year"]));
+    halfMade();
     for (const [semester, asked] of [["summer", null], ["spring", "year"]] as const) {
       const variants = [{ name: "A", primary: true, picks: [], tray: ["89-110"] }];
       fake.semesters.set(`2027/${semester}`, { variants, blockedTimes: [], planDiffs: {} });
@@ -814,8 +842,12 @@ describe.each([
       toggle().click();
       await vi.waitFor(() => expect(suggests.at(-1)).toBe(asked));
       await vi.waitFor(() => expect(pane()!.textContent).not.toContain(text("generatorLoading")));
-      if (semester === "summer") expect(suggesting()).toBeNull();
-      else expect(suggesting()!.value).toBe("year");
+      if (semester === "summer") {
+        expect([...suggesting()!.options].map(({ value }) => value)).toEqual(["fill", "new"]);
+        // which is not a choice against the other two together
+        choose("new");
+        await vi.waitFor(() => expect(suggests.at(-1)).toBe("new"));
+      } else expect(suggesting()!.value).toBe("year");
     }
   });
 

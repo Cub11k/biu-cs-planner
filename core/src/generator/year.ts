@@ -47,7 +47,8 @@ import {
 
 export type GeneratorWeek = {
   semester: Semester;
-  /** The Tray of this Semester, each Course with **every Offering of the year**: a Year-long one is told by its Semesters. */
+  /** The Tray of this Semester, each Course with **every Offering of the year**: a Year-long one is told by
+   *  its Semesters. They are tried in listing order, whatever is picked. */
   courses: readonly GeneratorCourse[];
   blockedTimes: readonly WeeklySpan[];
 };
@@ -84,7 +85,7 @@ type Part = { base: Choice[]; courses: Way<Choice>[][]; weeks: Week[]; visited: 
 
 /**
  * Collects the weeks of one Semester that can be part of one of the `top` best years. A week is not when
- * `top` others start no later and are no worse by the other keys: in any year it is in, each of those could
+ * `top` others start no earlier and are no worse by the other keys: in any year it is in, each of those could
  * take its place. The start has to be told apart from the rest because it is the earlier of two and not a
  * sum, so a week that is better alone can be the worse one beside a week that starts earlier still.
  */

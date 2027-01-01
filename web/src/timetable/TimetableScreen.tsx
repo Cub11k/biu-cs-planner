@@ -437,7 +437,7 @@ function SemesterTimetable({
    * or the Catalog moved since the page read it. Retired as `staleSave` is, by the next click.
    */
   const [planDiffStale, setPlanDiffStale] = useState(false);
-  /** The other Semester a suggestion made a Variant in (#584), and whether in that one only: neither is on screen. */
+  /** The other Semester a candidate made a Variant in (#584), and whether in that one only: neither is on screen. */
   const [madeIn, setMadeIn] = useState<{ semester: Semester; only: boolean } | undefined>(undefined);
   /**
    * A Pick refused `state-file-changed` that would still work on the file as it now is (#409): the

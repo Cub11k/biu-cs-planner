@@ -1546,7 +1546,7 @@
 
   /* a Pick the candidate is beside: there already, where the rest is new (#583) */
   .small-week i[data-kept] {
-    border: 1px solid color-mix(in srgb, var(--lesson) 55%, var(--paper));
+    border: 1px solid var(--lesson);
     background: color-mix(in srgb, var(--lesson) 22%, var(--paper));
   }
 

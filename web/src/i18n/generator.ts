@@ -58,6 +58,8 @@ export const generatorEnglish = {
     "The search stopped at its limit before finding a timetable without a clash. There may still be one.",
   generatorLeftOutNoOffering: "{course} is left out: this semester's catalog does not have it.",
   generatorLeftOutNoGroups: "{course} is left out: the catalog lists no groups for it.",
+  /** One of the two above, when the suggestions are for two semesters. */
+  generatorLeftOutIn: "In {semester}, {said}",
   generatorOption: "Option {number}",
   generatorCourseGroups: "{course}: {groups}",
   /** A Course with several Offerings here: the Semesters of the one these Groups are of (#471). */
@@ -133,6 +135,7 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorStoppedNone: "החיפוש נעצר במגבלה שלו לפני שנמצאה מערכת ללא התנגשות. ייתכן שבכל זאת יש כזו.",
   generatorLeftOutNoOffering: "{course} לא נכלל: הוא אינו בקטלוג של הסמסטר הזה.",
   generatorLeftOutNoGroups: "{course} לא נכלל: בקטלוג אין לו קבוצות.",
+  generatorLeftOutIn: "ב{semester}, {said}",
   generatorOption: "אפשרות {number}",
   generatorCourseGroups: "{course}: {groups}",
   generatorCourseGroupsOf: "{course} ({semesters}): {groups}",
@@ -151,7 +154,7 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorKeepsIn: "השימוש יוצר חלופה חדשה ב{semester}. הקיימת נשארת.",
   generatorMadeToo: "נוצרה חלופה חדשה גם ב{semester}.",
   generatorMadeElsewhere: "נוצרה חלופה חדשה ב{semester}.",
-  generatorFills: "השימוש מוסיף את הקבוצות שלה לחלופה הזו.",
+  generatorFills: "השימוש בהצעה מוסיף את הקבוצות שלה לחלופה הזו.",
   generatorGone: "החלופה לא נוצרה: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
   generatorNotFilled: "הקבוצות לא נוספו: הקטלוג או החלופות שלכם השתנו. ההצעות חושבו מחדש.",
   generatorVariantWord: "מוצעת",

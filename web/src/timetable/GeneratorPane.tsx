@@ -79,6 +79,8 @@ export function GeneratorPane({
   /** What the student asked to have suggested since the dialog opened; until then the server says which. */
   const [chosen, setChosen] = useState<Suggest | undefined>(undefined);
   const suggest = together && semester !== "summer" ? "year" : chosen;
+  /** As the last answer that could be read had it, so that one that could not takes no choice away. */
+  const [canFill, setCanFill] = useState(false);
   const [making, setMaking] = useState(false);
   /** A candidate was pressed since the dialog opened, so the screen's notices are about that press. */
   const [pressed, setPressed] = useState(false);
@@ -100,7 +102,9 @@ export function GeneratorPane({
     const query = { academicYear, semester, variant: shown.variantName, position: shown.variantPosition };
     const ask = (): void =>
       void fetchCandidates(api, query, { order, suggest }).then((answer) => {
-        if (current) setRead({ askedFor: shown, order, suggest, answer });
+        if (!current) return;
+        setRead({ askedFor: shown, order, suggest, answer });
+        if (answer !== undefined) setCanFill(answer.canFill);
       });
     // a key is often moved more than one place, and the server does nothing else while it searches
     const soon = setTimeout(ask, read !== undefined && read.order !== order ? 250 : 0);
@@ -120,8 +124,11 @@ export function GeneratorPane({
     about?.order !== order ||
     about.suggest !== suggest ||
     (found !== undefined && about.askedFor !== shown && found.version !== shown?.version);
+  // the Variant may have been completed since filling it in was chosen, and then this is a new week
+  const listed: Suggest = found?.filling === true ? "fill" : "new";
+  const way = suggest === "year" || old ? (suggest ?? listed) : listed;
   const ways: Suggest[] = [
-    ...(found?.canFill === true || suggest === "fill" ? (["fill"] as const) : []),
+    ...(canFill || way === "fill" ? (["fill"] as const) : []),
     "new",
     ...(semester === "summer" ? [] : (["year"] as const)),
   ];
@@ -137,7 +144,8 @@ export function GeneratorPane({
   const ask = (next: Suggest): void => {
     setGone(undefined);
     setChosen(next);
-    onTogether(next === "year");
+    // Summer has no such choice to make, or to take back
+    if (semester !== "summer") onTogether(next === "year");
   };
 
   const make = (candidate: Candidate, of: Candidates): void => {
@@ -189,7 +197,7 @@ export function GeneratorPane({
               <select
                 ref={suggesting}
                 data-generator="suggest"
-                value={suggest ?? (found?.filling === true ? "fill" : "new")}
+                value={way}
                 onChange={(event) => ask(event.target.value as Suggest)}
                 className="field"
               >
@@ -250,7 +258,9 @@ export function GeneratorPane({
               // not while the next list is on its way: a re-read lands around any press, and one on a
               // disabled button is lost with nothing said (#495). A list of an earlier Tray is refused by
               // its revision, and that is said; of an earlier Catalog, the Groups are taken as they are now.
-              disabled={making}
+              // A list of the other way is another matter: its button would make a Variant where the select says
+              // to fill one in, or the reverse.
+              disabled={making || about!.suggest !== suggest}
               onMake={(candidate) => make(candidate, found)}
               onNew={
                 old
@@ -283,19 +293,19 @@ const nothingIn = ({ trayCourses, leftOut }: Pick<Candidates, "trayCourses" | "l
   leftOut.length === trayCourses;
 
 /** Which Variant of the other Semester a year is about, or why one Semester is suggested for alone (#584). */
-function otherSaid(language: Language, semester: Semester, found: Candidates): string | undefined {
+function otherSaid(language: Language, semester: Semester, found: Candidates): string[] {
   const { other } = found;
-  if (other === undefined || (nothingIn(found) && nothingIn(other))) return undefined;
+  if (other === undefined || (nothingIn(found) && nothingIn(other))) return [];
   const names = [t(language, SEMESTER_STRING[semester]), t(language, SEMESTER_STRING[other.semester])] as const;
-  if (!nothingIn(found) && !nothingIn(other)) {
-    return t(language, "generatorYearOther", { semester: names[1], name: other.variantName });
-  }
+  const about = t(language, "generatorYearOther", { semester: names[1], name: other.variantName });
+  if (!nothingIn(found) && !nothingIn(other)) return [about];
   const [empty, alone] = nothingIn(other) ? [names[1], names[0]] : names;
   const { trayCourses } = nothingIn(other) ? other : found;
-  return t(language, trayCourses === 0 ? "generatorYearTrayEmpty" : "generatorYearNothingToCombine", {
+  const why = t(language, trayCourses === 0 ? "generatorYearTrayEmpty" : "generatorYearNothingToCombine", {
     semester: empty,
     other: alone,
   });
+  return nothingIn(other) ? [why] : [why, about];
 }
 
 /** Why there is no candidate, or that there may be better ones than those listed. */
@@ -327,11 +337,14 @@ function SearchSaid({
   semester: Semester;
   found: Candidates;
 }): React.JSX.Element {
-  const other = otherSaid(language, semester, found);
   const said = searchSaid(language, found);
   return (
     <>
-      {other !== undefined && <p data-generator="other">{other}</p>}
+      {otherSaid(language, semester, found).map((sentence) => (
+        <p key={sentence} data-generator="other">
+          {sentence}
+        </p>
+      ))}
       {said !== undefined && <p data-generator="said">{said}</p>}
     </>
   );
@@ -373,6 +386,10 @@ function Found({
   /** The Courses of either Semester are named by both their Offerings. */
   const nameIn = (courseNumber: string): string =>
     other === undefined ? nameOf(courseNumber) : courseNameIn([...offerings, ...other.offerings], courseNumber, language);
+  const leftOutSaid = (of: Semester, course: string, why: Candidates["leftOut"][number]["why"]): string => {
+    const said = t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", { course });
+    return other === undefined ? said : t(language, "generatorLeftOutIn", { semester: semesterName(of), said });
+  };
   const leftOut = [
     ...found.leftOut.map((course) => ({ ...course, of: semester })),
     ...(other?.leftOut ?? []).map((course) => ({ ...course, of: other!.semester })),
@@ -392,12 +409,7 @@ function Found({
         <ul className="list-disc py-1 ps-5">
           {leftOut.map(({ courseNumber, why, of }) => (
             <li key={`${of} ${courseNumber}`} data-generator-left-out={courseNumber}>
-              {other !== undefined && <>{semesterName(of)}: </>}
-              {whole(
-                t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", {
-                  course: nameIn(courseNumber),
-                }),
-              )}
+              {whole(leftOutSaid(of, nameIn(courseNumber), why))}
             </li>
           ))}
         </ul>

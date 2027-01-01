@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ICON } from "../HistoryControls.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import type { Order, OrderKey } from "./generator.ts";
@@ -31,7 +31,6 @@ export function GeneratorOrder({
   order: Order;
   onOrder: (order: Order) => void;
 }): React.JSX.Element {
-  const id = useId();
   const [said, setSaid] = useState("");
   const list = useRef<HTMLOListElement>(null);
   const summary = useRef<HTMLElement>(null);
@@ -70,7 +69,7 @@ export function GeneratorOrder({
       <ol ref={list} className="mt-1 max-w-sm">
         {order.map((key, index) => (
           <li key={key} data-generator-key={key} className="flex items-center gap-1">
-            <span id={`${id}-${key}`} className="min-w-0 flex-1">
+            <span className="min-w-0 flex-1">
               {index + 1}. {t(language, KEY_STRING[key])}
             </span>
             {MOVES.map(({ by, said, icon }) => (

@@ -302,7 +302,7 @@ export function ChangedVariants({ language, imported }: { language: Language; im
             {t(language, "importVariant", { semester: t(language, SEMESTER_STRING[semester]), name: nameSaid(name) })}
           </InAppLink>{" "}
           (
-          {[...(moved ? [t(language, "variantMoved")] : []), ...(gone ? [t(language, "variantGone")] : [])].join(
+          {[...(moved ? [t(language, "importPicksMoved")] : []), ...(gone ? [t(language, "variantGone")] : [])].join(
             t(language, "workspaceListSeparator"),
           )}
           )

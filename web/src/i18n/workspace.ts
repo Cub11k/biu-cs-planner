@@ -103,6 +103,7 @@ export const workspaceEnglish = {
   workspaceCatalogImported: "Imported {files}. The catalog for {year} now holds {offerings} offerings and {groups} groups.",
   /** After it, the variants that hold a pick the catalog does not agree with, whichever import that came by, each a link and what is so in it (#586, #590). */
   importPicksChanged: "In these variants, groups you picked differ from the catalog as it is now:",
+  importPicksMoved: "other times",
   importVariant: "{semester}, variant {name}",
   importPicksUnread: "Your timetables could not be read, so whether a group you picked differs from the catalog is not known.",
   /** Several files whose import may have been made. They are written at once (ADR-0010). */
@@ -358,6 +359,7 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם: {files}. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
   importPicksChanged: "בחלופות האלה, קבוצות שבחרתם שונות ממה שבקטלוג עכשיו:",
+  importPicksMoved: "זמנים אחרים",
   importVariant: "{semester}, חלופה {name}",
   importPicksUnread: "לא ניתן היה לקרוא את מערכות השעות שלכם, ולכן לא ידוע אם קבוצה שבחרתם שונה ממה שבקטלוג.",
   workspaceCatalogTogether: "הקבצים האלה נכנסים יחד, ולכן או שכולם יובאו או שאף אחד מהם לא יובא: {files}.",

@@ -71,7 +71,7 @@ export function TimetableNotices({
   /** Re-sends a refused Pick that would still work (#409), while that is offered. */
   onReapply: (() => void) | undefined;
   planDiffStale: boolean;
-  /** That a suggestion made a Variant in a Semester not shown (#584). */
+  /** That a candidate made a Variant in a Semester not shown (#584). */
   madeIn: string | undefined;
   unknownSave: StringKey | undefined;
   readsKept: number;

@@ -55,7 +55,7 @@ export { generateCandidates, missingGroups } from "./generator/generate.ts";
 export type { Generated, GeneratorInput } from "./generator/generate.ts";
 export { generateYears } from "./generator/year.ts";
 export type { GeneratedYear, GeneratorWeek, YearCandidate, YearInput } from "./generator/year.ts";
-export { DEFAULT_GENERATOR_ORDER, generatorOrderSchema } from "./generator/week.ts";
+export { generatorOrderSchema } from "./generator/week.ts";
 export type {
   Candidate,
   GeneratorCourse,

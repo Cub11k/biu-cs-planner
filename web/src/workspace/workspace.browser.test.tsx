@@ -490,7 +490,7 @@ it.each([
       { year: "2026", semester: "spring", variant: "ללא ראשון", position: "2" },
     ],
   ]);
-  expect(named.textContent).toContain(`${t(language, "variantMoved")}${t(language, "workspaceListSeparator")}${t(language, "variantGone")}`);
+  expect(named.textContent).toContain(`${t(language, "importPicksMoved")}${t(language, "workspaceListSeparator")}${t(language, "variantGone")}`);
 
   expect(await answered([])).toBeNull();
   expect((await answered(null))!.textContent).toBe(t(language, "importPicksUnread"));
