@@ -92,6 +92,8 @@ it.each(LANGUAGES)(
         await week.addCourse(algebra);
         await see(week.trayEntry(algebra)).toBeVisible();
         await week.suggest();
+        await week.suggestWhat("A whole new week");
+        await see(page.getByRole("dialog").getByText(say("Using one makes a new variant. The one you have stays."))).toBeVisible();
         await week.takeFirstSuggestion();
         await see(week.variants).toHaveCount(2);
         await see(week.variants.last()).toContainText(suggested);

@@ -93,7 +93,7 @@ it("marks the Picks an import moved or dropped, and takes the new times in one s
     await files.chooseCrawls({ "crawl.json": { meta: { label: "2027-programming" }, rows: [row] } });
     await see(files.declineCatalog).toBeVisible();
     await files.importCatalog.click();
-    await see(page.getByText("Groups you picked have changed in:")).toBeVisible();
+    await see(page.getByText("In these variants, groups you picked differ from the catalog as it is now:")).toBeVisible();
     expect((await stateFile()).timetables).toEqual(picked);
 
     await page.getByRole("link", { name: /^Semester A, variant .*A/ }).click();

@@ -71,6 +71,9 @@ export const timetable = (page: Page, language: Language = "en") => {
       await dialog.getByRole("button", { name: say("Save") }).click();
     },
     suggest: () => page.getByRole("button", { name: say("Suggest a week") }).click(),
+    /** What the suggestions are to be; opens on filling in a Variant that has Picks. */
+    suggestWhat: (what: "Keep what I picked and fill in the rest" | "A whole new week") =>
+      dialog.getByRole("combobox", { name: say("Suggest") }).selectOption(say(what)),
     takeFirstSuggestion: () => page.getByRole("button", { name: say("Use this week") }).first().click(),
     /** Marks the Variant shown as the one registered with, and brings the Plan along. */
     register: async () => {
