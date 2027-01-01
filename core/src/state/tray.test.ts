@@ -212,10 +212,9 @@ it("needs a Lesson Type again once the Group picked for it is gone (#586)", () =
   let state = recordPick(empty(), A, pick("89-110", "הרצאה", "01"));
   state = recordPick(state, A, pick("89-110", "תרגיל", "09"));
 
-  expect(trayEntries(state, A, OFFERINGS)[0]).toMatchObject({
-    chips: [{ lessonType: "הרצאה", groupNumber: "01" }, { lessonType: "תרגיל" }],
-    complete: false,
-  });
+  const [entry] = trayEntries(state, A, OFFERINGS);
+  expect(entry!.complete).toBe(false);
+  expect(entry!.chips).toEqual([{ lessonType: "הרצאה", groupNumber: "01" }, { lessonType: "תרגיל" }]);
 });
 
 it("lists a Course the Catalog does not have, with its chips unknown", () => {
