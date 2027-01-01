@@ -30,10 +30,14 @@ import { COURSES_PATH, coursesUrl, DAYS, goTo, leaveListAt, listLeft, placeInUrl
 export function CoursesScreen(props: ScreenProps): React.JSX.Element {
   const { language, tokenHeld, today, workspaceChanges, stepRereads, notices } = props;
   const [place, setPlace] = useState(() => placeInUrl(pageUrl()));
+  /** How often the address was changed by something other than this screen. */
+  const [visit, setVisit] = useState(0);
   useEffect(() => {
     // the URL of a screen that is being left for is not this one's to read
     const follow = (): void => {
-      if (window.location.pathname === COURSES_PATH) setPlace(placeInUrl(pageUrl()));
+      if (window.location.pathname !== COURSES_PATH) return;
+      setPlace(placeInUrl(pageUrl()));
+      setVisit((visits) => visits + 1);
     };
     window.addEventListener("popstate", follow);
     return () => window.removeEventListener("popstate", follow);
@@ -84,6 +88,7 @@ export function CoursesScreen(props: ScreenProps): React.JSX.Element {
             years={years ?? []}
             at={at}
             filters={place.filters}
+            visit={visit}
             catalog={catalog}
             onShow={show}
           />
@@ -127,12 +132,14 @@ function CoursesList({
   years,
   at,
   filters,
+  visit,
   catalog,
   onShow,
 }: {
   language: Language;
   tokenHeld: boolean;
   years: readonly number[];
+  visit: number;
   at: SemesterInUrl;
   filters: Filters;
   catalog: CatalogState;
@@ -140,7 +147,7 @@ function CoursesList({
 }): React.JSX.Element {
   const { academicYear, semester } = at;
   const searchBox = useRef<HTMLInputElement>(null);
-  /** How often everything was cleared, which draws the time fields anew. */
+  /** How often everything was cleared, which puts away what a time field refused. */
   const [cleared, setCleared] = useState(0);
   const semesterId = useId();
   const offerings = catalog.kind === "served" ? catalog.offerings : NO_OFFERINGS;
@@ -178,8 +185,8 @@ function CoursesList({
   );
   const time = (name: "from" | "until", label: string) => (
     <TimeField
-      // a time that was refused goes with the rest
-      key={`${name} ${cleared}`}
+      key={name}
+      source={`${visit} ${cleared}`}
       language={language}
       label={label}
       data-filter={name}
@@ -252,8 +259,6 @@ function CoursesList({
           <button
             type="button"
             data-courses-clear=""
-            // a time field is left by the press, and what it then says under it would move this button away
-            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               // the press takes the button away, and focus would fall to the top of the page
               searchBox.current?.focus();
@@ -305,7 +310,8 @@ const FoundCourses = memo(function FoundCourses({
               data-course={courseNumber}
               onClick={onPlainClick(() => {
                 leaveListAt({ course: courseNumber, top: window.scrollY });
-                goTo(url);
+                // by the filters of the address: a time this very press took is not drawn here yet (#588)
+                goTo(coursesUrl({ at, filters: placeInUrl(pageUrl()).filters, course: courseNumber }));
               })}
               className="card-row"
             >

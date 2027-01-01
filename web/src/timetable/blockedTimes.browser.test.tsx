@@ -673,10 +673,19 @@ it("works its list by the keyboard, and Escape closes the list and not the dialo
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
 });
 
+it("opens the other time by one press, though the one just typed is then refused (#588)", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "start"), "noon");
+  await userEvent.click(clock(mounted, "end"), { delay: 60 });
+  await until(() => expect(clock(mounted, "start").getAttribute("aria-invalid")).toBe("true"));
+  expect(document.activeElement).toBe(clock(mounted, "end"));
+  expect(openList()?.id).toBe(clock(mounted, "end").getAttribute("aria-controls"));
+});
+
 it("closes by one press of Cancel, though a time just typed is then refused", async () => {
   const mounted = await openForm();
   await userEvent.fill(clock(mounted, "end"), "noon");
-  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }));
+  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }), { delay: 60 });
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
   expect(sends("POST")).toHaveLength(0);
 });

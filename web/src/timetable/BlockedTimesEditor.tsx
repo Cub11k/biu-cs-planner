@@ -309,8 +309,6 @@ export function BlockedTimesEditor({
               </button>
               <button
                 type="button"
-                // a time field is left by the press, and what it then says under it would move this button away
-                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setEditing(undefined)}
                 className="button"
               >

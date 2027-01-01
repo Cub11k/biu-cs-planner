@@ -332,7 +332,7 @@ The rejected options (cookies, TLS, sockets) are in [ADR 0004](adr/0004-localhos
   - a time is `HH:mm`, never AM or PM
   - a technical date, which is a backup's or a crawl's, is `yyyy-MM-dd`, and `yyyy-MM-dd HH:mm` where its time is said, in the student's own time zone. The seconds are added only for two that share a minute. `web/src/when.ts` writes both.
   - a date a student plans by is in words, the day before the month: "Thu, 7 Jan" on the Exam Timeline, the Exam Calendar and the line under the week, and with the year on a Course's page
-- **A time is entered in a field of the app's own** (`web/src/TimeField.tsx`, #579), since the browser's draws it in the browser's locale. It is typed (`9`, `930` and `9:30` are read too) or chosen from a list of half hours, and left to right in Hebrew. What is not a time is said under the field and not sent.
+- **A time is entered in a field of the app's own** (`web/src/TimeField.tsx`, #579), since the browser's draws it in the browser's locale. It is typed (`9`, `930` and `9:30` are read too) or chosen from a list of half hours, and left to right in Hebrew. A press that leaves the field takes the time once the press has ended, so that nothing moves under it (#588). What is not a time is said under the field and not sent.
 - Course names come from Shoham in both languages. In English mode, a Course with no English name shows its Hebrew name.
 
 ## Development
