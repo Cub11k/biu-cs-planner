@@ -198,30 +198,37 @@ it("lists the backups newest first, restores one on the revision on screen, and 
  * offers Restore on the revision the listing serves, says the replaced file is kept with the
  * backups, and offers no undo.
  */
-it.each(["en", "he"] as const)("groups the backups by day, each named by its time, in %s", async (language) => {
-  const at = (daysAgo: number, hour: number): number => {
-    const day = new Date();
-    return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysAgo, hour, 5, 9).getTime();
-  };
-  snapshots = [at(0, 11), at(0, 9), at(1, 23), at(40, 8)];
+it.each(["en", "he"] as const)("lists each backup by its whole date and time, with seconds for two of one minute, in %s (#580)", async (language) => {
+  snapshots = [
+    new Date(2027, 0, 7, 19, 5, 40),
+    new Date(2027, 0, 7, 19, 5, 9),
+    new Date(2027, 0, 7, 0, 0, 30),
+    new Date(2026, 11, 31, 8, 4, 9),
+  ].map(Number);
+  const first = snapshots[0]!;
   const mounted = mount({ language });
-  await restoreButton(mounted, at(0, 11));
+  const button = await restoreButton(mounted, first);
 
-  const days = [...mounted.querySelectorAll("[data-backup-day]")];
-  expect(days.map((day) => day.querySelector("h3")!.textContent)).toEqual([
-    t(language, "workspaceToday"),
-    t(language, "workspaceYesterday"),
-    new Date(at(40, 8)).toLocaleDateString(language, { dateStyle: "medium" }),
-  ]);
-  expect(days.map((day) => [...day.querySelectorAll<HTMLElement>("[data-backup]")].map((row) => Number(row.dataset.backup)))).toEqual([
-    [at(0, 11), at(0, 9)],
-    [at(1, 23)],
-    [at(40, 8)],
-  ]);
-  const time = days[1]!.querySelector("time")!;
-  expect(time.textContent).toBe(new Date(at(1, 23)).toLocaleTimeString(language, { timeStyle: "medium" }));
-  // read alone, the button still says which day
-  expect(days[1]!.querySelector("button")!.getAttribute("aria-label")).toContain(new Date(at(1, 23)).toLocaleDateString(language, { dateStyle: "medium" }));
+  const times = [...mounted.querySelectorAll<HTMLElement>("[data-backup] time")];
+  const plain = (text: string | null): string => text!.replaceAll("\u00a0", " ").replace(/[\u2066\u2069]/g, "");
+  expect(times.map((time) => plain(time.textContent))).toEqual(["2027-01-07 19:05:40", "2027-01-07 19:05:09", "2027-01-07 00:00", "2026-12-31 08:04"]);
+  // one line each, and the date before the time in Hebrew too
+  for (const time of times) {
+    const within = document.createRange();
+    const box = (text: string): DOMRect => {
+      const node = [...time.childNodes].map((child) => child.firstChild ?? child).find((child) => child.textContent!.includes(text))!;
+      within.setStart(node, node.textContent!.indexOf(text));
+      within.setEnd(node, node.textContent!.indexOf(text) + text.length);
+      return within.getBoundingClientRect();
+    };
+    const said = plain(time.textContent).split(" ") as [string, string];
+    expect(box(said[0]).right).toBeLessThanOrEqual(box(said[1]).left);
+    expect(box(said[0]).top).toBe(box(said[1]).top);
+  }
+  // read alone, the button still says which one, and so does the sentence after
+  expect(plain(button.getAttribute("aria-label"))).toBe(t(language, "workspaceRestoreLabel", { when: "2027-01-07 19:05:40" }));
+  button.click();
+  await vi.waitFor(() => expect(plain(said(mounted))).toContain(t(language, "workspaceRestored", { when: "2027-01-07 19:05:40" })));
 });
 
 it("restores over a State File that cannot be read, on the revision the listing serves", async () => {
@@ -576,7 +583,7 @@ it.each(["en", "he"] as const)("says in the preview which of the crawls chosen i
   await choose(mounted, "catalogs", ...crawls);
   await previews(mounted, "2026-27", 2027, language);
 
-  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  const [date, stored] = ["2026-09-13", "2026-12-23"];
   expect([...section(mounted, "catalogs").querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
     `${nameSaid("cs.json")}: ${t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: date!, stored: stored! })}`,
   ]);
@@ -596,7 +603,7 @@ it.each(["en", "he"] as const)("previews and imports a finished Catalog chosen b
   const catalogs = section(mounted, "catalogs");
   for (const key of ["workspaceCatalogsAbout", "workspaceCatalogChoose"] as const) expect(catalogs.textContent).toContain(t(language, key));
 
-  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  const [date, stored] = ["2026-01-05", "2026-02-06"];
   expect([...catalogs.querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
     t(language, "importWarnSourceOlder", { query: nameSaid("2026-cs"), date: date!, stored: stored! }),
   ]);

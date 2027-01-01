@@ -227,7 +227,7 @@ it.each(["en", "he"] as const)("says in the preview that a download is older tha
   await check();
   await choose("2026-invented");
   const warnings = (): string[] => [...host.querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent!);
-  const [date, stored] = [older.crawledAt, older.stored].map((at) => new Date(at).toLocaleDateString(language, { dateStyle: "medium" }));
+  const [date, stored] = ["2026-01-05", "2026-02-06"];
   const sentence = t(language, "importWarnSourceOlder", { query: nameSaid("2026-cs"), date: date!, stored: stored! });
   await until("the preview did not say it", () => warnings().length === 1);
   expect(warnings()).toEqual([sentence]);

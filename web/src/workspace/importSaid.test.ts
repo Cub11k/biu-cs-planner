@@ -80,17 +80,18 @@ it("names what a Warning is about", () => {
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
 });
 
-it.each(LANGUAGES)("names the query and both dates of an older source, and the hours of two crawls of one day, in %s (#544)", (language) => {
-  const crawled = "2027-01-05T09:10:00.000Z";
-  const said = (stored: string): string => catalogWarningSaid(language, { kind: "source-older", query: "2027-cs", crawledAt: crawled, stored });
-  const at = (date: string, timeStyle?: "medium"): string =>
-    new Date(date).toLocaleString(language, { dateStyle: "medium", ...(timeStyle && { timeStyle }) });
+it.each(LANGUAGES)("names the query and both dates of an older source, and the times of two crawls of one day, in %s (#544, #580)", (language) => {
+  // of local parts, since a crawl is dated in the student's own time zone
+  const iso = (...[month, day, hours, minutes, seconds]: [number, number, number, number, number]): string =>
+    new Date(2027, month - 1, day, hours, minutes, seconds).toISOString();
+  const says = (stored: string, date: string, storedSaid: string): void =>
+    expect(
+      catalogWarningSaid(language, { kind: "source-older", query: "2027-cs", crawledAt: iso(1, 5, 9, 10, 5), stored }).replaceAll("\u00a0", " "),
+    ).toBe(t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date, stored: storedSaid }));
 
-  const [later, sameDay] = ["2027-02-06T09:10:00.000Z", "2027-01-05T09:40:00.000Z"];
-  expect(said(later)).toBe(t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: at(crawled), stored: at(later) }));
-  expect(said(sameDay)).toBe(
-    t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: at(crawled, "medium"), stored: at(sameDay, "medium") }),
-  );
+  says(iso(2, 6, 9, 10, 5), "2027-01-05", "2027-02-06");
+  says(iso(1, 5, 21, 40, 0), "\u20662027-01-05 09:10\u2069", "\u20662027-01-05 21:40\u2069");
+  says(iso(1, 5, 9, 10, 59), "\u20662027-01-05 09:10:05\u2069", "\u20662027-01-05 09:10:59\u2069");
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {
