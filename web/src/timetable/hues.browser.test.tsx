@@ -3,10 +3,8 @@
  * That the Lesson Type and status hues can be read, in both schemes (#569): text on a tint of one at 4.5:1,
  * and a border or a mark in one at 3:1 on what is behind it. In a browser, because the colors are the ones
  * the stylesheet resolves for the week's own classes, so a changed token or a changed tint is both seen.
- * The stripes of a Clash and the Exams' cards are held the same way (#572, #575).
- *
- * Not held here: the dashed border of a Group that would Clash if picked, on the hatching inside it. On the
- * week around it, it is held as any other's.
+ * The stripes of a Clash, the hatching of a Group that would Clash if picked and the Exams' cards are held
+ * the same way (#572, #575, #577).
  */
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,7 +67,7 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
   beforeEach(() => applyScheme(ROOT, scheme));
 
   it.each(LESSON_SLOTS)("reads the text and the borders of a %s", (slot) => {
-    const [paper, tile, name, detail, row, soft, dot, track, small, option, clash, clashName, clashDetail, other, otherDetail] = draw(`
+    const [paper, tile, name, detail, row, soft, dot, track, small, option, clash, clashName, clashDetail, other, otherDetail, hatched] = draw(`
       <div data-read style="background: var(--paper)"></div>
       <div class="tile is-picked" data-lesson-slot="${slot}" data-read>
         <span class="tile-name" data-read>a</span><span class="tile-detail" data-read>a</span>
@@ -82,7 +80,8 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
       <div class="tile is-picked is-clashing" data-lesson-slot="${slot}" data-read>
         <span class="tile-name" data-read>a</span><span class="tile-detail" data-read>a</span>
       </div>
-      <div class="tile is-picked is-clashing is-other" data-lesson-slot="${slot}" data-read><span class="tile-detail" data-read>a</span></div>`);
+      <div class="tile is-picked is-clashing is-other" data-lesson-slot="${slot}" data-read><span class="tile-detail" data-read>a</span></div>
+      <div class="tile is-hatched" data-lesson-slot="${slot}" data-read></div>`);
     expect(tile!.backgroundColor).not.toBe(paper!.backgroundColor);
     expect(row!.backgroundColor).not.toBe(paper!.backgroundColor);
     expect(
@@ -101,11 +100,15 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
           ["a clashing Pick's details", clashDetail!.color, stripe, 4.5],
         ]),
         ...striped(other!).map((stripe): [string, string, string[], number] => ["another Course's, clashing", otherDetail!.color, stripe, 4.5]),
+        ["the border of a Group that would Clash, on the week", hatched!.borderTopColor, paper!.backgroundColor, 3],
+        ...striped(hatched!).map((stripe): [string, string, string[], number] => ["the border of a Group that would Clash, on its hatching", hatched!.borderTopColor, stripe, 3]),
       ]),
     ).toEqual([]);
     // and still lighter than a Pick's
-    expect(option!.borderTopStyle).toBe("dashed");
-    expect(contrast(option!.borderTopColor, paper!.backgroundColor)).toBeLessThan(contrast(tile!.borderTopColor, paper!.backgroundColor));
+    for (const notPicked of [option!, hatched!]) {
+      expect(notPicked.borderTopStyle).toBe("dashed");
+      expect(contrast(notPicked.borderTopColor, paper!.backgroundColor)).toBeLessThan(contrast(tile!.borderTopColor, paper!.backgroundColor));
+    }
   });
 
   it("sees the mark of every status", () => {

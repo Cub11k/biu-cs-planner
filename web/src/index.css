@@ -417,6 +417,8 @@
    * hatching that says the time is taken. Red pen stays for a Clash that is real.
    */
   .tile.is-hatched {
+    /* more of its hue than an option's on the plain week, for 3:1 on the darker stripe as well (#577) */
+    border-color: color-mix(in srgb, var(--lesson) 80%, var(--paper));
     background-image: repeating-linear-gradient(
       45deg,
       var(--hatch-a) 0 6px,
