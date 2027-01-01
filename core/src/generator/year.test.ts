@@ -122,7 +122,6 @@ it("counts the year's minutes and days over both weeks, and starts when the earl
   expect(generated.candidates).toMatchObject([{ gapMinutes: 70, freeDays: 10, blockedMinutes: 0, earliestStart: "07:30" }]);
 });
 
-/** Every combination tried, with the counting done by the minute and nothing of `./week.ts` in it. */
 it("takes the week that starts earlier when the other Semester's starts earlier still", () => {
   // by itself Fall's 01 is the better one, as it starts later; beside Spring only its gap is left to tell
   const fall = course(
@@ -147,6 +146,7 @@ const random = (seed: number) => (below: number) => {
 };
 const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
+/** Every combination tried, with the counting done by the minute and nothing of `./week.ts` in it. */
 describe("the best five of a year", () => {
   const DAYS: Day[] = ["sunday", "monday", "tuesday"];
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
