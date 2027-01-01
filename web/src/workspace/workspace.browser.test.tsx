@@ -459,7 +459,10 @@ const imports = () => sent.filter((request) => request.pathname.endsWith("/impor
 
 const jsonFile = (name: string, content: unknown): File => new File([JSON.stringify(content)], name);
 
-it.each(["en", "he"] as const)("names the Variants an import changed a Pick in, each a link to it, in %s (#586)", async (language) => {
+it.each([
+  ["en", "In these variants, groups you picked differ from the catalog as it is now:"],
+  ["he", "בחלופות האלה, קבוצות שבחרתם שונות ממה שבקטלוג עכשיו:"],
+] as const)("names the Variants with a Pick the Catalog does not agree with, each a link to it, in %s (#586)", async (language, differ) => {
   const mounted = mount({ language });
   const answered = async (changedVariants: unknown): Promise<HTMLElement | null> => {
     await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
@@ -478,7 +481,8 @@ it.each(["en", "he"] as const)("names the Variants an import changed a Pick in, 
     { semester: "spring", name: "ללא ראשון", position: 2, moved: false, gone: true },
   ]))!;
   expect(named.closest('[role="status"], [aria-live]')).not.toBeNull();
-  expect(named.textContent).toContain(t(language, "importPicksChanged"));
+  // true of an import that changed nothing too, so not said as news (#590)
+  expect(named.textContent).toContain(differ);
   expect([...named.querySelectorAll("a")].map((link) => [link.textContent, Object.fromEntries(new URL(link.href).searchParams)])).toEqual([
     [t(language, "importVariant", { semester: t(language, "semesterFall"), name: nameSaid("A") }), { year: "2026", semester: "fall", variant: "A", position: "0" }],
     [
