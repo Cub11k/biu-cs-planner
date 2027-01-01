@@ -64,9 +64,15 @@ export function CoursesScreen(props: ScreenProps): React.JSX.Element {
   // the answer of the Semester before is not shown under the name of this one
   const catalog: CatalogState = "asked" in read && read.asked === asked ? read : LOADING;
 
+  /** What the next change is made on: one a press made in a time field is drawn a moment later (#588). */
+  const latest = useRef(place);
+  useLayoutEffect(() => {
+    latest.current = place;
+  }, [place]);
   /** Shows another Semester or other filters, in place of the history entry: typing is no place to go back to. */
-  const show = (next: Partial<CoursesPlace>): void => {
-    const shown = { ...place, at, ...next };
+  const show = (next: { at?: SemesterInUrl; filters?: Partial<Filters> }): void => {
+    const shown = { ...latest.current, at, ...next, filters: { ...latest.current.filters, ...next.filters } };
+    latest.current = shown;
     setPlace(shown);
     try {
       window.history.replaceState(null, "", coursesUrl(shown));
@@ -143,7 +149,7 @@ function CoursesList({
   at: SemesterInUrl;
   filters: Filters;
   catalog: CatalogState;
-  onShow: (next: Partial<CoursesPlace>) => void;
+  onShow: (next: { at?: SemesterInUrl; filters?: Partial<Filters> }) => void;
 }): React.JSX.Element {
   const { academicYear, semester } = at;
   const searchBox = useRef<HTMLInputElement>(null);
@@ -164,7 +170,7 @@ function CoursesList({
   // what this Semester ignores there is nothing to clear of
   const inForce = catalog.kind === "served" ? knownFilters(filters, offerings) : filters;
 
-  const set = (next: Partial<Filters>): void => onShow({ filters: { ...filters, ...next } });
+  const set = (next: Partial<Filters>): void => onShow({ filters: next });
   const choice = (name: "department" | "lessonType" | "day", label: string, options: readonly (readonly [string, string])[]) => (
     <label className={FIELD}>
       {label}

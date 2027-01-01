@@ -83,6 +83,8 @@ export function TimeField({
     latest.current = leave;
   });
 
+  /** The press whose end the time waits for. */
+  const waiting = useRef<AbortController>(undefined);
   /** What the mouse, or a finger, has just gone down on: the field is left within the same task. */
   const pressed = useRef<Element | undefined>(undefined);
   useEffect(() => {
@@ -91,13 +93,18 @@ export function TimeField({
       setTimeout(() => (pressed.current = undefined));
     };
     window.addEventListener("mousedown", onDown, true);
-    return () => window.removeEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      // gone during the press, as by Escape: there is nothing left to take the time
+      waiting.current?.abort();
+    };
   }, []);
   const onBlur = (): void => {
     hide();
     // a `select` has opened by now, and its list may keep the end of the press from the page
     if (pressed.current === undefined || pressed.current.closest("select") !== null) return leave();
     const press = new AbortController();
+    waiting.current = press;
     const end = (): void => {
       if (press.signal.aborted) return;
       press.abort();

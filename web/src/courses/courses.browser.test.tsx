@@ -342,6 +342,21 @@ describe.each([["a taken time", "14", "from=14%3A00"], ["a refused one", "noon",
   });
 });
 
+it("keeps the time a press took when the search is typed in before that is drawn (#588)", async () => {
+  await mount({ at: "/courses?year=2027&semester=fall" });
+  await lists("88-101", "89-110", "89-140");
+  await userEvent.fill(field("from"), "14");
+  const search = field("search");
+  search.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  search.focus();
+  search.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "89");
+  search.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await lists("89-110");
+  expect([field("from").value, search.value]).toEqual(["14:00", "89"]);
+  expect(location.search).toBe("?year=2027&semester=fall&search=89&from=14%3A00");
+});
+
 it("clears by the first press when the time refused was the last filter, which takes the button away (#588)", async () => {
   await mount({ at: "/courses?year=2027&semester=fall&from=14%3A00" });
   await lists("89-110");

@@ -67,6 +67,8 @@ export function BlockedTimesEditor({
   /** The form: closed, a new Blocked Time, or the one at this position, as it was when opened. */
   const [editing, setEditing] = useState<"new" | { index: number; was: BlockedTime } | undefined>(undefined);
   const [range, setRange] = useState<BlockedRange>(EMPTY);
+  /** Over the range as it will be, since a time taken by a press is drawn a moment later. */
+  const edit = (next: Partial<BlockedRange>): void => setRange((held) => ({ ...held, ...next }));
   /** Why the last save from the form did not land, shown beside it until the next try. */
   const [notSaved, setNotSaved] = useState<string | undefined>(undefined);
   /** A save from the form is in flight, so a second press cannot send it twice. */
@@ -253,7 +255,7 @@ export function BlockedTimesEditor({
                 data-blocked-field="label"
                 value={range.label}
                 maxLength={200}
-                onChange={(event) => setRange({ ...range, label: event.target.value })}
+                onChange={(event) => edit({ label: event.target.value })}
                 className="field block w-full"
               />
             </label>
@@ -263,7 +265,7 @@ export function BlockedTimesEditor({
                 <select
                   data-blocked-field="day"
                   value={range.day}
-                  onChange={(event) => setRange({ ...range, day: event.target.value as Day })}
+                  onChange={(event) => edit({ day: event.target.value as Day })}
                   className="field block"
                 >
                   {DAYS.map((day) => (
@@ -282,7 +284,7 @@ export function BlockedTimesEditor({
                   data-blocked-field="start"
                   required
                   value={range.start}
-                  onChange={(start) => setRange({ ...range, start })}
+                  onChange={(start) => edit({ start })}
                   className="w-28"
                 />
                 <TimeField
@@ -292,7 +294,7 @@ export function BlockedTimesEditor({
                   data-blocked-field="end"
                   required
                   value={range.end}
-                  onChange={(end) => setRange({ ...range, end })}
+                  onChange={(end) => edit({ end })}
                   className="w-28"
                 />
               </div>
