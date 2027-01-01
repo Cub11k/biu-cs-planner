@@ -211,7 +211,7 @@ it.each(["en", "he"] as const)("lists each backup by its whole date and time, wi
   const button = await restoreButton(mounted, first);
 
   const times = [...mounted.querySelectorAll<HTMLElement>("[data-backup] time")];
-  const plain = (text: string | null): string => text!.replaceAll("\u00a0", " ").replace(/[\u2066\u2069]/g, "");
+  const plain = (text: string | null): string => text!.replaceAll("\u00a0", " ");
   expect(times.map((time) => plain(time.textContent))).toEqual(["2027-01-07 19:05:40", "2027-01-07 19:05:09", "2027-01-07 00:00", "2026-12-31 08:04"]);
   // one line each, and the date before the time in Hebrew too
   for (const time of times) {

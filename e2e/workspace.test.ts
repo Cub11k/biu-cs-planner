@@ -15,7 +15,7 @@ it("restores a backup: the Timetable goes back to what it held before the last e
     // the first save replaced nothing, so only the second left a backup
     await see(workspace(page).restores).toHaveCount(1);
     // the browser is an American one, and the backup is listed in no locale's form (#580)
-    await see(page.getByRole("listitem").filter({ has: workspace(page).restores })).toContainText(/\d{4}-\d\d-\d\d\s[\d:]+\u2069/);
+    await see(page.getByRole("listitem").filter({ has: workspace(page).restores })).toContainText(/\d{4}-\d\d-\d\d\s/);
     await workspace(page).restores.click();
     await see(page.getByText("Restored the backup from")).toBeVisible();
 

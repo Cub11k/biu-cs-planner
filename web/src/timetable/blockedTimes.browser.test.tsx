@@ -639,6 +639,11 @@ it("works its list by the keyboard, and Escape closes the list and not the dialo
   expect(active()).toBe("08:00");
   await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowUp}");
   expect(active()).toBe("08:30");
+  // the list goes along with them
+  await userEvent.keyboard("{ArrowDown}".repeat(10));
+  const [at, within] = [document.getElementById(start.getAttribute("aria-activedescendant")!)!, openList()!].map((each) => each.getBoundingClientRect());
+  expect(at!.top).toBeGreaterThan(within!.top);
+  expect(at!.bottom).toBeLessThan(within!.bottom);
 
   // given up: the value is as it was
   await userEvent.keyboard("{Escape}");
@@ -666,4 +671,12 @@ it("works its list by the keyboard, and Escape closes the list and not the dialo
   expect(document.activeElement).toBe(clock(mounted, "end"));
   await userEvent.keyboard("{Escape}");
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
+});
+
+it("closes by one press of Cancel, though a time just typed is then refused", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "end"), "noon");
+  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }));
+  await until(() => expect(mounted.querySelector("dialog")).toBeNull());
+  expect(sends("POST")).toHaveLength(0);
 });

@@ -28,8 +28,8 @@ import { importSaid, type Imported } from "./importSaid.ts";
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
  * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
  * holds with an import of each (`./Imports.tsx`), "Check for data updates" (`./DataUpdates.tsx`, #539),
- * the settings that are a number (`./Settings.tsx`, #542), and the State File's backups by day, with a
- * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker comes later.
+ * the settings that are a number (`./Settings.tsx`, #542), and the State File's backups, with a Restore
+ * on each. It opens from the menu as "Files and backups" (#483). The State File picker comes later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
  * #238). It is still an ordinary edit: one request, one guarded save based on the revision on

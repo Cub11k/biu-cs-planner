@@ -90,8 +90,8 @@ it.each(LANGUAGES)("names the query and both dates of an older source, and the t
     ).toBe(t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date, stored: storedSaid }));
 
   says(iso(2, 6, 9, 10, 5), "2027-01-05", "2027-02-06");
-  says(iso(1, 5, 21, 40, 0), "\u20662027-01-05 09:10\u2069", "\u20662027-01-05 21:40\u2069");
-  says(iso(1, 5, 9, 10, 59), "\u20662027-01-05 09:10:05\u2069", "\u20662027-01-05 09:10:59\u2069");
+  says(iso(1, 5, 21, 40, 0), "2027-01-05 09:10", "2027-01-05 21:40");
+  says(iso(1, 5, 9, 10, 59), "2027-01-05 09:10:05", "2027-01-05 09:10:59");
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {

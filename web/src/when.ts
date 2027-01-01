@@ -8,22 +8,23 @@ import { parseClock } from "./timetable/week.ts";
 
 const two = (part: number): string => String(part).padStart(2, "0");
 
-const minuteOf = (moment: number): number => Math.floor(moment / 60_000);
-
 export function momentDate(moment: number): string {
   const at = new Date(moment);
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
 
+/** As the clock shows it, so that the hour the clocks go back over is one and the same twice. */
+const minuteSaid = (at: Date): string => `${momentDate(at.getTime())}\u00a0${two(at.getHours())}:${two(at.getMinutes())}`;
+
 /**
  * The date and the time, with the seconds only where another one of `among` shares the minute. The
- * space keeps both on one line, and the isolate around them left to right inside a Hebrew one.
+ * no-break space keeps both on one line, and in that order inside a Hebrew one, where a space would not.
  */
 export function momentSaid(moment: number, among: readonly number[]): string {
   const at = new Date(moment);
-  const shared = among.some((other) => other !== moment && minuteOf(other) === minuteOf(moment));
-  const time = [at.getHours(), at.getMinutes(), ...(shared ? [at.getSeconds()] : [])].map(two).join(":");
-  return `\u2066${momentDate(moment)}\u00a0${time}\u2069`;
+  const said = minuteSaid(at);
+  const shared = among.some((other) => other !== moment && minuteSaid(new Date(other)) === said);
+  return shared ? `${said}:${two(at.getSeconds())}` : said;
 }
 
 /**

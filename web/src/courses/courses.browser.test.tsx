@@ -260,6 +260,10 @@ it.each(["en", "he"] as const)("filters by a time once it is typed or chosen, an
   expect(from.hasAttribute("aria-invalid")).toBe(false);
 
   await userEvent.click(field("until"));
+  // an empty one opens at the hour the first classes start
+  const eight = page.getByRole("option", { name: "08:00" }).element().getBoundingClientRect();
+  const list = document.querySelector('[role="listbox"]:popover-open')!.getBoundingClientRect();
+  expect([eight.top > list.top, eight.bottom < list.bottom]).toEqual([true, true]);
   await userEvent.click(page.getByRole("option", { name: "10:00" }));
   await lists("89-140");
   // clearing takes a refused time along
