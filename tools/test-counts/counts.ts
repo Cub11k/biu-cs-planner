@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import type { Ran } from "../test-run/vitest.ts";
 
 /**
  * Per-file test counts (#371), so a merge that lands short of its predicted count is diagnosed by
@@ -32,11 +33,24 @@ export function diffCounts(a: Counts, b: Counts): Record<string, [number, number
   return changed;
 }
 
+/**
+ * The counts of a run that `what` names, as it would be said after "in". A run that collected no
+ * test is an error: an empty answer would read as a commit with no tests (#594).
+ */
+export function countsOf({ output, run }: Ran, what: string): Counts {
+  if (run === undefined) throw new Error(`\`vitest run\` in ${what} wrote no report:\n${output}`);
+  if (run.total === 0) throw new Error(`\`vitest run\` in ${what} counted no test:\n${output}`);
+  return run.perFile;
+}
+
 const git = promisify(execFile);
 
+/** Where `node_modules` links to this repository's own packages. */
+const OWN_SCOPE = "@biu-cs-planner";
+
 /**
- * Runs `measure` in a detached worktree of `commit`, with this checkout's `node_modules` linked
- * in, and removes the worktree afterwards whether `measure` returned or threw.
+ * Runs `measure` in a detached worktree of `commit`, with this checkout's dependencies linked in
+ * and the repository's own packages its own, and removes the worktree afterwards whether `measure` returned or threw.
  */
 export async function inTemporaryWorktree<T>(
   root: string,
@@ -46,7 +60,8 @@ export async function inTemporaryWorktree<T>(
   const dir = join(await mkdtemp(join(tmpdir(), "test-counts-")), "tree");
   try {
     await git("git", ["worktree", "add", "--detach", "--quiet", dir, commit], { cwd: root });
-    for (const modules of ["node_modules", ...(await workspaceModules(root))]) {
+    await linkDependencies(root, dir);
+    for (const modules of await workspaceModules(root)) {
       await symlink(join(root, modules), join(dir, modules));
     }
     return await measure(dir);
@@ -54,6 +69,22 @@ export async function inTemporaryWorktree<T>(
     // this worktree's record only, and only if `add` got as far as making one
     await git("git", ["worktree", "remove", "--force", dir], { cwd: root }).catch(() => {});
     await rm(join(dir, ".."), { recursive: true, force: true });
+  }
+}
+
+/**
+ * `node_modules` is linked entry by entry and not as a whole: its links to the repository's own
+ * packages are relative, and through one link they lead back to `root`, so the commit's tests ran
+ * the checkout's `core` and its end-to-end build failed on any name `core` had not yet (#594).
+ */
+async function linkDependencies(root: string, dir: string): Promise<void> {
+  const from = join(root, "node_modules");
+  const to = join(dir, "node_modules");
+  await mkdir(to);
+  for (const entry of await readdir(from)) {
+    if (entry === OWN_SCOPE) await cp(join(from, entry), join(to, entry), { recursive: true, verbatimSymlinks: true });
+    // Vite's cache holds the paths of the checkout that wrote it
+    else if (entry !== ".vite") await symlink(join(from, entry), join(to, entry));
   }
 }
 

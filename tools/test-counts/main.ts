@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { runVitest } from "../test-run/vitest.ts";
-import { diffCounts, inTemporaryWorktree, stable, type Counts } from "./counts.ts";
+import { countsOf, diffCounts, inTemporaryWorktree, stable, type Counts } from "./counts.ts";
 
 /**
  * `npm run test:counts [-- <commit>]`: per-file test counts of the working tree, or of a commit,
@@ -12,15 +12,15 @@ import { diffCounts, inTemporaryWorktree, stable, type Counts } from "./counts.t
 const git = promisify(execFile);
 const root = (await git("git", ["rev-parse", "--show-toplevel"])).stdout.trim();
 
-async function countsIn(dir: string): Promise<Counts> {
-  const { output, run } = await runVitest(dir, []);
-  if (run === undefined) throw new Error(`the run in ${dir} wrote no report:\n${output}`);
-  if (run.brokenFiles.length > 0) console.error(`did not load, counted as 0: ${run.brokenFiles.join(", ")}`);
-  return run.perFile;
+async function countsIn(dir: string, what: string): Promise<Counts> {
+  const ran = await runVitest(dir, []);
+  const broken = ran.run?.brokenFiles ?? [];
+  if (broken.length > 0) console.error(`did not load, counted as 0: ${broken.join(", ")}`);
+  return countsOf(ran, what);
 }
 
 const countsAt = (commit: string | undefined): Promise<Counts> =>
-  commit === undefined ? countsIn(root) : inTemporaryWorktree(root, commit, countsIn);
+  commit === undefined ? countsIn(root, root) : inTemporaryWorktree(root, commit, (dir) => countsIn(dir, commit));
 
 const args = process.argv.slice(2);
 if (args[0] === "--diff" && args.length === 3) {
