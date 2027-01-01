@@ -82,9 +82,11 @@ export function variantInUrl(
   }
 }
 
-/** The Timetable of a Semester, on its primary Variant, as the week or in its Exams view (#488). */
-export function timetableUrl({ academicYear, semester }: SemesterInUrl, view: "week" | "exams"): string {
+/** The Timetable of a Semester, on the Variant named or its primary one, as the week or in its Exams view (#488). */
+export function timetableUrl({ academicYear, semester }: SemesterInUrl, view: "week" | "exams", variant?: VariantInUrl): string {
   const query = new URLSearchParams({ [YEAR]: String(academicYear), [SEMESTER]: semester });
+  if (variant !== undefined) query.set(NAME, variant.name);
+  if (variant?.position !== undefined) query.set(POSITION, String(variant.position));
   if (view === "exams") query.set(VIEW, view);
   return `/?${query.toString()}`;
 }

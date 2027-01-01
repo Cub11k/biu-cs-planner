@@ -1,11 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { isUntimedIn, meetingsInSemester, type Offering, type Semester } from "./catalog.ts";
-import { isYearLong } from "./courses.ts";
+import { isYearLong, newTimesClashWith, timesSaid } from "./courses.ts";
 import { creditsSaid, isYearLongCourse, YearLongTag } from "./CourseList.tsx";
+import { listed } from "./ExamTimeline.tsx";
+import { focusWhenLost } from "./focus.ts";
 import { inLessonOrder, lessonSlot, lessonTypeName } from "./lessonType.ts";
-import type { TrayEntry } from "./picks.ts";
+import type { PickChange, TrayEntry } from "./picks.ts";
 import { PlanLink } from "./PlanLink.tsx";
 import { groupKey, type BusyWith, type WeekGroup } from "./week.ts";
 
@@ -28,6 +30,9 @@ export type CoursePanelProps = {
   /** The Group pointed at, by `groupKey`, here or on the week, and pointing at one. */
   highlighted: string | undefined;
   onHighlight: (groupKey: string | undefined) => void;
+  nameOf: (courseNumber: string) => string;
+  /** Recording a moved Pick at its Group's new times (#586), or `undefined` for *not now*. */
+  onNewTimes: ((group: WeekGroup) => void) | undefined;
   onBack: () => void;
   /** Adding it and taking it out, or `undefined` for *not now*: there is no revision to base it on. */
   onAdd: (() => void) | undefined;
@@ -44,6 +49,14 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
   const heading = useRef<HTMLHeadingElement>(null);
   // the row, the tile or the dialog that opened it is gone or elsewhere, and this is what it asked for
   useEffect(() => heading.current?.focus(), [courseNumber]);
+  /** The Group whose new times were taken, whose button leaves with the answer. */
+  const took = useRef<string>(undefined);
+  useEffect(() => {
+    const taken = groups.find((group) => groupKey(group) === took.current);
+    if (took.current === undefined || taken?.change?.kind === "moved") return;
+    focusWhenLost(document.querySelector<HTMLElement>(`[data-group="${CSS.escape(took.current)}"]`), heading.current);
+    took.current = undefined;
+  }, [groups]);
   const lessonTypes = [...new Set(inLessonOrder(groups).map((group) => group.lessonType))];
   const credits = offerings[0]?.credits;
   const yearLong = isYearLongCourse(offerings);
@@ -158,8 +171,29 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                             )}
                           </span>
                         )}
+                        {group.change !== undefined && (
+                          <span className="block text-sm text-warn" data-pick-change={group.change.kind}>
+                            {t(language, group.change.kind === "moved" ? "pickMoved" : "pickGone")}
+                          </span>
+                        )}
                       </span>
                     </button>
+                    {group.change !== undefined && (
+                      <ChangedNote
+                        language={language}
+                        semester={semester}
+                        change={group.change}
+                        nameOf={props.nameOf}
+                        others={groups.some((other) => other.lessonType === group.lessonType && groupKey(other) !== key)}
+                        onNewTimes={
+                          props.onNewTimes &&
+                          (() => {
+                            took.current = key;
+                            props.onNewTimes?.(group);
+                          })
+                        }
+                      />
+                    )}
                   </li>
                 );
               })}
@@ -167,6 +201,45 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
         </section>
       ))}
     </section>
+  );
+}
+
+/** Under a changed Pick (#586): the old times and the new ones, what those would Clash with, and what can be done. */
+function ChangedNote({
+  language,
+  semester,
+  change,
+  nameOf,
+  others,
+  onNewTimes,
+}: {
+  language: Language;
+  semester: Semester;
+  change: PickChange;
+  nameOf: (courseNumber: string) => string;
+  /** Whether there is another Group of its Lesson Type to choose. */
+  others: boolean;
+  onNewTimes: (() => void) | undefined;
+}): React.JSX.Element {
+  const timesId = useId();
+  if (change.kind === "gone") {
+    return (
+      <p className="note m-2" data-change-note="">
+        {t(language, others ? "pickGoneWhatNow" : "pickGoneNoOther")}
+      </p>
+    );
+  }
+  const clashes = newTimesClashWith(language, change, nameOf);
+  return (
+    <div className="note m-2" data-change-note="">
+      <p id={timesId}>{whole(t(language, "pickMovedTimes", timesSaid(language, change, semester)))}</p>
+      {clashes.length > 0 && (
+        <p>{whole(t(language, "pickMovedClashes", { what: listed(language, clashes) }))}</p>
+      )}
+      <button type="button" data-new-times="" aria-describedby={timesId} disabled={onNewTimes === undefined} onClick={onNewTimes} className="button">
+        {t(language, "pickUseNewTimes")}
+      </button>
+    </div>
   );
 }
 

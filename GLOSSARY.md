@@ -187,7 +187,9 @@ _Avoid_: option, draft, scenario
 
 **Pick**:
 The choice of one Group for one Lesson Type of an Offering within a Variant, with a snapshot of the Group's Meetings at the time of picking.
+A Pick has **moved** when its Group has other Meetings in the year's Catalog now, and is **gone** when that Group is no longer offered. Either is found by comparing the two whenever a Timetable is read, and never stored; with no Catalog to compare with it is not known. The snapshot stays until the student uses the new times.
 _Avoid_: selection, registration
+_On screen_: "changed since you picked it" and "no longer offered".
 _In code_: the type and schema are `GroupPick` and `groupPickSchema`, because a type named `Pick` shadows TypeScript's built-in `Pick<T, K>` for everything that imports it. The term is still Pick everywhere else, this file and `docs/` included.
 
 **Tray**:

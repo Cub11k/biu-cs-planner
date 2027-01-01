@@ -18,6 +18,7 @@ import {
   removeVariant,
   renameVariantAs,
   replaceBlockedTimeAt,
+  takeNewTimes,
   unmarkVariantRegistered,
   type TimetableRef,
   type TimetableResult,
@@ -77,6 +78,17 @@ const savedPickSchema = z.object({
 /** The slot to clear, in which Variant, and the revision the page that sends it was based on. */
 const savedSlotSchema = z.object({
   ...pickSlotSchema.shape,
+  variant: variantSchema,
+  position: positionSchema,
+  basedOn: basedOnSchema,
+});
+
+/**
+ * Which moved Pick takes its Group's new times (#586), or none for every moved one of the Variant. It
+ * says no time: what is recorded is the Catalog's.
+ */
+const newTimesSchema = z.object({
+  slot: pickSlotSchema.optional(),
   variant: variantSchema,
   position: positionSchema,
   basedOn: basedOnSchema,
@@ -376,6 +388,25 @@ export function timetableRoutes({ workspace, into }: RouteDependencies) {
 
       const { basedOn, variant, position, ...slot } = body.value;
       const result = await removeGroupPick(workspace, { ...ref.at, variant, position }, slot, {
+        basedOn,
+        history: into,
+      });
+      return answer(c, result, timetableFields);
+    })
+
+    /**
+     * "Use the new times" (#586): records a moved Pick again with the Meetings its Group has in the
+     * Catalog, or every moved Pick of the Variant when the body names no slot. One save either way.
+     */
+    .post("/api/timetable/:year/:semester/picks/new-times", capped, async (c) => {
+      const ref = timetableRef(c);
+      if (!ref.ok) return c.json({ error: ref.error }, 400);
+
+      const body = await bodyAs(c, newTimesSchema, "not-new-times");
+      if (!body.ok) return c.json({ error: body.error }, 400);
+
+      const { basedOn, variant, position, slot } = body.value;
+      const result = await takeNewTimes(workspace, { ...ref.at, variant, position }, slot, {
         basedOn,
         history: into,
       });

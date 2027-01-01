@@ -17,7 +17,7 @@ import { inLessonOrder, lessonTypeName } from "../timetable/lessonType.ts";
 import { PlanLink } from "../timetable/PlanLink.tsx";
 import { semesterSaid } from "../timetable/SemesterMenu.tsx";
 import { timetableUrl, type SemesterInUrl } from "../timetable/variantUrl.ts";
-import { InAppLink } from "../WorkspaceLink.tsx";
+import { InAppLink } from "../InAppLink.tsx";
 import { CatalogUnserved } from "./CatalogUnserved.tsx";
 import { fetchCourse, type CourseInProgram, type CourseKnown, type Prerequisite, type ReadProgram } from "./course.ts";
 import { coursesUrl, goTo, type CoursesPlace } from "./url.ts";

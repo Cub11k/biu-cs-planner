@@ -111,6 +111,32 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
     }
   });
 
+  // a Pick that has moved or is gone (#586), on everything that says so
+  it.each(LESSON_SLOTS)("reads the marks of a changed Pick of a %s", (slot) => {
+    const tile = (kind: string): string =>
+      `<div class="tile is-picked ${kind}" data-lesson-slot="${slot}" data-read><span class="tile-mark" data-read>a</span><span class="tile-name" data-read>a</span><span class="tile-detail" data-read>a</span></div>`;
+    const [paper, row, rowMark, lineMark, tab, tabMark, moved, band, , , gone, , goneName, goneDetail] = draw(`
+      <div data-read style="background: var(--paper)"></div>
+      <button class="group-row" aria-pressed="true" data-lesson-slot="${slot}" data-read><span class="text-warn" data-read>a</span></button>
+      <span class="text-warn" data-read>a</span>
+      <div class="variant-tab" data-read><span class="tag is-warn" data-read>a</span></div>
+      ${tile("")}${tile("is-gone")}`);
+    expect(tab).toBeDefined();
+    expect(
+      under([
+        ["the word on a block", band!.color, band!.backgroundColor, 4.5],
+        ["the band on a block", band!.backgroundColor, moved!.backgroundColor, 3],
+        ["the band on one that is gone", band!.backgroundColor, gone!.backgroundColor, 3],
+        ["the name of one that is gone", goneName!.color, gone!.backgroundColor, 4.5],
+        ["the details of one that is gone", goneDetail!.color, gone!.backgroundColor, 4.5],
+        ["the border of one that is gone", gone!.borderTopColor, gone!.backgroundColor, 3],
+        ["a chosen Group's row", rowMark!.color, row!.backgroundColor, 4.5],
+        ["a Course's row and the line under the week", lineMark!.color, paper!.backgroundColor, 4.5],
+        ["a tab", tabMark!.color, tabMark!.backgroundColor, 4.5],
+      ]),
+    ).toEqual([]);
+  });
+
   it("sees the mark of every status", () => {
     const [paper, track, ...marks] = draw(
       `<div data-read style="background: var(--paper)"></div><div data-read style="background: var(--rule-soft)"></div>${STATUSES.map((status) => `<i data-read style="color: var(--status-${status})"></i>`).join("")}`,

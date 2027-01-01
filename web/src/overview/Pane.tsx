@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
-import { InAppLink } from "../WorkspaceLink.tsx";
+import { InAppLink } from "../InAppLink.tsx";
 
 /** What is hidden with the entries a pane has no room for, and is no entry itself. */
 const BESIDE = "header, h2, h3, h4, p, .exam-name, .hour-label, .untimed > span";

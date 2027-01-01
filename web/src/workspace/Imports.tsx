@@ -21,6 +21,9 @@ import {
   type JsonFile,
   type ListedRequirements,
 } from "./imports.ts";
+import { InAppLink } from "../InAppLink.tsx";
+import { timetableUrl } from "../timetable/variantUrl.ts";
+import { SEMESTER_STRING } from "../timetable/SemesterMenu.tsx";
 import { changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, programSaid, yearSaid, type CrawlFile, type Imported } from "./importSaid.ts";
 
 /**
@@ -276,6 +279,36 @@ export function CatalogImport({
         )}
       </ImportForm>
     </ImportSection>
+  );
+}
+
+/**
+ * The Variants that hold a Pick which has moved or is gone by the Catalog as it is now (#586), each a link
+ * to it, or that it could not be told. Part of an import's answer, and nothing when there is none.
+ */
+export function ChangedVariants({ language, imported }: { language: Language; imported: Imported }): React.JSX.Element | null {
+  if (imported.of !== "catalog" || imported.answer.kind !== "imported") return null;
+  const { academicYear, answer } = imported;
+  const { changedVariants } = answer;
+  if (changedVariants === null) return <span data-changed-variants="unknown">{t(language, "importPicksUnread")}</span>;
+  if (changedVariants === undefined || changedVariants.length === 0) return null;
+  return (
+    <span data-changed-variants={changedVariants.length}>
+      {t(language, "importPicksChanged")}{" "}
+      {changedVariants.map(({ semester, name, position, moved, gone }, index) => (
+        <Fragment key={`${semester} ${position}`}>
+          {index > 0 && t(language, "workspaceListSeparator")}
+          <InAppLink href={timetableUrl({ academicYear, semester }, "week", { name, position })} className="link-button">
+            {t(language, "importVariant", { semester: t(language, SEMESTER_STRING[semester]), name: nameSaid(name) })}
+          </InAppLink>{" "}
+          (
+          {[...(moved ? [t(language, "variantMoved")] : []), ...(gone ? [t(language, "variantGone")] : [])].join(
+            t(language, "workspaceListSeparator"),
+          )}
+          )
+        </Fragment>
+      ))}
+    </span>
   );
 }
 

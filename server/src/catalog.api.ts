@@ -95,6 +95,8 @@ function importSaid(c: Context, result: ImportResult | ImportPreview) {
     summary: result.summary,
     warnings: result.warnings,
     ...(result.changes ? { changes: result.changes } : {}),
+    // an import's alone: a preview leaves every Pick compared with the Catalog there is (#586)
+    ...("changedVariants" in result ? { changedVariants: result.changedVariants } : {}),
   });
 }
 

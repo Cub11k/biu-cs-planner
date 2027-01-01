@@ -459,6 +459,39 @@ const imports = () => sent.filter((request) => request.pathname.endsWith("/impor
 
 const jsonFile = (name: string, content: unknown): File => new File([JSON.stringify(content)], name);
 
+it.each(["en", "he"] as const)("names the Variants an import changed a Pick in, each a link to it, in %s (#586)", async (language) => {
+  const mounted = mount({ language });
+  const answered = async (changedVariants: unknown): Promise<HTMLElement | null> => {
+    await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
+    await previews(mounted, "2025-26", 2026, language);
+    importAnswer = json({ summary: { offerings: 9, groups: 8, meetings: 0, exams: 0 }, warnings: [], changedVariants });
+    await pressImport(mounted, "catalogs");
+    const done = t(language, "workspaceCatalogImported", { year: "2025-26", offerings: 9, groups: 8, files: nameSaid("biu-2026.json") });
+    await vi.waitFor(() => {
+      if (!said(mounted).includes(done) || submit(mounted, "catalogs").disabled === false) throw new Error(`the import was not said: ${said(mounted)}`);
+    });
+    return mounted.querySelector<HTMLElement>("[data-changed-variants]");
+  };
+
+  const named = (await answered([
+    { semester: "fall", name: "A", position: 0, moved: true, gone: true },
+    { semester: "spring", name: "ללא ראשון", position: 2, moved: false, gone: true },
+  ]))!;
+  expect(named.closest('[role="status"], [aria-live]')).not.toBeNull();
+  expect(named.textContent).toContain(t(language, "importPicksChanged"));
+  expect([...named.querySelectorAll("a")].map((link) => [link.textContent, Object.fromEntries(new URL(link.href).searchParams)])).toEqual([
+    [t(language, "importVariant", { semester: t(language, "semesterFall"), name: nameSaid("A") }), { year: "2026", semester: "fall", variant: "A", position: "0" }],
+    [
+      t(language, "importVariant", { semester: t(language, "semesterSpring"), name: nameSaid("ללא ראשון") }),
+      { year: "2026", semester: "spring", variant: "ללא ראשון", position: "2" },
+    ],
+  ]);
+  expect(named.textContent).toContain(`${t(language, "variantMoved")}${t(language, "workspaceListSeparator")}${t(language, "variantGone")}`);
+
+  expect(await answered([])).toBeNull();
+  expect((await answered(null))!.textContent).toBe(t(language, "importPicksUnread"));
+});
+
 const RULES = { schemaVersion: 1, program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } } };
 
 it("imports a crawl for the current Academic Year or the one it states, says what came of it, and lists the year", async () => {

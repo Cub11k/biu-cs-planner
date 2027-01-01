@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { startTransition, useEffect, useId, useRef, useState } from "react";
 import { t, type Language } from "./i18n/strings.ts";
 import { formatClock } from "./timetable/week.ts";
 import { typedClock } from "./when.ts";
@@ -13,12 +13,17 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, index) => formatClock(index * 
  *
  * `onChange` is told the time once the field is left or Enter is pressed: `hh:mm`, or nothing for an
  * empty field and for what is not a time, which stays in the field with what to write said under it.
+ *
+ * A press that leaves the field always does what it was made on (#588): the time is taken only once the
+ * press has ended, and what that changes on the page is drawn after the press was answered. Were it taken
+ * as the field is left, the page could move or lose what is pressed between the button's down and its up.
  */
 export function TimeField({
   language,
   label,
   value,
   onChange,
+  source,
   required = false,
   className = "",
   ...input
@@ -27,6 +32,8 @@ export function TimeField({
   label: string;
   value: string;
   onChange: (clock: string) => void;
+  /** What `value` was read from, where that can change from outside: text typed over another one is put away. */
+  source?: string;
   /** An empty field is then no answer either. */
   required?: boolean;
   className?: string;
@@ -35,9 +42,9 @@ export function TimeField({
 }): React.JSX.Element {
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
-  /** What is typed and not taken yet, or was refused. */
-  const [typed, setTyped] = useState<string | undefined>(undefined);
-  const [refused, setRefused] = useState(false);
+  /** What is typed and not taken yet, or was refused, and the `source` it was typed over. */
+  const [text, setText] = useState<{ typed: string; refused: boolean; source: string | undefined } | undefined>(undefined);
+  const { typed, refused } = text !== undefined && text.source === source ? text : { typed: undefined, refused: false };
   const [open, setOpen] = useState(false);
   /** The time the arrows are at, which Enter takes. */
   const [active, setActive] = useState<string | undefined>(undefined);
@@ -59,8 +66,7 @@ export function TimeField({
   };
 
   const take = (time: string): void => {
-    setTyped(undefined);
-    setRefused(false);
+    setText(undefined);
     hide();
     onChange(time);
   };
@@ -69,8 +75,46 @@ export function TimeField({
     if (typed === undefined) return;
     const time = typedClock(typed);
     if (time !== undefined || (typed.trim() === "" && !required)) return take(time ?? "");
-    setRefused(true);
+    setText({ typed, refused: true, source });
     onChange("");
+  };
+  const latest = useRef(leave);
+  useEffect(() => {
+    latest.current = leave;
+  });
+
+  /** The press whose end the time waits for. */
+  const waiting = useRef<AbortController>(undefined);
+  /** What the mouse, or a finger, has just gone down on: the field is left within the same task. */
+  const pressed = useRef<Element | undefined>(undefined);
+  useEffect(() => {
+    const onDown = (event: MouseEvent): void => {
+      pressed.current = event.target as Element;
+      setTimeout(() => (pressed.current = undefined));
+    };
+    window.addEventListener("mousedown", onDown, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown, true);
+      // gone during the press, as by Escape: there is nothing left to take the time
+      waiting.current?.abort();
+    };
+  }, []);
+  const onBlur = (): void => {
+    hide();
+    // a `select` has opened by now, and its list may keep the end of the press from the page
+    if (pressed.current === undefined || pressed.current.closest("select") !== null) return leave();
+    const press = new AbortController();
+    waiting.current = press;
+    const end = (): void => {
+      if (press.signal.aborted) return;
+      press.abort();
+      // told before what is pressed hears of the press, and drawn after
+      startTransition(() => latest.current());
+    };
+    const options = { capture: true, signal: press.signal };
+    window.addEventListener("click", end, options);
+    // a press that is no click: of another button, or let go of elsewhere
+    for (const over of ["mouseup", "dragend", "contextmenu"]) window.addEventListener(over, () => setTimeout(end), options);
   };
 
   const onKeyDown = (event: React.KeyboardEvent): void => {
@@ -112,12 +156,11 @@ export function TimeField({
             value={typed ?? value}
             onChange={(event) => {
               hide();
-              setRefused(false);
-              setTyped(event.target.value);
+              setText({ typed: event.target.value, refused: false, source });
             }}
             onClick={() => show(false)}
             onKeyDown={onKeyDown}
-            onBlur={leave}
+            onBlur={onBlur}
           />
           <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="m4 6 4 4 4-4" />

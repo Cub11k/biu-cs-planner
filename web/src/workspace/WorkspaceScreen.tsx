@@ -19,7 +19,7 @@ import { momentSaid } from "../when.ts";
 import { fileWarningsSaid } from "./fileWarnings.ts";
 import { DataUpdates } from "./DataUpdates.tsx";
 import { dataSaid, type DataSaid } from "./dataUpdates.ts";
-import { CatalogImport, RequirementsImport, type TakesFetched } from "./Imports.tsx";
+import { CatalogImport, ChangedVariants, RequirementsImport, type TakesFetched } from "./Imports.tsx";
 import { fetchCatalogs, fetchRequirements, type Held, type ListedRequirements } from "./imports.ts";
 import { Settings } from "./Settings.tsx";
 import { importSaid, type Imported } from "./importSaid.ts";
@@ -283,6 +283,7 @@ export function WorkspaceScreen({
           {said === undefined ? null : <span>{said}</span>}
           {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
           {imported === undefined ? null : <span data-workspace-imported>{whole(importSaid(language, imported, tokenHeld))}</span>}
+          {imported === undefined ? null : <ChangedVariants language={language} imported={imported} />}
           {data === undefined ? null : <span data-workspace-data>{dataSaid(language, data, tokenHeld)}</span>}
           {restored.map((line) => (
             <span key={line.key} data-workspace-restored>

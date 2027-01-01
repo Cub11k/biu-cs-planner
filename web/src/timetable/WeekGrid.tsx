@@ -39,6 +39,9 @@ export const LEAST_LANE_PX = 12;
  */
 const CROWDED_LANE_PX = 28;
 
+/** What the mark of a changed Pick takes of a block's height, over its name. */
+const MARK_PX = 18;
+
 export type WeekGridProps = {
   language: Language;
   semester: Semester;
@@ -79,7 +82,8 @@ export type WeekGridProps = {
  * dashed outline for an option nobody has taken; **ink**, a solid border with a thick start
  * edge and a tint of the Lesson Type's colour, for a Pick; and **red pen** for a Pick that
  * Clashes. **Hatching** is time already taken: a Blocked Time, drawn behind the Groups with its
- * label, and a pencil option that would Clash if picked (#282).
+ * label, and a pencil option that would Clash if picked (#282). A Pick that has **moved** or is
+ * **gone** (#586) has a band across its top that says so, whatever else it is.
  *
  * The component decides nothing: `week.ts` says which Groups the week shows, which days and
  * hours the grid has, where each block goes and which Groups a Clash touches, and this turns
@@ -227,6 +231,7 @@ export function WeekGrid({
               data-lesson-slot={lessonSlot(group.lessonType)}
               {...press(group)}
             >
+              <ChangeMark language={language} group={group} />
               <span
                 className="tile-name"
                 dir="auto"
@@ -265,6 +270,16 @@ function TileDetail({ parts, times, timesFit }: { parts: readonly string[]; time
   );
 }
 
+/** The band across a Pick that has moved or is gone (#586), in words where there is room and for a screen reader always. */
+function ChangeMark({ language, group: { change } }: { language: Language; group: WeekGroup }): React.JSX.Element | null {
+  if (change === undefined) return null;
+  return (
+    <span className="tile-mark" data-pick-change={change.kind}>
+      <span>{t(language, change.kind === "moved" ? "pickMovedShort" : "pickGoneShort")}</span>
+    </span>
+  );
+}
+
 /** What a press does, and the state of the toggle when it is one. */
 type Press = { onClick: (() => void) | undefined; "aria-pressed"?: boolean | "mixed"; "aria-busy"?: boolean };
 
@@ -283,6 +298,7 @@ function tileClass(group: WeekGroup, clashes: boolean, highlighted: boolean, oth
     group.picked === undefined ? "is-unread" : undefined,
     group.picked === false && (group.clashesWith?.length ?? 0) > 0 ? "is-hatched" : undefined,
     clashes ? "is-clashing" : undefined,
+    group.change?.kind === "gone" ? "is-gone" : undefined,
     highlighted ? "is-highlighted" : undefined,
     other ? "is-other" : undefined,
   ]
@@ -388,7 +404,7 @@ function GroupTile({
     groupNumber: tile.group.number,
     startMinutes: tile.startMinutes,
     endMinutes: tile.endMinutes,
-    heightPx: box.heightPx,
+    heightPx: box.heightPx - (tile.group.change === undefined ? 0 : MARK_PX),
   });
 
   return (
@@ -427,6 +443,7 @@ function GroupTile({
         onHighlight?.(undefined);
       }}
     >
+      <ChangeMark language={language} group={tile.group} />
       <span className="tile-name" dir="auto">
         {whole(text.name)}
       </span>

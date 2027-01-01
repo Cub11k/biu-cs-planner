@@ -109,7 +109,7 @@ it("goes from a folder of files, through the tool, to a Catalog and a Requiremen
     expect(preview.status).toBe(200);
     expect(await readdir(join(root, "catalogs"))).toEqual(before);
     const imported = await request("/api/catalog/2027/published/import", content);
-    expect(await imported.json()).toEqual(await preview.json());
+    expect(await imported.json()).toEqual({ ...((await preview.json()) as object), changedVariants: [] });
   }
   const { content } = (await (await request("/api/data/file", RULES_ENTRY)).json()) as { content: unknown };
   expect(await (await request("/api/requirements/import", { name: "invented", file: content })).json()).toMatchObject({ replaced: false });

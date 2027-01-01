@@ -89,6 +89,7 @@ export const shellEnglish = {
   /** The two labels `app/src/picks.ts` attaches to an edit, as the name of the thing done. */
   editPickGroup: "picking a group",
   editRemovePick: "removing a pick",
+  editUseNewTimes: "using new times",
   /** The labels `app/src/variants.ts` attaches to the Variant edits (#281). */
   editCreateVariant: "creating a variant",
   editDuplicateVariant: "duplicating a variant",
@@ -464,6 +465,7 @@ export const shellHebrew: Record<keyof typeof shellEnglish, string> = {
   semesterOfYear: "{semester} {year}",
   editPickGroup: "בחירת קבוצה",
   editRemovePick: "הסרת בחירה",
+  editUseNewTimes: "מעבר לזמנים חדשים",
   editCreateVariant: "יצירת חלופה",
   editDuplicateVariant: "שכפול חלופה",
   editRenameVariant: "שינוי שם של חלופה",

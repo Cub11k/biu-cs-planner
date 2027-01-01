@@ -427,6 +427,35 @@
   }
 
   /**
+   * A Pick that has moved or is gone (#586): a band across its top, in the Warnings' own colour and with
+   * a word in it, over whatever else the tile is. One that is gone loses its tint and has its name struck
+   * through as well. Neither borrows the red pen or the hatching, which are a Clash and time taken.
+   */
+  .tile-mark {
+    flex: none;
+    /* over the tile's padding, to its edges; what is more than that is clipped */
+    margin: -0.25rem -0.5rem 0.125rem;
+    padding-inline: 0.5rem;
+    background: var(--warn);
+    color: var(--paper);
+    font-size: 0.6875rem;
+    /* its own, so that it cuts no letter of its word where the tile's lines are closer */
+    line-height: 1.0625rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tile.is-gone:not(.is-clashing) {
+    background: var(--paper);
+  }
+
+  .tile.is-gone .tile-name {
+    text-decoration: line-through;
+  }
+
+  /**
    * A Blocked Time (#282): hatched, the full width of its Day and behind the Groups, with its
    * label. Not a control, so the pointer passes through it to whatever Group sits on top.
    */
@@ -544,6 +573,18 @@
    */
   @container (max-width: calc(5.7ch - 0.125rem)) {
     .tile-detail {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
+  /* and the band of a changed Pick is then a band alone, whose word is read out (#586) */
+  @container (max-width: 4.25rem) {
+    .tile-mark {
+      height: 0.375rem;
+    }
+
+    .tile-mark > span {
       position: absolute;
       clip-path: inset(50%);
     }

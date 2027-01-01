@@ -219,7 +219,7 @@ it("merges a published Catalog into the one stored for its year, as its preview 
   expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
   const result = await importCatalog(workspace, PUBLISHED);
 
-  expect(result).toEqual({ stored: true, ...preview });
+  expect(result).toEqual({ stored: true, changedVariants: [], ...preview });
   expect(result).toMatchObject({ summary: { offerings: 2 }, changes: [] });
   expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toMatchObject({
     offerings: [{ courseNumber: "89-110" }, { courseNumber: "88-100" }],
@@ -243,4 +243,17 @@ it("refuses a published Catalog, and its preview, where a Raw Crawl would be ref
     expect(await use(memoryWorkspace(), PUBLISHED)).toMatchObject({ stored: false, reason: "workspace-not-ready" });
   }
   expect(await unreadable.read({ kind: "catalog", academicYear: 2027 })).toEqual({ hand: "edited badly" });
+});
+
+it("imports over a State File it cannot read, and says it cannot tell which Variants changed (#586)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const reading = workspace.readStateFile.bind(workspace);
+  workspace.readStateFile = () => Promise.reject(new Error("the disk"));
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: null });
+
+  workspace.readStateFile = () => Promise.reject(new WorkspaceRefusedError({ reason: "unreadable", subject: { kind: "state", name: "me" } }, "refused"));
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: null });
+
+  workspace.readStateFile = reading;
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: [] });
 });

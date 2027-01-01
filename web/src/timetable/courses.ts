@@ -2,9 +2,12 @@
  * What the Timetable says about the Tray's Courses (#484), read off the server's answers: the Lesson
  * Type a Course still needs, the Clashes by name, and the credits. It checks nothing itself.
  */
+import { t, type Language } from "../i18n/strings.ts";
+import { ltr } from "../i18n/whole.tsx";
 import type { Offering, Semester } from "./catalog.ts";
-import type { Clash, TrayEntry } from "./picks.ts";
-import { inLessonOrder } from "./lessonType.ts";
+import type { Clash, PickChange, PickSlot, TrayEntry } from "./picks.ts";
+import { inLessonOrder, lessonTypeName } from "./lessonType.ts";
+import { SEMESTER_STRING } from "./SemesterMenu.tsx";
 import { groupKey } from "./week.ts";
 
 /** The first Lesson Type of the Course with no Group picked. */
@@ -45,6 +48,53 @@ export const clashingCourses = (clashes: readonly NamedClash[]): Set<string> =>
       ...("group" in clash.with ? [clash.with.group.courseNumber] : []),
     ]),
   );
+
+/** The moved ones of these changed Picks, whose new times can be used. */
+export const movedPicks = (changes: readonly PickChange[]): MovedPick[] =>
+  changes.filter((change): change is MovedPick => change.kind === "moved");
+
+export type MovedPick = Extract<PickChange, { kind: "moved" }>;
+
+/**
+ * When a moved Group met as it was picked, and when it meets now: of the Semesters that changed alone,
+ * named when one of them is not the Semester shown, as a Year-long Group's other one is not.
+ */
+export function timesSaid(language: Language, change: MovedPick, shown: Semester): { before: string; after: string } {
+  const times = (meetings: MovedPick["before"], semester: Semester): string[] =>
+    meetings
+      .filter((meeting) => meeting.semester === semester)
+      .map(({ day, start, end }) => `${t(language, day)} ${ltr(`${start}–${end}`)}`);
+  const changed = (["fall", "spring", "summer"] as const).filter(
+    (semester) => times(change.before, semester).sort().join() !== times(change.after, semester).sort().join(),
+  );
+  const named = changed.some((semester) => semester !== shown);
+  const said = (meetings: MovedPick["before"]): string =>
+    changed
+      .map((semester) => {
+        const when = times(meetings, semester).join(", ") || t(language, "noFixedTime").toLowerCase();
+        return named ? `${t(language, SEMESTER_STRING[semester])}, ${when}` : when;
+      })
+      .join("; ");
+  return { before: said(change.before), after: said(change.after) };
+}
+
+/** What a moved Pick would Clash with at its new times, each by name once: a Group, or a Blocked Time. */
+export function newTimesClashWith(language: Language, change: MovedPick, nameOf: (courseNumber: string) => string): string[] {
+  const isIt = ({ courseNumber, lessonType }: PickSlot): boolean =>
+    courseNumber === change.courseNumber && lessonType === change.lessonType;
+  const names = namedClashes(change.clashes).map((clash) => {
+    if ("label" in clash.with) return clash.with.label || t(language, "blockedUnlabelled");
+    return groupSaid(language, isIt(clash.group) ? clash.with.group : clash.group, nameOf);
+  });
+  return [...new Set(names)];
+}
+
+/** "Invented Algebra Lecture 01". */
+export const groupSaid = (
+  language: Language,
+  { courseNumber, lessonType, number }: ClashGroup,
+  nameOf: (courseNumber: string) => string,
+): string => `${nameOf(courseNumber)} ${lessonTypeName(lessonType, language)} ${number}`;
 
 /** Given in Fall and Spring as one unit (GLOSSARY.md, "Year-long Course"). */
 export const isYearLong = ({ semesters }: { semesters: readonly Semester[] }): boolean =>

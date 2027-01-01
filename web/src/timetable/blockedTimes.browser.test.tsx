@@ -673,10 +673,45 @@ it("works its list by the keyboard, and Escape closes the list and not the dialo
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
 });
 
+it("opens the other time by one press, though the one just typed is then refused (#588)", async () => {
+  const mounted = await openForm();
+  await userEvent.fill(clock(mounted, "start"), "noon");
+  await userEvent.click(clock(mounted, "end"), { delay: 60 });
+  await until(() => expect(clock(mounted, "start").getAttribute("aria-invalid")).toBe("true"));
+  expect(document.activeElement).toBe(clock(mounted, "end"));
+  expect(openList()?.id).toBe(clock(mounted, "end").getAttribute("aria-controls"));
+});
+
+it("keeps a time taken by a press and the label typed right after it, and waits for no press once it is closed (#588)", async () => {
+  const mounted = await openForm();
+  const label = mounted.querySelector<HTMLInputElement>('[data-blocked-field="label"]')!;
+  await userEvent.fill(clock(mounted, "start"), "9");
+  // in one task, before anything is drawn
+  const type = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  label.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  label.focus();
+  label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  type.call(label, "Gym");
+  label.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await until(() => expect([clock(mounted, "start").value, label.value]).toEqual(["09:00", "Gym"]));
+
+  const errors: string[] = [];
+  const onError = (event: ErrorEvent): void => void errors.push(event.message);
+  window.addEventListener("error", onError);
+  await userEvent.fill(clock(mounted, "end"), "noon");
+  label.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  label.focus();
+  await userEvent.keyboard("{Escape}");
+  await until(() => expect(mounted.querySelector("dialog")).toBeNull());
+  window.dispatchEvent(new MouseEvent("click"));
+  window.removeEventListener("error", onError);
+  expect(errors).toEqual([]);
+});
+
 it("closes by one press of Cancel, though a time just typed is then refused", async () => {
   const mounted = await openForm();
   await userEvent.fill(clock(mounted, "end"), "noon");
-  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }));
+  await userEvent.click(page.getByRole("button", { name: t("en", "blockedCancel") }), { delay: 60 });
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
   expect(sends("POST")).toHaveLength(0);
 });

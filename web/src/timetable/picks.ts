@@ -16,6 +16,7 @@ type TimetableRoutes = ApiClient["api"]["timetable"][":year"][":semester"];
 type ReadRoute = TimetableRoutes["$get"];
 type PickRoute = TimetableRoutes["picks"]["$post"];
 type UnpickRoute = TimetableRoutes["picks"]["$delete"];
+type NewTimesRoute = TimetableRoutes["picks"]["new-times"]["$post"];
 
 type Answer = InferResponseType<ReadRoute>;
 
@@ -34,6 +35,12 @@ export type GroupPick = ServedTimetable["picks"][number];
 
 /** A Clash the API found among the Picks: a Warning, never a refusal. */
 export type Clash = ServedTimetable["clashes"][number];
+
+/**
+ * A Pick the year's Catalog no longer agrees with (#586): its Group meets at other times now, or is no
+ * longer offered. The server compares them; `web` only says it.
+ */
+export type PickChange = ServedTimetable["pickChanges"][number];
 
 /** One Variant of the Timetable as its tab shows it: its name, and whether it is the primary. */
 export type VariantTab = ServedTimetable["variants"][number];
@@ -108,6 +115,7 @@ export type TimetableResult =
       planDiffs: PlanDiff[];
       picks: GroupPick[];
       clashes: Clash[];
+      pickChanges: PickChange[];
       /** What this view is, so an edit made on it can say what it was based on. */
       version: StateFileVersion;
       /** The State File's Warnings the read raised, absent when it raised none (#172). */
@@ -214,6 +222,7 @@ export const timetable: AnswerReaders<
           planDiffs: body.planDiffs ?? [],
           picks: body.picks,
           clashes: body.clashes,
+          pickChanges: body.pickChanges ?? [],
           version: body.version,
           // the State File's Warnings, which an edit's answer hands the shell to say once (#172);
           // present only when there are some, so an answer with none reads as it always has
@@ -281,4 +290,21 @@ export async function removePick(
     json: { ...slot, ...variantOf(query), basedOn },
   } as InferRequestType<UnpickRoute>;
   return ask(() => client.api.timetable[":year"][":semester"].picks.$delete(request));
+}
+
+/**
+ * "Use the new times" (#586) of one moved Pick, or of every moved one of the Variant when no slot is
+ * named. It sends no time: the server records the Catalog's.
+ */
+export async function takeNewTimes(
+  client: ApiClient,
+  query: TimetableQuery,
+  slot: PickSlot | undefined,
+  basedOn: StateFileVersion,
+): Promise<TimetableResult> {
+  const request = {
+    ...asRead(query),
+    json: { ...(slot === undefined ? {} : { slot }), ...variantOf(query), basedOn },
+  } as InferRequestType<NewTimesRoute>;
+  return ask(() => client.api.timetable[":year"][":semester"].picks["new-times"].$post(request));
 }
