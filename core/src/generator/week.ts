@@ -228,6 +228,8 @@ export function search<Chosen>(
   clash: (a: Chosen, b: Chosen) => boolean,
   spend: () => boolean,
   onFound: (chosen: readonly Chosen[]) => void,
+  /** Whether a combination that has these Groups, and more beside them, is still wanted. */
+  isWanted: (chosen: readonly Chosen[]) => boolean = () => true,
 ): boolean {
   type Left = readonly (readonly Way<Chosen>[])[];
   let finished = true;
@@ -255,7 +257,8 @@ export function search<Chosen>(
           if (!finished) return;
           const slots = others.map((other) => other.filter((each) => !clash(group, each)));
           const after = slots.every((other) => other.length > 0) ? beside(left, group) : undefined;
-          if (after !== undefined) fill([...held, group], slots, after);
+          const taken = [...held, group];
+          if (after !== undefined && isWanted(taken)) fill(taken, slots, after);
         }
       };
       fill(chosen, way, later);

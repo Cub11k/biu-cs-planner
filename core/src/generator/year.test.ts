@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Day, Group, Meeting, Offering, Semester } from "../catalog/schema.ts";
 import { findMeetingClashes } from "../timetable/clashes.ts";
-import type { GeneratorCourse, GeneratorKey } from "./week.ts";
+import { generateCandidates } from "./generate.ts";
+import { ranksBefore, startMinutes, type GeneratorCourse, type GeneratorKey, type WeekTotals } from "./week.ts";
 import { generateYears, type YearInput } from "./year.ts";
 
 /** Fixture data is invented (ADR-0006). */
@@ -139,15 +140,16 @@ it("takes the week that starts earlier when the other Semester's starts earlier 
   expect(numbers(run([fall], [], { order, top: 1 }))).toEqual(["F/01 | "]);
 });
 
+/** Repeatable, so a failure is the same failure again. */
+const random = (seed: number) => (below: number) => {
+  seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+  return Math.floor((seed / 2_147_483_648) * below);
+};
+const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
+
 describe("the best five of a year", () => {
   const DAYS: Day[] = ["sunday", "monday", "tuesday"];
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
-  /** Repeatable, so a failure is the same failure again. */
-  const random = (seed: number) => (below: number) => {
-    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
-    return Math.floor((seed / 2_147_483_648) * below);
-  };
-  const clock = (hour: number) => `${String(hour).padStart(2, "0")}:00`;
 
   const KEYS: GeneratorKey[][] = [
     ["blocked-time", "free-days", "gaps", "start"],
@@ -284,10 +286,53 @@ describe("the limits", () => {
     expect(time.candidates).toHaveLength(5);
   });
 
+  /** #593: seven Courses a Semester with Groups all over the week, one of them Year-long, as hard Trays have. */
+  it("leave a year no worse than the two Semesters searched alone with them, where those agree", () => {
+    const limits = { maxIterations: 3_000, maxMillis: 1_000, now: () => 0 };
+    const order: GeneratorKey[] = ["blocked-time", "free-days", "gaps", "start"];
+    const sum = (a: WeekTotals, b: WeekTotals): WeekTotals => ({
+      blockedMinutes: a.blockedMinutes + b.blockedMinutes,
+      freeDays: a.freeDays + b.freeDays,
+      gapMinutes: a.gapMinutes + b.gapMinutes,
+      earliestStart: startMinutes(a) < startMinutes(b) ? a.earliestStart : b.earliestStart,
+    });
+    let agreed = 0;
+    let better = 0;
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const pick = random(seed * 7919);
+      const meets = (semester: Semester) => {
+        const start = 8 + pick(10);
+        return meeting(semester, (["sunday", "monday", "tuesday", "wednesday", "thursday"] as const)[pick(5)]!, clock(start), clock(start + 2));
+      };
+      const given = (name: string, count: number, semesters: Semester[]) =>
+        course(offered(name, semesters, ...Array.from({ length: count }, (_, index) => group(String(index + 1), ...semesters.map(meets)))));
+      const long = given("Y", 2, [...HALVES]);
+      const trays = HALVES.map((semester) => [long, ...["A", "B", "C", "D", "E", "F"].map((name) => given(name + semester, 6, [semester]))]);
+
+      const year = run(trays[0]!, trays[1]!, { limits, order });
+      expect(year.stopped).toBe("iterations");
+      const alone = HALVES.map(
+        (semester, which) => generateCandidates({ semester, courses: trays[which]!, blockedTimes: [], limits, order }).candidates[0],
+      );
+      const groupOfLong = alone.map((week) => week?.choices.find(({ courseNumber }) => courseNumber === "Y")?.groupNumber);
+      if (alone[0] === undefined || alone[1] === undefined || groupOfLong[0] !== groupOfLong[1]) continue;
+      agreed += 1;
+      const separate = sum(alone[0], alone[1]);
+      expect(year.candidates).not.toEqual([]);
+      expect(ranksBefore(separate, year.candidates[0]!, order), `seed ${seed}`).toBe(false);
+      if (ranksBefore(year.candidates[0]!, separate, order)) better += 1;
+      // and no year is listed twice, once from each way it is found
+      const listed = year.candidates.map(({ weeks }) => JSON.stringify(weeks.map(({ choices }) => choices)));
+      expect(new Set(listed).size).toBe(listed.length);
+    }
+    expect(agreed).toBeGreaterThan(10);
+    expect(better).toBeGreaterThan(0);
+  });
+
   it("are for both Semesters together, and not multiplied", () => {
-    // 12 + 144 a Semester, where pairing them would take thousands
+    // 12 + 144 a Semester and 2 more for each alone, where pairing them would take thousands
     const generated = run(fall.slice(0, 2), spring.slice(0, 2), {
-      limits: { maxIterations: 312, maxMillis: 1_000, now: () => 0 },
+      limits: { maxIterations: 316, maxMillis: 1_000, now: () => 0 },
     });
     expect(generated.stopped).toBeNull();
   });

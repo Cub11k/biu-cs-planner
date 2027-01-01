@@ -50,6 +50,8 @@ import {
  * shortcut: a stopped search has varied the last Lesson Types most and the first ones least, so its
  * best may not be the best there is. Six Courses of ten combinations each already reach a limit;
  * skipping branches that cannot beat the list by Blocked Times or free days was measured and did not help.
+ * `bestAlone` in `./year.ts` skips more, by every key and by equal times, and mostly ends; do so here if a
+ * stopped search of one week ever matters.
  */
 
 export type GeneratorInput = {
