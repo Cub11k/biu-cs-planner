@@ -5,6 +5,7 @@ import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { onPlainClick } from "../route.ts";
+import { TimeField } from "../TimeField.tsx";
 import { academicYearOf, semesterOf } from "../timetable/calendar.ts";
 import type { CatalogState } from "../timetable/CatalogPane.tsx";
 import { courseName, type Offering, type Semester } from "../timetable/catalog.ts";
@@ -139,6 +140,8 @@ function CoursesList({
 }): React.JSX.Element {
   const { academicYear, semester } = at;
   const searchBox = useRef<HTMLInputElement>(null);
+  /** How often everything was cleared, which draws the time fields anew. */
+  const [cleared, setCleared] = useState(0);
   const semesterId = useId();
   const offerings = catalog.kind === "served" ? catalog.offerings : NO_OFFERINGS;
   const departments = useMemo(() => [...new Set(offerings.map((offering) => departmentOf(offering.courseNumber)))].sort(), [offerings]);
@@ -174,16 +177,16 @@ function CoursesList({
     </label>
   );
   const time = (name: "from" | "until", label: string) => (
-    <label className={FIELD}>
-      {label}
-      <input
-        type="time"
-        data-filter={name}
-        value={filters[name]}
-        onChange={(event) => set({ [name]: event.target.value })}
-        className="field w-full"
-      />
-    </label>
+    <TimeField
+      // a time that was refused goes with the rest
+      key={`${name} ${cleared}`}
+      language={language}
+      label={label}
+      data-filter={name}
+      value={filters[name]}
+      onChange={(time) => set({ [name]: time })}
+      className="text-sm [&_.field]:mt-0.5"
+    />
   );
 
   return (
@@ -249,10 +252,13 @@ function CoursesList({
           <button
             type="button"
             data-courses-clear=""
+            // a time field is left by the press, and what it then says under it would move this button away
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               // the press takes the button away, and focus would fall to the top of the page
               searchBox.current?.focus();
               onShow({ filters: NO_FILTERS });
+              setCleared(cleared + 1);
             }}
             className="link-button"
           >

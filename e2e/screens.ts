@@ -66,8 +66,8 @@ export const timetable = (page: Page, language: Language = "en") => {
       await blocked.getByRole("button", { name: say("Add") }).click();
       await dialog.getByLabel(say("What for")).fill(label);
       await dialog.getByLabel(say("Day")).selectOption(say(day));
-      await dialog.getByLabel(say("From")).fill(start);
-      await dialog.getByLabel(say("Until")).fill(end);
+      await dialog.getByRole("combobox", { name: say("From") }).fill(start);
+      await dialog.getByRole("combobox", { name: say("Until") }).fill(end);
       await dialog.getByRole("button", { name: say("Save") }).click();
     },
     suggest: () => page.getByRole("button", { name: say("Suggest a week") }).click(),

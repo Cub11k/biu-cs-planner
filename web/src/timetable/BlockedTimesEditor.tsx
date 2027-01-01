@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
+import { TimeField } from "../TimeField.tsx";
+import { typedClock } from "../when.ts";
 import type { Day, Semester } from "./catalog.ts";
 import type { BlockedRange } from "./blockedTimes.ts";
 import type { BlockedTime, BlockedTimeWarning } from "./picks.ts";
@@ -107,10 +109,22 @@ export function BlockedTimesEditor({
    * left lost what the student typed whenever the save was then refused — a stale revision is the
    * ordinary way — so it stays open with its input, and says why beside it.
    */
-  const submit = (event: React.FormEvent): void => {
+  const submit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     if (edits === undefined || editing === undefined) return;
-    const sent = editing === "new" ? edits.add(range) : edits.replace(editing.index, editing.was, range);
+    // from the fields and not from `range`: a press that moves no focus leaves a time typed and not taken
+    const fields = event.currentTarget.elements;
+    const [from, until] = ["start", "end"].map((name) => fields.namedItem(name) as HTMLInputElement) as [HTMLInputElement, HTMLInputElement];
+    const [start, end] = [typedClock(from.value), typedClock(until.value)];
+    if (start === undefined || end === undefined) {
+      const wrong = start === undefined ? from : until;
+      // left, so that it says what is wrong with it, and gone back to
+      wrong.blur();
+      wrong.focus();
+      return;
+    }
+    const typed = { ...range, start, end };
+    const sent = editing === "new" ? edits.add(typed) : edits.replace(editing.index, editing.was, typed);
     setSaving(true);
     setNotSaved(undefined);
     void sent.then((answer) => {
@@ -259,28 +273,29 @@ export function BlockedTimesEditor({
                   ))}
                 </select>
               </label>
-              <label>
-                {t(language, "blockedStart")}
-                <input
-                  type="time"
+              {/* kept beside each other where the Day has no room with them */}
+              <div className="flex gap-3">
+                <TimeField
+                  language={language}
+                  label={t(language, "blockedStart")}
+                  name="start"
                   data-blocked-field="start"
                   required
                   value={range.start}
-                  onChange={(event) => setRange({ ...range, start: event.target.value })}
-                  className="field block"
+                  onChange={(start) => setRange({ ...range, start })}
+                  className="w-28"
                 />
-              </label>
-              <label>
-                {t(language, "blockedEnd")}
-                <input
-                  type="time"
+                <TimeField
+                  language={language}
+                  label={t(language, "blockedEnd")}
+                  name="end"
                   data-blocked-field="end"
                   required
                   value={range.end}
-                  onChange={(event) => setRange({ ...range, end: event.target.value })}
-                  className="field block"
+                  onChange={(end) => setRange({ ...range, end })}
+                  className="w-28"
                 />
-              </label>
+              </div>
             </div>
             <p className="text-sm text-ink-soft">{t(language, "blockedWrapHint")}</p>
             <span className="flex gap-2">
