@@ -123,6 +123,23 @@ it("counts the year's minutes and days over both weeks, and starts when the earl
 });
 
 /** Every combination tried, with the counting done by the minute and nothing of `./week.ts` in it. */
+it("takes the week that starts earlier when the other Semester's starts earlier still", () => {
+  // by itself Fall's 01 is the better one, as it starts later; beside Spring only its gap is left to tell
+  const fall = course(
+    offered(
+      "F",
+      ["fall"],
+      group("01", meeting("fall", "sunday", "10:00", "11:00"), meeting("fall", "sunday", "12:00", "13:00")),
+      group("02", meeting("fall", "sunday", "09:00", "11:00")),
+    ),
+  );
+  const spring = course(offered("S", ["spring"], group("01", meeting("spring", "sunday", "08:00", "10:00"))));
+  const order: GeneratorKey[] = ["start", "gaps", "blocked-time", "free-days"];
+
+  expect(numbers(run([fall], [spring], { order, top: 1 }))).toEqual(["F/02 | S/01"]);
+  expect(numbers(run([fall], [], { order, top: 1 }))).toEqual(["F/01 | "]);
+});
+
 describe("the best five of a year", () => {
   const DAYS: Day[] = ["sunday", "monday", "tuesday"];
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
