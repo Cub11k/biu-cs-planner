@@ -93,11 +93,10 @@ describe("a Year-long Course", () => {
     expect(numbers(run([noSpring], []))).toEqual(["L/01 | L/01", "L/02 | "]);
   });
 
-  it("is passed over where a Tray would read it as another Offering", () => {
-    // Fall reads a lone lecture 01 as the first Offering's, which has a tirgul too
-    const mistaken = course(offered("L", ["fall"], group("01"), tirgul("01")), offered("L", ["fall", "spring"], group("01")));
+  it("is taken though another Offering with more Lesson Types numbers its Group alike (#591)", () => {
+    const alike = course(offered("L", ["fall"], group("01"), tirgul("01")), offered("L", ["fall", "spring"], group("01")));
 
-    expect(run([mistaken], [mistaken])).toMatchObject({ candidates: [], passedOver: true, stopped: null });
+    expect(numbers(run([alike], [alike]))).toEqual(["L/01 | L/01"]);
   });
 });
 

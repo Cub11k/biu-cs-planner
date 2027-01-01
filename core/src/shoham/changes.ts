@@ -16,7 +16,7 @@ import type { Group, Meeting, Offering, Semester } from "../catalog/schema.ts";
  */
 const SEMESTER_ORDER: Semester[] = ["fall", "spring", "summer"];
 
-export function canonicalSemesters(semesters: Semester[]): Semester[] {
+export function canonicalSemesters(semesters: readonly Semester[]): Semester[] {
   return [...semesters].sort((a, b) => SEMESTER_ORDER.indexOf(a) - SEMESTER_ORDER.indexOf(b));
 }
 
@@ -24,7 +24,7 @@ export function canonicalSemesters(semesters: Semester[]): Semester[] {
  * How a set of Semesters is written when it is being matched rather than shown: one string,
  * in a fixed order, so `fall+spring` is one spelling however a cell named the two.
  */
-export function semesterSpelling(semesters: Semester[]): string {
+export function semesterSpelling(semesters: readonly Semester[]): string {
   return canonicalSemesters(semesters).join("+");
 }
 

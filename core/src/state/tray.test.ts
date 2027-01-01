@@ -28,6 +28,7 @@ const pick = (courseNumber: string, lessonType: string, groupNumber: string): Gr
 const OFFERINGS: TrayOffering[] = [
   {
     courseNumber: "89-110",
+    semesters: ["fall"],
     groups: [
       { lessonType: "הרצאה", number: "01" },
       { lessonType: "תרגיל", number: "01" },
@@ -35,7 +36,7 @@ const OFFERINGS: TrayOffering[] = [
       { lessonType: "הרצאה", number: "02" },
     ],
   },
-  { courseNumber: "89-210", groups: [{ lessonType: "הרצאה", number: "01" }] },
+  { courseNumber: "89-210", semesters: ["fall"], groups: [{ lessonType: "הרצאה", number: "01" }] },
 ];
 
 const tray = (state: State) => state.timetables[0]?.variants[0]?.tray;
@@ -272,6 +273,7 @@ describe("a Course with two Offerings in the Semester", () => {
   const TWO: TrayOffering[] = [
     {
       courseNumber: "89-100",
+      semesters: ["fall", "spring"],
       groups: [
         { lessonType: "הרצאה", number: "01" },
         { lessonType: "מעבדה", number: "01" },
@@ -279,6 +281,7 @@ describe("a Course with two Offerings in the Semester", () => {
     },
     {
       courseNumber: "89-100",
+      semesters: ["fall"],
       groups: [
         { lessonType: "הרצאה", number: "02" },
         { lessonType: "תרגיל", number: "01" },
@@ -304,6 +307,18 @@ describe("a Course with two Offerings in the Semester", () => {
       chips: [{ lessonType: "הרצאה", groupNumber: "02" }, { lessonType: "תרגיל" }],
       complete: false,
     });
+  });
+
+  it("reads the Offering a Pick says it is of, though the first listed numbers its Group alike (#591)", () => {
+    const both: TrayOffering[] = [TWO[0]!, { ...TWO[1]!, groups: [{ lessonType: "הרצאה", number: "01" }, { lessonType: "תרגיל", number: "01" }] }];
+    const says = { ...pick("89-100", "הרצאה", "01"), semesters: ["fall" as const] };
+    const chipsOf = (state: State, offerings = both) => trayEntries(state, A, offerings)[0]?.chips;
+
+    expect(chipsOf(recordPick(empty(), A, pick("89-100", "הרצאה", "01")))).toMatchObject([{ groupNumber: "01" }, { lessonType: "מעבדה" }]);
+    expect(chipsOf(recordPick(empty(), A, says))).toMatchObject([{ groupNumber: "01" }, { lessonType: "תרגיל" }]);
+    // and with its Group gone, which the other's 01 is not
+    const gone = recordPick(empty(), A, says);
+    expect(chipsOf(gone, TWO)).toEqual([{ lessonType: "הרצאה" }, { lessonType: "תרגיל" }]);
   });
 
   it("is complete by the Offering the Picks belong to", () => {

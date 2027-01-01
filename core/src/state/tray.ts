@@ -1,4 +1,5 @@
-import { variantAt, withVariant, type VariantRef } from "./picks.ts";
+import type { Semester } from "../catalog/schema.ts";
+import { isSameOffering, variantAt, withVariant, type VariantRef } from "./picks.ts";
 import type { GroupPick, State } from "./schema.ts";
 
 /**
@@ -46,29 +47,49 @@ export type TrayEntry = {
 };
 
 /**
- * What the derivation needs of an Offering: its course number and its Groups' Lesson Types and
- * numbers. A Catalog Offering satisfies it, so this module imports nothing from the Catalog.
+ * What the derivation needs of an Offering: its course number, its Semesters and its Groups' Lesson
+ * Types and numbers. A Catalog Offering satisfies it.
  */
 export type TrayOffering = {
   courseNumber: string;
+  semesters: readonly Semester[];
   groups: readonly { lessonType: string; number: string }[];
 };
+
+/**
+ * The Offerings of these that a Pick may be of (#591): the one it says, and nothing another one numbers
+ * alike. One that says none may be of any of the Course's.
+ *
+ * So may one whose Offering is not here at all any more. An Offering is its Course and its Semesters, so
+ * one BIU moved from Fall to Year-long is another Offering in the Catalog (ADR-0011), and its Picks
+ * would otherwise all read as gone.
+ *
+ * shortcut: an Offering that was dropped leaves the same Catalog as one that moved, so a Pick of a dropped
+ * one is compared with the Course's other Offering; a Catalog that said where an Offering went would tell.
+ */
+export function offeringsOf<Offered extends TrayOffering>(
+  offerings: readonly Offered[],
+  { courseNumber, semesters }: Pick<GroupPick, "courseNumber" | "semesters">,
+): Offered[] {
+  const ofCourse = offerings.filter((offering) => offering.courseNumber === courseNumber);
+  const own = ofCourse.filter((offering) => semesters !== undefined && isSameOffering(offering.semesters, semesters));
+  return own.length > 0 ? own : ofCourse;
+}
 
 /**
  * Which Offering a Tray entry describes, when a Semester lists more than one for the Course — a
  * Year-long and a Fall-only Offering of one Course both answer to Fall (#335).
  *
  * **The rule: the Offering the Variant's Picks of the Course belong to.** That is the one that
- * has a Group — the same Lesson Type and the same Group number — for the most of those Picks, and of
- * several the first listed. So a Pick whose Group is gone (#586) leaves the Course read as the Offering
- * its other Picks are of. With no Pick of the Course it is the first Offering listed. The week offers
+ * has the Group of the most of those Picks, each looked for only where it may be (`offeringsOf`); of
+ * several, the one the most of them say they are of, and then the first listed. So a Pick whose Group is
+ * gone (#586) leaves the Course read as the Offering its other Picks are of, or as its own with no other. With no Pick of the Course it is the first Offering listed. The week offers
  * the Groups of every Offering (#459), and the chips follow the one picked from.
  *
  * Not the union of the Offerings' Lesson Types: a Lesson Type only one Offering has would be a chip
  * the student could never fill by picking within the Offering they are in.
  *
- * Exported for the Generator, which tries this Offering first and offers no combination the Tray would
- * read as an Offering with other Lesson Types (#450).
+ * Exported for the Generator, which tries this Offering first (#450).
  */
 export function offeringFor<Offered extends TrayOffering>(
   offerings: readonly Offered[] | undefined,
@@ -76,17 +97,21 @@ export function offeringFor<Offered extends TrayOffering>(
   picks: readonly GroupPick[],
 ): Offered | undefined {
   const candidates = offerings?.filter((candidate) => candidate.courseNumber === courseNumber) ?? [];
-  const held = candidates.map((candidate) => picks.filter((pick) => holds(candidate, pick)).length);
-  return candidates[held.indexOf(Math.max(...held))];
+  const score = candidates.map((candidate) => {
+    const mayBeOf = picks.filter((pick) => offeringsOf(candidates, pick).includes(candidate));
+    // a Group that is there counts for more than every Pick that only says its Offering
+    return mayBeOf.filter((pick) => holds(candidate, pick)).length * (picks.length + 1) + mayBeOf.length;
+  });
+  return candidates[score.indexOf(Math.max(...score))];
 }
 
 /** Whether an Offering has the Group of a Pick, whenever it meets. */
 const holds = (offering: TrayOffering, pick: GroupPick): boolean =>
   offering.groups.some((group) => group.lessonType === pick.lessonType && group.number === pick.groupNumber);
 
-/** Whether the Semester still offers the Group of a Pick, in any of the Course's Offerings. */
+/** Whether the Semester still offers the Group of a Pick, in an Offering the Pick may be of. */
 export const isOffered = (offerings: readonly TrayOffering[], pick: GroupPick): boolean =>
-  offerings.some((offering) => offering.courseNumber === pick.courseNumber && holds(offering, pick));
+  offeringsOf(offerings, pick).some((offering) => holds(offering, pick));
 
 /**
  * Adds a Course to a Variant's Tray, making the Timetable and the Variant if they are not there

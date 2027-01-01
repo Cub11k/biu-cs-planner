@@ -66,7 +66,6 @@ it("chooses one Group for every Lesson Type of every Course", () => {
       },
     ],
     leftOut: [],
-    passedOver: false,
     stopped: null,
   });
 });
@@ -100,7 +99,6 @@ describe("a Clash", () => {
     expect(run([course("89-110", only), course("89-120", only)])).toEqual({
       candidates: [],
       leftOut: [],
-      passedOver: false,
       stopped: null,
     });
   });
@@ -363,23 +361,20 @@ describe("a Course with several Offerings", () => {
     expect(generated.candidates.map((candidate) => candidate.choices[0]?.semesters)).toEqual([["fall", "spring"], ["fall"]]);
   });
 
-  it("offers no candidate the Tray would describe by an earlier Offering's other Lesson Types", () => {
-    // the Tray reads a lone lecture 01 as the first Offering's, and would ask for a tirgul
+  it("offers the candidate whose Groups an earlier Offering with more Lesson Types numbers alike (#591)", () => {
     const both = yearLong(group("01"), tirgul("01"));
 
-    expect(numbers(run([either([both, fallOnly(group("01"), group("02"))])]))).toEqual(["01+01", "02"]);
-    // and listed the other way round it is the lone lecture's own
+    expect(numbers(run([either([both, fallOnly(group("01"), group("02"))])]))).toEqual(["01+01", "01", "02"]);
     expect(numbers(run([either([fallOnly(group("01")), both])]))).toEqual(["01", "01+01"]);
   });
 
-  it("says it passed one over when no other combination is free of a Clash", () => {
-    // the only week without a Clash is the lone Monday lecture, which the Tray reads as the first Offering's
+  it("finds the only week without a Clash in the later Offering, numbered as the first one's", () => {
     const generated = run([
       course("89-110", group("01", sunday)),
       either([yearLong(group("01", sunday), tirgul("01")), fallOnly(group("01", monday))]),
     ]);
 
-    expect(generated).toMatchObject({ candidates: [], passedOver: true, stopped: null });
+    expect(generated.candidates.map(({ choices }) => choices[1])).toEqual([{ courseNumber: "89-100", lessonType: "lecture", groupNumber: "01", semesters: ["fall"] }]);
   });
 
   it("tries the Offering its Picks belong to first, so a stopped search has tried it", () => {
@@ -489,7 +484,6 @@ describe("filling in a Variant", () => {
         },
       ],
       leftOut: [],
-      passedOver: false,
       stopped: null,
     });
   });
@@ -523,6 +517,22 @@ describe("filling in a Variant", () => {
     );
     // and with no Pick of it, from either
     expect(numbers(fill([both]))).toEqual(["01+01", "02+02", "02+03"]);
+  });
+
+  it("keeps to the Offering a Pick says, though another has its number (#591)", () => {
+    const yearLong = offered("89-100", ["fall", "spring"], group("01", sunday), tirgul("01"));
+    const fallOnly = offered("89-100", ["fall"], group("01", sunday), tirgul("02"));
+    const says = (...semesters: Meeting["semester"][]): GeneratorCourse => ({
+      courseNumber: "89-100",
+      offerings: [yearLong, fallOnly],
+      picks: [{ ...pick("89-100", group("01", sunday)), semesters }],
+    });
+
+    expect(numbers(fill([says("fall")]))).toEqual(["02"]);
+    expect(numbers(fill([says("fall", "spring")]))).toEqual(["01"]);
+    // and once its Group is gone from there
+    const gone = { ...says("fall"), offerings: [yearLong, offered("89-100", ["fall"], group("02"), tirgul("02"))] };
+    expect(numbers(fill([gone]))).toEqual(["02+02"]);
   });
 
   it("replaces a Pick that is no longer offered, and is free of its old hours", () => {

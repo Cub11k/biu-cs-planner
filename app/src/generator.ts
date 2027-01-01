@@ -3,6 +3,7 @@ import {
   generatedVariantName,
   generateVariant,
   generateYears,
+  isSameOffering,
   missingGroups,
   recordPicks,
   timetableAt,
@@ -183,7 +184,7 @@ function yearOf(
     courses.every(({ offerings: of }) => of.every((each) => !each.semesters.includes(semester) || each.groups.length === 0)),
   );
 
-  let found: Pick<Generated, "passedOver" | "stopped"> & { candidates: ServedCandidate[] };
+  let found: Pick<Generated, "stopped"> & { candidates: ServedCandidate[] };
   let leftOut: [LeftOutCourse[], LeftOutCourse[]];
   if (nothingIn.includes(true)) {
     // a Semester with nothing to choose has no candidate of its own, and says what it leaves out
@@ -207,7 +208,6 @@ function yearOf(
   const inTrays = new Set(weeks.flatMap(({ courses }) => courses.map(({ courseNumber }) => courseNumber)));
   return {
     candidates: found.candidates,
-    passedOver: found.passedOver,
     stopped: found.stopped,
     leftOut: leftOut[0],
     other: {
@@ -231,12 +231,12 @@ type Choosable = Pick<Offering, "courseNumber" | "semesters" | "groups">;
 
 /**
  * The choices as Picks, or `undefined` when one of them cannot be had. One Offering has to hold every
- * choice of a Course, the one the choices name when they name one (#450), and each Pick's snapshot is of
- * the Meetings that Offering's Group has now.
+ * choice of a Course, the one the choices name when they name one (#450). Each Pick says that Offering (#591),
+ * and its snapshot is of the Meetings that Offering's Group has now.
  */
 function picksOf(offerings: readonly Choosable[], choices: readonly GroupChoice[]): GroupPick[] | undefined {
   const groupOf = ({ groups, semesters }: Choosable, choice: GroupChoice): Group | undefined =>
-    choice.semesters === undefined || choice.semesters.join() === semesters.join()
+    choice.semesters === undefined || isSameOffering(choice.semesters, semesters)
       ? groups.find((held) => held.lessonType === choice.lessonType && held.number === choice.groupNumber)
       : undefined;
   const picks = choices.flatMap((choice): GroupPick[] => {
@@ -246,7 +246,8 @@ function picksOf(offerings: readonly Choosable[], choices: readonly GroupChoice[
       (held) => held.courseNumber === courseNumber && ofCourse.every((other) => groupOf(held, other) !== undefined),
     );
     const group = offering && groupOf(offering, choice);
-    return group === undefined ? [] : [{ courseNumber, lessonType, groupNumber, meetings: group.meetings }];
+    if (offering === undefined || group === undefined) return [];
+    return [{ courseNumber, lessonType, groupNumber, semesters: offering.semesters, meetings: group.meetings }];
   });
   return picks.length === choices.length ? picks : undefined;
 }

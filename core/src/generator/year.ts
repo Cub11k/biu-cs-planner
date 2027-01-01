@@ -9,7 +9,6 @@ import {
   DEFAULT_TOP,
   insertRanked,
   ranksBefore,
-  readAsItself,
   search,
   slotsOf,
   startMinutes,
@@ -67,7 +66,6 @@ export type GeneratedYear = {
   candidates: YearCandidate[];
   /** For each Semester, the Courses of its Tray it has nothing to choose for. */
   leftOut: [LeftOutCourse[], LeftOutCourse[]];
-  passedOver: boolean;
   stopped: "iterations" | "time" | null;
 };
 
@@ -152,23 +150,12 @@ export function generateYears(input: YearInput): GeneratedYear {
       }
       return listing
         .filter((offering) => !isYearLong(offering))
-        .map((offering) => {
-          const slots = slotsOf(offering, choose(offering, which));
-          return { slots, readAsItself: (chosen) => readAsItself(here[which], courseNumber, chosen, slots.length) };
-        });
+        .map((offering) => slotsOf(offering, choose(offering, which)));
     });
 
     const ways = offerings
       .filter((offering) => isYearLong(offering) && offering.groups.length > 0)
-      .map((offering): Way<Both<Choice>> => {
-        const slots = slotsOf(offering, (group) => both((which) => choose(offering, which)(group)));
-        return {
-          slots,
-          // recorded in both Semesters, whichever Tray it is in, so each has to read it as itself
-          readAsItself: (chosen) =>
-            both((which) => readAsItself(here[which], courseNumber, chosen.map((pair) => pair[which]), slots.length)).every(Boolean),
-        };
-      });
+      .map((offering) => slotsOf(offering, (group) => both((which) => choose(offering, which)(group))));
     if (ways.length === 0) {
       ownWays.forEach((held, which) => held !== undefined && own[which]!.push(held));
       continue;
@@ -176,12 +163,11 @@ export function generateYears(input: YearInput): GeneratedYear {
     // or not Year-long in either Semester, where every Tray that has it can have it so
     if (ownWays.every((held) => held === undefined || held.length > 0)) {
       apart.set(courseNumber, ownWays);
-      ways.push({ slots: [], readAsItself: () => true });
+      ways.push([]);
     }
     yearLong.push(ways);
   }
 
-  let passedOver = false;
   let years: (YearCandidate & { of: Both<Part> })[] = [];
 
   /** Gives each unfinished Semester of one choice a turn, and ranks the years that come of it. */
@@ -192,20 +178,19 @@ export function generateYears(input: YearInput): GeneratedYear {
       if (part.finished) continue;
       const found = bestWeeks(keys, top);
       let visited = 0;
-      const searched = search(
+      const finished = search(
         part.courses,
         clash,
         () => visited < combinations && budget.spend() && ++visited > 0,
         (chosen) => found.add({ chosen, ...totalsOf([...part.base, ...chosen], blocked[which]) }),
       );
-      passedOver ||= searched.passedOver;
       // the limit may end a turn before it is as far as the last one was
-      if (searched.finished || visited > part.visited) {
+      if (finished || visited > part.visited) {
         changed = true;
-        of[which] = { ...part, weeks: found.all(), visited, finished: searched.finished };
+        of[which] = { ...part, weeks: found.all(), visited, finished };
       }
       // no week here, so there is none to look for there
-      if (searched.finished && of[which].weeks.length === 0) {
+      if (finished && of[which].weeks.length === 0) {
         of[0].finished = of[1].finished = true;
         return;
       }
@@ -227,11 +212,11 @@ export function generateYears(input: YearInput): GeneratedYear {
   };
 
   // with nothing to choose in either there is no candidate, as for one week
-  if (yearLong.length + own[0].length + own[1].length === 0) return { candidates: [], leftOut, passedOver, stopped: null };
+  if (yearLong.length + own[0].length + own[1].length === 0) return { candidates: [], leftOut, stopped: null };
 
   const open: Both<Part>[] = [];
   const clashInYear = (a: Both<Choice>, b: Both<Choice>) => clash(a[0], b[0]) || clash(a[1], b[1]);
-  const first = search(yearLong, clashInYear, budget.spend, (chosen) => {
+  search(yearLong, clashInYear, budget.spend, (chosen) => {
     const long = new Set(chosen.map(([{ courseNumber }]) => courseNumber));
     const parts = both((which): Part => {
       const base = chosen.map((pair) => pair[which]);
@@ -239,17 +224,13 @@ export function generateYears(input: YearInput): GeneratedYear {
         long.has(courseNumber) || ways[which] === undefined ? [] : [ways[which]],
       );
       const courses = [...own[which], ...later].map((ways) =>
-        ways.map((way) => ({
-          ...way,
-          slots: way.slots.map((slot) => slot.filter((group) => !base.some((held) => clash(held, group)))),
-        })),
+        ways.map((way) => way.map((slot) => slot.filter((group) => !base.some((held) => clash(held, group))))),
       );
       return { base, courses, weeks: [], visited: 0, finished: false };
     });
     turn(parts, FIRST_TURN);
     open.push(parts);
   });
-  passedOver ||= first.passedOver;
   const unfinished = (parts: Both<Part>) => parts.some(({ finished }) => !finished);
   for (let combinations = FIRST_TURN * LONGER; budget.stopped() === null && open.some(unfinished); combinations *= LONGER) {
     for (const parts of open.filter(unfinished)) turn(parts, combinations);
@@ -258,7 +239,6 @@ export function generateYears(input: YearInput): GeneratedYear {
   return {
     candidates: years.map(({ of: _of, ...year }) => year),
     leftOut,
-    passedOver,
     stopped: budget.stopped(),
   };
 }

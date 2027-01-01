@@ -23,7 +23,7 @@ import {
   type TimetableRef,
   type TimetableResult,
 } from "@biu-cs-planner/app";
-import { blockedTimeSchema, groupPickSchema, semesterSchema } from "@biu-cs-planner/core";
+import { blockedTimeSchema, groupPickSchema, offeringSemestersSchema, semesterSchema } from "@biu-cs-planner/core";
 import { z } from "zod";
 import {
   answer,
@@ -70,6 +70,8 @@ const positionSchema = z.number().int().min(0).max(10_000).optional();
 /** A Pick, the Variant it goes into, and the revision the page that sends it was based on. */
 const savedPickSchema = z.object({
   ...groupPickSchema.shape,
+  // refused when it cannot be read, where a State File's reads as none
+  semesters: offeringSemestersSchema.optional(),
   variant: variantSchema,
   position: positionSchema,
   basedOn: basedOnSchema,

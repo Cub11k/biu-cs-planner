@@ -2,6 +2,7 @@ import {
   blockedTimeWarnings,
   clashesAtNewTimes,
   clashesIn,
+  isSameOffering,
   pickChanges,
   recordPick,
   removePick,
@@ -349,7 +350,11 @@ export async function pickGroup(
           (held) =>
             held.courseNumber === pick.courseNumber &&
             held.lessonType === pick.lessonType &&
-            held.groupNumber !== pick.groupNumber,
+            (held.groupNumber !== pick.groupNumber ||
+              // or of its number in another Offering (#591)
+              (held.semesters !== undefined &&
+                pick.semesters !== undefined &&
+                !isSameOffering(held.semesters, pick.semesters))),
         );
       },
     },

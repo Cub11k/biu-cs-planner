@@ -1,6 +1,6 @@
 import type { Semester } from "../catalog/schema.ts";
 import { changesAmong } from "../state/pickChanges.ts";
-import type { PickSlot } from "../state/picks.ts";
+import { isSameOffering, type PickSlot } from "../state/picks.ts";
 import type { GroupPick } from "../state/schema.ts";
 import { isOffered, offeringFor } from "../state/tray.ts";
 import type { WeeklySpan } from "../timetable/clashes.ts";
@@ -12,7 +12,6 @@ import {
   DEFAULT_GENERATOR_ORDER,
   DEFAULT_TOP,
   insertRanked,
-  readAsItself,
   search,
   slotsOf,
   totalsOf,
@@ -51,9 +50,6 @@ import {
  * shortcut: a stopped search has varied the last Lesson Types most and the first ones least, so its
  * best may not be the best there is. Six Courses of ten combinations each already reach a limit;
  * skipping branches that cannot beat the list by Blocked Times or free days was measured and did not help.
- *
- * shortcut: a Pick does not say which Offering it is of, so a combination the Tray would read as an
- * earlier Offering with more Lesson Types is not a candidate; lift that if Picks ever name their Offering.
  */
 
 export type GeneratorInput = {
@@ -74,27 +70,26 @@ export type Generated = {
   /** Best first; ties stay in the order they were found, which the input alone decides. */
   candidates: Candidate[];
   leftOut: LeftOutCourse[];
-  /** Whether a combination was passed over because the Tray would read it as another Offering (#471). */
-  passedOver: boolean;
   /** The limit that stopped the search, or `null` when every combination was considered. */
   stopped: "iterations" | "time" | null;
 };
 
 /** The Offerings a Course is searched through, each with the Groups to choose from, and the Picks that stay. */
-type Searched = { from: GeneratorOffering[]; kept: readonly GroupPick[]; settled: boolean };
+type Searched = { from: GeneratorOffering[]; kept: readonly GroupPick[] };
 
 function searched({ courseNumber, offerings, picks }: GeneratorCourse, keepPicks: boolean): Searched {
   const first = offeringFor(offerings, courseNumber, picks);
   const inOrder = [...offerings].sort((a, b) => Number(b === first) - Number(a === first));
   const listing = (from: GeneratorOffering[]) => from.filter((offering) => offering.groups.length > 0);
-  if (!keepPicks) return { from: listing(inOrder), kept: [], settled: false };
+  if (!keepPicks) return { from: listing(inOrder), kept: [] };
 
   const offered = picks.filter((pick) => isOffered(offerings, pick));
-  if (first !== undefined && offered.length > 0) {
-    // the Picks say which Offering it is, and only their Lesson Types are not missing
+  const says = (pick: GroupPick) => pick.semesters !== undefined && isSameOffering(pick.semesters, first!.semesters);
+  if (first !== undefined && (offered.length > 0 || picks.some(says))) {
+    // the Picks say which Offering it is, and only the Lesson Types of those still offered are not missing
     const groups = first.groups.filter((group) => !offered.some((pick) => pick.lessonType === group.lessonType));
     const replaced = (pick: GroupPick) => groups.some((group) => group.lessonType === pick.lessonType);
-    return { from: listing([{ ...first, groups }]), kept: picks.filter((pick) => !replaced(pick)), settled: true };
+    return { from: listing([{ ...first, groups }]), kept: picks.filter((pick) => !replaced(pick)) };
   }
   // no Pick says which, so any Offering in which as many as can be are replaced
   const replacedBy = (offering: GeneratorOffering) =>
@@ -103,7 +98,6 @@ function searched({ courseNumber, offerings, picks }: GeneratorCourse, keepPicks
   return {
     from: listing(inOrder.filter((offering) => most.every((pick) => replacedBy(offering).includes(pick)))),
     kept: picks.filter((pick) => !most.includes(pick)),
-    settled: false,
   };
 }
 
@@ -125,7 +119,7 @@ export function generateCandidates(input: GeneratorInput): Generated {
   const courses: Way<Choice>[][] = [];
   for (const course of input.courses) {
     const { courseNumber, offerings, picks } = course;
-    const { from, kept: staying, settled } = searched(course, keepPicks);
+    const { from, kept: staying } = searched(course, keepPicks);
     const asChoice = ({ lessonType, groupNumber }: PickSlot & { groupNumber: string }, meetings: GroupPick["meetings"]) =>
       choiceOf({ courseNumber, lessonType, groupNumber }, meetings, semester);
     kept.push(...staying.map((pick) => asChoice(pick, pick.meetings)));
@@ -144,35 +138,26 @@ export function generateCandidates(input: GeneratorInput): Generated {
       from.map((offering) => {
         // named by its Semesters when the Course has several Offerings here (#450)
         const of = offerings.length > 1 ? { semesters: offering.semesters } : {};
-        const slots = slotsOf(offering, ({ lessonType, number, meetings }) =>
+        return slotsOf(offering, ({ lessonType, number, meetings }) =>
           choiceOf({ courseNumber, lessonType, groupNumber: number, ...of }, meetings, semester),
         );
-        return {
-          slots,
-          // a Group more of the Offering the Picks are of leaves it the one they are of
-          readAsItself: (chosen) => settled || readAsItself(offerings, courseNumber, chosen, slots.length),
-        };
       }),
     );
   }
 
   const beside = [...kept, ...moved];
   const free = courses.map((ways) =>
-    ways.map(({ slots, ...way }) => ({
-      ...way,
-      slots: slots.map((slot) => slot.filter((group) => !beside.some((held) => clash(held, group)))),
-    })),
+    ways.map((way) => way.map((slot) => slot.filter((group) => !beside.some((held) => clash(held, group))))),
   );
   const blocked = byDay(input.blockedTimes.filter((span) => span.semester === semester));
   const candidates: Candidate[] = [];
   // with nothing to choose there is no candidate, rather than one that chooses nothing
-  const { passedOver } =
-    courses.length === 0
-      ? { passedOver: false }
-      : search(free, clash, budget.spend, (chosen) => {
-          const choices = chosen.map(({ named }) => named);
-          insertRanked(candidates, { choices, ...totalsOf([...kept, ...chosen], blocked) }, keys, top);
-        });
+  if (courses.length > 0) {
+    search(free, clash, budget.spend, (chosen) => {
+      const choices = chosen.map(({ named }) => named);
+      insertRanked(candidates, { choices, ...totalsOf([...kept, ...chosen], blocked) }, keys, top);
+    });
+  }
 
-  return { candidates, leftOut, passedOver, stopped: budget.stopped() };
+  return { candidates, leftOut, stopped: budget.stopped() };
 }

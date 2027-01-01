@@ -42,7 +42,6 @@ const FOUND: Candidates = {
     { choices: choices("01"), blockedMinutes: 60, freeDays: 1, gapMinutes: 0, earliestStart: null },
   ],
   leftOut: [],
-  passedOver: false,
   stopped: null,
   version: "v0",
   warnings: [],
@@ -713,7 +712,6 @@ describe.each([
 
   it.each([
     [{}, "generatorNoneBeside"],
-    [{ passedOver: true }, "generatorNonePassedOverBeside"],
     [{ stopped: "time" }, "generatorStoppedNoneBeside"],
   ] as const)("says that nothing fits beside the Picks, and offers a whole new week (%o)", async (over, said) => {
     halfMade();
@@ -903,7 +901,6 @@ it("names the Courses left out, and why each was", async () => {
 
 it.each([
   ["every combination has a Clash", { trayCourses: 2 }, "generatorNone"],
-  ["the only ones without a Clash were passed over", { trayCourses: 2, passedOver: true }, "generatorNonePassedOver"],
   ["the Tray is empty", { trayCourses: 0 }, "generatorTrayEmpty"],
   [
     "every Course is left out",
