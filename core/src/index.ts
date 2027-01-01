@@ -53,6 +53,8 @@ export { findMeetingClashes } from "./timetable/clashes.ts";
 // The Generator: the clash-free Group combinations of a Tray, ranked (#443).
 export { generateCandidates, missingGroups } from "./generator/generate.ts";
 export type { Generated, GeneratorInput } from "./generator/generate.ts";
+export { generateYears } from "./generator/year.ts";
+export type { GeneratedYear, GeneratorWeek, YearCandidate, YearInput } from "./generator/year.ts";
 export { DEFAULT_GENERATOR_ORDER, generatorOrderSchema } from "./generator/week.ts";
 export type {
   Candidate,

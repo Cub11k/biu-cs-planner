@@ -53,6 +53,7 @@ export function TimetableNotices({
   staleSave,
   onReapply,
   planDiffStale,
+  madeIn,
   unknownSave,
   readsKept,
   undoWaitsForRead,
@@ -70,6 +71,8 @@ export function TimetableNotices({
   /** Re-sends a refused Pick that would still work (#409), while that is offered. */
   onReapply: (() => void) | undefined;
   planDiffStale: boolean;
+  /** That a suggestion made a Variant in a Semester not shown (#584). */
+  madeIn: string | undefined;
   unknownSave: StringKey | undefined;
   readsKept: number;
   /** Why undo and redo are off until a re-read lands, while the week shown is one kept (#345, #440). */
@@ -106,6 +109,7 @@ export function TimetableNotices({
         </button>
       )}
       {planDiffStale && <span>{t(language, "planDiffStale")}</span>}
+      {madeIn !== undefined && <span>{madeIn}</span>}
       {unknownSave !== undefined && <span>{t(language, unknownSave)}</span>}
       {/* the week is the last one read, kept over an answer nobody could read (#218) */}
       {readsKept > 0 && timetable.kind === "served" && <span>{t(language, "picksReadStale")}</span>}

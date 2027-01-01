@@ -1519,6 +1519,11 @@
     border-block-end: 1px solid var(--rule-soft);
   }
 
+  .small-weeks {
+    display: grid;
+    gap: 0.5rem;
+  }
+
   .small-week {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -1805,8 +1810,10 @@
       justify-items: start;
     }
 
-    .small-week {
-      width: 9.5rem;
+    .small-weeks {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 9.5rem);
+      width: 100%;
     }
   }
 }

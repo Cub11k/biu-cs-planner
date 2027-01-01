@@ -1,0 +1,263 @@
+import type { Semester } from "../catalog/schema.ts";
+import type { WeeklySpan } from "../timetable/clashes.ts";
+import {
+  budgetOf,
+  byDay,
+  choiceOf,
+  clashes,
+  DEFAULT_GENERATOR_ORDER,
+  DEFAULT_TOP,
+  insertRanked,
+  ranksBefore,
+  readAsItself,
+  search,
+  slotsOf,
+  startMinutes,
+  totalsOf,
+  type Candidate,
+  type Choice,
+  type GeneratorCourse,
+  type GeneratorKey,
+  type GeneratorLimits,
+  type GeneratorOffering,
+  type LeftOutCourse,
+  type Way,
+  type WeekTotals,
+} from "./week.ts";
+
+/**
+ * The Generator over Fall and Spring of one Academic Year (#584): a candidate is a week for each, in
+ * which a Year-long Course has one Group for both.
+ *
+ * **The Groups of the Year-long Courses are chosen first**, by one search, and beside each such choice
+ * the two Semesters no longer touch, so each is searched by itself. A Year-long Course in only one of the
+ * Trays takes its time in both weeks. Of each Semester only the weeks that can be part of one of the best
+ * years are kept (`bestWeeks`), and those are paired.
+ *
+ * **Ranked as one week is** (`./generate.ts`), by what both weeks come to: minutes inside a Blocked Time,
+ * free days and gap minutes are added up, and the start is the earlier of the two.
+ *
+ * **One limit for everything.** So that a stopped search has looked at both Semesters, and at more than
+ * the first choice of the Year-long Groups, each part is first searched for `FIRST_TURN` combinations,
+ * and those not finished are then searched again for `LONGER` times as many, and so on. What a turn does
+ * again is less than a third of it.
+ *
+ * shortcut: a stopped search has the weakness the one of a single week has, in each of its parts.
+ */
+
+export type GeneratorWeek = {
+  semester: Semester;
+  /** The Tray of this Semester, each Course with **every Offering of the year**: a Year-long one is told by its Semesters. */
+  courses: readonly GeneratorCourse[];
+  blockedTimes: readonly WeeklySpan[];
+};
+
+export type YearInput = {
+  weeks: readonly [GeneratorWeek, GeneratorWeek];
+  limits: GeneratorLimits;
+  order?: readonly GeneratorKey[] | undefined;
+  top?: number;
+};
+
+/** What both weeks come to together, and each of them, in the order they were asked for. */
+export type YearCandidate = WeekTotals & { weeks: [Candidate, Candidate] };
+
+export type GeneratedYear = {
+  candidates: YearCandidate[];
+  /** For each Semester, the Courses of its Tray it has nothing to choose for. */
+  leftOut: [LeftOutCourse[], LeftOutCourse[]];
+  passedOver: boolean;
+  stopped: "iterations" | "time" | null;
+};
+
+const FIRST_TURN = 200;
+const LONGER = 4;
+
+/** Both Semesters of something: index 0 is the first of the weeks asked for. */
+type Both<T> = [T, T];
+const both = <T>(make: (which: 0 | 1) => T): Both<T> => [make(0), make(1)];
+
+type Week = WeekTotals & { chosen: readonly Choice[] };
+
+/** One Semester beside one choice of the Year-long Groups, and the best weeks found for it so far. */
+type Part = { base: Choice[]; courses: Way<Choice>[][]; weeks: Week[]; visited: number; finished: boolean };
+
+/**
+ * Collects the weeks of one Semester that can be part of one of the `top` best years. A week is not when
+ * `top` others start no later and are no worse by the other keys: in any year it is in, each of those could
+ * take its place. The start has to be told apart from the rest because it is the earlier of two and not a
+ * sum, so a week that is better alone can be the worse one beside a week that starts earlier still.
+ */
+function bestWeeks(keys: readonly GeneratorKey[], top: number): { add: (week: Week) => void; all: () => Week[] } {
+  const others = keys.filter((key) => key !== "start");
+  const byStart = new Map<number, Week[]>();
+  return {
+    add: (week) => {
+      const start = startMinutes(week);
+      const held = byStart.get(start) ?? [];
+      byStart.set(start, held);
+      insertRanked(held, week, others, top);
+    },
+    all: () => {
+      const best: Week[] = [];
+      return [...byStart]
+        .sort(([a], [b]) => b - a)
+        .flatMap(([, held]) => {
+          for (const week of held) insertRanked(best, week, others, top);
+          return held.filter((week) => best.includes(week));
+        });
+    },
+  };
+}
+
+const together = (a: WeekTotals, b: WeekTotals): WeekTotals => ({
+  blockedMinutes: a.blockedMinutes + b.blockedMinutes,
+  freeDays: a.freeDays + b.freeDays,
+  gapMinutes: a.gapMinutes + b.gapMinutes,
+  earliestStart: startMinutes(a) <= startMinutes(b) ? a.earliestStart : b.earliestStart,
+});
+
+export function generateYears(input: YearInput): GeneratedYear {
+  const { weeks, top = DEFAULT_TOP, order: keys = DEFAULT_GENERATOR_ORDER } = input;
+  const budget = budgetOf(input.limits);
+  const clash = clashes();
+  const blocked = both((which) =>
+    byDay(weeks[which].blockedTimes.filter((span) => span.semester === weeks[which].semester)),
+  );
+  const isIn = (offering: GeneratorOffering, which: 0 | 1) => offering.semesters.includes(weeks[which].semester);
+  const isYearLong = (offering: GeneratorOffering) => isIn(offering, 0) && isIn(offering, 1);
+
+  const leftOut: GeneratedYear["leftOut"] = [[], []];
+  /** The Courses only one Semester is concerned with, and by number the ways of one that may be Year-long instead. */
+  const own: Both<Way<Choice>[][]> = [[], []];
+  const apart = new Map<string, Both<Way<Choice>[] | undefined>>();
+  const yearLong: Way<Both<Choice>>[][] = [];
+
+  for (const courseNumber of new Set(weeks.flatMap(({ courses }) => courses.map((course) => course.courseNumber)))) {
+    const inTray = both((which) => weeks[which].courses.find((course) => course.courseNumber === courseNumber));
+    const { offerings } = (inTray[0] ?? inTray[1])!;
+    const here = both((which) => offerings.filter((offering) => isIn(offering, which)));
+    const choose = (offering: GeneratorOffering, which: 0 | 1) => (group: GeneratorOffering["groups"][number]) => {
+      const of = here[which].length > 1 ? { semesters: offering.semesters } : {};
+      const named = { courseNumber, lessonType: group.lessonType, groupNumber: group.number, ...of };
+      return choiceOf(named, group.meetings, weeks[which].semester);
+    };
+    const ownWays = both((which): Way<Choice>[] | undefined => {
+      if (inTray[which] === undefined) return undefined;
+      const listing = here[which].filter((offering) => offering.groups.length > 0);
+      if (listing.length === 0) {
+        leftOut[which].push({ courseNumber, why: here[which].length === 0 ? "no-offering" : "no-groups" });
+        return undefined;
+      }
+      return listing
+        .filter((offering) => !isYearLong(offering))
+        .map((offering) => {
+          const slots = slotsOf(offering, choose(offering, which));
+          return { slots, readAsItself: (chosen) => readAsItself(here[which], courseNumber, chosen, slots.length) };
+        });
+    });
+
+    const ways = offerings
+      .filter((offering) => isYearLong(offering) && offering.groups.length > 0)
+      .map((offering): Way<Both<Choice>> => {
+        const slots = slotsOf(offering, (group) => both((which) => choose(offering, which)(group)));
+        return {
+          slots,
+          // recorded in both Semesters, whichever Tray it is in, so each has to read it as itself
+          readAsItself: (chosen) =>
+            both((which) => readAsItself(here[which], courseNumber, chosen.map((pair) => pair[which]), slots.length)).every(Boolean),
+        };
+      });
+    if (ways.length === 0) {
+      ownWays.forEach((held, which) => held !== undefined && own[which]!.push(held));
+      continue;
+    }
+    // or not Year-long in either Semester, where every Tray that has it can have it so
+    if (ownWays.every((held) => held === undefined || held.length > 0)) {
+      apart.set(courseNumber, ownWays);
+      ways.push({ slots: [], readAsItself: () => true });
+    }
+    yearLong.push(ways);
+  }
+
+  let passedOver = false;
+  let years: (YearCandidate & { of: Both<Part> })[] = [];
+
+  /** Gives each unfinished Semester of one choice a turn, and ranks the years that come of it. */
+  const turn = (of: Both<Part>, combinations: number): void => {
+    let changed = false;
+    for (const which of [0, 1] as const) {
+      const part = of[which];
+      if (part.finished) continue;
+      const found = bestWeeks(keys, top);
+      let visited = 0;
+      const searched = search(
+        part.courses,
+        clash,
+        () => visited < combinations && budget.spend() && ++visited > 0,
+        (chosen) => found.add({ chosen, ...totalsOf([...part.base, ...chosen], blocked[which]) }),
+      );
+      passedOver ||= searched.passedOver;
+      // the limit may end a turn before it is as far as the last one was
+      if (searched.finished || visited > part.visited) {
+        changed = true;
+        of[which] = { ...part, weeks: found.all(), visited, finished: searched.finished };
+      }
+      // no week here, so there is none to look for there
+      if (searched.finished && of[which].weeks.length === 0) {
+        of[0].finished = of[1].finished = true;
+        return;
+      }
+    }
+    if (!changed) return;
+    years = years.filter((year) => year.of !== of);
+    for (const first of of[0].weeks) {
+      for (const second of of[1].weeks) {
+        const totals = together(first, second);
+        const last = years[top - 1];
+        if (last !== undefined && !ranksBefore(totals, last, keys)) continue;
+        const weekOf = ({ chosen, ...week }: Week, which: 0 | 1): Candidate => ({
+          ...week,
+          choices: [...of[which].base, ...chosen].map(({ named }) => named),
+        });
+        insertRanked(years, { ...totals, weeks: [weekOf(first, 0), weekOf(second, 1)], of }, keys, top);
+      }
+    }
+  };
+
+  // with nothing to choose in either there is no candidate, as for one week
+  if (yearLong.length + own[0].length + own[1].length === 0) return { candidates: [], leftOut, passedOver, stopped: null };
+
+  const open: Both<Part>[] = [];
+  const clashInYear = (a: Both<Choice>, b: Both<Choice>) => clash(a[0], b[0]) || clash(a[1], b[1]);
+  const first = search(yearLong, clashInYear, budget.spend, (chosen) => {
+    const long = new Set(chosen.map(([{ courseNumber }]) => courseNumber));
+    const parts = both((which): Part => {
+      const base = chosen.map((pair) => pair[which]);
+      const later = [...apart].flatMap(([courseNumber, ways]) =>
+        long.has(courseNumber) || ways[which] === undefined ? [] : [ways[which]],
+      );
+      const courses = [...own[which], ...later].map((ways) =>
+        ways.map((way) => ({
+          ...way,
+          slots: way.slots.map((slot) => slot.filter((group) => !base.some((held) => clash(held, group)))),
+        })),
+      );
+      return { base, courses, weeks: [], visited: 0, finished: false };
+    });
+    turn(parts, FIRST_TURN);
+    open.push(parts);
+  });
+  passedOver ||= first.passedOver;
+  const unfinished = (parts: Both<Part>) => parts.some(({ finished }) => !finished);
+  for (let combinations = FIRST_TURN * LONGER; budget.stopped() === null && open.some(unfinished); combinations *= LONGER) {
+    for (const parts of open.filter(unfinished)) turn(parts, combinations);
+  }
+
+  return {
+    candidates: years.map(({ of: _of, ...year }) => year),
+    leftOut,
+    passedOver,
+    stopped: budget.stopped(),
+  };
+}

@@ -30,7 +30,7 @@ import {
  * The Generator (GLOSSARY.md): the clash-free Group combinations of one Tray, best first.
  *
  * A candidate is one Group for every Lesson Type of every Tray Course whose Offering is known. The
- * search is depth first over those Lesson Types and leaves a branch at its first Clash. A Course with
+ * search is depth first over those Lesson Types and leaves a branch when a Lesson Type has no Group free of a Clash. A Course with
  * several Offerings in the Semester is tried through each, all its Groups from one of them (#450).
  *
  * **Ranked by a default order**: fewer minutes inside a Blocked Time, then more free days, then
@@ -49,7 +49,7 @@ import {
  * `hh:mm` strings are read, through `../clock.ts`.
  *
  * shortcut: a stopped search has varied the last Lesson Types most and the first ones least, so its
- * best may not be the best there is. Six Courses of ten combinations each already reach the time limit;
+ * best may not be the best there is. Six Courses of ten combinations each already reach a limit;
  * skipping branches that cannot beat the list by Blocked Times or free days was measured and did not help.
  *
  * shortcut: a Pick does not say which Offering it is of, so a combination the Tray would read as an

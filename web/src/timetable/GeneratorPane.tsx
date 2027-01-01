@@ -4,7 +4,7 @@ import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { academicYearSpan } from "./calendar.ts";
 import { CatalogNotice } from "./CatalogPane.tsx";
-import type { Offering, Semester } from "./catalog.ts";
+import { courseNameIn, type Offering, type Semester } from "./catalog.ts";
 import { Dialog } from "./Dialog.tsx";
 import { fetchCandidates, type Candidate, type Candidates, type Order, type Suggest } from "./generator.ts";
 import { GeneratorOrder } from "./GeneratorOrder.tsx";
@@ -30,6 +30,9 @@ export type GeneratorPaneProps = {
   /** What the student has the candidates ranked by, in order (#582), which outlives this Semester's pane. */
   order: Order;
   onOrder: (order: Order) => void;
+  /** Whether the student has Fall and Spring suggested together (#584), which outlives this Semester's pane as the order does. */
+  together: boolean;
+  onTogether: (together: boolean) => void;
   /** Makes a Variant of the candidate, or fills in the one shown with it when it was worked out for that (#583).
    *  `basedOn` is the revision the candidate was worked out from, which may not be the one on screen. */
   onMake: (candidate: Candidate, found: Candidates) => Promise<MadeAnswer>;
@@ -44,7 +47,8 @@ type Shown = Extract<TimetableState, { kind: "served" }>;
 /** The answer on screen, `undefined` within it for one that could not be had, and what it was asked for. */
 type Read = { askedFor: Shown; order: Order; suggest: Suggest | undefined; answer: Candidates | undefined };
 
-const SUGGEST_STRING: Record<Suggest, StringKey> = { fill: "generatorSuggestFill", new: "generatorSuggestNew" };
+/** What a candidate chooses in one Semester, and the Offerings to draw it from. */
+type Week = { semester: Semester; choices: Candidate["choices"]; offerings: readonly Offering[] };
 
 type VariantShown = { variantName: string; variantPosition?: number | undefined };
 const sameVariant = (a: VariantShown, b: VariantShown): boolean =>
@@ -64,6 +68,8 @@ export function GeneratorPane({
   nameOf,
   order,
   onOrder,
+  together,
+  onTogether,
   onMake,
   notices,
   onGoneUnseen,
@@ -71,7 +77,8 @@ export function GeneratorPane({
   const [open, setOpen] = useState(false);
   const [read, setRead] = useState<Read | undefined>(undefined);
   /** What the student asked to have suggested since the dialog opened; until then the server says which. */
-  const [suggest, setSuggest] = useState<Suggest | undefined>(undefined);
+  const [chosen, setChosen] = useState<Suggest | undefined>(undefined);
+  const suggest = together && semester !== "summer" ? "year" : chosen;
   const [making, setMaking] = useState(false);
   /** A candidate was pressed since the dialog opened, so the screen's notices are about that press. */
   const [pressed, setPressed] = useState(false);
@@ -113,18 +120,24 @@ export function GeneratorPane({
     about?.order !== order ||
     about.suggest !== suggest ||
     (found !== undefined && about.askedFor !== shown && found.version !== shown?.version);
+  const ways: Suggest[] = [
+    ...(found?.canFill === true || suggest === "fill" ? (["fill"] as const) : []),
+    "new",
+    ...(semester === "summer" ? [] : (["year"] as const)),
+  ];
   const noCatalog = found !== undefined && (found.catalogRefused !== null || found.catalogWarnings.length > 0);
 
   const show = (to: boolean): void => {
     setOpen(to);
     setPressed(false);
     setRead(undefined);
-    setSuggest(undefined);
+    setChosen(undefined);
     setGone(undefined);
   };
   const ask = (next: Suggest): void => {
     setGone(undefined);
-    setSuggest(next);
+    setChosen(next);
+    onTogether(next === "year");
   };
 
   const make = (candidate: Candidate, of: Candidates): void => {
@@ -169,19 +182,20 @@ export function GeneratorPane({
           onClose={() => show(false)}
           data-generator="pane"
         >
-          {found?.canFill === true && (
+          {/* until the first answer, which way is the one suggested is not known */}
+          {ways.length > 1 && !noCatalog && (found !== undefined || suggest !== undefined) && (
             <label className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-semibold">{t(language, "generatorSuggest")}</span>
               <select
                 ref={suggesting}
                 data-generator="suggest"
-                value={suggest ?? (found.filling ? "fill" : "new")}
+                value={suggest ?? (found?.filling === true ? "fill" : "new")}
                 onChange={(event) => ask(event.target.value as Suggest)}
                 className="field"
               >
-                {(Object.keys(SUGGEST_STRING) as Suggest[]).map((each) => (
+                {ways.map((each) => (
                   <option key={each} value={each}>
-                    {t(language, SUGGEST_STRING[each])}
+                    {suggestSaid(language, each)}
                   </option>
                 ))}
               </select>
@@ -211,7 +225,7 @@ export function GeneratorPane({
                       : t(language, "generatorCount", { count: found.candidates.length })}
                   </p>
                 )}
-                <SearchSaid language={language} found={found} />
+                <SearchSaid language={language} semester={semester} found={found} />
               </>
             )}
           </div>
@@ -255,6 +269,35 @@ export function GeneratorPane({
   );
 }
 
+function suggestSaid(language: Language, suggest: Suggest): string {
+  if (suggest === "fill") return t(language, "generatorSuggestFill");
+  if (suggest === "new") return t(language, "generatorSuggestNew");
+  return t(language, "generatorSuggestYear", {
+    first: t(language, SEMESTER_STRING.fall),
+    second: t(language, SEMESTER_STRING.spring),
+  });
+}
+
+/** Whether a Semester's Tray has nothing to choose a Group for. */
+const nothingIn = ({ trayCourses, leftOut }: Pick<Candidates, "trayCourses" | "leftOut">): boolean =>
+  leftOut.length === trayCourses;
+
+/** Which Variant of the other Semester a year is about, or why one Semester is suggested for alone (#584). */
+function otherSaid(language: Language, semester: Semester, found: Candidates): string | undefined {
+  const { other } = found;
+  if (other === undefined || (nothingIn(found) && nothingIn(other))) return undefined;
+  const names = [t(language, SEMESTER_STRING[semester]), t(language, SEMESTER_STRING[other.semester])] as const;
+  if (!nothingIn(found) && !nothingIn(other)) {
+    return t(language, "generatorYearOther", { semester: names[1], name: other.variantName });
+  }
+  const [empty, alone] = nothingIn(other) ? [names[1], names[0]] : names;
+  const { trayCourses } = nothingIn(other) ? other : found;
+  return t(language, trayCourses === 0 ? "generatorYearTrayEmpty" : "generatorYearNothingToCombine", {
+    semester: empty,
+    other: alone,
+  });
+}
+
 /** Why there is no candidate, or that there may be better ones than those listed. */
 function searchSaid(language: Language, found: Candidates): string | undefined {
   const none = found.candidates.length === 0;
@@ -266,14 +309,32 @@ function searchSaid(language: Language, found: Candidates): string | undefined {
     return t(language, found.passedOver ? "generatorNonePassedOverBeside" : "generatorNoneBeside");
   }
   if (found.stopped !== null) return t(language, "generatorStoppedNone");
+  if (found.other !== undefined) {
+    if (nothingIn(found) && nothingIn(found.other)) return t(language, "generatorYearNothing");
+    return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
+  }
   if (found.trayCourses === 0) return t(language, "generatorTrayEmpty");
   if (found.leftOut.length === found.trayCourses) return t(language, "generatorNothingToCombine");
   return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
 }
 
-function SearchSaid({ language, found }: { language: Language; found: Candidates }): React.JSX.Element | null {
+function SearchSaid({
+  language,
+  semester,
+  found,
+}: {
+  language: Language;
+  semester: Semester;
+  found: Candidates;
+}): React.JSX.Element {
+  const other = otherSaid(language, semester, found);
   const said = searchSaid(language, found);
-  return said === undefined ? null : <p data-generator="said">{said}</p>;
+  return (
+    <>
+      {other !== undefined && <p data-generator="other">{other}</p>}
+      {said !== undefined && <p data-generator="said">{said}</p>}
+    </>
+  );
 }
 
 function Found({
@@ -300,6 +361,22 @@ function Found({
   onNew: (() => void) | undefined;
 }): React.JSX.Element {
   const id = useId();
+  const { other } = found;
+  // in the order of the year, whichever of the two is shown, and only those a Variant is made in
+  const weeksOf = (candidate: Candidate): Week[] => {
+    const shown: Week = { semester, choices: candidate.choices, offerings };
+    if (other === undefined) return [shown];
+    const there: Week = { semester: other.semester, choices: candidate.other ?? [], offerings: other.offerings };
+    return (semester === "fall" ? [shown, there] : [there, shown]).filter(({ choices }) => choices.length > 0);
+  };
+  const semesterName = (of: Semester): string => t(language, SEMESTER_STRING[of]);
+  /** The Courses of either Semester are named by both their Offerings. */
+  const nameIn = (courseNumber: string): string =>
+    other === undefined ? nameOf(courseNumber) : courseNameIn([...offerings, ...other.offerings], courseNumber, language);
+  const leftOut = [
+    ...found.leftOut.map((course) => ({ ...course, of: semester })),
+    ...(other?.leftOut ?? []).map((course) => ({ ...course, of: other!.semester })),
+  ];
   const keptBeside = (candidate: Candidate) =>
     found.filling ? askedFor.picks.filter((pick) => !candidate.choices.some((choice) => sameSlot(choice, pick))) : [];
   const replaced = found.filling
@@ -311,13 +388,14 @@ function Found({
     : [];
   return (
     <>
-      {found.leftOut.length > 0 && (
+      {leftOut.length > 0 && (
         <ul className="list-disc py-1 ps-5">
-          {found.leftOut.map(({ courseNumber, why }) => (
-            <li key={courseNumber} data-generator-left-out={courseNumber}>
+          {leftOut.map(({ courseNumber, why, of }) => (
+            <li key={`${of} ${courseNumber}`} data-generator-left-out={courseNumber}>
+              {other !== undefined && <>{semesterName(of)}: </>}
               {whole(
                 t(language, why === "no-offering" ? "generatorLeftOutNoOffering" : "generatorLeftOutNoGroups", {
-                  course: nameOf(courseNumber),
+                  course: nameIn(courseNumber),
                 }),
               )}
             </li>
@@ -343,27 +421,40 @@ function Found({
         </button>
       )}
       <ol>
-        {found.candidates.map((candidate, index) => (
+        {found.candidates.map((candidate) => ({ candidate, weeks: weeksOf(candidate) })).map(({ candidate, weeks }, index) => (
           <li
-            key={JSON.stringify(candidate.choices)}
+            key={JSON.stringify([candidate.choices, candidate.other])}
             data-generator="candidate"
             className="suggestion"
           >
-            <SmallWeek semester={semester} candidate={candidate} kept={keptBeside(candidate)} offerings={offerings} />
+            <div className="small-weeks" aria-hidden="true">
+              {weeks.map((week) => (
+                <div key={week.semester} data-small-week={week.semester}>
+                  {other !== undefined && <p className="text-xs text-ink-soft">{semesterName(week.semester)}</p>}
+                  <SmallWeek {...week} kept={keptBeside(candidate)} />
+                </div>
+              ))}
+            </div>
             <div className="min-w-0">
               <h3 id={`${id}-${index}`} className="font-semibold">
                 {t(language, "generatorOption", { number: index + 1 })}
               </h3>
+              {weeks.length > 1 && <p className="text-sm">{t(language, "generatorYearTotals")}</p>}
               <ul data-generator="why" className="text-sm">
                 {whyOf(language, candidate).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-              <ul className="text-xs text-ink-soft">
-                {groupsOf(language, candidate, nameOf).map(([courseNumber, said]) => (
-                  <li key={courseNumber}>{whole(said)}</li>
-                ))}
-              </ul>
+              {weeks.map((week) => (
+                <div key={week.semester} className="text-xs text-ink-soft">
+                  {other !== undefined && <p className="mt-1 font-semibold">{semesterName(week.semester)}</p>}
+                  <ul data-generator="groups">
+                    {groupsOf(language, week.choices, nameIn).map(([courseNumber, said]) => (
+                      <li key={courseNumber}>{whole(said)}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </div>
             <button
               type="button"
@@ -378,11 +469,20 @@ function Found({
           </li>
         ))}
       </ol>
-      {found.candidates.length > 0 && (
-        <p className="pt-3 text-sm text-ink-soft">{t(language, found.filling ? "generatorFills" : "generatorKeeps")}</p>
+      {found.candidates[0] !== undefined && (
+        <p className="pt-3 text-sm text-ink-soft">{usingSaid(language, found, weeksOf(found.candidates[0]))}</p>
       )}
     </>
   );
+}
+
+/** What "Use this week" does. */
+function usingSaid(language: Language, found: Candidates, weeks: readonly Week[]): string {
+  if (found.filling) return t(language, "generatorFills");
+  if (found.other === undefined) return t(language, "generatorKeeps");
+  return weeks.length > 1
+    ? t(language, "generatorKeepsYear")
+    : t(language, "generatorKeepsIn", { semester: t(language, SEMESTER_STRING[weeks[0]!.semester]) });
 }
 
 const sameSlot = (a: PickSlot, b: PickSlot): boolean => a.courseNumber === b.courseNumber && a.lessonType === b.lessonType;
@@ -403,10 +503,10 @@ const whyOf = (language: Language, candidate: Candidate): string[] => [
 ];
 
 /** The Groups chosen, said once per Course, with the Semesters of its Offering when it has several here (#471). */
-function groupsOf(language: Language, candidate: Candidate, nameOf: (courseNumber: string) => string): Array<[string, string]> {
+function groupsOf(language: Language, chosen: Candidate["choices"], nameOf: (courseNumber: string) => string): Array<[string, string]> {
   const separator = t(language, "generatorSeparator");
   const byCourse = new Map<string, Candidate["choices"]>();
-  for (const choice of candidate.choices) {
+  for (const choice of chosen) {
     byCourse.set(choice.courseNumber, [...(byCourse.get(choice.courseNumber) ?? []), choice]);
   }
   return [...byCourse].map(([courseNumber, choices]) => {
@@ -431,16 +531,11 @@ function groupsOf(language: Language, candidate: Candidate, nameOf: (courseNumbe
  */
 function SmallWeek({
   semester,
-  candidate,
+  choices,
   kept,
   offerings,
-}: {
-  semester: Semester;
-  candidate: Candidate;
-  kept: readonly GroupPick[];
-  offerings: readonly Offering[];
-}): React.JSX.Element {
-  const groups = candidate.choices.flatMap(({ courseNumber, lessonType, groupNumber, semesters }) =>
+}: Week & { kept: readonly GroupPick[] }): React.JSX.Element {
+  const groups = choices.flatMap(({ courseNumber, lessonType, groupNumber, semesters }) =>
     offerings
       .filter(
         (offering) =>
@@ -457,7 +552,7 @@ function SmallWeek({
   const { startHour, endHour } = hourRange([...tiles, { startMinutes: 8 * 60, endMinutes: 20 * 60 }]);
   const percent = (minutes: number): string => `${(minutes / 60 / (endHour - startHour)) * 100}%`;
   return (
-    <div className="small-week" aria-hidden="true">
+    <div className="small-week">
       {[...WEEK_DAYS, "friday" as const].map((day) => (
         <div key={day}>
           {tiles

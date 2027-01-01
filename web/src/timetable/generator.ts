@@ -16,7 +16,7 @@ export type Candidate = Candidates["candidates"][number];
 /** What the candidates are ranked by, in the order it is compared (#582): each key once. */
 export type Order = NonNullable<InferRequestType<CandidatesRoute>["query"]["order"]>;
 export type OrderKey = Order[number];
-/** What to suggest (#583): the rest of the Variant beside its Picks, or a whole new week. */
+/** What to suggest: the rest of the Variant beside its Picks (#583), a whole new week, or one for Fall and one for Spring (#584). */
 export type Suggest = NonNullable<InferRequestType<CandidatesRoute>["query"]["suggest"]>;
 
 const pathOf = (query: TimetableQuery) => ({ year: String(query.academicYear), semester: query.semester });
@@ -74,11 +74,11 @@ export function fillVariant(
   );
 }
 
-/** A new Variant of the candidate, beside the Variant `query` names, which it was generated for, and named with `word`. */
+/** A new Variant of the candidate, and one in the other Semester when it is for a year, beside the Variant `query` names, which it was generated for, and named with `word`. */
 export function generateVariant(
   client: ApiClient,
   query: TimetableQuery,
-  choices: Candidate["choices"],
+  { choices, other }: Pick<Candidate, "choices" | "other">,
   word: string,
   basedOn: StateFileVersion,
 ): Promise<GenerateAnswer> {
@@ -86,7 +86,7 @@ export function generateVariant(
     () =>
       client.api.timetable[":year"][":semester"].variants.generated.$post({
         param: pathOf(query),
-        json: { variant: query.variant ?? "", ...positionOf(query), choices, word, basedOn },
+        json: { variant: query.variant ?? "", ...positionOf(query), choices, other, word, basedOn },
       }),
     generated,
   );

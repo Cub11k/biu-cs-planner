@@ -181,6 +181,9 @@ it("refuses a request that is not the shape of one", async () => {
     [await candidate({ variant: undefined }), "not-a-candidate"],
     ...(await Promise.all([undefined, 7, "", "  ", "x".repeat(41)].map(async (word) => [await candidate({ word }), "not-a-candidate"] as const))),
     [await candidate({ choices: [{ ...CHOICE, semesters: ["autumn"] }] }), "not-a-candidate"],
+    // the other Semester of a year may be the only one with a choice, and is then one (#584)
+    [await candidate({ choices: [], other: [] }), "not-a-candidate"],
+    [await candidate({ other: [CHOICE, CHOICE] }), "not-a-candidate"],
     // two Groups for one Lesson Type of one Course is not a set of Picks
     [await candidate({ choices: [CHOICE, { ...CHOICE, groupNumber: "02" }] }), "not-a-candidate"],
   ] as const;
@@ -239,4 +242,37 @@ it("fills in a Variant with what it misses, and one undo takes that back (#583)"
   const undone = await post("/api/history/undo", { basedOn: view.version });
   expect(await undone.json()).toMatchObject({ label: "fill-variant" });
   expect((await week()).picks).toMatchObject([CHOICE]);
+});
+
+it("suggests Fall and Spring together, makes a Variant in each, and one undo names both (#584)", async () => {
+  const inSpring = { ...offering("89-220"), semesters: ["spring" as const], groups: [{ ...offering("89-220").groups[0]!, meetings: [] }] };
+  await fileSystemWorkspace(root).write(
+    { kind: "catalog", academicYear: 2027 },
+    { schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION, academicYear: 2027, sources: [], offerings: [offering("89-110"), inSpring] },
+  );
+  const SPRING = "/api/timetable/2027/spring";
+  await post(`${SPRING}/tray`, { courseNumber: "89-220", basedOn: (await week()).version });
+  const there = { ...CHOICE, courseNumber: "89-220" };
+
+  const read = await (await get(`${CANDIDATES}?suggest=year`)).json();
+  expect(read).toMatchObject({
+    other: { semester: "spring", variantName: "A", trayCourses: 1, offerings: [{ courseNumber: "89-220" }] },
+    candidates: [{ choices: [CHOICE], other: [there], freeDays: 11 }],
+  });
+
+  const made = await post(GENERATED, await candidate({ other: [there] }));
+  expect(made.status).toBe(200);
+  const names = async () => ((await (await get(SPRING)).json()) as View).variants.map(({ name }) => name);
+  expect(await names()).toEqual(["A", "A (generated 1)"]);
+
+  const undone = await post("/api/history/undo", { basedOn: ((await made.json()) as View).version });
+  expect(await undone.json()).toMatchObject({
+    label: "generate-variant",
+    semesters: [{ semester: "fall" }, { semester: "spring" }],
+  });
+  expect([(await week()).variants.length, await names()]).toEqual([1, ["A"]]);
+
+  // Summer is in no such year
+  const summer = await post("/api/timetable/2027/summer/variants/generated", await candidate({ other: [there] }));
+  expect([summer.status, await summer.json()]).toEqual([400, { error: "not-a-candidate" }]);
 });

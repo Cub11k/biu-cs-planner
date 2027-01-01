@@ -49,7 +49,7 @@ it("reads a refusal, or an answer without its lists, as not had and never as no 
 it("sends the candidate with the Variant it was generated for and the revision", async () => {
   const { sent, api } = client(() => Response.json({ variantName: "B (generated 1)", picks: [], clashes: [] }));
 
-  const answer = await generateVariant(api, { ...FALL_2027, variant: "B", position: 1 }, CHOICES, "generated", VERSION);
+  const answer = await generateVariant(api, { ...FALL_2027, variant: "B", position: 1 }, { choices: CHOICES }, "generated", VERSION);
 
   expect(answer).toMatchObject({ kind: "served", variantName: "B (generated 1)" });
   expect(routeOf(sent[0]!)).toEqual(["POST", "/api/timetable/2027/fall/variants/generated"]);
@@ -71,6 +71,6 @@ it.each([
 ])("reads %s", async (reason, expected) => {
   const { api } = client(() => Response.json({ reason, warnings: [] }, { status: 409 }));
 
-  expect(await generateVariant(api, { ...FALL_2027, variant: "A" }, CHOICES, "generated", VERSION)).toEqual(expected);
+  expect(await generateVariant(api, { ...FALL_2027, variant: "A" }, { choices: CHOICES }, "generated", VERSION)).toEqual(expected);
   expect(await fillVariant(api, { ...FALL_2027, variant: "A" }, CHOICES, VERSION)).toEqual(expected);
 });

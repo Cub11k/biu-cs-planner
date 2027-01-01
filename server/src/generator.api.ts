@@ -13,7 +13,7 @@ const candidatesQuerySchema = z.object({
   position: z.string().regex(/^\d{1,4}$/).optional(),
   // one `order` for each of the four keys, in the order they are compared
   order: generatorOrderSchema.optional(),
-  suggest: z.enum(["fill", "new"]).optional(),
+  suggest: z.enum(["fill", "new", "year"]).optional(),
 });
 
 /**
@@ -27,21 +27,24 @@ const choiceSchema = z.object({
   groupNumber: groupPickSchema.shape.groupNumber,
   semesters: z.array(semesterSchema).max(3).optional(),
 });
+const choicesSchema = z
+  .array(choiceSchema)
+  .max(500)
+  // a Variant holds one Pick per Lesson Type of a Course
+  .refine((choices) => new Set(choices.map((c) => JSON.stringify([c.courseNumber, c.lessonType]))).size === choices.length);
 const fillSchema = z.object({
   variant: nameSchema,
   position: z.number().int().min(0).max(10_000).optional(),
-  choices: z
-    .array(choiceSchema)
-    .min(1)
-    .max(500)
-    // a Variant holds one Pick per Lesson Type of a Course
-    .refine((choices) => new Set(choices.map((c) => JSON.stringify([c.courseNumber, c.lessonType]))).size === choices.length),
+  choices: choicesSchema.min(1),
   basedOn: basedOnSchema,
 });
 const candidateSchema = fillSchema.extend({
+  /** What is chosen in the other Semester of the year (#584). With nothing to choose in this one, `choices` is empty. */
+  choices: choicesSchema,
+  other: choicesSchema.min(1).optional(),
   // the word the new name says of it, in the page's language (#517): short, so that the source's name has room
   word: z.string().max(40).regex(/\S/),
-});
+}).refine(({ choices, other }) => choices.length > 0 || other !== undefined);
 
 /** `bodyAs`, as a middleware that puts the body's type in `ApiType`, so the client sends it uncast. */
 const candidateBody =
@@ -104,13 +107,16 @@ export function generatorRoutes({ workspace, into }: RouteDependencies) {
     /**
      * Makes a new Variant of one candidate: one save and one undo step, answered with the Timetable
      * about the Variant made. A Group the Catalog does not hold is refused `group-not-in-catalog`,
-     * and a Variant the file does not hold `variant-not-found`; neither writes anything.
+     * and a Variant the file does not hold `variant-not-found`; neither writes anything. With `other`, a
+     * Variant is made in the other Semester of the year too, in the same save.
      */
     .post("/api/timetable/:year/:semester/variants/generated", capped, candidateBody(candidateSchema), async (c) => {
       const ref = semesterRef(c);
       if (!ref.ok) return c.json({ error: ref.error }, 400);
-      const { basedOn, choices, variant, position, word } = c.req.valid("json");
-      const result = await generateVariantOf(workspace, { ...ref.at, variant, position }, choices, word, {
+      const { basedOn, choices, other, variant, position, word } = c.req.valid("json");
+      // Summer is in no such year
+      if (other !== undefined && ref.at.semester === "summer") return c.json({ error: "not-a-candidate" } as const, 400);
+      const result = await generateVariantOf(workspace, { ...ref.at, variant, position }, { choices, other }, word, {
         basedOn,
         history: into,
       });

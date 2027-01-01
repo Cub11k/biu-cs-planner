@@ -301,6 +301,19 @@ describe("the limits", () => {
     expect(numbers(generated)).toEqual(["01+01"]);
   });
 
+  it("are not spent on what one Course with no room left rules out", () => {
+    const sunday = group("01", meeting("sunday", "10:00", "12:00"));
+    const many = Array.from({ length: 10 }, (_, index) => group(String(index).padStart(2, "0")));
+    const between = ["89-120", "89-130", "89-140"].map((number) => course(number, ...many));
+    const generated = run(
+      [course("89-110", sunday, group("02", meeting("monday", "10:00", "12:00"))), ...between, course("89-150", sunday)],
+      { limits: { maxIterations: 10, maxMillis: 1_000, now: () => 0 } },
+    );
+
+    // the thousand combinations beside the first 01 all Clash with the last one
+    expect(numbers(generated)[0]).toBe("02+00+00+00+01");
+  });
+
   it("does not claim to have stopped when the last combination was the last allowed", () => {
     const generated = run(courses, { limits: { maxIterations: 6, maxMillis: 1_000, now: () => 0 } });
 

@@ -6,9 +6,9 @@ import { offeringFor } from "../state/tray.ts";
 import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timetable/clashes.ts";
 
 /**
- * What the Generator's two searches share, of one Semester (`./generate.ts`) and of a year: what is
- * counted of a week, the order weeks are ranked in, and the search itself, which is depth first over
- * the Lesson Types and leaves a branch at its first Clash.
+ * What the Generator's two searches share, of one Semester (`./generate.ts`) and of a year (`./year.ts`):
+ * what is counted of a week, the order weeks are ranked in, and the search itself, which is depth first
+ * over the Lesson Types.
  */
 
 /** What a candidate is ranked by, in the default order. */
@@ -139,7 +139,7 @@ export function totalsOf(week: readonly Choice[], blocked: readonly Range[][]): 
 }
 
 /** A candidate with no Meeting starts later than any that has one. */
-const startMinutes = ({ earliestStart }: WeekTotals): number =>
+export const startMinutes = ({ earliestStart }: WeekTotals): number =>
   earliestStart === null ? Infinity : (clockAsStart(earliestStart) ?? Infinity);
 
 /** What each key counts, less being better. */
@@ -234,6 +234,10 @@ export function budgetOf({ maxIterations, maxMillis, now }: GeneratorLimits): Bu
 /**
  * Hands over every clash-free combination of one way for each Course, until the budget ends it. Answers
  * whether every combination was visited, and whether one was passed over as read as another Offering.
+ *
+ * Every Group chosen takes what it Clashes with out of what is left to choose from, and a branch ends as
+ * soon as a Course has nothing left: a Tray with one Course that hardly fits would otherwise be searched to
+ * the limit before its first combination. The order combinations are found in does not depend on it.
  */
 export function search<Chosen>(
   courses: readonly (readonly Way<Chosen>[])[],
@@ -241,30 +245,46 @@ export function search<Chosen>(
   spend: () => boolean,
   onFound: (chosen: readonly Chosen[]) => void,
 ): { finished: boolean; passedOver: boolean } {
+  type Left = readonly (readonly Way<Chosen>[])[];
   let finished = true;
   let passedOver = false;
+  /** What is left of these Courses beside one more Group, or `undefined` when one of them has nothing. */
+  const beside = (left: Left, group?: Chosen): Left | undefined => {
+    const after: Way<Chosen>[][] = [];
+    for (const ways of left) {
+      const held = ways
+        .map((way) =>
+          group === undefined ? way : { ...way, slots: way.slots.map((slot) => slot.filter((other) => !clash(group, other))) },
+        )
+        .filter(({ slots }) => slots.every((slot) => slot.length > 0));
+      if (held.length === 0) return undefined;
+      after.push(held);
+    }
+    return after;
+  };
 
   /** Tries each way of one Course, and for every way to fill its slots goes on to the next Course. */
-  const visitCourse = (chosen: readonly Chosen[], index: number): void => {
-    const ways = courses[index];
+  const visitCourse = (chosen: readonly Chosen[], [ways, ...later]: Left): void => {
     if (ways === undefined) return onFound(chosen);
-    for (const { slots, readAsItself: reads } of ways) {
-      const fill = (held: readonly Chosen[], filled: number): void => {
-        const slot = slots[filled];
+    for (const way of ways) {
+      const fill = (held: readonly Chosen[], [slot, ...others]: Chosen[][], left: Left): void => {
         if (slot === undefined) {
-          if (reads(held.slice(chosen.length))) visitCourse(held, index + 1);
+          if (way.readAsItself(held.slice(chosen.length))) visitCourse(held, left);
           else passedOver = true;
           return;
         }
         for (const group of slot) {
           if (finished) finished = spend();
           if (!finished) return;
-          if (!held.some((other) => clash(other, group))) fill([...held, group], filled + 1);
+          const slots = others.map((other) => other.filter((each) => !clash(group, each)));
+          const after = slots.every((other) => other.length > 0) ? beside(left, group) : undefined;
+          if (after !== undefined) fill([...held, group], slots, after);
         }
       };
-      fill(chosen, 0);
+      fill(chosen, way.slots, later);
     }
   };
-  visitCourse([], 0);
+  const all = beside(courses);
+  if (all !== undefined) visitCourse([], all);
   return { finished, passedOver };
 }

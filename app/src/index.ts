@@ -141,6 +141,8 @@ export {
   readCandidates,
   type CandidatesResult,
   type GenerateVariantResult,
+  type OtherSemester,
+  type ServedCandidate,
   type Suggest,
 } from "./generator.ts";
 // The Tray (#283): adding a Course to a Variant's Tray and removing one, with its Picks.

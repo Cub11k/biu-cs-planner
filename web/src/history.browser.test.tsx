@@ -1031,6 +1031,26 @@ it("names every Semester a step changed in Hebrew, each with its own prefix", as
   expect(mounted.textContent).toContain(summer);
 });
 
+/** A suggested year is a Variant in each Semester (#584), and only one of the two is on screen. */
+it("names both Semesters when a step changed the one shown and another", async () => {
+  const mounted = await openWeek();
+  await pickOne(mounted);
+  await vi.waitFor(() => {
+    if (buttonFor(mounted, "undo").disabled) throw new Error("undo is still disabled");
+  });
+  stepAnswered = {
+    label: "generate-variant",
+    semesters: [
+      { academicYear: 2027, semester: "fall" },
+      { academicYear: 2027, semester: "spring" },
+    ],
+  };
+
+  buttonFor(mounted, "undo").click();
+
+  await saying(mounted, "Undid making a suggested variant in Semester A 2026-27 and in Semester B 2026-27.");
+});
+
 /**
  * **An edit that changed no Semester, undone from the Timetable (#433).** A Cohort set on Progress:
  * the undo reverts it, the week re-reads and nothing on it moves, so the notice names the edit and

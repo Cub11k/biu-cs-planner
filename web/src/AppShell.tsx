@@ -616,8 +616,8 @@ function historyNotice(
       if (semesters.length === 0) {
         return t(language, direction === "undo" ? "undoneEditElsewhere" : "redoneEditElsewhere", { edit });
       }
-      // the change is on screen
-      if (semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
+      // all of the change is on screen; one that is in another Semester too names them all (#584)
+      if (semesters.every((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
         return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
       }
       // each name through the tables, so it carries its own preposition in either language (#433)
