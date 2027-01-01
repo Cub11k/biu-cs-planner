@@ -16,7 +16,8 @@ Semesters, and build the weekly Timetable for an Academic Year.
 - **The Timetable** is the main reason the app exists: pick a Group per Lesson Type and see
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
   File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and an Exam
-  Timeline that shows the exam period with Exam Clashes and dates that are too close together.
+  Timeline and an Exam Calendar that show the exam period with Exam Clashes and dates that are
+  too close together.
   "Suggest a week" lists the combinations of Groups for the Courses in the Tray in which no two
   Meetings overlap, best first, and makes a new Variant of the one you choose. One that meets in
   a Blocked Time is ranked lower, not left out.
