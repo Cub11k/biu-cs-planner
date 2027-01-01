@@ -464,7 +464,7 @@ function Found({
               onClick={() => onMake(candidate)}
               className={index === 0 ? "button is-main" : "button"}
             >
-              {t(language, "generatorMake")}
+              {t(language, weeks.length > 1 ? "generatorMakeYear" : "generatorMake")}
             </button>
           </li>
         ))}

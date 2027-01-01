@@ -631,7 +631,7 @@ const blocks = (candidate: HTMLElement) =>
 /** #583: the two ways, when a Variant has a Pick and still misses one. */
 describe.each([
   ["en", "Suggest", ["Keep what I picked and fill in the rest", "A whole new week"]],
-  ["he", "מה להציע", ["להשאיר את מה שבחרתי ולהשלים את השאר", "שבוע חדש לגמרי"]],
+  ["he", "מה להציע", ["להשאיר את מה שבחרתי ולהשלים", "שבוע חדש לגמרי"]],
 ] as const)("with a half-made Variant, in %s", (language, label, ways) => {
   it("opens on filling it in, marks what is new, and adds it to the Variant shown", async () => {
     halfMade();
@@ -755,6 +755,7 @@ describe.each([
     expect(listed()[0]!.textContent).toContain(inOther);
     expect(listed()[0]!.textContent).toContain(text("generatorYearTotals"));
     expect(pane()!.textContent).toContain(text("generatorKeepsYear"));
+    expect(make(0).textContent).toBe(text("generatorMakeYear"));
 
     make(0).click();
     await vi.waitFor(() => expect(pane()).toBeNull());
@@ -774,6 +775,7 @@ describe.each([
     await vi.waitFor(() => expect(otherNote()).toBe(text(key, { semester: spring, other: fall })));
     expect(listed()).toHaveLength(2);
     expect(smallWeeks()).toEqual([["fall", 0]]);
+    expect(make(0).textContent).toBe(text("generatorMake"));
     expect(pane()!.textContent).toContain(text("generatorKeepsIn", { semester: fall }));
     expect(pane()!.querySelectorAll("[data-generator-left-out]")).toHaveLength(trayCourses);
   });

@@ -1242,7 +1242,7 @@
   }
 
   .button:hover:not(:disabled, .is-main),
-  .icon-button:hover:not(:disabled),
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]),
   .semester-opener:hover,
   .menu-item:hover:not(:disabled),
   .card-row:hover {
@@ -1250,7 +1250,7 @@
   }
 
   .button:disabled,
-  .icon-button:disabled,
+  .icon-button:is(:disabled, [aria-disabled="true"]),
   .link-button:disabled,
   .menu-item:disabled {
     opacity: 0.5;
