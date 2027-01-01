@@ -134,12 +134,16 @@ export {
   renameVariantAs,
   type VariantNaming,
 } from "./variants.ts";
-// The Generator (#444): the ranked candidates of a Tray, and a new Variant made of one.
+// The Generator (#444): the ranked candidates of a Tray, a new Variant made of one, and one filled in (#583).
 export {
+  fillVariantWith,
   generateVariantOf,
   readCandidates,
   type CandidatesResult,
   type GenerateVariantResult,
+  type OtherSemester,
+  type ServedCandidate,
+  type Suggest,
 } from "./generator.ts";
 // The Tray (#283): adding a Course to a Variant's Tray and removing one, with its Picks.
 export { addCourseToTray, removeCourseFromTray } from "./tray.ts";

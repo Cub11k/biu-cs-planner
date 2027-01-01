@@ -18,6 +18,7 @@ const TIMETABLE = "/api/timetable/2027/fall";
 const CANDIDATES = `${TIMETABLE}/candidates`;
 const GENERATED = `${TIMETABLE}/variants/generated`;
 const LECTURE = "הרצאה";
+const DEFAULT = "order=blocked-time&order=free-days&order=gaps&order=start";
 
 const offering = (courseNumber: string): Offering => ({
   courseNumber,
@@ -89,6 +90,8 @@ it("serves the ranked candidates of the Variant asked for, and stores nothing", 
     variantName: "A",
     variantPosition: 0,
     trayCourses: 1,
+    canFill: false,
+    filling: false,
     candidates: [{ choices: [CHOICE], blockedMinutes: 0, freeDays: 5, gapMinutes: 0, earliestStart: "10:00" }],
     leftOut: [],
     passedOver: false,
@@ -101,7 +104,7 @@ it("serves the ranked candidates of the Variant asked for, and stores nothing", 
   expect(await week()).toEqual(before);
 });
 
-it("ranks by the priority asked for first (#559)", async () => {
+it("ranks by the order asked for (#582)", async () => {
   // a second lecture, on two days and with no gap, where the first has one day and a gap
   const at = (day: "sunday" | "monday", start: string, end: string) => ({ semester: "fall", day, start, end }) as const;
   const base = offering("89-110");
@@ -128,8 +131,8 @@ it("ranks by the priority asked for first (#559)", async () => {
   };
 
   expect(await first("")).toEqual([CHOICE]);
-  expect(await first("?priority=blocked-time")).toEqual([CHOICE]);
-  expect(await first("?priority=gaps")).toEqual([{ ...CHOICE, groupNumber: "02" }]);
+  expect(await first(`?${DEFAULT}`)).toEqual([CHOICE]);
+  expect(await first("?order=gaps&order=blocked-time&order=free-days&order=start")).toEqual([{ ...CHOICE, groupNumber: "02" }]);
 });
 
 it("makes a Variant of one, answering with it, and one undo removes it", async () => {
@@ -178,6 +181,9 @@ it("refuses a request that is not the shape of one", async () => {
     [await candidate({ variant: undefined }), "not-a-candidate"],
     ...(await Promise.all([undefined, 7, "", "  ", "x".repeat(41)].map(async (word) => [await candidate({ word }), "not-a-candidate"] as const))),
     [await candidate({ choices: [{ ...CHOICE, semesters: ["autumn"] }] }), "not-a-candidate"],
+    // the other Semester of a year may be the only one with a choice, and is then one (#584)
+    [await candidate({ choices: [], other: [] }), "not-a-candidate"],
+    [await candidate({ other: [CHOICE, CHOICE] }), "not-a-candidate"],
     // two Groups for one Lesson Type of one Course is not a set of Picks
     [await candidate({ choices: [CHOICE, { ...CHOICE, groupNumber: "02" }] }), "not-a-candidate"],
   ] as const;
@@ -189,13 +195,84 @@ it("refuses a request that is not the shape of one", async () => {
   for (const [path, error] of [
     [`${CANDIDATES}?position=x`, "bad-variant"],
     [`${CANDIDATES}?variant=`, "bad-variant"],
-    [`${CANDIDATES}?priority=exams`, "bad-priority"],
-    [`${CANDIDATES}?priority=`, "bad-priority"],
-    [`${CANDIDATES}?priority=gaps&priority=start`, "bad-priority"],
+    // a key twice, one left out, and one there is not (#582)
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=gaps&order=start`, "bad-order"],
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=start`, "bad-order"],
+    [`${CANDIDATES}?order=gaps&order=blocked-time&order=exams&order=start`, "bad-order"],
+    [`${CANDIDATES}?${DEFAULT}&order=gaps`, "bad-order"],
+    [`${CANDIDATES}?order=`, "bad-order"],
+    [`${CANDIDATES}?order=gaps`, "bad-order"],
+    [`${CANDIDATES}?suggest=some`, "bad-suggest"],
     ["/api/timetable/20x7/fall/candidates", "bad-year"],
     ["/api/timetable/2027/autumn/candidates", "bad-semester"],
   ]) {
     const answer = await get(path!);
     expect([answer.status, await answer.json()]).toEqual([400, { error }]);
   }
+});
+
+it("fills in a Variant with what it misses, and one undo takes that back (#583)", async () => {
+  await fileSystemWorkspace(root).write(
+    { kind: "catalog", academicYear: 2027 },
+    {
+      schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION,
+      academicYear: 2027,
+      sources: [],
+      offerings: [offering("89-110"), { ...offering("89-120"), groups: [{ ...offering("89-120").groups[0]!, meetings: [] }] }],
+    },
+  );
+  await post(`${TIMETABLE}/tray`, { courseNumber: "89-120", basedOn: (await week()).version });
+  const PICK = { ...CHOICE, meetings: [{ semester: "fall", day: "tuesday", start: "10:00", end: "12:00" }] };
+  expect((await post(`${TIMETABLE}/picks`, { ...PICK, basedOn: (await week()).version })).status).toBe(200);
+  const read = async (query: string) => (await (await get(`${CANDIDATES}${query}`)).json()) as { candidates: unknown[] };
+  const missing = { ...CHOICE, courseNumber: "89-120" };
+  expect(await read("")).toMatchObject({ canFill: true, filling: true, candidates: [{ choices: [missing] }] });
+  expect(await read("?suggest=new")).toMatchObject({ filling: false, candidates: [{ choices: [CHOICE, missing] }] });
+
+  const { word: _word, ...fill } = await candidate({ choices: [missing] });
+  const FILLED = `${TIMETABLE}/variants/filled`;
+  const filled = await post(FILLED, fill);
+
+  expect(filled.status).toBe(200);
+  const view = (await filled.json()) as View;
+  expect(view).toMatchObject({ variantName: "A", variants: [{ name: "A" }], picks: [CHOICE, missing] });
+  // nothing is missing any more
+  expect((await post(FILLED, { ...fill, basedOn: view.version })).status).toBe(409);
+  expect((await post(FILLED, { ...fill, choices: [] })).status).toBe(400);
+  const undone = await post("/api/history/undo", { basedOn: view.version });
+  expect(await undone.json()).toMatchObject({ label: "fill-variant" });
+  expect((await week()).picks).toMatchObject([CHOICE]);
+});
+
+it("suggests Fall and Spring together, makes a Variant in each, and one undo names both (#584)", async () => {
+  const inSpring = { ...offering("89-220"), semesters: ["spring" as const], groups: [{ ...offering("89-220").groups[0]!, meetings: [] }] };
+  await fileSystemWorkspace(root).write(
+    { kind: "catalog", academicYear: 2027 },
+    { schemaVersion: CURRENT_CATALOG_SCHEMA_VERSION, academicYear: 2027, sources: [], offerings: [offering("89-110"), inSpring] },
+  );
+  const SPRING = "/api/timetable/2027/spring";
+  await post(`${SPRING}/tray`, { courseNumber: "89-220", basedOn: (await week()).version });
+  const there = { ...CHOICE, courseNumber: "89-220" };
+
+  const read = await (await get(`${CANDIDATES}?suggest=year`)).json();
+  expect(read).toMatchObject({
+    other: { semester: "spring", variantName: "A", trayCourses: 1, offerings: [{ courseNumber: "89-220" }] },
+    candidates: [{ choices: [CHOICE], other: [there], freeDays: 11 }],
+  });
+
+  const made = await post(GENERATED, await candidate({ other: [there] }));
+  expect(made.status).toBe(200);
+  const names = async () => ((await (await get(SPRING)).json()) as View).variants.map(({ name }) => name);
+  expect(await names()).toEqual(["A", "A (generated 1)"]);
+
+  const undone = await post("/api/history/undo", { basedOn: ((await made.json()) as View).version });
+  expect(await undone.json()).toMatchObject({
+    label: "generate-variant",
+    semesters: [{ semester: "fall" }, { semester: "spring" }],
+  });
+  expect([(await week()).variants.length, await names()]).toEqual([1, ["A"]]);
+
+  // Summer is in no such year
+  const summer = await post("/api/timetable/2027/summer/variants/generated", await candidate({ other: [there] }));
+  expect([summer.status, await summer.json()]).toEqual([400, { error: "not-a-candidate" }]);
 });

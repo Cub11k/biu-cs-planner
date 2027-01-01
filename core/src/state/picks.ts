@@ -143,6 +143,10 @@ export function recordPick(state: State, at: VariantRef, pick: GroupPick): State
   });
 }
 
+/** Records several Picks in one edit, each as `recordPick` does: what filling in a Variant adds to it (#583). */
+export const recordPicks = (state: State, at: VariantRef, picks: readonly GroupPick[]): State =>
+  picks.reduce((held, pick) => recordPick(held, at, pick), state);
+
 /**
  * Removes the Pick filling one slot. A slot nothing fills — or a Variant, Timetable or
  * State File that does not hold it — hands the same State back rather than a copy, so a

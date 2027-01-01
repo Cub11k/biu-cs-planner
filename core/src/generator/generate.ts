@@ -1,58 +1,60 @@
-import { z } from "zod";
-import { daySchema, type Day, type Offering, type Semester } from "../catalog/schema.ts";
-import { clockAsEnd, clockAsStart } from "../clock.ts";
+import type { Semester } from "../catalog/schema.ts";
+import { changesAmong } from "../state/pickChanges.ts";
+import type { PickSlot } from "../state/picks.ts";
 import type { GroupPick } from "../state/schema.ts";
-import { offeringFor } from "../state/tray.ts";
-import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timetable/clashes.ts";
+import { isOffered, offeringFor } from "../state/tray.ts";
+import type { WeeklySpan } from "../timetable/clashes.ts";
+import {
+  budgetOf,
+  byDay,
+  choiceOf,
+  clashes,
+  DEFAULT_GENERATOR_ORDER,
+  DEFAULT_TOP,
+  insertRanked,
+  readAsItself,
+  search,
+  slotsOf,
+  totalsOf,
+  type Candidate,
+  type Choice,
+  type GeneratorCourse,
+  type GeneratorKey,
+  type GeneratorLimits,
+  type GeneratorOffering,
+  type LeftOutCourse,
+  type Way,
+} from "./week.ts";
 
 /**
  * The Generator (GLOSSARY.md): the clash-free Group combinations of one Tray, best first.
  *
  * A candidate is one Group for every Lesson Type of every Tray Course whose Offering is known. The
- * search is depth first over those Lesson Types and leaves a branch at its first Clash. A Course with
+ * search is depth first over those Lesson Types and leaves a branch when a Lesson Type has no Group free of a Clash. A Course with
  * several Offerings in the Semester is tried through each, all its Groups from one of them (#450).
  *
  * **Ranked by a default order**: fewer minutes inside a Blocked Time, then more free days, then
- * fewer gap minutes, then a later earliest start. The student may have one of the four compared
- * first, and the others keep that order after it (#559). A Blocked Time is ranked against and never a
- * reason to drop a candidate. **Exam spacing is not a key**: Exams belong to a Course and not to a
- * Group, so every candidate over one Tray has the same spacing.
+ * fewer gap minutes, then a later earliest start. The student may have the four compared in any other
+ * order (#582). A Blocked Time is ranked against and never a reason to drop a candidate. **Exam spacing
+ * is not a key**: Exams belong to a Course and not to a Group, so every candidate over one Tray has the
+ * same spacing. What is shared with the search of a year is in `./week.ts`.
+ *
+ * **Filling in** (#583) keeps the Picks of the Variant and searches only the Lesson Types that have
+ * none, beside them. A Pick whose Group is gone leaves its Lesson Type missing, as in the Tray, and stays
+ * only where nothing can take its place; one that has moved stays at the times it stored, and nothing
+ * chosen Clashes with it at those or at its new ones.
  *
  * **Limits.** `core` reads no clock of its own, so the time limit is measured by the `now` it is
  * handed, as the solver's is (`../requirements/solve.ts`). ADR-0012 is the other clock: how the
- * `hh:mm` strings below are read, through `../clock.ts`.
+ * `hh:mm` strings are read, through `../clock.ts`.
  *
  * shortcut: a stopped search has varied the last Lesson Types most and the first ones least, so its
- * best may not be the best there is. Six Courses of ten combinations each already reach the time limit;
+ * best may not be the best there is. Six Courses of ten combinations each already reach a limit;
  * skipping branches that cannot beat the list by Blocked Times or free days was measured and did not help.
  *
  * shortcut: a Pick does not say which Offering it is of, so a combination the Tray would read as an
  * earlier Offering with more Lesson Types is not a candidate; lift that if Picks ever name their Offering.
  */
-
-/** What a candidate can be ranked by first (#559), in the default order: the first is the default. */
-export const generatorPrioritySchema = z.enum(["blocked-time", "free-days", "gaps", "start"]);
-export type GeneratorPriority = z.infer<typeof generatorPrioritySchema>;
-
-/** What the search needs of an Offering, which a Catalog Offering satisfies. */
-type GeneratorOffering = Pick<Offering, "courseNumber" | "semesters" | "groups">;
-
-export type GeneratorCourse = {
-  courseNumber: string;
-  /** Every Offering of the Course in the Semester, in listing order; none when none is known. */
-  offerings: readonly GeneratorOffering[];
-  /** The Variant's Picks of the Course: the Offering they belong to is tried first. */
-  picks: readonly GroupPick[];
-};
-
-export type GeneratorLimits = {
-  /** Combinations visited, partial ones included, so a search that finds nothing is bounded too. */
-  maxIterations: number;
-  /** Milliseconds the search may take, measured by `now`. */
-  maxMillis: number;
-  /** A clock in milliseconds. */
-  now: () => number;
-};
 
 export type GeneratorInput = {
   /** A Year-long Group's Meetings in the other Semester are neither ranked nor Clashed with. */
@@ -60,37 +62,12 @@ export type GeneratorInput = {
   courses: readonly GeneratorCourse[];
   blockedTimes: readonly WeeklySpan[];
   limits: GeneratorLimits;
-  /** The key compared first; `blocked-time`, which is the default order, unless said. */
-  priority?: GeneratorPriority | undefined;
+  /** The keys in the order they are compared; `DEFAULT_GENERATOR_ORDER` unless said. */
+  order?: readonly GeneratorKey[] | undefined;
+  /** Whether the Picks are kept and only the rest is searched for (#583); a whole new week unless said. */
+  keepPicks?: boolean | undefined;
   /** How many candidates come back at most. */
   top?: number;
-};
-
-/** One Group of a candidate, named as a Pick names it. */
-export type GroupChoice = {
-  courseNumber: string;
-  lessonType: string;
-  groupNumber: string;
-  /** Which Offering, by its Semesters, when the Course has several here: each may number from 01. */
-  semesters?: Semester[] | undefined;
-};
-
-export type Candidate = {
-  choices: GroupChoice[];
-  /** Minutes of its Meetings inside a Blocked Time. */
-  blockedMinutes: number;
-  /** Days with no Meeting, out of the six a Meeting can be on, Sunday to Friday. */
-  freeDays: number;
-  /** Minutes between Meetings on the same Day. */
-  gapMinutes: number;
-  /** The earliest `hh:mm` a Meeting starts on any Day; `null` when it has no Meeting at all. */
-  earliestStart: string | null;
-};
-
-export type LeftOutCourse = {
-  courseNumber: string;
-  /** The Semester's Catalog has no Offering of it, or has one that lists no Group. */
-  why: "no-offering" | "no-groups";
 };
 
 export type Generated = {
@@ -103,190 +80,99 @@ export type Generated = {
   stopped: "iterations" | "time" | null;
 };
 
-const DEFAULT_TOP = 5;
+/** The Offerings a Course is searched through, each with the Groups to choose from, and the Picks that stay. */
+type Searched = { from: GeneratorOffering[]; kept: readonly GroupPick[]; settled: boolean };
 
-type Range = { start: number; end: number };
+function searched({ courseNumber, offerings, picks }: GeneratorCourse, keepPicks: boolean): Searched {
+  const first = offeringFor(offerings, courseNumber, picks);
+  const inOrder = [...offerings].sort((a, b) => Number(b === first) - Number(a === first));
+  const listing = (from: GeneratorOffering[]) => from.filter((offering) => offering.groups.length > 0);
+  if (!keepPicks) return { from: listing(inOrder), kept: [], settled: false };
 
-/** The Ranges merged where they touch or overlap, in order. */
-function merged(ranges: readonly Range[]): Range[] {
-  const result: Range[] = [];
-  for (const range of [...ranges].sort((a, b) => a.start - b.start)) {
-    const last = result.at(-1);
-    if (last !== undefined && range.start <= last.end) last.end = Math.max(last.end, range.end);
-    else result.push({ ...range });
+  const offered = picks.filter((pick) => isOffered(offerings, pick));
+  if (first !== undefined && offered.length > 0) {
+    // the Picks say which Offering it is, and only their Lesson Types are not missing
+    const groups = first.groups.filter((group) => !offered.some((pick) => pick.lessonType === group.lessonType));
+    const replaced = (pick: GroupPick) => groups.some((group) => group.lessonType === pick.lessonType);
+    return { from: listing([{ ...first, groups }]), kept: picks.filter((pick) => !replaced(pick)), settled: true };
   }
-  return result;
-}
-
-/** The time a span occupies, or none: a span that does not advance occupies no time (GLOSSARY.md, "Meeting"). */
-function rangeOf(span: WeeklySpan): Range | undefined {
-  const start = clockAsStart(span.start);
-  const end = clockAsEnd(span.end);
-  return start === undefined || end === undefined || end <= start ? undefined : { start, end };
-}
-
-const DAYS: readonly Day[] = daySchema.options;
-
-/** The time these spans occupy on each of `DAYS`. */
-const byDay = (spans: readonly WeeklySpan[]): Range[][] =>
-  DAYS.map((day) => merged(spans.flatMap((span) => (span.day === day ? (rangeOf(span) ?? []) : []))));
-
-/** A Group with what the ranking reads off its Meetings, worked out once and not per combination. */
-type Choice = PickedGroup & { named: GroupChoice; busy: Range[][]; earliestStart: string | null };
-
-/** The schemas admit only zero-padded clocks, which sort chronologically (ADR-0012). */
-const earliest = (starts: readonly (string | null)[]): string | null =>
-  starts.reduce((first, start) => (first === null || (start !== null && start < first) ? start : first), null);
-
-function candidateOf(chosen: readonly Choice[], blocked: readonly Range[][]): Candidate {
-  let blockedMinutes = 0;
-  let freeDays = 0;
-  let gapMinutes = 0;
-  DAYS.forEach((_, day) => {
-    const busy = merged(chosen.flatMap((choice) => choice.busy[day]!));
-    if (busy.length === 0) freeDays += 1;
-    busy.forEach((range, index) => {
-      if (index > 0) gapMinutes += range.start - busy[index - 1]!.end;
-      for (const block of blocked[day]!) {
-        blockedMinutes += Math.max(0, Math.min(range.end, block.end) - Math.max(range.start, block.start));
-      }
-    });
-  });
+  // no Pick says which, so any Offering in which as many as can be are replaced
+  const replacedBy = (offering: GeneratorOffering) =>
+    picks.filter((pick) => offering.groups.some((group) => group.lessonType === pick.lessonType));
+  const most = inOrder.map(replacedBy).reduce<GroupPick[]>((a, b) => (b.length > a.length ? b : a), []);
   return {
-    choices: chosen.map((choice) => choice.named),
-    blockedMinutes,
-    freeDays,
-    gapMinutes,
-    earliestStart: earliest(chosen.map((choice) => choice.earliestStart)),
+    from: listing(inOrder.filter((offering) => most.every((pick) => replacedBy(offering).includes(pick)))),
+    kept: picks.filter((pick) => !most.includes(pick)),
+    settled: false,
   };
 }
 
-/** A candidate with no Meeting starts later than any that has one. */
-const startMinutes = ({ earliestStart }: Candidate): number =>
-  earliestStart === null ? Infinity : (clockAsStart(earliestStart) ?? Infinity);
-
-/** What each key counts, less being better. */
-const COUNTED: Record<GeneratorPriority, (candidate: Candidate) => number> = {
-  "blocked-time": (candidate) => candidate.blockedMinutes,
-  "free-days": (candidate) => -candidate.freeDays,
-  gaps: (candidate) => candidate.gapMinutes,
-  start: (candidate) => -startMinutes(candidate),
-};
-
-/** Whether `a` ranks strictly before `b`, by each of `keys` in turn. */
-function ranksBefore(a: Candidate, b: Candidate, keys: readonly GeneratorPriority[]): boolean {
-  for (const key of keys) {
-    const ofA = COUNTED[key](a);
-    const ofB = COUNTED[key](b);
-    if (ofA !== ofB) return ofA < ofB;
-  }
-  return false;
-}
+/** The Groups that filling in may choose from, by Offering: none when the Variant misses nothing that can be had. */
+export const missingGroups = (courses: readonly GeneratorCourse[]): GeneratorOffering[] =>
+  courses.flatMap((course) => searched(course, true).from);
 
 export function generateCandidates(input: GeneratorInput): Generated {
-  const { maxIterations, maxMillis, now } = input.limits;
-  const deadline = now() + maxMillis;
-  const top = input.top ?? DEFAULT_TOP;
-  const inOrder = generatorPrioritySchema.options;
-  const first = input.priority ?? inOrder[0]!;
-  const keys = [first, ...inOrder.filter((key) => key !== first)];
-  const inSemester = (span: WeeklySpan): boolean => span.semester === input.semester;
+  const { semester, keepPicks = false, top = DEFAULT_TOP, order: keys = DEFAULT_GENERATOR_ORDER } = input;
+  const budget = budgetOf(input.limits);
+  const clash = clashes();
 
+  /** The Picks kept, as they are on the week. */
+  const kept: Choice[] = [];
+  /** Where those of them that have moved meet now, which nothing chosen may Clash with either. */
+  const moved: Choice[] = [];
   const leftOut: LeftOutCourse[] = [];
-  /** One slot per Lesson Type of an Offering: the Groups it can be filled with. */
-  const slotsOf = ({ courseNumber, semesters, groups }: GeneratorOffering, several: boolean): Choice[][] => {
-    const byType = new Map<string, Choice[]>();
-    for (const { lessonType, number, meetings } of groups) {
-      const slot = byType.get(lessonType) ?? [];
-      const held = meetings.filter(inSemester);
-      slot.push({
-        courseNumber,
-        lessonType,
-        number,
-        named: { courseNumber, lessonType, groupNumber: number, ...(several ? { semesters } : {}) },
-        meetings: held,
-        busy: byDay(held),
-        earliestStart: earliest(held.map((meeting) => (rangeOf(meeting) === undefined ? null : meeting.start))),
-      });
-      byType.set(lessonType, slot);
+  /** One entry per Course: each of the Offerings it is searched through. */
+  const courses: Way<Choice>[][] = [];
+  for (const course of input.courses) {
+    const { courseNumber, offerings, picks } = course;
+    const { from, kept: staying, settled } = searched(course, keepPicks);
+    const asChoice = ({ lessonType, groupNumber }: PickSlot & { groupNumber: string }, meetings: GroupPick["meetings"]) =>
+      choiceOf({ courseNumber, lessonType, groupNumber }, meetings, semester);
+    kept.push(...staying.map((pick) => asChoice(pick, pick.meetings)));
+    if (keepPicks) {
+      moved.push(
+        ...changesAmong(picks, { semester }, offerings).flatMap((change) =>
+          change.kind === "moved" ? [asChoice(change, change.after)] : [],
+        ),
+      );
     }
-    return [...byType.values()];
-  };
-
-  /** One entry per Course: the slots of each of its Offerings, and whether the Tray would read a choice as that one. */
-  const courses: { slots: Choice[][]; readAsItself: (chosen: readonly Choice[]) => boolean }[][] = [];
-  for (const { courseNumber, offerings, picks } of input.courses) {
-    const several = offerings.length > 1;
-    const first = offeringFor(offerings, courseNumber, picks);
-    const ways = [...offerings]
-      .sort((a, b) => Number(b === first) - Number(a === first))
-      .filter((offering) => offering.groups.length > 0)
-      .map((offering) => {
-        const slots = slotsOf(offering, several);
+    if (from.length === 0) {
+      if (staying.length === 0) leftOut.push({ courseNumber, why: offerings.length === 0 ? "no-offering" : "no-groups" });
+      continue;
+    }
+    courses.push(
+      from.map((offering) => {
+        // named by its Semesters when the Course has several Offerings here (#450)
+        const of = offerings.length > 1 ? { semesters: offering.semesters } : {};
+        const slots = slotsOf(offering, ({ lessonType, number, meetings }) =>
+          choiceOf({ courseNumber, lessonType, groupNumber: number, ...of }, meetings, semester),
+        );
         return {
           slots,
-          // the Offering read holds every Group chosen, so as many Lesson Types are the same ones
-          readAsItself: (chosen: readonly Choice[]): boolean => {
-            if (!several) return true;
-            const made = chosen.slice(-slots.length).map(({ named, meetings }) => ({ ...named, meetings: [...meetings] }));
-            const read = offeringFor(offerings, courseNumber, made);
-            return new Set(read?.groups.map((group) => group.lessonType)).size === slots.length;
-          },
+          // a Group more of the Offering the Picks are of leaves it the one they are of
+          readAsItself: (chosen) => settled || readAsItself(offerings, courseNumber, chosen, slots.length),
         };
-      });
-    if (ways.length === 0) leftOut.push({ courseNumber, why: first === undefined ? "no-offering" : "no-groups" });
-    else courses.push(ways);
+      }),
+    );
   }
 
-  const blocked = byDay(input.blockedTimes.filter(inSemester));
-
-  /** Whether two Groups Clash, asked once per pair: the search meets the same pair many times. */
-  const asked = new Map<PickedGroup, Map<PickedGroup, boolean>>();
-  const clash = (a: PickedGroup, b: PickedGroup): boolean => {
-    const answers = asked.get(a) ?? new Map<PickedGroup, boolean>();
-    asked.set(a, answers);
-    const known = answers.get(b) ?? findMeetingClashes([a, b]).length > 0;
-    answers.set(b, known);
-    return known;
-  };
-
+  const beside = [...kept, ...moved];
+  const free = courses.map((ways) =>
+    ways.map(({ slots, ...way }) => ({
+      ...way,
+      slots: slots.map((slot) => slot.filter((group) => !beside.some((held) => clash(held, group)))),
+    })),
+  );
+  const blocked = byDay(input.blockedTimes.filter((span) => span.semester === semester));
   const candidates: Candidate[] = [];
-  let passedOver = false;
-  let stopped: Generated["stopped"] = null;
-  let iterations = 0;
-
-  /** Tries each Offering of one Course, and for every way to fill its slots goes on to the next Course. */
-  const visitCourse = (chosen: readonly Choice[], index: number): void => {
-    const ways = courses[index];
-    if (ways === undefined) {
-      const candidate = candidateOf(chosen, blocked);
-      const at = candidates.findIndex((held) => ranksBefore(candidate, held, keys));
-      candidates.splice(at === -1 ? candidates.length : at, 0, candidate);
-      candidates.length = Math.min(candidates.length, top);
-      return;
-    }
-    for (const { slots, readAsItself } of ways) {
-      const fill = (held: readonly Choice[], filled: number): void => {
-        const slot = slots[filled];
-        if (slot === undefined) {
-          if (readAsItself(held)) visitCourse(held, index + 1);
-          else passedOver = true;
-          return;
-        }
-        for (const group of slot) {
-          if (stopped !== null) return;
-          if (iterations >= maxIterations) stopped = "iterations";
-          else if (now() >= deadline) stopped = "time";
-          if (stopped !== null) return;
-          iterations += 1;
-          if (!held.some((other) => clash(other, group))) fill([...held, group], filled + 1);
-        }
-      };
-      fill(chosen, 0);
-    }
-  };
   // with nothing to choose there is no candidate, rather than one that chooses nothing
-  if (courses.length > 0) visitCourse([], 0);
+  const { passedOver } =
+    courses.length === 0
+      ? { passedOver: false }
+      : search(free, clash, budget.spend, (chosen) => {
+          const choices = chosen.map(({ named }) => named);
+          insertRanked(candidates, { choices, ...totalsOf([...kept, ...chosen], blocked) }, keys, top);
+        });
 
-  return { candidates, leftOut, passedOver, stopped };
+  return { candidates, leftOut, passedOver, stopped: budget.stopped() };
 }

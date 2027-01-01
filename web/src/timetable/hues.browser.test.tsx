@@ -67,7 +67,7 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
   beforeEach(() => applyScheme(ROOT, scheme));
 
   it.each(LESSON_SLOTS)("reads the text and the borders of a %s", (slot) => {
-    const [paper, tile, name, detail, row, soft, dot, track, small, option, clash, clashName, clashDetail, other, otherDetail, hatched] = draw(`
+    const [paper, tile, name, detail, row, soft, dot, track, small, option, clash, clashName, clashDetail, other, otherDetail, hatched, kept] = draw(`
       <div data-read style="background: var(--paper)"></div>
       <div class="tile is-picked" data-lesson-slot="${slot}" data-read>
         <span class="tile-name" data-read>a</span><span class="tile-detail" data-read>a</span>
@@ -81,7 +81,8 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
         <span class="tile-name" data-read>a</span><span class="tile-detail" data-read>a</span>
       </div>
       <div class="tile is-picked is-clashing is-other" data-lesson-slot="${slot}" data-read><span class="tile-detail" data-read>a</span></div>
-      <div class="tile is-hatched" data-lesson-slot="${slot}" data-read></div>`);
+      <div class="tile is-hatched" data-lesson-slot="${slot}" data-read></div>
+      <div class="small-week"><div><i data-kept data-lesson-slot="${slot}" data-read></i></div></div>`);
     expect(tile!.backgroundColor).not.toBe(paper!.backgroundColor);
     expect(row!.backgroundColor).not.toBe(paper!.backgroundColor);
     expect(
@@ -94,6 +95,7 @@ describe.each(["light", "dark"] as const)("in the %s scheme", (scheme) => {
         ["a chosen Group's details", soft!.color, row!.backgroundColor, 4.5],
         ["a chosen Group's dot", dot!.borderTopColor, row!.backgroundColor, 3],
         ["a suggestion's block", small!.backgroundColor, track!.backgroundColor, 3],
+        ["the border of a Pick a suggestion is beside", kept!.borderTopColor, track!.backgroundColor, 3],
         ["the border of a Group not picked", option!.borderTopColor, paper!.backgroundColor, 3],
         ...striped(clash!).flatMap((stripe): Array<[string, string, string[], number]> => [
           ["a clashing Pick's name", clashName!.color, stripe, 4.5],

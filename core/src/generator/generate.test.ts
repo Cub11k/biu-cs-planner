@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Day, Group, Meeting } from "../catalog/schema.ts";
 import { findMeetingClashes } from "../timetable/clashes.ts";
-import { generateCandidates, generatorPrioritySchema, type GeneratorCourse, type GeneratorInput } from "./generate.ts";
+import { generateCandidates, missingGroups, type GeneratorInput } from "./generate.ts";
+import { generatorOrderSchema, type GeneratorCourse } from "./week.ts";
 
 /** Fixture data is invented (ADR-0006). */
 const meeting = (day: Day, start: string, end: string, semester: Meeting["semester"] = "fall"): Meeting => ({
@@ -203,7 +204,7 @@ describe("the ranking", () => {
   });
 });
 
-describe("what comes first", () => {
+describe("the order of the keys", () => {
   /** Of any two keys, some two of these disagree on them while tying on every key compared before. */
   const groups = [
     // no minute blocked
@@ -221,31 +222,44 @@ describe("what comes first", () => {
     group("06", meeting("friday", "12:00", "13:00")),
   ];
   const blockedTimes = [meeting("friday", "08:00", "20:00")];
-  const first = (priority: GeneratorInput["priority"]) =>
-    numbers(run([course("89-110", ...groups)], { blockedTimes, priority, top: 10 }));
+  const ranked = (order: GeneratorInput["order"]) =>
+    numbers(run([course("89-110", ...groups)], { blockedTimes, order, top: 10 }));
 
   it.each([
-    // blocked, free days, gaps, start
-    ["blocked-time", ["03", "02", "01", "04", "06", "05"]],
-    // free days, blocked, gaps, start
-    ["free-days", ["03", "02", "06", "05", "01", "04"]],
-    // gaps, blocked, free days, start
-    ["gaps", ["01", "06", "05", "03", "02", "04"]],
-    // start, blocked, free days, gaps
-    ["start", ["04", "06", "03", "02", "01", "05"]],
-  ] as const)("compares %s first, and the others after it in the default order", (priority, expected) => {
-    expect(first(priority)).toEqual(expected);
+    [["blocked-time", "free-days", "gaps", "start"], ["03", "02", "01", "04", "06", "05"]],
+    // the second key settles what the first leaves tied: 03 and 02 have more free days than 01 and 04
+    [["blocked-time", "gaps", "free-days", "start"], ["01", "03", "02", "04", "06", "05"]],
+    [["blocked-time", "start", "free-days", "gaps"], ["04", "03", "02", "01", "06", "05"]],
+    [["free-days", "blocked-time", "gaps", "start"], ["03", "02", "06", "05", "01", "04"]],
+    [["free-days", "gaps", "blocked-time", "start"], ["06", "05", "03", "02", "01", "04"]],
+    [["gaps", "blocked-time", "free-days", "start"], ["01", "06", "05", "03", "02", "04"]],
+    [["gaps", "free-days", "blocked-time", "start"], ["06", "05", "01", "03", "02", "04"]],
+    [["start", "blocked-time", "free-days", "gaps"], ["04", "06", "03", "02", "01", "05"]],
+    // and the third and the fourth: 04 and 06 start alike, as do 02, 01 and 05
+    [["start", "free-days", "blocked-time", "gaps"], ["06", "04", "03", "02", "05", "01"]],
+    [["start", "free-days", "gaps", "blocked-time"], ["06", "04", "03", "05", "02", "01"]],
+    [["start", "gaps", "blocked-time", "free-days"], ["06", "04", "03", "01", "05", "02"]],
+  ] as const)("compares the keys in the order %s", (order, expected) => {
+    expect(ranked(order)).toEqual(expected);
   });
 
-  it("is time to keep free unless said", () => {
-    expect(first(undefined)).toEqual(first("blocked-time"));
-    expect(generatorPrioritySchema.options[0]).toBe("blocked-time");
+  it("is the default order unless said", () => {
+    expect(ranked(undefined)).toEqual(ranked(["blocked-time", "free-days", "gaps", "start"]));
+  });
+
+  it("takes each key once", () => {
+    const valid = (order: unknown) => generatorOrderSchema.safeParse(order).success;
+
+    expect(valid(["start", "gaps", "blocked-time", "free-days"])).toBe(true);
+    expect(valid(["start", "gaps", "blocked-time"])).toBe(false);
+    expect(valid(["start", "gaps", "blocked-time", "gaps"])).toBe(false);
+    expect(valid(["start", "gaps", "blocked-time", "exams"])).toBe(false);
   });
 
   it("compares the next key when neither has a Meeting to start by", () => {
     const generated = run(
       [course("89-110", group("01", meeting("sunday", "08:00", "09:00")), group("02"), group("03"))],
-      { priority: "start" },
+      { order: ["start", "blocked-time", "free-days", "gaps"] },
     );
 
     expect(numbers(generated)).toEqual(["02", "03", "01"]);
@@ -260,7 +274,7 @@ describe("what comes first", () => {
     const courses = [course("89-110", ...gapped, compact)];
 
     expect(numbers(run(courses))).toEqual(["01", "02", "03", "04", "05"]);
-    expect(numbers(run(courses, { priority: "gaps" }))).toEqual(["06", "01", "02", "03", "04"]);
+    expect(numbers(run(courses, { order: ["gaps", "blocked-time", "free-days", "start"] }))).toEqual(["06", "01", "02", "03", "04"]);
   });
 });
 
@@ -285,6 +299,19 @@ describe("the limits", () => {
 
     expect(generated.stopped).toBe("time");
     expect(numbers(generated)).toEqual(["01+01"]);
+  });
+
+  it("are not spent on what one Course with no room left rules out", () => {
+    const sunday = group("01", meeting("sunday", "10:00", "12:00"));
+    const many = Array.from({ length: 10 }, (_, index) => group(String(index).padStart(2, "0")));
+    const between = ["89-120", "89-130", "89-140"].map((number) => course(number, ...many));
+    const generated = run(
+      [course("89-110", sunday, group("02", meeting("monday", "10:00", "12:00"))), ...between, course("89-150", sunday)],
+      { limits: { maxIterations: 10, maxMillis: 1_000, now: () => 0 } },
+    );
+
+    // the thousand combinations beside the first 01 all Clash with the last one
+    expect(numbers(generated)[0]).toBe("02+00+00+00+01");
   });
 
   it("does not claim to have stopped when the last combination was the last allowed", () => {
@@ -407,5 +434,151 @@ describe("a Course with nothing to choose", () => {
   it("makes no candidate on its own, rather than one that chooses nothing", () => {
     expect(run([{ courseNumber: "89-999", offerings: [], picks: [] }]).candidates).toEqual([]);
     expect(run([]).candidates).toEqual([]);
+  });
+});
+
+describe("filling in a Variant", () => {
+  const sunday = meeting("sunday", "10:00", "12:00");
+  const monday = meeting("monday", "10:00", "12:00");
+  const tuesday = meeting("tuesday", "10:00", "12:00");
+  const pick = (courseNumber: string, { number, lessonType, meetings }: Group) => ({
+    courseNumber,
+    lessonType,
+    groupNumber: number,
+    meetings,
+  });
+  const fill = (courses: GeneratorCourse[], over: Partial<GeneratorInput> = {}) =>
+    run(courses, { keepPicks: true, top: 100, ...over });
+  const picked = (of: GeneratorCourse, ...groups: Group[]): GeneratorCourse => ({
+    ...of,
+    picks: groups.map((each) => pick(of.courseNumber, each)),
+  });
+
+  it("chooses only for the Lesson Types with no Pick, and ranks the whole week", () => {
+    const lecture = group("01", sunday);
+    const generated = fill(
+      [
+        picked(course("89-110", lecture, group("02", tuesday), tirgul("01", meeting("sunday", "13:00", "14:00"))), lecture),
+        course("89-120", group("01", tuesday), group("02", meeting("sunday", "12:00", "13:00"))),
+      ],
+      { blockedTimes: [meeting("sunday", "11:00", "12:00")] },
+    );
+
+    expect(generated).toEqual({
+      candidates: [
+        {
+          choices: [
+            { courseNumber: "89-110", lessonType: "tirgul", groupNumber: "01" },
+            { courseNumber: "89-120", lessonType: "lecture", groupNumber: "02" },
+          ],
+          // the Pick's hour inside the Blocked Time, its day and its start are the week's too
+          blockedMinutes: 60,
+          freeDays: 5,
+          gapMinutes: 0,
+          earliestStart: "10:00",
+        },
+        {
+          choices: [
+            { courseNumber: "89-110", lessonType: "tirgul", groupNumber: "01" },
+            { courseNumber: "89-120", lessonType: "lecture", groupNumber: "01" },
+          ],
+          blockedMinutes: 60,
+          freeDays: 4,
+          gapMinutes: 60,
+          earliestStart: "10:00",
+        },
+      ],
+      leftOut: [],
+      passedOver: false,
+      stopped: null,
+    });
+  });
+
+  it("never chooses a Group that Clashes with a Pick, and goes on over two Picks that Clash", () => {
+    const first = group("01", sunday);
+    const second = group("01", meeting("sunday", "11:00", "13:00"));
+    const generated = fill([
+      picked(course("89-110", first), first),
+      picked(course("89-120", second), second),
+      course("89-130", group("01", meeting("sunday", "12:00", "14:00")), group("02", monday)),
+    ]);
+
+    expect(numbers(generated)).toEqual(["02"]);
+    expect(fill([picked(course("89-110", first), first), course("89-130", group("01", sunday))])).toMatchObject({
+      candidates: [],
+      stopped: null,
+    });
+  });
+
+  it("fills a Course with several Offerings from the one its Picks are of", () => {
+    const yearLong = offered("89-100", ["fall", "spring"], group("01"), tirgul("01"));
+    const fallOnly = offered("89-100", ["fall"], group("02"), tirgul("02"), tirgul("03"));
+    const both = { courseNumber: "89-100", offerings: [yearLong, fallOnly], picks: [] };
+
+    const generated = fill([picked(both, group("02"))]);
+    expect(generated.candidates.map(({ choices }) => choices)).toEqual(
+      ["02", "03"].map((groupNumber) => [
+        { courseNumber: "89-100", lessonType: "tirgul", groupNumber, semesters: ["fall"] },
+      ]),
+    );
+    // and with no Pick of it, from either
+    expect(numbers(fill([both]))).toEqual(["01+01", "02+02", "02+03"]);
+  });
+
+  it("replaces a Pick that is no longer offered, and is free of its old hours", () => {
+    const gone = group("09", sunday);
+    const held = tirgul("01", monday);
+    const generated = fill([picked(course("89-110", group("01", sunday), group("02", monday), held), gone, held)]);
+
+    // 02 is at the hour of the tirgul kept
+    expect(generated.candidates.map(({ choices }) => choices)).toEqual([
+      [{ courseNumber: "89-110", lessonType: "lecture", groupNumber: "01" }],
+    ]);
+    expect(generated.candidates[0]).toMatchObject({ freeDays: 4 });
+  });
+
+  it("replaces as many as can be of the Picks of a Course with none offered any longer", () => {
+    const bare = offered("89-100", ["fall", "spring"], group("01"));
+    const whole = offered("89-100", ["fall"], group("02"), tirgul("02"));
+    const generated = fill([
+      picked({ courseNumber: "89-100", offerings: [bare, whole], picks: [] }, group("08"), tirgul("09")),
+    ]);
+
+    expect(numbers(generated)).toEqual(["02+02"]);
+  });
+
+  it("keeps a Pick no longer offered that nothing can replace, with the Meetings it stored", () => {
+    const gone = group("09", sunday);
+    const lab: Group = { ...group("07", tuesday), lessonType: "lab" };
+    const generated = fill([
+      // the Semester has the Course no longer, and of the next one no lab
+      picked({ courseNumber: "89-999", offerings: [], picks: [] }, gone),
+      picked(course("89-110", group("01", monday)), lab),
+      course("89-120", group("01", sunday), group("02", tuesday), group("03", meeting("thursday", "10:00", "12:00"))),
+    ]);
+
+    expect(numbers(generated)).toEqual(["01+03"]);
+    expect(generated.candidates[0]).toMatchObject({ freeDays: 2 });
+    expect(generated.leftOut).toEqual([]);
+  });
+
+  it("keeps a Pick that has moved at the times it stored, and is clear of its new ones too", () => {
+    const now = group("01", monday);
+    const generated = fill([
+      picked(course("89-110", now), group("01", sunday)),
+      course("89-120", group("01", sunday), group("02", monday), group("03", tuesday)),
+    ]);
+
+    expect(numbers(generated)).toEqual(["03"]);
+    // ranked at its old times alone
+    expect(generated.candidates[0]).toMatchObject({ freeDays: 4 });
+  });
+
+  it("finds the Groups that are missing, and none when nothing is or nothing can be had", () => {
+    const whole = course("89-110", group("01"), tirgul("01"), tirgul("02"));
+
+    expect(missingGroups([picked(whole, group("01"))])).toMatchObject([{ groups: [{ number: "01" }, { number: "02" }] }]);
+    expect(missingGroups([picked(whole, group("01"), tirgul("02"))])).toEqual([]);
+    expect(missingGroups([picked({ courseNumber: "89-999", offerings: [], picks: [] }, group("01"))])).toEqual([]);
   });
 });

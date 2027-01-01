@@ -101,10 +101,11 @@ export const workspaceEnglish = {
   workspaceCatalogImport: "Import the catalog",
   /** The counts are of the whole year's Catalog, every part merged, not of the file alone. */
   workspaceCatalogImported: "Imported {files}. The catalog for {year} now holds {offerings} offerings and {groups} groups.",
-  /** After it, the variants that hold a pick the catalog no longer agrees with, each a link and what is so in it (#586). */
-  importPicksChanged: "Groups you picked have changed in:",
+  /** After it, the variants that hold a pick the catalog does not agree with, whichever import that came by, each a link and what is so in it (#586, #590). */
+  importPicksChanged: "In these variants, groups you picked differ from the catalog as it is now:",
+  importPicksMoved: "other times",
   importVariant: "{semester}, variant {name}",
-  importPicksUnread: "Your timetables could not be read, so whether a group you picked has changed is not known.",
+  importPicksUnread: "Your timetables could not be read, so whether a group you picked differs from the catalog is not known.",
   /** Several files whose import may have been made. They are written at once (ADR-0010). */
   workspaceCatalogTogether: "These files go in together, so either all of them were imported or none was: {files}.",
   workspaceCatalogYearsDiffer:
@@ -357,9 +358,10 @@ export const workspaceHebrew: Record<keyof typeof workspaceEnglish, string> = {
   workspaceCatalogYear: "שנה אקדמית",
   workspaceCatalogImport: "ייבוא הקטלוג",
   workspaceCatalogImported: "הייבוא הושלם: {files}. בקטלוג לשנת {year} יש עכשיו {offerings} היצעי קורסים ו-{groups} קבוצות.",
-  importPicksChanged: "קבוצות שבחרתם השתנו בחלופות האלה:",
+  importPicksChanged: "בחלופות האלה, קבוצות שבחרתם שונות ממה שבקטלוג עכשיו:",
+  importPicksMoved: "זמנים אחרים",
   importVariant: "{semester}, חלופה {name}",
-  importPicksUnread: "לא ניתן היה לקרוא את מערכות השעות שלכם, ולכן לא ידוע אם קבוצה שבחרתם השתנתה.",
+  importPicksUnread: "לא ניתן היה לקרוא את מערכות השעות שלכם, ולכן לא ידוע אם קבוצה שבחרתם שונה ממה שבקטלוג.",
   workspaceCatalogTogether: "הקבצים האלה נכנסים יחד, ולכן או שכולם יובאו או שאף אחד מהם לא יובא: {files}.",
   workspaceCatalogYearsDiffer: "הקבצים הם של שנים אקדמיות שונות, ולכן דבר לא יובא: {files}. בחרו יחד קבצים של שנה אחת.",
   workspaceCatalogNotAlone: "קטלוג מוכן מיובא לבדו, ולכן דבר לא יובא. בחרו אותו שוב בלי הקבצים האחרים.",

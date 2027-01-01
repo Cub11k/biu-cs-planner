@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { api } from "../api.ts";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
 import { academicYearOf, academicYearSpan, semesterOf } from "./calendar.ts";
-import { SemesterMenu, semesterSaid } from "./SemesterMenu.tsx";
+import { SEMESTER_STRING, SemesterMenu, semesterSaid } from "./SemesterMenu.tsx";
 import { courseNameIn, type Semester } from "./catalog.ts";
 import { fetchOfferings } from "./offerings.ts";
 import {
@@ -72,8 +72,9 @@ import {
 } from "./variantUrl.ts";
 import { WeekGrid } from "./WeekGrid.tsx";
 import { WeekLine } from "./WeekLine.tsx";
+import { DEFAULT_ORDER } from "./GeneratorOrder.tsx";
 import { GeneratorPane, type MadeAnswer } from "./GeneratorPane.tsx";
-import { generateVariant, type Candidate, type Candidates, type Priority } from "./generator.ts";
+import { fillVariant, generateVariant, type Candidate, type Candidates, type Order } from "./generator.ts";
 import { ExamTimeline } from "./ExamTimeline.tsx";
 import { useExams } from "./useExams.ts";
 
@@ -284,8 +285,10 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
   );
   /** Kept over a change of Semester: a student comparing exam periods stays with them. */
   const [view, setView] = useState<TimetableView>(() => (examsInUrl(pageUrl()) ? "exams" : "week"));
-  /** What "Suggest a week" ranks by first (#559): page state, kept over a change of Semester and never stored. */
-  const [priority, setPriority] = useState<Priority>("blocked-time");
+  /** What "Suggest a week" ranks by, in order (#582): page state, kept over a change of Semester and never stored. */
+  const [order, setOrder] = useState(DEFAULT_ORDER);
+  /** Whether it suggests for Fall and Spring together (#584), kept as the order is. */
+  const [together, setTogether] = useState(false);
   /** Whether the Exams are the Exam Calendar (#573), kept while the week is shown and over a change of Semester. */
   const [asCalendar, setAsCalendar] = useState(() => calendarInUrl(pageUrl()));
   const chooseView = (next: TimetableView, calendar = asCalendar): void => {
@@ -316,8 +319,10 @@ export function TimetablePane(props: ScreenProps): React.JSX.Element {
         view={view}
         onView={chooseView}
         asCalendar={asCalendar}
-        priority={priority}
-        onPriority={setPriority}
+        order={order}
+        onOrder={setOrder}
+        together={together}
+        onTogether={setTogether}
       />
     </div>
   );
@@ -356,16 +361,20 @@ function SemesterTimetable({
   view,
   asCalendar,
   onView,
-  priority,
-  onPriority,
+  order,
+  onOrder,
+  together,
+  onTogether,
 }: ScreenProps &
   SemesterInUrl & {
     view: TimetableView;
     asCalendar: boolean;
     /** As the Exam Timeline or the Exam Calendar, whichever was shown last, unless it is said which. */
     onView: (view: TimetableView, calendar?: boolean) => void;
-    priority: Priority;
-    onPriority: (priority: Priority) => void;
+    order: Order;
+    onOrder: (order: Order) => void;
+    together: boolean;
+    onTogether: (together: boolean) => void;
   }): React.JSX.Element {
   /** The Course that is open: view state, and never a State File edit. */
   const [selected, setSelected] = useState<string | undefined>(undefined);
@@ -428,6 +437,8 @@ function SemesterTimetable({
    * or the Catalog moved since the page read it. Retired as `staleSave` is, by the next click.
    */
   const [planDiffStale, setPlanDiffStale] = useState(false);
+  /** The other Semester a candidate made a Variant in (#584), and whether in that one only: neither is on screen. */
+  const [madeIn, setMadeIn] = useState<{ semester: Semester; only: boolean } | undefined>(undefined);
   /**
    * A Pick refused `state-file-changed` that would still work on the file as it now is (#409): the
    * Group, whether the click asked for its removal, and the week it was made on. Offered as one
@@ -884,6 +895,7 @@ function SemesterTimetable({
     setStaleSave(undefined);
     setReapplyOffer(undefined);
     setPlanDiffStale(false);
+    setMadeIn(undefined);
     setUnknownSave(undefined);
     setHeldLost(false);
   }, [steps]);
@@ -923,6 +935,7 @@ function SemesterTimetable({
     setStaleSave(undefined);
     setReapplyOffer(undefined);
     setPlanDiffStale(false);
+    setMadeIn(undefined);
     setUnknownSave(undefined);
     onActed();
   };
@@ -1140,19 +1153,21 @@ function SemesterTimetable({
 
   /**
    * "Use this week" for one of the Generator's candidates (#445): an ordinary edit, and the
-   * Variant made is the one shown next. One the server would no longer make wrote nothing, so the
+   * Variant made, or filled in (#583), is the one shown next. One the server would no longer make wrote nothing, so the
    * Timetable is read again in its place, as after a stale Plan Diff.
    *
-   * `basedOn` is the revision the candidate was worked out from and not the one on screen, so a
+   * It is sent on the revision the candidate was worked out from and not the one on screen, so a
    * candidate of a Tray edited since is refused as stale.
    */
   const onMakeGenerated = async (
-    choices: Candidate["choices"],
-    basedOn: Candidates["version"],
+    candidate: Candidate,
+    { filling, version, other }: Candidates,
   ): Promise<MadeAnswer> => {
     let gone = false;
     const answer = await sendEdit(async (query) => {
-      const made = await generateVariant(api, query, choices, t(language, "generatorVariantWord"), basedOn);
+      const made = await (filling
+        ? fillVariant(api, query, candidate.choices, version)
+        : generateVariant(api, query, candidate, t(language, "generatorVariantWord"), version));
       if (made.kind !== "candidate-gone") return made;
       gone = true;
       if (left.current) onUnsent();
@@ -1160,7 +1175,11 @@ function SemesterTimetable({
       return askTimetable();
     }, followAnswer);
     if (gone) return "gone";
-    return answer?.kind === "served" || answer?.kind === "no-view" ? "made" : "not-made";
+    if (answer?.kind !== "served" && answer?.kind !== "no-view") return "not-made";
+    if (candidate.other !== undefined && other !== undefined) {
+      setMadeIn({ semester: other.semester, only: candidate.choices.length === 0 });
+    }
+    return "made";
   };
 
   /** Adding a Course to the Tray, which also shows its Groups: it is there to be scheduled. */
@@ -1516,6 +1535,12 @@ function SemesterTimetable({
       staleSave={staleSave}
       onReapply={onReapply}
       planDiffStale={planDiffStale}
+      madeIn={
+        madeIn &&
+        t(language, madeIn.only ? "generatorMadeElsewhere" : "generatorMadeToo", {
+          semester: t(language, SEMESTER_STRING[madeIn.semester]),
+        })
+      }
       unknownSave={unknownSave}
       readsKept={readsKept}
       undoWaitsForRead={
@@ -1564,8 +1589,10 @@ function SemesterTimetable({
           timetable={timetable}
           offerings={offerings}
           nameOf={nameOf}
-          priority={priority}
-          onPriority={onPriority}
+          order={order}
+          onOrder={onOrder}
+          together={together}
+          onTogether={onTogether}
           onMake={onMakeGenerated}
           notices={strip}
           onGoneUnseen={onUnsent}

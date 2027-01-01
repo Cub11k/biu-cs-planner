@@ -1242,7 +1242,7 @@
   }
 
   .button:hover:not(:disabled, .is-main),
-  .icon-button:hover:not(:disabled),
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]),
   .semester-opener:hover,
   .menu-item:hover:not(:disabled),
   .card-row:hover {
@@ -1250,7 +1250,7 @@
   }
 
   .button:disabled,
-  .icon-button:disabled,
+  .icon-button:is(:disabled, [aria-disabled="true"]),
   .link-button:disabled,
   .menu-item:disabled {
     opacity: 0.5;
@@ -1519,6 +1519,11 @@
     border-block-end: 1px solid var(--rule-soft);
   }
 
+  .small-weeks {
+    display: grid;
+    gap: 0.5rem;
+  }
+
   .small-week {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -1537,6 +1542,12 @@
     inset-inline: 1px;
     border-radius: 2px;
     background: var(--lesson);
+  }
+
+  /* a Pick the candidate is beside: there already, where the rest is new (#583) */
+  .small-week i[data-kept] {
+    border: 1px solid var(--lesson);
+    background: color-mix(in srgb, var(--lesson) 22%, var(--paper));
   }
 
   /* An Untimed Group sits here and never on the grid. */
@@ -1799,8 +1810,10 @@
       justify-items: start;
     }
 
-    .small-week {
-      width: 9.5rem;
+    .small-weeks {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 9.5rem);
+      width: 100%;
     }
   }
 }
