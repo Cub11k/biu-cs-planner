@@ -29,17 +29,18 @@ export type TrayEntry = {
   known: boolean;
   /**
    * One chip per Lesson Type the Offering has, in the order its Groups list them, then any
-   * Lesson Type picked that the Offering no longer has — a Pick on the week is never hidden.
+   * Lesson Type picked that the Offering no longer has — a Pick on the week is never hidden. A Pick
+   * whose Group is gone does not fill its chip, so its Lesson Type is needed until the Pick is replaced
+   * or removed (#586).
    * For a Course the Catalog does not have, only the picked ones: what the Picks say is known,
    * what the Course needs is not.
    */
   chips: TrayChip[];
   /**
-   * Every Lesson Type the Offering has is picked, from a Group still offered (`docs/design.md`,
-   * "Grid and Picks": one Pick per Lesson Type, all in the same Semester — which the Variant
-   * already is). `null` for a
-   * Course the Catalog does not have, because then what it needs is not known: `false` would
-   * claim something is missing, and `true` that nothing is.
+   * Every chip is filled: every Lesson Type the Offering has is picked, and no Pick is of a Group that is
+   * gone (`docs/design.md`, "Grid and Picks"). `null` for a Course the Catalog does
+   * not have, because then what it needs is not known: `false` would claim something is missing, and
+   * `true` that nothing is.
    */
   complete: boolean | null;
 };

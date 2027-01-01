@@ -232,7 +232,7 @@ function ChangedNote({
   const clashes = newTimesClashWith(language, change, nameOf);
   return (
     <div className="note m-2" data-change-note="">
-      <p id={timesId}>{t(language, "pickMovedTimes", timesSaid(language, change, semester))}</p>
+      <p id={timesId}>{whole(t(language, "pickMovedTimes", timesSaid(language, change, semester)))}</p>
       {clashes.length > 0 && (
         <p>{whole(t(language, "pickMovedClashes", { what: listed(language, clashes) }))}</p>
       )}

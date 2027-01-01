@@ -219,6 +219,10 @@ describe.each(["en", "he"] as const)("in %s", (language) => {
   it("fits a phone, where the band on a narrow block keeps its words for a screen reader", async () => {
     const mounted = await open(language, 390);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await openProgramming(mounted);
+    // hours are never broken at their dash
+    const hours = all(mounted, "[data-change-note] span");
+    expect(hours.map((range) => [range.textContent, range.getClientRects().length])).toEqual([["10:00–12:00", 1], ["10:00–12:00", 1]]);
     for (const mark of all(mounted, ".tile [data-pick-change]")) {
       expect(mark.textContent).not.toBe("");
       expect(mark.getBoundingClientRect().height).toBeGreaterThan(4);
