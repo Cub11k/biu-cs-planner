@@ -207,6 +207,7 @@ it.each(["en", "he"] as const)("lists each backup by its whole date and time, wi
   ].map(Number);
   const first = snapshots[0]!;
   const mounted = mount({ language });
+  mounted.dir = language === "he" ? "rtl" : "ltr";
   const button = await restoreButton(mounted, first);
 
   const times = [...mounted.querySelectorAll<HTMLElement>("[data-backup] time")];

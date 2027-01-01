@@ -663,6 +663,7 @@ it("works its list by the keyboard, and Escape closes the list and not the dialo
   await userEvent.keyboard("{ArrowDown}");
   await userEvent.tab();
   expect(openList()).toBeNull();
+  expect(document.activeElement).toBe(clock(mounted, "end"));
   await userEvent.keyboard("{Escape}");
   await until(() => expect(mounted.querySelector("dialog")).toBeNull());
 });
