@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
-import { importCrawl, previewCrawl } from "./catalog.ts";
+import type { Catalog } from "@biu-cs-planner/core";
+import { importCatalog, importCrawl, previewCatalog, previewCrawl } from "./catalog.ts";
 import { WorkspaceRefusedError, type Workspace } from "./workspace.ts";
 
 const CRAWL = {
@@ -165,6 +166,16 @@ it("imports into the Catalog as it stands then, not as it stood at the preview, 
   });
 });
 
+it("warns of a Raw Crawl older than the stored one before it is confirmed, and imports it all the same (#551)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const crawled = (scraped_at: string) => ({ ...CRAWL, meta: { label: "2027-cs", scraped_at } });
+  const [january, february] = ["2027-01-01T00:00:00.000Z", "2027-02-01T00:00:00.000Z"];
+  await importCrawl(workspace, [crawled(february)], { academicYear: 2027 });
+  const older = { kind: "source-older", query: "2027-cs", crawledAt: january, stored: february, crawl: 0 };
+  expect(await previewCrawl(workspace, [crawled(january)], { academicYear: 2027 })).toMatchObject({ warnings: [older] });
+  expect(await importCrawl(workspace, [crawled(january)], { academicYear: 2027 })).toMatchObject({ stored: true, warnings: [older] });
+});
+
 it("refuses a preview for every reason its import would be refused before writing", async () => {
   expect(await previewCrawl(memoryWorkspace(), [CRAWL], { academicYear: 2027 })).toEqual({ stored: false, reason: "workspace-not-ready" });
 
@@ -187,4 +198,62 @@ it("writes several crawls once, so a write that is refused leaves none of them",
 
   expect(await importCrawl(workspace, [CRAWL, maths], { academicYear: 2027 })).toMatchObject({ stored: true, summary: { offerings: 2 } });
   expect(workspace.written()).toHaveLength(1);
+});
+
+/** A published Catalog of another department than `CRAWL`'s (#538). */
+const PUBLISHED: Catalog = {
+  schemaVersion: 1,
+  academicYear: 2027,
+  sources: [{ query: "2027-maths", crawledAt: "2027-01-01T00:00:00.000Z" }],
+  offerings: [
+    { courseNumber: "88-100", nameHebrew: "קורס מומצא", credits: { known: false }, semesters: ["fall"], groups: [], exams: { known: false, sittings: [] } },
+  ],
+};
+
+it("merges a published Catalog into the one stored for its year, as its preview said and with nothing written by that", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  await importCrawl(workspace, [CRAWL], { academicYear: 2027 });
+  const before = await workspace.read({ kind: "catalog", academicYear: 2027 });
+
+  const preview = await previewCatalog(workspace, PUBLISHED);
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toEqual(before);
+  const result = await importCatalog(workspace, PUBLISHED);
+
+  expect(result).toEqual({ stored: true, changedVariants: [], ...preview });
+  expect(result).toMatchObject({ summary: { offerings: 2 }, changes: [] });
+  expect(await workspace.read({ kind: "catalog", academicYear: 2027 })).toMatchObject({
+    offerings: [{ courseNumber: "89-110" }, { courseNumber: "88-100" }],
+  });
+});
+
+it("warns of a published Catalog older than the stored one before it is confirmed, and imports it all the same (#544)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const [source] = PUBLISHED.sources;
+  await importCatalog(workspace, { ...PUBLISHED, sources: [{ ...source, crawledAt: "2027-02-01T00:00:00.000Z" }] });
+  const older = { kind: "source-older", query: "2027-maths", crawledAt: "2027-01-01T00:00:00.000Z", stored: "2027-02-01T00:00:00.000Z" };
+  expect(await previewCatalog(workspace, PUBLISHED)).toMatchObject({ warnings: [older] });
+  expect(await importCatalog(workspace, PUBLISHED)).toMatchObject({ stored: true, warnings: [older] });
+});
+
+it("refuses a published Catalog, and its preview, where a Raw Crawl would be refused, and writes nothing", async () => {
+  const unreadable = memoryWorkspace({ created: true });
+  unreadable.seed({ kind: "catalog", academicYear: 2027 }, { hand: "edited badly" });
+  for (const use of [previewCatalog, importCatalog]) {
+    expect(await use(unreadable, PUBLISHED)).toMatchObject({ stored: false, reason: "stored-catalog-unreadable" });
+    expect(await use(memoryWorkspace(), PUBLISHED)).toMatchObject({ stored: false, reason: "workspace-not-ready" });
+  }
+  expect(await unreadable.read({ kind: "catalog", academicYear: 2027 })).toEqual({ hand: "edited badly" });
+});
+
+it("imports over a State File it cannot read, and says it cannot tell which Variants changed (#586)", async () => {
+  const workspace = memoryWorkspace({ created: true });
+  const reading = workspace.readStateFile.bind(workspace);
+  workspace.readStateFile = () => Promise.reject(new Error("the disk"));
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: null });
+
+  workspace.readStateFile = () => Promise.reject(new WorkspaceRefusedError({ reason: "unreadable", subject: { kind: "state", name: "me" } }, "refused"));
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: null });
+
+  workspace.readStateFile = reading;
+  expect(await importCrawl(workspace, [CRAWL], { academicYear: 2027 })).toMatchObject({ stored: true, changedVariants: [] });
 });

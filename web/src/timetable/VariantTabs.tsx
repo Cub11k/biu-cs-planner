@@ -144,6 +144,15 @@ export function VariantTabs({
                     {t(language, "variantRegisteredMark")}
                   </span>
                 )}
+                {/* a Group picked in it has moved or is gone (#586) */}
+                {(["moved", "gone"] as const).map(
+                  (kind) =>
+                    variant[kind] === true && (
+                      <span key={kind} className="tag is-warn ms-1.5 px-1.5 text-xs" data-variant-change={kind}>
+                        {t(language, kind === "moved" ? "variantMoved" : "variantGone")}
+                      </span>
+                    ),
+                )}
               </button>
             );
           })}

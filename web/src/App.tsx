@@ -89,6 +89,8 @@ export function App(): React.JSX.Element {
       // `undefined` while the settings have not been read, or while a change is in flight: the
       // switch is then a control that cannot be honoured, and `useSettings` decides which it is
       onLanguage={choose && ((language: Language): void => choose({ language }))}
+      numberSettings={settings.numbers}
+      onSetting={choose}
       settingsNotice={settings.notice}
       settingsWarnings={settings.warnings}
       settingsUnread={settings.unread}

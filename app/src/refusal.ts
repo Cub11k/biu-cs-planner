@@ -1,6 +1,5 @@
+import { isRequirementsFileName, isStateFileName } from "@biu-cs-planner/core";
 import {
-  isRequirementsFileName,
-  isStateFileName,
   WORKSPACE_LAYOUT,
   type WorkspaceFolder,
   type WorkspaceRefusal,

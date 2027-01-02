@@ -17,6 +17,10 @@ _Avoid_: scrape, export
 All Offerings of one Academic Year, merged from one or more Raw Crawls.
 _Avoid_: course list, schedule data
 
+**Data Index**:
+The list of the Catalogs and Requirements Files a data source publishes, which "check for data updates" reads.
+_Avoid_: manifest, feed
+
 **Academic Year**:
 A BIU year of Fall, Spring and Summer Semesters, identified by the Gregorian year it ends in (2027 = תשפ"ז).
 _Avoid_: school year
@@ -59,8 +63,13 @@ _Avoid_: test, final
 
 **Exam Timeline**:
 The exam period of the Variant shown, drawn in the place of the week: one axis to scale, a line per Course and a card per Exam, the first Moed filled and a later one outlined, the days between Exams along the top. A gap the spacing Warning names is red through every line, and so is a day with an Exam Clash, which the line under the week says in words. Where there is no room for the axis, as on a phone, it is a list of the same cards by Course, and a card in an Exam Clash names the other Course. Year-long sittings are listed under it, and so are the picked Courses with no published Exams, by name. It is drawn only from an answer that carries the exam period, never as an empty one in place of an answer that does not (#485, #184).
-_Avoid_: exam rail, exam list, exam calendar
-_On screen_: the button beside "Week" says "Exams".
+_Avoid_: exam rail, exam list
+_On screen_: the button beside "Week" says "Exams", and the one over them "Timeline".
+
+**Exam Calendar**:
+The same exam period by date, chosen in place of the Exam Timeline: a month under a month, each a grid of weeks from Sunday to Saturday, with a card per Exam on its day. Where there is no room for the grid it is a list of the same days that have an Exam, with how many days are between them. It has the Exam Timeline's cards, Warnings and sentences, and the same is listed under it (#573).
+_Avoid_: calendar (on its own), exam list, month view
+_On screen_: "Calendar", beside "Timeline".
 
 **Moed**:
 One of an Offering's Exam sittings: מועד א, ב, sometimes ג.
@@ -79,6 +88,10 @@ _Avoid_: specialization, concentration, sub-major
 **Cohort**:
 The Academic Year and Semester in which a student started; it selects which Requirements File applies.
 _Avoid_: class of, shnaton
+
+**Study Year**:
+A year of a student's degree, counted from the Cohort's own Semester: that Semester and the two after it, then the next three. A Fall Cohort's is an Academic Year; a Spring one's spans two, so Spring 2027 to Fall 2028 is the first of a Spring 2027 Cohort. The Plan groups the Semesters of a Cohort that did not start in the Fall by it (#553).
+_On screen_: "Year 1".
 
 **Requirements File**:
 The rules of one Program for one or more Cohorts, converted by hand from the department's published PDF or Excel. It sits in the Workspace's `requirements/` folder and is named by its file name there without the `.json` — `cs-2027` for `requirements/cs-2027.json` — which is what a student's Programs and Pins refer to it by.
@@ -173,8 +186,10 @@ A named alternative set of Picks for a Semester; one Variant is primary. At most
 _Avoid_: option, draft, scenario
 
 **Pick**:
-The choice of one Group for one Lesson Type of an Offering within a Variant, with a snapshot of the Group's Meetings at the time of picking.
+The choice of one Group for one Lesson Type of an Offering within a Variant, with a snapshot of the Group's Meetings at the time of picking. It says which Offering that is by the Offering's Semesters, because a Course's Year-long and Fall Offerings may number a Group alike. One made before Picks said so (0.3.0 and earlier) does not, and is read as of the Offering that fits it best, until it is picked again or its new times are used (#591).
+A Pick has **moved** when its Group has other Meetings in the year's Catalog now, and is **gone** when that Group is no longer offered: when its own Offering has it no longer, whatever another one numbers alike. An Offering no longer in the Catalog under its Semesters may have moved to others (ADR-0011), so its Picks are then read as ones that say none. Either is found by comparing the two whenever a Timetable is read, and never stored; with no Catalog to compare with it is not known. The snapshot stays until the student uses the new times.
 _Avoid_: selection, registration
+_On screen_: "changed since you picked it" and "no longer offered".
 _In code_: the type and schema are `GroupPick` and `groupPickSchema`, because a type named `Pick` shadows TypeScript's built-in `Pick<T, K>` for everything that imports it. The term is still Pick everywhere else, this file and `docs/` included.
 
 **Tray**:
@@ -183,9 +198,9 @@ _Avoid_: basket, cart
 _On screen_: the Timetable calls it "Courses", and says "Add a course" and "Remove course", the plain English for it there. The term is Tray everywhere else, the code included.
 
 **Generator**:
-What lists the clash-free combinations of Groups for a Variant's Tray, best first, and makes a new Variant of the one the student chooses. One combination is a **candidate**: one Group for every Lesson Type of every Tray Course whose Offering is known, a Course's Groups all from one Offering when it has several in the Semester, with no Clash among its Meetings. Candidates are ranked by fewer minutes inside a Blocked Time, then more free days, then fewer gap minutes, then a later earliest start; a Blocked Time a candidate meets in costs it rank and never excludes it. A candidate is computed on every read and never stored, and it is no Variant until the student makes it one.
+What lists the clash-free combinations of Groups for a Variant's Tray, best first, and makes a new Variant of the one the student chooses. It can also **fill in** the Variant: then every Pick still offered stays, a candidate is one Group for every Lesson Type that misses a Pick, with no Clash with the Picks, and its Groups become Picks of that Variant (#583). For Fall and Spring together, a candidate is a week for each, with one Group of a Year-long Course for both, and a new Variant is made in each Semester (#584). One combination is a **candidate**: one Group for every Lesson Type of every Tray Course whose Offering is known, a Course's Groups all from one Offering when it has several in the Semester, with no Clash among its Meetings. Candidates are ranked by fewer minutes inside a Blocked Time, then more free days, then fewer gap minutes, then a later earliest start; the student can arrange the four in any other order (#582). A Blocked Time a candidate meets in costs it rank and never excludes it. A candidate is computed on every read and never stored, and it is in no Variant until the student uses it.
 _Avoid_: solver (which is the Assignment's), scheduler, auto-pick; for a candidate: solution, option, suggestion
-_In code_: a candidate's Groups are `GroupChoice`s and become Picks only when a Variant is made of them. On screen the button is "Suggest a week" and its dialog says "suggested timetables", "suggestions" and "Option 1", the plain English for the Generator and its candidates there.
+_In code_: a candidate's Groups are `GroupChoice`s and become Picks only when a Variant is made of them or filled in with them. On screen the button is "Suggest a week" and its dialog says "suggested timetables", "suggestions" and "Option 1", the plain English for the Generator and its candidates there, and the order is "What matters most".
 
 **Blocked Time**:
 A student-defined weekly period in a Semester to keep free, such as work or commute. Its `start` and `end` are written the way a Meeting's are, the end of the Day included. It lies within the one Day it names and never wraps past midnight, so a night shift is two Blocked Times rather than one: `23:00`–`00:00` on one Day and `00:00`–`01:00` on the next. A screen that takes a wrapping range from a student is what splits it into those two rows — one range typed, two stored — because a span that wraps would otherwise have to be split again by every reader of it, and a reader that forgot would silently stop blocking. The ruling and what it rejected are on issue #39.

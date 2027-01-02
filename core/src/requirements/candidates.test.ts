@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { AttemptFacts, Status } from "../state/schema.ts";
-import { courseStatuses, equivalentCourse, requirementsAccepting } from "./candidates.ts";
+import { courseEntry, courseStatuses, equivalentCourse, requirementsAccepting } from "./candidates.ts";
 import { parseRequirementsFile } from "./file.ts";
 import type { RequirementsFile } from "./schema.ts";
 
@@ -15,6 +15,10 @@ const FILE: RequirementsFile = parseRequirementsFile({
   pools: [
     { id: "cs", kind: "prefix", prefix: "89-" },
     { id: "advanced", kind: "range", department: "89", from: 300, to: 699 },
+  ],
+  courses: [
+    { number: "89-109", credits: 4 },
+    { number: "89-110", credits: 5 },
   ],
   equivalences: [{ from: "89-109", to: "89-110" }],
   requirements: [
@@ -49,6 +53,12 @@ it("reads a Course through the file's Equivalences", () => {
   expect(requirementsAccepting(FILE, undefined, "89-109")).toEqual(["intro", "general"]);
   expect(equivalentCourse(FILE, "89-109")).toBe("89-110");
   expect(equivalentCourse(FILE, "89-110")).toBe("89-110");
+});
+
+it("finds a Course's entry under either number, the later of two for one Course (#563)", () => {
+  expect(courseEntry(FILE, "89-110")?.credits).toBe(5);
+  expect(courseEntry(FILE, "89-109")?.credits).toBe(5);
+  expect(courseEntry(FILE, "89-320")).toBeUndefined();
 });
 
 it("includes the chosen Track's Requirements, and only the chosen Track's", () => {

@@ -74,17 +74,18 @@ function refusalOf(error: WorkspaceRefusedError): WorkspaceRefusal | undefined {
   }
 }
 
-/** A Year-long Offering is given in both its Semesters, so it answers to either. */
+/** A Year-long Offering is given in both its Semesters, so it answers to either. Every Offering of the year when no Semester is named. */
 export async function listOfferings(
   workspace: Workspace,
-  query: { academicYear: number; semester: Semester },
+  query: { academicYear: number; semester?: Semester },
 ): Promise<ListResult> {
   const loaded = await loadCatalog(workspace, query.academicYear);
   if (loaded.kind === "refused" || !loaded.offerings) return loaded;
 
+  const { semester } = query;
   return {
     kind: "read",
-    offerings: loaded.offerings.filter((o) => o.semesters.includes(query.semester)),
+    offerings: semester === undefined ? loaded.offerings : loaded.offerings.filter((o) => o.semesters.includes(semester)),
     warnings: loaded.warnings,
   };
 }

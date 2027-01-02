@@ -1,5 +1,19 @@
-import { parseCatalogFile, type LocalizedText, type Offering, type RequirementsFile } from "@biu-cs-planner/core";
-import { readStateFile } from "./edit.ts";
+import {
+  courseEntry,
+  equivalentCourse,
+  parseCatalogFile,
+  requirementsAccepting,
+  type CourseSet,
+  type LocalizedText,
+  type Offering,
+  type OfferingPattern,
+  type Prerequisite,
+  type RequirementsFile,
+  type RequirementsFileWarning,
+  type StateFileWarning,
+} from "@biu-cs-planner/core";
+import { readStateFile, type EditRefused } from "./edit.ts";
+import { programNames, type ProgramNames } from "./names.ts";
 import { DEFAULT_STATE_FILE } from "./picks.ts";
 import { loadRequirementsFiles } from "./requirements.ts";
 import { WorkspaceRefusedError, type CatalogRef, type Workspace } from "./workspace.ts";
@@ -107,4 +121,126 @@ export async function readCourses(workspace: Workspace, options: CoursesOptions 
   }
 
   return { courses: [...known.values()] };
+}
+
+/** A Prerequisite as the Requirements File has it, each named Course set with its name and its Courses. */
+export type CoursePrerequisite =
+  | Extract<Prerequisite, { kind: "passed" | "manual" }>
+  /** A set the file does not define has no Courses here, as the Plan checks read it. */
+  | (Extract<Prerequisite, { kind: "set" }> & Pick<CourseSet, "name" | "courses">)
+  | { kind: "allOf" | "anyOf"; of: CoursePrerequisite[] };
+
+/** What one chosen Program knows of a Course, or why its file could not be asked. */
+export type CourseInProgram =
+  | (ProgramNames & {
+      track?: string;
+      status: "read";
+      /** Whether the file has an entry for the Course, without which its Prerequisites are not known. */
+      listed: boolean;
+      /** Set when the reader left something out of the file, so that what is not here may be in it. */
+      incomplete?: true;
+      /** The number the Program knows it by, when an Equivalence makes that another one. */
+      countsAs?: string;
+      credits?: number;
+      offeringPattern?: OfferingPattern;
+      prerequisites?: CoursePrerequisite;
+      /** The Requirements it can count toward, in the file's order; the names of no other are given. */
+      requirements: ProgramNames["requirements"];
+    })
+  /** As `ProgramProgress` says it of a file that cannot be evaluated. */
+  | { requirementsFile: string; track?: string; status: "missing" | "not-requirements" | "refused" };
+
+export type CourseView = {
+  /** Each chosen Program, in the order the student chose them. Empty when none is chosen. */
+  programs: CourseInProgram[];
+  /** The Course and every Course named above, as far as `readCourses` knows them. */
+  courses: CourseFacts[];
+};
+
+export type CourseResult = { kind: "served"; view: CourseView; warnings: StateFileWarning[] } | EditRefused;
+
+function withSets(file: RequirementsFile, prerequisite: Prerequisite): CoursePrerequisite {
+  if (prerequisite.kind === "set") {
+    const set = file.courseSets.find((held) => held.id === prerequisite.set);
+    return { ...prerequisite, ...(set?.name === undefined ? {} : { name: set.name }), courses: set?.courses ?? [] };
+  }
+  if (!("of" in prerequisite)) return prerequisite;
+  return { kind: prerequisite.kind, of: prerequisite.of.map((child) => withSets(file, child)) };
+}
+
+/** The Warnings of a Requirements File that say a part of it was not read. */
+const LEFT_OUT: ReadonlySet<string> = new Set<RequirementsFileWarning["kind"]>(["entry-dropped", "list-unreadable", "nested-too-deep"]);
+
+function coursesIn(prerequisite: CoursePrerequisite): string[] {
+  if (prerequisite.kind === "passed") return [prerequisite.course];
+  if (prerequisite.kind === "set") return prerequisite.courses;
+  return "of" in prerequisite ? prerequisite.of.flatMap(coursesIn) : [];
+}
+
+/**
+ * What the student's Programs say of one Course (#563): its credits, Offering Pattern and Prerequisites
+ * where the Requirements File gives them, and the Requirements it can count toward, each Program for
+ * itself and through its own Equivalences.
+ *
+ * **It checks nothing against the Attempts**: whether a Prerequisite is met is the Plan's to say. A
+ * Program whose file cannot be read is listed as that beside the others. A State File that cannot be
+ * read is refused, because which Programs are chosen is then not known, and none would be a claim.
+ */
+export async function readCourse(
+  workspace: Workspace,
+  courseNumber: string,
+  options: CoursesOptions = {},
+): Promise<CourseResult> {
+  const stateFile = options.stateFile ?? DEFAULT_STATE_FILE;
+  const state = await readStateFile(workspace, stateFile);
+  if ("refused" in state) return { kind: "refused", reason: state.refused, warnings: state.warnings };
+  const loaded = await loadRequirementsFiles(workspace);
+
+  const programs = state.state.programs.map(({ requirementsFile, track }): CourseInProgram => {
+    const chosen = { requirementsFile, ...(track === undefined ? {} : { track }) };
+    // a folder that would not be listed says nothing of what is in it, so no file is called missing
+    if (loaded.kind === "refused") return { ...chosen, status: "refused" };
+    const entry = loaded.files.find(({ listed }) => listed.name === requirementsFile);
+    if (entry === undefined) return { ...chosen, status: "missing" };
+    const { file } = entry;
+    if (file === undefined) {
+      return { ...chosen, status: entry.listed.status === "refused" ? "refused" : "not-requirements" };
+    }
+    const course = courseEntry(file, courseNumber);
+    const countsAs = equivalentCourse(file, courseNumber);
+    const names = programNames(requirementsFile, file);
+    return {
+      ...chosen,
+      status: "read",
+      program: names.program,
+      listed: course !== undefined,
+      ...("warnings" in entry.listed && entry.listed.warnings.some(({ kind }) => LEFT_OUT.has(kind)) ? { incomplete: true as const } : {}),
+      ...(countsAs === courseNumber ? {} : { countsAs }),
+      ...(course?.credits === undefined ? {} : { credits: course.credits }),
+      ...(course?.offeringPattern === undefined ? {} : { offeringPattern: course.offeringPattern }),
+      ...(course?.prerequisites === undefined ? {} : { prerequisites: withSets(file, course.prerequisites) }),
+      requirements: requirementsAccepting(file, track, courseNumber).flatMap((id) =>
+        names.requirements.filter((requirement) => requirement.id === id),
+      ),
+    };
+  });
+
+  const mentioned = new Set([
+    courseNumber,
+    ...programs.flatMap((program) =>
+      program.status !== "read"
+        ? []
+        : [
+            ...(program.countsAs === undefined ? [] : [program.countsAs]),
+            ...(program.prerequisites === undefined ? [] : coursesIn(program.prerequisites)),
+            ...program.requirements.flatMap(({ course }) => (course === undefined ? [] : [course])),
+          ],
+    ),
+  ]);
+  const { courses } = await readCourses(workspace, { stateFile });
+  return {
+    kind: "served",
+    view: { programs, courses: courses.filter((course) => mentioned.has(course.courseNumber)) },
+    warnings: state.warnings,
+  };
 }

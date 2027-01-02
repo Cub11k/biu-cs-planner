@@ -11,6 +11,8 @@ import type { ApiClient } from "../changes.ts";
 
 type CatalogImportRoute = ApiClient["api"]["catalog"][":year"]["import"]["$post"];
 type CatalogPreviewRoute = ApiClient["api"]["catalog"][":year"]["preview"]["$post"];
+type PublishedImportRoute = ApiClient["api"]["catalog"][":year"]["published"]["import"]["$post"];
+type PublishedPreviewRoute = ApiClient["api"]["catalog"][":year"]["published"]["preview"]["$post"];
 type RequirementsRoute = ApiClient["api"]["requirements"]["$get"];
 type RequirementsImportRoute = ApiClient["api"]["requirements"]["import"]["$post"];
 
@@ -29,15 +31,20 @@ type OtherYear = "stored-catalog-other-year";
 /** Files chosen together state different Academic Years, and an import is of one: nothing is sent. */
 type YearsDiffer = "academic-years-differ";
 
-type CatalogAnswer = InferResponseType<CatalogImportRoute>;
+/** A Catalog chosen with another file, where only Raw Crawls are imported together: nothing is sent. */
+type NotAlone = "catalog-not-alone";
+
+type CatalogAnswer = InferResponseType<CatalogImportRoute> | InferResponseType<PublishedImportRoute>;
 type ServedCatalog = Extract<CatalogAnswer, { summary: unknown }>;
 /** What an import found in the Raw Crawl. */
 export type CatalogImportWarning = ServedCatalog["warnings"][number];
 /** The Groups an import adds, removes and moves, by Offering. */
 export type CatalogChanges = NonNullable<ServedCatalog["changes"]>;
+/** A Variant that holds a Pick which has moved or is gone by the year's Catalog, this import's doing or not (#586). */
+export type ChangedVariant = NonNullable<ServedCatalog["changedVariants"]>[number];
 /** What is wrong with the stored Catalog an import would have merged into. */
 export type StoredCatalogWarning = Extract<CatalogAnswer, { reason: unknown; warnings: unknown }>["warnings"][number];
-export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer;
+export type CatalogImportRefusal = ReasonOf<CatalogAnswer> | ErrorOf<CatalogAnswer> | Unrouted | OtherYear | YearsDiffer | NotAlone;
 
 type RequirementsAnswer = InferResponseType<RequirementsImportRoute>;
 type ServedRequirements = Extract<RequirementsAnswer, { listed: unknown }>;
@@ -66,6 +73,8 @@ type CatalogAnswered<Kind> =
       warnings: CatalogImportWarning[];
       /** Absent when the year had no Catalog to change (#496). */
       changes?: CatalogChanges;
+      /** The Variants whose Picks changed, `null` when it could not be told; absent from a preview. */
+      changedVariants?: ChangedVariant[] | null;
     }
   | CatalogRefused
   | Transport;
@@ -115,21 +124,30 @@ type Refused<Reason, W> = { reason?: Reason; error?: Reason; crawl?: number; war
 
 /** Imports Raw Crawls into an Academic Year's Catalog, merging them into what is there: all of them or none. */
 export function importCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogImport> {
-  return sendCrawls("imported", client.api.catalog[":year"].import.$post, academicYear, crawls);
+  return sendCatalog("imported", client.api.catalog[":year"].import.$post, academicYear, crawls);
 }
 
 /** Asks what importing Raw Crawls would leave in an Academic Year's Catalog. Writes nothing. */
 export function previewCatalog(client: ApiClient, academicYear: number, crawls: unknown[]): Promise<CatalogPreview> {
-  return sendCrawls("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
+  return sendCatalog("previewed", client.api.catalog[":year"].preview.$post, academicYear, crawls);
 }
 
-function sendCrawls<Kind extends string>(
+/** The same two for one finished Catalog, fetched (#539) or chosen by hand (#550), which the server merges into the year's stored one. */
+export function importPublished(client: ApiClient, academicYear: number, catalog: unknown): Promise<CatalogImport> {
+  return sendCatalog("imported", client.api.catalog[":year"].published.import.$post, academicYear, catalog);
+}
+
+export function previewPublished(client: ApiClient, academicYear: number, catalog: unknown): Promise<CatalogPreview> {
+  return sendCatalog("previewed", client.api.catalog[":year"].published.preview.$post, academicYear, catalog);
+}
+
+function sendCatalog<Kind extends string>(
   kind: Kind,
-  post: CatalogImportRoute | CatalogPreviewRoute,
+  post: CatalogImportRoute | CatalogPreviewRoute | PublishedImportRoute | PublishedPreviewRoute,
   academicYear: number,
-  crawls: unknown[],
+  json: unknown,
 ): Promise<CatalogAnswered<Kind>> {
-  const request = { param: { year: String(academicYear) }, json: crawls } as InferRequestType<CatalogImportRoute>;
+  const request = { param: { year: String(academicYear) }, json } as InferRequestType<CatalogImportRoute>;
   return askApi(
     () => post(request),
     {
@@ -139,12 +157,19 @@ function sendCrawls<Kind extends string>(
         ...(crawl === undefined ? {} : { crawl }),
         warnings: warnings ?? [],
       }),
-      served: ({ summary, warnings, changes }): CatalogAnswered<Kind> | undefined => {
+      served: ({ summary, warnings, changes, changedVariants }): CatalogAnswered<Kind> | undefined => {
         if (typeof summary?.offerings !== "number" || !Array.isArray(warnings)) return undefined;
         if (changes !== undefined && !Array.isArray(changes)) return undefined;
         return warnings.some((warning) => warning.kind === "academic-year-mismatch")
           ? { kind: "refused", reason: "stored-catalog-other-year", warnings }
-          : { kind, offerings: summary.offerings, groups: summary.groups, warnings, ...(changes ? { changes } : {}) };
+          : {
+              kind,
+              offerings: summary.offerings,
+              groups: summary.groups,
+              warnings,
+              ...(changes ? { changes } : {}),
+              ...(changedVariants === undefined ? {} : { changedVariants }),
+            };
       },
     },
   );
@@ -191,20 +216,28 @@ export async function readJsonFile(file: Pick<File, "text">): Promise<JsonFile> 
 /** A literal pattern (ADR-0007): the crawler labels a crawl by its Academic Year first, `2027-cs`. */
 const LABEL_YEAR = /^((?:19|20|21)\d{2})(?!\d)/;
 
-/** The Academic Year a Raw Crawl states, when it states one. */
-export function statedYear(crawl: unknown): number | undefined {
-  const label = (crawl as { meta?: { label?: unknown } } | null)?.meta?.label;
+/** A file's content is a Catalog's and not a Raw Crawl's (#550). Whether it can be read as one is the server's to say. */
+const isCatalog = (content: unknown): content is { offerings: unknown; academicYear?: unknown } =>
+  typeof content === "object" && content !== null && "offerings" in content;
+
+/** The Academic Year a Raw Crawl or a Catalog states, when it states one. */
+export function statedYear(content: unknown): number | undefined {
+  if (isCatalog(content)) return typeof content.academicYear === "number" ? content.academicYear : undefined;
+  const label = (content as { meta?: { label?: unknown } } | null)?.meta?.label;
   const year = typeof label === "string" ? LABEL_YEAR.exec(label)?.[1] : undefined;
   return year === undefined ? undefined : Number(year);
 }
 
-/** The Raw Crawls in the files chosen together, or why they cannot be imported as one. */
-export function crawlsIn(reads: readonly JsonFile[]): { crawls: unknown[] } | { refused: CatalogRefused } {
+/** The Raw Crawls in the files chosen together, or the one Catalog chosen, or why they cannot be imported as one. */
+export function crawlsIn(reads: readonly JsonFile[]): { crawls: unknown[] } | { published: unknown } | { refused: CatalogRefused } {
+  const catalog = reads.findIndex((read) => read.ok && isCatalog(read.value));
+  if (catalog !== -1 && reads.length > 1) return { refused: { kind: "refused", reason: "catalog-not-alone", crawl: catalog, warnings: [] } };
   const crawls: unknown[] = [];
   for (const [crawl, read] of reads.entries()) {
     if (!read.ok) return { refused: { kind: "refused", reason: read.reason, crawl, warnings: [] } };
     crawls.push(read.value);
   }
+  if (catalog !== -1) return { published: crawls[0] };
   const years = new Set(crawls.map(statedYear).filter((year) => year !== undefined));
   return years.size > 1 ? { refused: { kind: "refused", reason: "academic-years-differ", warnings: [] } } : { crawls };
 }

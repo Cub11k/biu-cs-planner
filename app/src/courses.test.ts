@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readCourses } from "./courses.ts";
+import { readCourse, readCourses } from "./courses.ts";
 import { WorkspaceRefusedError, type Workspace, type WorkspaceRef } from "./workspace.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
 
@@ -156,3 +156,180 @@ function memoryWorkspaceWith(from: MemoryWorkspace, ...names: string[]): Workspa
     list: async (kind) => (kind === "requirements" ? names.map((name) => ({ kind: "requirements", name }) as const) : from.list(kind)),
   };
 }
+
+// --- One Course as the student's Programs know it (#563) ---
+
+/** Invented Programs over the same Courses, the first with every kind of Prerequisite. */
+const CS = {
+  ...file("cs", [
+    { number: "89-110", name: { he: "מבוא", en: "Introduction" }, credits: 5, offeringPattern: "fall" },
+    {
+      number: "89-220",
+      credits: 4,
+      prerequisites: {
+        kind: "allOf",
+        of: [
+          { kind: "passed", course: "89-110", minGrade: 70 },
+          {
+            kind: "anyOf",
+            of: [
+              { kind: "passed", course: "89-111", allowConcurrent: true },
+              { kind: "set", set: "first-year", allowConcurrent: true },
+              { kind: "set", set: "unnamed" },
+            ],
+          },
+          { kind: "manual", text: { he: "באישור המרצה", en: "With the lecturer's approval" } },
+        ],
+      },
+    },
+  ]),
+  courseSets: [
+    { id: "first-year", name: { he: "שנה א", en: "First year" }, courses: ["89-110", "89-112"] },
+    { id: "unnamed", courses: ["89-113"] },
+  ],
+  equivalences: [{ from: "89-200", to: "89-220" }],
+  pools: [{ id: "all", kind: "prefix", prefix: "89-" }],
+  requirements: [
+    { id: "core", kind: "course", course: "89-220" },
+    { id: "electives", kind: "credits", min: 4, pool: "all", name: { he: "בחירה", en: "Electives" } },
+  ],
+  tracks: [{ id: "ai", name: { he: "בינה" }, requirements: [{ id: "ai-core", kind: "course", course: "89-220" }] }],
+};
+const MATH = {
+  ...file("math", [{ number: "89-220", credits: 3 }]),
+  requirements: [{ id: "math-core", kind: "course", course: "88-101" }],
+};
+
+const student = (programs: unknown[], files: Record<string, unknown> = { "cs-2027": CS, "math-2027": MATH }): MemoryWorkspace => {
+  const workspace = seeded();
+  for (const [name, held] of Object.entries(files)) workspace.seed({ kind: "requirements", name }, held);
+  workspace.seed(REF, { schemaVersion: 1, programs });
+  return workspace;
+};
+const read = async (workspace: Workspace, courseNumber: string) => {
+  const answer = await readCourse(workspace, courseNumber, { stateFile: "me" });
+  if (answer.kind !== "served") throw new Error(answer.reason);
+  return answer.view;
+};
+
+it("gives a Course's Prerequisites as the file has them, each set with its name and Courses", async () => {
+  const workspace = student([{ requirementsFile: "cs-2027" }]);
+  workspace.seed({ kind: "catalog", academicYear: 2027 }, catalog(2027, [["89-112", "מהקטלוג", "From the Catalog"], ["89-999", "אחר"]]));
+
+  expect(await read(workspace, "89-220")).toEqual({
+    programs: [
+      {
+        requirementsFile: "cs-2027",
+        status: "read",
+        program: { id: "cs", name: { he: "cs" } },
+        listed: true,
+        credits: 4,
+        prerequisites: {
+          kind: "allOf",
+          of: [
+            { kind: "passed", course: "89-110", minGrade: 70 },
+            {
+              kind: "anyOf",
+              of: [
+                { kind: "passed", course: "89-111", allowConcurrent: true },
+                { kind: "set", set: "first-year", allowConcurrent: true, name: { he: "שנה א", en: "First year" }, courses: ["89-110", "89-112"] },
+                { kind: "set", set: "unnamed", courses: ["89-113"] },
+              ],
+            },
+            { kind: "manual", text: { he: "באישור המרצה", en: "With the lecturer's approval" } },
+          ],
+        },
+        requirements: [
+          { id: "core", course: "89-220" },
+          { id: "electives", name: { he: "בחירה", en: "Electives" } },
+        ],
+      },
+    ],
+    // as far as each is known: nothing names 89-111 or 89-113, and 89-999 is not mentioned
+    courses: [
+      { courseNumber: "89-110", name: { he: "מבוא", en: "Introduction" }, credits: 5 },
+      { courseNumber: "89-220", credits: 4 },
+      { courseNumber: "89-112", name: { he: "מהקטלוג", en: "From the Catalog" } },
+    ],
+  });
+  expect(workspace.written()).toEqual([]);
+});
+
+it("gives the Offering Pattern, and no Prerequisites where the file has none", async () => {
+  const [program] = (await read(student([{ requirementsFile: "cs-2027" }]), "89-110")).programs;
+  expect(program).toMatchObject({ listed: true, credits: 5, offeringPattern: "fall" });
+  expect(program).not.toHaveProperty("prerequisites");
+});
+
+it("gives a double major an entry per Program, in the student's order, with the chosen Track's Requirements", async () => {
+  const { programs } = await read(student([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027", track: "ai" }]), "89-220");
+  expect(programs).toMatchObject([
+    { requirementsFile: "math-2027", credits: 3, requirements: [] },
+    { requirementsFile: "cs-2027", track: "ai", credits: 4, requirements: [{ id: "core" }, { id: "electives" }, { id: "ai-core" }] },
+  ]);
+});
+
+it("lists a Program whose file cannot be read as that, and still gives the other", async () => {
+  const chosen = [{ requirementsFile: "gone" }, { requirementsFile: "broken" }, { requirementsFile: "locked" }, { requirementsFile: "cs-2027" }];
+  const inner = student(chosen, { broken: { notRequirements: true }, locked: CS, "cs-2027": CS });
+  const workspace: Workspace = {
+    ...inner,
+    read: async (ref) => {
+      if ("name" in ref && ref.name === "locked") throw new WorkspaceRefusedError({ reason: "unreadable", subject: ref } as never, "no");
+      return inner.read(ref);
+    },
+  };
+  expect((await read(workspace, "89-220")).programs).toMatchObject([
+    { requirementsFile: "gone", status: "missing" },
+    { requirementsFile: "broken", status: "not-requirements" },
+    { requirementsFile: "locked", status: "refused" },
+    { requirementsFile: "cs-2027", status: "read", listed: true },
+  ]);
+
+  const unlisted: Workspace = {
+    ...inner,
+    list: async (kind) => {
+      if (kind === "requirements") throw new WorkspaceRefusedError({ reason: "unreadable", subject: { kind: "folder", folder: "requirements" } } as never, "no");
+      return inner.list(kind);
+    },
+  };
+  // nothing is known of what is in the folder, so none of them is called missing
+  expect((await read(unlisted, "89-220")).programs.map(({ status }) => status)).toEqual(["refused", "refused", "refused", "refused"]);
+});
+
+it("answers a Course under an old number through its Equivalence, and says which number it counts as", async () => {
+  const { programs, courses } = await read(student([{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }]), "89-200");
+  expect(programs).toMatchObject([
+    { countsAs: "89-220", listed: true, credits: 4, prerequisites: { kind: "allOf" }, requirements: [{ id: "core" }, { id: "electives" }] },
+    { listed: false, requirements: [] },
+  ]);
+  expect(programs[1]).not.toHaveProperty("countsAs");
+  expect(courses.map(({ courseNumber }) => courseNumber)).toContain("89-220");
+});
+
+it("answers for a Course no file knows, and for a student with no Program", async () => {
+  expect((await read(student([{ requirementsFile: "math-2027" }]), "10-001")).programs).toEqual([
+    { requirementsFile: "math-2027", status: "read", program: { id: "math", name: { he: "math" } }, listed: false, requirements: [] },
+  ]);
+  expect(await read(student([]), "89-110")).toEqual({
+    programs: [],
+    courses: [{ courseNumber: "89-110", name: { he: "מבוא", en: "Introduction" }, credits: 5 }],
+  });
+});
+
+it("refuses when the State File cannot be read, rather than claim that no Program is chosen", async () => {
+  const workspace = student([]);
+  workspace.seed(REF, { notAStateFile: true });
+  expect(await readCourse(workspace, "89-110", { stateFile: "me" })).toMatchObject({ kind: "refused", reason: "state-file-unreadable" });
+});
+
+it("says when the reader left a part of a file out, which may be the Prerequisites asked for", async () => {
+  const mistyped = { ...MATH, courses: [{ number: "89-110", prerequisites: { kind: "passed", course: 89100 } }] };
+  const { programs } = await read(
+    student([{ requirementsFile: "math-2027" }, { requirementsFile: "cs-2027" }], { "math-2027": mistyped, "cs-2027": CS }),
+    "89-110",
+  );
+  expect(programs[0]).toMatchObject({ status: "read", incomplete: true });
+  expect(programs[0]).not.toHaveProperty("prerequisites");
+  expect(programs[1]).not.toHaveProperty("incomplete");
+});

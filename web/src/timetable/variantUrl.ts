@@ -6,8 +6,8 @@
  * the position being what tells two Variants of one name apart (#322), and the Academic Year and
  * Semester the tabs above the week chose (#418) — so a reload opens that Semester, and a Variant
  * is looked for only in the Semester it was shown in (#345's item 3): one Semester's "B" is not
- * another's. A link from the Overview may ask for the Exams view beside them (#488); the view chosen
- * on the screen itself is not written there. The Overview keeps its own Semester in the same names.
+ * another's. Beside them are whether the Exams are shown, which a link from the Overview asks for (#488),
+ * and whether as the Exam Calendar (#573). The Overview keeps its own Semester in the same names.
  *
  * **The Launch Token comes first.** `claimToken` in `../main.tsx` takes the token out of the
  * fragment before anything renders, and keeps the query as it was (`../token.ts`); this reads the
@@ -36,6 +36,8 @@ const POSITION = "position";
 const YEAR = "year";
 const SEMESTER = "semester";
 const VIEW = "view";
+const EXAMS_AS = "exams";
+const CALENDAR = "calendar";
 const SEMESTERS: readonly string[] = ["fall", "spring", "summer"] satisfies Semester[];
 
 /** The page's own URL; none outside a browser. */
@@ -80,9 +82,11 @@ export function variantInUrl(
   }
 }
 
-/** The Timetable of a Semester, on its primary Variant, as the week or in its Exams view (#488). */
-export function timetableUrl({ academicYear, semester }: SemesterInUrl, view: "week" | "exams"): string {
+/** The Timetable of a Semester, on the Variant named or its primary one, as the week or in its Exams view (#488). */
+export function timetableUrl({ academicYear, semester }: SemesterInUrl, view: "week" | "exams", variant?: VariantInUrl): string {
   const query = new URLSearchParams({ [YEAR]: String(academicYear), [SEMESTER]: semester });
+  if (variant !== undefined) query.set(NAME, variant.name);
+  if (variant?.position !== undefined) query.set(POSITION, String(variant.position));
   if (view === "exams") query.set(VIEW, view);
   return `/?${query.toString()}`;
 }
@@ -96,16 +100,28 @@ export function examsInUrl(browser: VariantUrlBrowser | undefined): boolean {
   }
 }
 
-/** The student went back to the week, so a reload is not to open the Exams that the URL asked for. */
-export function dropExamsFromUrl(browser: VariantUrlBrowser | undefined): void {
+/** Whether the URL has the Exams as the Exam Calendar rather than the Exam Timeline (#573). */
+export function calendarInUrl(browser: VariantUrlBrowser | undefined): boolean {
   try {
-    if (browser === undefined || !examsInUrl(browser)) return;
+    return browser !== undefined && new URLSearchParams(browser.location.search).get(EXAMS_AS) === CALENDAR;
+  } catch {
+    return false;
+  }
+}
+
+/** Puts what the panel shows into the URL. The Exam Calendar stays there beside the week, for the Exams to open on. */
+export function keepViewInUrl(browser: VariantUrlBrowser | undefined, view: "week" | "exams", calendar: boolean): void {
+  try {
+    if (browser === undefined) return;
     const { pathname, search, hash } = browser.location;
     const query = new URLSearchParams(search);
-    query.delete(VIEW);
+    if (view === "exams") query.set(VIEW, view);
+    else query.delete(VIEW);
+    if (calendar) query.set(EXAMS_AS, CALENDAR);
+    else query.delete(EXAMS_AS);
     browser.history.replaceState(null, "", `${pathname}?${query.toString()}${hash}`);
   } catch {
-    // as above: the reload opens the Exams, and nothing else is lost
+    // as below: a reload opens what the URL had, and nothing else is lost
   }
 }
 

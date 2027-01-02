@@ -53,6 +53,7 @@ export const REQUIREMENTS = {
   courses: [
     { number: "89-110", credits: 5, offeringPattern: "fall" },
     { number: "89-111", credits: 5, offeringPattern: "spring" },
+    { number: "89-120", credits: 4, prerequisites: { kind: "passed", course: "89-110", minGrade: 70 } },
   ],
   requirements: [
     { id: "first", kind: "course", course: "89-110", name: { he: "דרישה ראשונה", en: "First requirement" } },

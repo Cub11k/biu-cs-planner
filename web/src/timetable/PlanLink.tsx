@@ -1,5 +1,5 @@
 import { t, type Language } from "../i18n/strings.ts";
-import { InAppLink } from "../WorkspaceLink.tsx";
+import { InAppLink } from "../InAppLink.tsx";
 
 /** The Plan screen's path. Written out, since `../plan/PlanScreen.tsx` reads from this folder. */
 const PLAN_PATH = "/plan";

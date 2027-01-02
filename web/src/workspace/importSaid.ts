@@ -5,9 +5,12 @@
  */
 import { unauthorizedSaid } from "../AppShell.tsx";
 import { t, type Language, type StringKey } from "../i18n/strings.ts";
+import { ltr } from "../i18n/whole.tsx";
+import { SEMESTER_STRING } from "../timetable/SemesterMenu.tsx";
 import { localized } from "../progress/names.ts";
 import { academicYearSpan } from "../timetable/calendar.ts";
 import { lessonTypeName } from "../timetable/lessonType.ts";
+import { momentDate, momentSaid } from "../when.ts";
 import type {
   CatalogChanges,
   CatalogImport,
@@ -38,10 +41,13 @@ const CATALOG_REFUSAL_STRING = {
   "body-not-json": "workspaceImportNotJson",
   "unsafe-keys": "workspaceImportUnsafe",
   "not-a-raw-crawl": "workspaceCatalogNotACrawl",
+  "not-a-catalog": "workspaceCatalogNotOne",
+  "other-academic-year": "workspaceCatalogOtherYear",
   "body-too-large": "workspaceImportTooLarge",
   "file-not-readable": "workspaceImportFileUnreadable",
   "stored-catalog-other-year": "workspaceImportNotDone",
   "academic-years-differ": "workspaceCatalogYearsDiffer",
+  "catalog-not-alone": "workspaceCatalogNotAlone",
 } as const satisfies Record<CatalogImportRefusal, StringKey>;
 
 const REQUIREMENTS_REFUSAL_STRING = {
@@ -76,6 +82,7 @@ const CATALOG_WARNING_STRING = {
   "lid-not-unique": "importWarnLidNotUnique",
   "exam-unreadable": "importWarnExamUnreadable",
   "academic-year-mismatch": "importWarnYearMismatch",
+  "source-older": "importWarnSourceOlder",
   "provenance-missing": "importWarnProvenanceMissing",
   // the stored Catalog's own, which the Timetable says in the same words
   "file-unreadable": "warningFileUnreadable",
@@ -102,14 +109,9 @@ const REQUIREMENTS_WARNING_STRING = {
   "course-credits-missing": "requirementsWarnCreditsMissing",
 } as const satisfies Record<RequirementsImportWarning["kind"], StringKey>;
 
-const SEMESTER_STRING = { fall: "semesterFall", spring: "semesterSpring", summer: "semesterSummer" } as const;
-
 /** Own keys only, because the word came off the wire: `constructor` must not find an inherited member. */
 const keyOf = (table: Readonly<Record<string, StringKey>>, word: string | undefined, otherwise: StringKey): StringKey =>
   word !== undefined && Object.hasOwn(table, word) ? table[word]! : otherwise;
-
-/** A code, a path or a time range, kept left to right inside a Hebrew sentence. */
-const ltr = (text: string): string => `\u2066${text}\u2069`;
 
 /** A file's name, which may be Hebrew: isolated, and read in its own direction. */
 export const nameSaid = (name: string): string => `\u2068${name}\u2069`;
@@ -274,6 +276,13 @@ export function catalogWarningSaid(language: Language, warning: CatalogImportWar
   if ("catalog" in warning) {
     values.catalog = yearSaid(language, warning.catalog);
     values.part = yearSaid(language, warning.part);
+  }
+  if ("query" in warning) {
+    const crawls = [warning.crawledAt, warning.stored].map((at) => Date.parse(at));
+    const days = crawls.map(momentDate);
+    // two crawls of one day are told apart by the hour
+    const [date, stored] = days[0] === days[1] ? crawls.map((at) => momentSaid(at, crawls)) : days;
+    Object.assign(values, { query: nameSaid(warning.query), date, stored });
   }
   return t(language, keyOf(CATALOG_WARNING_STRING, warning.kind, "importWarnUnknown"), values);
 }

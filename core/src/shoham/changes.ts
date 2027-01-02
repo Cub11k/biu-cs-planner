@@ -1,3 +1,4 @@
+import { meetingSet } from "../catalog/meetings.ts";
 import type { Group, Meeting, Offering, Semester } from "../catalog/schema.ts";
 
 /**
@@ -15,7 +16,7 @@ import type { Group, Meeting, Offering, Semester } from "../catalog/schema.ts";
  */
 const SEMESTER_ORDER: Semester[] = ["fall", "spring", "summer"];
 
-export function canonicalSemesters(semesters: Semester[]): Semester[] {
+export function canonicalSemesters(semesters: readonly Semester[]): Semester[] {
   return [...semesters].sort((a, b) => SEMESTER_ORDER.indexOf(a) - SEMESTER_ORDER.indexOf(b));
 }
 
@@ -23,7 +24,7 @@ export function canonicalSemesters(semesters: Semester[]): Semester[] {
  * How a set of Semesters is written when it is being matched rather than shown: one string,
  * in a fixed order, so `fall+spring` is one spelling however a cell named the two.
  */
-export function semesterSpelling(semesters: Semester[]): string {
+export function semesterSpelling(semesters: readonly Semester[]): string {
   return canonicalSemesters(semesters).join("+");
 }
 
@@ -79,18 +80,6 @@ export type ImportChanges = OfferingChange[];
 /** The Meetings are copied, so a report never shares an array with either Catalog it read. */
 function named(group: Group): GroupChange {
   return { number: group.number, lessonType: group.lessonType, meetings: [...group.meetings] };
-}
-
-/**
- * A Group's Meetings as one comparable string, order set aside. A Year-long row names its
- * days in one cell and nothing promises two crawls order that cell alike, so a reordering
- * is not a change worth telling a student about.
- */
-function meetingSet(meetings: Meeting[]): string {
-  return meetings
-    .map((m) => `${m.semester}|${m.day}|${m.start}|${m.end}`)
-    .sort()
-    .join("\n");
 }
 
 function groupsByKey(offering: Offering | undefined): Map<string, Group> {

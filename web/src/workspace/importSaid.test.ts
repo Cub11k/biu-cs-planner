@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { LANGUAGES, t } from "../i18n/strings.ts";
 import type { CatalogChanges, CatalogImportWarning, RequirementsImportWarning, StoredCatalogWarning } from "./imports.ts";
-import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
+import { catalogWarningSaid, changesCounted, courseChanges, importSaid, importWarningsSaid, nameSaid, requirementsWarningSaid, type Imported } from "./importSaid.ts";
 
 const MEETING = { semester: "fall", day: "monday", start: "10:00", end: "12:00" } as const;
 const GROUP = { courseNumber: "89-110", semesters: ["fall"], group: "01", lessonType: "הרצאה" } as const;
@@ -27,6 +27,7 @@ const CATALOG_WARNINGS: { [K in (CatalogImportWarning | StoredCatalogWarning)["k
   "lid-not-unique": { lid: "900101" },
   "exam-unreadable": { courseNumber: "89-110" },
   "academic-year-mismatch": { catalog: 2026, part: 2027 },
+  "source-older": { query: "2027-cs", crawledAt: "2027-01-05T12:00:00.000Z", stored: "2027-02-06T12:00:00.000Z" },
   "provenance-missing": {},
   "file-unreadable": {},
   "schema-version-too-new": { found: 9 },
@@ -77,6 +78,20 @@ it("names what a Warning is about", () => {
   for (const part of ["89-110", "01", "Lecture", "Semester A"]) expect(superseded).toContain(part);
   expect(requirementsWarningSaid("en", { kind: "duplicate-id", namespace: "pool", id: "core", at: "pools[3]", first: "pools[0]" }))
     .toMatch(/pools\[3\].*core.*pools\[0\]/);
+});
+
+it.each(LANGUAGES)("names the query and both dates of an older source, and the times of two crawls of one day, in %s (#544, #580)", (language) => {
+  // of local parts, since a crawl is dated in the student's own time zone
+  const iso = (...[month, day, hours, minutes, seconds]: [number, number, number, number, number]): string =>
+    new Date(2027, month - 1, day, hours, minutes, seconds).toISOString();
+  const says = (stored: string, date: string, storedSaid: string): void =>
+    expect(
+      catalogWarningSaid(language, { kind: "source-older", query: "2027-cs", crawledAt: iso(1, 5, 9, 10, 5), stored }).replaceAll("\u00a0", " "),
+    ).toBe(t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date, stored: storedSaid }));
+
+  says(iso(2, 6, 9, 10, 5), "2027-01-05", "2027-02-06");
+  says(iso(1, 5, 21, 40, 0), "2027-01-05 09:10", "2027-01-05 21:40");
+  says(iso(1, 5, 9, 10, 59), "2027-01-05 09:10:05", "2027-01-05 09:10:59");
 });
 
 it("says a Course's Groups removed, moved and added, by Course, those that lose something first", () => {

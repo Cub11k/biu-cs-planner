@@ -55,6 +55,12 @@ let nextId: number;
 let refuseNextEdit: string | undefined;
 /** While set, a read of the Plan waits on it, so a test can look at the screen mid-re-read (#377). */
 let heldRead: Promise<void> | undefined;
+/** While set, the read of the Cohort and the Programs waits on it (#558). */
+let heldPrograms: Promise<void> | undefined;
+/** While set, the listing of the Requirements Files waits on it (#562). */
+let heldRequirements: Promise<void> | undefined;
+/** While set, the read of the Cohort is answered with a page of HTML. */
+let programsBroken: boolean;
 /** While set, an edit to an Attempt is made and its answer waits on it, so a test can look at the screen mid-save (#479). */
 let heldEdit: Promise<void> | undefined;
 /** The reason the next read of the Plan is refused with, rather than served. */
@@ -107,6 +113,9 @@ beforeEach(() => {
   refuseNextEdit = undefined;
   heldRead = undefined;
   heldEdit = undefined;
+  heldPrograms = undefined;
+  heldRequirements = undefined;
+  programsBroken = false;
   refuseNextRead = undefined;
   layout = { create: [], skipped: [] };
   canUndo = false;
@@ -131,8 +140,15 @@ beforeEach(() => {
       version += 1;
       return json({ label: "add-attempt", at: 1, version: `v${version}`, canUndo: false, canRedo: true, warnings: [] });
     }
-    if (pathname === "/api/programs") return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
-    if (pathname === "/api/requirements") return json({ files: requirementsFiles });
+    if (pathname === "/api/programs") {
+      if (heldPrograms !== undefined) await heldPrograms;
+      if (programsBroken) return new Response("<html>500</html>", { status: 500 });
+      return json({ cohort, programs, programWarnings: [], version: `v${version}`, warnings: [] });
+    }
+    if (pathname === "/api/requirements") {
+      if (heldRequirements !== undefined) await heldRequirements;
+      return json({ files: requirementsFiles });
+    }
     if (pathname === "/api/courses") return json({ courses: COURSES });
     if (pathname === "/api/plan" && method === "GET") {
       if (heldRead !== undefined) await heldRead;
@@ -279,26 +295,135 @@ function type(input: HTMLInputElement, value: string): void {
 }
 
 it("starts the columns at the Cohort, a column per Semester grouped by Academic Year", async () => {
-  cohort = { academicYear: 2027, semester: "spring" };
+  cohort = { academicYear: 2027, semester: "fall" };
   // later than the Cohort, so the columns starting at the Cohort are told from starting at the Attempt
   attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2028, semester: "fall", status: "planned" }];
   const mounted = await mount();
   await served(mounted);
+  await vi.waitFor(() => expect(column(mounted, "2027-fall")).not.toBeNull());
 
   const years = [...mounted.querySelectorAll<HTMLElement>("section[data-year]")].map((year) => year.dataset.year);
-  // a Spring Cohort's third study year ends in the Fall after it
-  expect(years).toEqual(["2027", "2028", "2029", "2030"]);
+  expect(years).toEqual(["2027", "2028", "2029"]);
   const first = mounted.querySelector<HTMLElement>('section[data-year="2027"]')!;
   expect(first.getAttribute("aria-label")).toBe(t("en", "academicYear", { first: "2026", second: "27" }));
-  // nothing before the Cohort: its Academic Year starts at its Spring
-  expect(column(mounted, "2027-fall")).toBeNull();
-  expect(column(mounted, "2027-spring")).not.toBeNull();
+  // the year is over the column, so the column does not say it again
+  expect(column(mounted, "2028-fall")!.querySelector("h3")!.textContent).toBe(t("en", "semesterFall"));
   expect(column(mounted, "2028-fall")!.getAttribute("aria-label")).toBe(
     t("en", "planSemesterSaid", {
       semester: t("en", "semesterFall"),
       year: t("en", "academicYear", { first: "2027", second: "28" }),
     }),
   );
+});
+
+/** Every group of columns as it is read: its heading, and its columns' headings in the order they stand. */
+const groupsRead = (mounted: HTMLElement): string[][] =>
+  [...mounted.querySelectorAll<HTMLElement>("section[data-year], section[data-study-year]")].map((group) =>
+    [...group.querySelectorAll("h2, h3")].map((heading) => heading.textContent!),
+  );
+
+/** The three study years of a student who started in Spring 2027, as each language says them (#553). */
+const SPRING_YEARS = {
+  en: [
+    ["Year 1", "Semester B 2026-27", "Semester A 2027-28"],
+    ["Year 2", "Semester B 2027-28", "Semester A 2028-29"],
+    ["Year 3", "Semester B 2028-29", "Semester A 2029-30"],
+  ],
+  he: [
+    ["שנה 1", "סמסטר ב 2026-27", "סמסטר א 2027-28"],
+    ["שנה 2", "סמסטר ב 2027-28", "סמסטר א 2028-29"],
+    ["שנה 3", "סמסטר ב 2028-29", "סמסטר א 2029-30"],
+  ],
+};
+
+it.each(["en", "he"] as const)("pairs each Spring with the Fall after it, by study year, for a Spring Cohort, in %s (#553)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  const mounted = await mount(language);
+  await served(mounted);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS[language]));
+
+  // side by side, the Spring on the side the line begins
+  const [spring, fall] = ["2027-spring", "2028-fall"].map((key) => column(mounted, key)!.getBoundingClientRect());
+  expect(spring!.top).toBe(fall!.top);
+  if (language === "he") expect(spring!.left).toBeGreaterThan(fall!.left);
+  else expect(spring!.left).toBeLessThan(fall!.left);
+
+  // the group's own Summer opens between the two, and another year is a whole study year
+  mounted.querySelector<HTMLButtonElement>('button[data-summer-toggle="2027"]')!.click();
+  const between = `${t(language, "semesterSummer")} 2026-27`;
+  const [year, ...pair] = SPRING_YEARS[language][0]!;
+  await vi.waitFor(() => expect(groupsRead(mounted)[0]).toEqual([year, pair[0], between, pair[1]]));
+  mounted.querySelector<HTMLButtonElement>("button[data-plan-add-year]")!.click();
+  await vi.waitFor(() => expect(groupsRead(mounted)).toHaveLength(4));
+  expect(groupsRead(mounted)[3]).toEqual([
+    t(language, "planStudyYear", { year: 4 }),
+    `${t(language, "semesterSpring")} 2029-30`,
+    `${t(language, "semesterFall")} 2030-31`,
+  ]);
+});
+
+it("shows an exemption from before a Spring Cohort by its Academic Year, before Year 1 (#553)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "fall", status: "exempt" }];
+  const mounted = await mount();
+  await served(mounted);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual([["2026-27", "Semester A"], ...SPRING_YEARS.en]));
+
+  expect(card(column(mounted, "2027-fall")!, "a1")).not.toBeNull();
+  // that Academic Year's Summer is Year 1's, and is offered there alone
+  expect(mounted.querySelectorAll('[data-summer-toggle="2027"]')).toHaveLength(1);
+  expect(mounted.querySelector('[data-study-year="1"] [data-summer-toggle="2027"]')).not.toBeNull();
+});
+
+it("draws no column until the Cohort has been read, and then groups them once (#558)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  let answer = (): void => {};
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  const mounted = await mount();
+  // the Plan and the Courses have answered, and been drawn if they were going to be
+  await vi.waitFor(() => {
+    for (const path of ["/api/plan", "/api/courses", "/api/programs"]) expect(lastSent("GET", path), path).toBeDefined();
+  });
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+
+  expect(groupsRead(mounted)).toEqual([]);
+  expect(unread(mounted)).toBe(t("en", "planLoading"));
+
+  answer();
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en));
+  expect(unread(mounted)).toBe("");
+
+  // a later read takes nothing away, neither while it is on its way nor when it cannot be had
+  programsBroken = true;
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  const reads = sent.filter(({ pathname }) => pathname === "/api/programs").length;
+  await mount("en", 1);
+  await vi.waitFor(() => expect(sent.filter(({ pathname }) => pathname === "/api/programs").length).toBe(reads + 1));
+  expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en);
+  answer();
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  expect(groupsRead(mounted)).toEqual(SPRING_YEARS.en);
+  expect(mounted.textContent).not.toContain(t("en", "planCohortUnread"));
+});
+
+it.each(["en", "he"] as const)("says the Cohort could not be read over the columns drawn without it, until it can be, in %s (#558)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [{ id: "a1", courseNumber: "89-110", academicYear: 2027, semester: "spring", status: "planned" }];
+  programsBroken = true;
+  const mounted = await mount(language);
+  await served(mounted);
+
+  await vi.waitFor(() => expect(mounted.textContent).toContain(t(language, "planCohortUnread")));
+  expect(mounted.querySelector("section[data-year]")!.getAttribute("data-year")).toBe("2027");
+  // not known is not the same as not chosen
+  expect(mounted.textContent).not.toContain(t(language, "planNoCohort"));
+
+  programsBroken = false;
+  await mount(language, 1);
+  await vi.waitFor(() => expect(groupsRead(mounted)).toEqual(SPRING_YEARS[language]));
+  expect(mounted.textContent).not.toContain(t(language, "planCohortUnread"));
 });
 
 it("collapses an empty Summer, opens one that holds an Attempt, and opens and closes on request", async () => {
@@ -844,6 +969,25 @@ it("names each Program in the layout picker by its own name, and by its file nam
   const hebrew = await mount("he");
   await vi.waitFor(() => expect(hebrew.querySelector("select[data-plan-layout-program] option")?.textContent).toBe("מדעי המחשב"));
   expect(await texts(hebrew)).toEqual(["מדעי המחשב", "מתמטיקה", "gone-2027"]);
+});
+
+it("draws a double major's columns before the names of the Programs are read, and the names once they are (#562)", async () => {
+  programs = [{ requirementsFile: "cs-2027" }, { requirementsFile: "math-2027" }];
+  requirementsFiles = [
+    { name: "cs-2027", status: "read", program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } }, cohorts: [], tracks: [], warnings: [] },
+  ];
+  let answer = (): void => {};
+  heldRequirements = new Promise((resolve) => (answer = resolve));
+  const mounted = await mount();
+  await served(mounted);
+  const texts = (): string[] => [...mounted.querySelectorAll("select[data-plan-layout-program] option")].map((option) => option.textContent!);
+
+  await vi.waitFor(() => expect(lastSent("GET", "/api/requirements")).toBeDefined());
+  expect(column(mounted, "2027-fall")).not.toBeNull();
+  expect(texts()).toEqual(["cs-2027", "math-2027"]);
+
+  answer();
+  await vi.waitFor(() => expect(texts()).toEqual(["Computer Science", "math-2027"]));
 });
 
 it("says the Suggested Layout added nothing when every Course is already there", async () => {
@@ -1467,6 +1611,23 @@ it("puts the focus on the Summer's button when its only card is removed and it c
 
   await vi.waitFor(() => expect(card(mounted, "s1")).toBeNull());
   expect(document.activeElement).toBe(mounted.querySelector('button[data-summer-toggle="2028"]'));
+});
+
+it.each(["fall", "spring"])("keeps the focus in the Plan when the only exemption from before a %s Cohort is removed by keyboard, and its column goes (#558)", async (semester) => {
+  cohort = { academicYear: 2027, semester };
+  attempts = [...attempts, { id: "e1", courseNumber: "89-220", academicYear: 2026, semester: "fall", status: "exempt" }];
+  const mounted = await mount();
+  await served(mounted);
+  await vi.waitFor(() => expect(column(mounted, "2026-fall")).not.toBeNull());
+  await openCard(mounted, "e1");
+
+  removeButton(mounted, "e1").focus();
+  await userEvent.keyboard("{Enter}");
+
+  await vi.waitFor(() => expect(card(mounted, "e1")).toBeNull());
+  await vi.waitFor(() => expect(column(mounted, "2026-fall")).toBeNull());
+  // the first of the columns left
+  expect(document.activeElement).toBe(mounted.querySelector("section[data-semester]"));
 });
 
 it.each(["en", "he"] as const)("never breaks a course number or an Academic Year across lines, in %s (#474)", async (language) => {

@@ -7,11 +7,12 @@ import { whole } from "../i18n/whole.tsx";
 import { localized, namesFor, type Names } from "../progress/names.ts";
 import { academicYearOf, academicYearSpan } from "../timetable/calendar.ts";
 import { WorkspaceLink } from "../WorkspaceLink.tsx";
-import { columnCredits, gradeOf, planYears, retakeSemester, type PlanYear } from "./columns.ts";
+import { columnCredits, gradeOf, planYears, retakeSemester, semestersOf, type PlanYear } from "./columns.ts";
 import {
   addAttempt,
   fetchChoices,
   fetchPlan,
+  fetchProgramNames,
   moveAttempt,
   planFromSuggestedLayout,
   removeAttempt,
@@ -35,7 +36,7 @@ import { readCourses, useRead } from "./useRead.ts";
 
 /**
  * The Plan screen (#292, #482, `docs/design.md` "Screens"): the student's Attempts laid out across
- * Semesters (ADR-0009), a column per Semester grouped by Academic Year, from their Cohort onward.
+ * Semesters (ADR-0009), a column per Semester grouped by year, from their Cohort onward.
  * Summer is collapsed unless it holds an Attempt or a Warning, or the student opens it. Each Attempt is a card:
  * its Course, and its grade, its status or its Warning mark when it has one. It drags to another
  * column, and pressing it opens the one editor at the card, over the columns rather than among them:
@@ -254,6 +255,7 @@ function WarningSaid({
 /** A served Plan, worked out into what the columns draw: for the Plan screen, and for its pane on the Overview (#488). */
 export type PlanShown = {
   served: Extract<PlanResult, { kind: "served" }>;
+  /** `null` when none is chosen, and `undefined` when it could not be read. */
   cohort: Choices["cohort"] | undefined;
   names: Names;
   courses: ReadonlyMap<string, CourseFacts>;
@@ -291,7 +293,7 @@ export function planShown({
   const said = (which: (target: AnyWarning["target"]) => boolean): WarningWords[] =>
     warnings.filter(({ target }) => which(target)).map((warning) => warningWords(language, warning, byId, names));
   const years = planYears({ cohort, attempts, thisYear: academicYearOf(today), extraYears });
-  const semesters = years.flatMap(({ academicYear, semesters }) => semesters.map((semester) => ({ academicYear, semester })));
+  const semesters = years.flatMap(semestersOf);
   const shownKeys = new Set(semesters.map(keyOf));
   return {
     served,
@@ -337,11 +339,23 @@ export function PlanWarnings({ language, shown, opens = true }: { language: Lang
   );
 }
 
-/** That no Cohort is chosen, and that the Plan has no Course yet. */
-export function PlanEmpty({ language, shown: { cohort, served } }: { language: Language; shown: PlanShown }): React.JSX.Element {
+/**
+ * That no Cohort is chosen or it could not be read, and that the Plan has no Course yet. The first two are
+ * about where the columns start, so without `columns` they are not said (#562).
+ */
+export function PlanEmpty({
+  language,
+  shown: { cohort, served },
+  columns = true,
+}: {
+  language: Language;
+  shown: PlanShown;
+  columns?: boolean;
+}): React.JSX.Element {
   return (
     <>
-      {cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+      {columns && cohort === null && <p className="mb-3 text-sm text-ink-soft">{t(language, "planNoCohort")}</p>}
+      {columns && cohort === undefined && <p className="mb-3 text-sm text-ink-soft">{t(language, "planCohortUnread")}</p>}
       {served.attempts.length === 0 && <p className="mb-3 text-sm text-ink-soft">{t(language, "planEmpty")}</p>}
     </>
   );
@@ -358,7 +372,7 @@ type FaceProps = {
 };
 
 /**
- * The Plan's columns: the Semesters by Academic Year, and a card per Attempt in its own. What edits
+ * The Plan's columns: the Semesters by year (`planYears`), and a card per Attempt in its own. What edits
  * them is handed in; without it they are drawn and hold no control (#488).
  */
 export function PlanYears({
@@ -373,11 +387,11 @@ export function PlanYears({
 }: {
   language: Language;
   shown: PlanShown;
-  /** An Academic Year's; its Semesters' are the next one down. */
+  /** A year's; its Semesters' are the next one down. */
   heading?: "h2" | "h3";
-  /** How the Academic Years stand beside one another. */
+  /** How the years stand beside one another. */
   className: string;
-  /** The empty Summers the student opened, and opening one; without it an empty Summer is left out. */
+  /** The empty Summers the student opened, by Academic Year, and opening one; without it an empty Summer is left out. */
   summers?: { open: ReadonlySet<number>; onToggle: (academicYear: number) => void };
   /** A card was dropped on a column. */
   onMove?: (id: string, to: SemesterAt) => void;
@@ -390,29 +404,39 @@ export function PlanYears({
   const { attempts } = served;
   return (
     <div className={`grid items-start gap-4 ${className}`}>
-      {years.map(({ academicYear, semesters }) => {
-        const summer: SemesterAt = { academicYear, semester: "summer" };
+      {years.map((year) => {
+        const { academicYear, studyYear } = year;
+        const semesters = semestersOf(year);
+        const said =
+          studyYear === undefined
+            ? t(language, "academicYear", academicYearSpan(academicYear))
+            : t(language, "planStudyYear", { year: studyYear });
+        // the years before a Spring Cohort can end short of their Summer
+        const summer = semesters.find(({ semester }) => semester === "summer");
         // a Summer holding an Attempt or a Warning about it is open, so neither is hidden
         const collapsible =
-          !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) && onColumn(summer).length === 0;
-        const summerOpen = summers?.open.has(academicYear) === true;
+          summer !== undefined &&
+          !attempts.some((attempt) => keyOf(attempt) === keyOf(summer)) &&
+          onColumn(summer).length === 0;
+        const summerOpen = summer !== undefined && summers?.open.has(summer.academicYear) === true;
         return (
           <section
-            key={academicYear}
-            data-year={academicYear}
-            aria-label={t(language, "academicYear", academicYearSpan(academicYear))}
+            key={studyYear === undefined ? academicYear : `study-${studyYear}`}
+            data-year={studyYear === undefined ? academicYear : undefined}
+            data-study-year={studyYear}
+            aria-label={said}
           >
             <div className="mx-0.5 mb-2 flex items-baseline justify-between gap-2">
-              <Heading className="font-semibold">{whole(t(language, "academicYear", academicYearSpan(academicYear)))}</Heading>
+              <Heading className="font-semibold">{whole(said)}</Heading>
               {!collapsible || summers === undefined ? null : (
                 <button
                   type="button"
-                  data-summer-toggle={academicYear}
+                  data-summer-toggle={summer.academicYear}
                   aria-expanded={summerOpen}
                   aria-label={t(language, summerOpen ? "planSummerHideOf" : "planSummerShowOf", {
                     semester: semesterSaid(language, summer),
                   })}
-                  onClick={() => summers.onToggle(academicYear)}
+                  onClick={() => summers.onToggle(summer.academicYear)}
                   className={`text-sm ${LINK}`}
                 >
                   {t(language, summerOpen ? "planSummerHide" : "planSummerShow")}
@@ -421,16 +445,16 @@ export function PlanYears({
             </div>
             <div className="grid gap-2.5 md:grid-cols-2">
               {semesters
-                .filter((semester) => semester !== "summer" || !collapsible || summerOpen)
-                .map((semester, index) => {
-                  const at = { academicYear, semester };
+                .filter(({ semester }) => semester !== "summer" || !collapsible || summerOpen)
+                .map((at, index) => {
                   // what opens in the second of two columns grows back over the first, so it stays on screen
                   const atEnd = index % 2 === 1;
                   return (
                     <Column
-                      key={semester}
+                      key={at.semester}
                       language={language}
                       at={at}
+                      yearSaid={studyYear !== undefined}
                       heading={Heading === "h2" ? "h3" : "h4"}
                       total={columnCredits(served.semesterCredits, at)}
                       warnings={onColumn(at)}
@@ -466,7 +490,46 @@ export function PlanYears({
 }
 
 export const readPlan = (): Promise<PlanResult> => fetchPlan(api);
-export const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
+const readChoices = (): Promise<Choices | undefined> => fetchChoices(api);
+
+/** The student's Cohort and Programs: `undefined` until the first read has answered, `"unread"` while none could be had. */
+export const useChoices = (changes: number): Choices | "unread" | undefined =>
+  useRead<Choices | "unread" | undefined>(changes, readChoices, undefined, "unread");
+
+/** One object, so that an effect about the Plan on screen does not run again for each draw. */
+const LOADING: PlanState = { kind: "loading" };
+
+/** The Plan to draw: still loading until the Cohort's first read has answered, since the columns are grouped by it (#558). */
+export const planOnceCohortRead = (plan: PlanState, choices: ReturnType<typeof useChoices>): PlanState =>
+  plan.kind === "served" && choices === undefined ? LOADING : plan;
+
+const readProgramNames = () => fetchProgramNames(api);
+
+/**
+ * Which Program's Suggested Layout the action follows, for a student with two (#352). Each is said by its own
+ * name, which is read here since nothing else waits for it (#562), and by its file name until then or
+ * when no readable file gives one (#361).
+ */
+function LayoutProgram({
+  language,
+  changes,
+  programs,
+  ...select
+}: { language: Language; changes: number; programs: readonly string[] } & React.ComponentProps<"select">): React.JSX.Element {
+  const names = useRead(changes, readProgramNames, undefined);
+  return (
+    <label className="flex items-center gap-2 text-ink-soft">
+      <span>{t(language, "planLayoutProgram")}</span>
+      <select data-plan-layout-program className={FIELD} {...select}>
+        {programs.map((program) => (
+          <option key={program} value={program}>
+            {localized(language, names?.[program]) ?? program}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function PlanScreen({
   language,
@@ -481,11 +544,12 @@ export function PlanScreen({
   notices,
 }: ScreenProps): React.JSX.Element {
   const editing = useEditing(readPlan, workspaceChanges + stepRereads, onEdited, keepOverUnreachable);
-  const plan = editing.answer;
   /** No edit may be sent: one is in flight, or the revision on screen is spent (#377). */
   const sending = editing.sending || editing.spent;
   const changes = workspaceChanges + stepRereads + editing.rereads;
-  const choices = useRead(changes, readChoices, undefined);
+  const chosen = useChoices(changes);
+  const plan = planOnceCohortRead(editing.answer, chosen);
+  const choices = chosen === "unread" ? undefined : chosen;
   const cohort = choices?.cohort;
   const programs = choices?.programs ?? [];
   /** Whose Suggested Layout the action follows when the student has two Programs (#352); page state. */
@@ -508,7 +572,7 @@ export function PlanScreen({
   const [open, setOpen] = useState<string | undefined>(undefined);
   /** Whether the last press began in what is open: text selected out of a field ends beside it, and is no press there. */
   const pressedInside = useRef(false);
-  /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column. */
+  /** Where to put focus back once the edit in flight is answered: the control, else the card, else its column, else the first one. */
   const editedWith = useRef<string[] | undefined>(undefined);
 
   useEffect(() => {
@@ -611,23 +675,14 @@ export function PlanScreen({
         <p className="text-sm text-ink-soft">{t(language, "planHint")}</p>
         <div className="ms-auto flex flex-wrap items-center gap-2 text-sm">
           {programs.length < 2 ? null : (
-            <label className="flex items-center gap-2 text-ink-soft">
-              <span>{t(language, "planLayoutProgram")}</span>
-              <select
-                data-plan-layout-program
-                value={layoutFrom}
-                disabled={served === undefined || sending}
-                onChange={(event) => setLayoutProgram(event.target.value)}
-                className={FIELD}
-              >
-                {programs.map((program) => (
-                  <option key={program} value={program}>
-                    {/* the Program's own name, and its file name when no readable file gives one (#361) */}
-                    {localized(language, choices?.names?.[program]) ?? program}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LayoutProgram
+              language={language}
+              changes={changes}
+              programs={programs}
+              value={layoutFrom}
+              disabled={served === undefined || sending}
+              onChange={(event) => setLayoutProgram(event.target.value)}
+            />
           )}
           <button
             type="button"
@@ -818,6 +873,7 @@ const addAt = (at: SemesterAt): string => `add:${keyOf(at)}`;
 function Column({
   language,
   at,
+  yearSaid,
   heading: Heading,
   total,
   warnings,
@@ -826,6 +882,8 @@ function Column({
 }: {
   language: Language;
   at: SemesterAt;
+  /** Whether it names its Academic Year, which the heading over it does not when that is a study year. */
+  yearSaid: boolean;
   heading: "h3" | "h4";
   /** What the column adds up to, as the Plan answer serves it. */
   total: { credits: number; unknown: number };
@@ -859,7 +917,9 @@ function Column({
       className={`min-w-0 rounded-lg border bg-paper p-1.5 text-sm ${over ? "border-ink" : "border-rule"}`}
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-2 px-2 py-1.5 text-ink-soft">
-        <Heading className="font-semibold">{t(language, SEMESTER_STRING[at.semester])}</Heading>
+        <Heading className="font-semibold">
+          {yearSaid ? whole(semesterSaid(language, at)) : t(language, SEMESTER_STRING[at.semester])}
+        </Heading>
         <span data-column-credits>
           {t(language, "planColumnCredits", { credits })}
           {unknown === 0 ? "" : `${t(language, "planColumnJoin")}${t(language, "planColumnUnknown", { count: unknown })}`}
@@ -881,7 +941,8 @@ function Column({
 
 /**
  * Where the focus is, as selectors to find it by after an edit: the control, what opened it, its
- * column, and the Summer's button when its only card is gone and it collapsed.
+ * column, the Summer's button when its only card is gone and it collapsed, and the first column when
+ * the card's own went with it (#558).
  */
 function focusedOn(open: string | undefined): string[] | undefined {
   const control = document.activeElement;
@@ -893,6 +954,7 @@ function focusedOn(open: string | undefined): string[] | undefined {
     `[data-plan-opens="${CSS.escape(open ?? "")}"]`,
     `section[data-semester="${column}"]`,
     `[data-summer-toggle="${column.split("-")[0]}"]`,
+    "section[data-semester]",
   ];
 }
 

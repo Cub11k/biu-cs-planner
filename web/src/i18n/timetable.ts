@@ -1,5 +1,5 @@
 /**
- * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline, Variants, the Tray,
+ * The Timetable screen's strings: the Catalog pane, the week and its Picks, the Exam Timeline and the Exam Calendar, Variants, the Tray,
  * Plan Diffs and registration, Blocked Times, and the names of Days and Lesson Types.
  *
  * One of the tables `./strings.ts` composes into one `t()`; a string is added to the file of the
@@ -18,13 +18,17 @@ export const timetableEnglish = {
   yearPrevious: "Previous academic year",
   yearNext: "Next academic year",
 
-  /** The choice in the row above the week (#485): the week, or the Exam Timeline in its place. */
+  /** The choice in the row above the week (#485): the week, or the Exams in its place. */
   viewChoice: "Week or exams",
   viewWeek: "Week",
   viewExams: "Exams",
+  /** The choice over the Exams (#573): the Exam Timeline, or the Exam Calendar in its place. */
+  examsChoice: "Timeline or calendar",
+  examsTimeline: "Timeline",
+  examsCalendar: "Calendar",
 
   /**
-   * The Exam Timeline (#485). Every sentence after `examsNonePicked` is about an answer that carried the
+   * The Exam Timeline (#485) and the Exam Calendar (#573). Every sentence after `examsNonePicked` is about an answer that carried the
    * exam period: one that did not is `examsUnread`, never an empty timeline (#184's ruling).
    */
   examsHeading: "Exam period",
@@ -47,7 +51,7 @@ export const timetableEnglish = {
   examAfterAnother: "{days} days after another",
   examAfterAnotherOne: "1 day after another",
   examUnpublished: "No published exam yet: {courses}. This is not the whole exam period.",
-  /** In the line under the week, where each opens the Exam Timeline. */
+  /** In the line under the week, where each opens the Exams. */
   weekExamClash: "Exam clash on {date}: {courses}",
   weekExamGaps: "{count} exam gaps under {spacing} days",
   weekExamGapsOne: "1 exam gap under {spacing} days",
@@ -124,8 +128,8 @@ export const timetableEnglish = {
   picksHeldLost: "Your click was not saved.",
   /**
    * An edit made while the page re-reads a file that changed or may have (#334, #440), while an undo or
-   * redo is on its way (#455), or while edits held
-   * for that are still being saved (#345): it is held, and sent once the page has caught up.
+   * redo is on its way (#455), or while an earlier
+   * edit is still being saved (#345, #566): it is held, and sent once the page has caught up.
    */
   picksHeldForReread: "Your change is waiting for the page to catch up with the file, and will be sent then.",
   /**
@@ -242,6 +246,8 @@ export const timetableEnglish = {
   blockedStart: "From",
   blockedEnd: "Until",
   blockedLabel: "What for",
+  /** Under a time field that holds no time. */
+  timeNotRead: "Write a time, like 09:30.",
   blockedWrapHint: "Until earlier than from runs past midnight, and is listed as two.",
   blockedSave: "Save",
   blockedCancel: "Cancel",
@@ -284,6 +290,8 @@ export const timetableEnglish = {
   noFixedTime: "No fixed time",
   groupsCount: "{count} groups",
   groupsCountOne: "1 group",
+  weekMoreGroups: "+{count} more",
+  weekMoreGroupsLabel: "+{count} more: open the list of groups of {course}",
 
   sunday: "Sunday",
   monday: "Monday",
@@ -311,6 +319,30 @@ export const timetableEnglish = {
   // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
   planDiffBadgeScheduledElsewhere: "Being scheduled in {semester}",
   planDiffSaidScheduledElsewhere: "{course} is planned for this semester, and is being scheduled in {semester}.",
+
+  // --- #586: a Pick the catalog no longer agrees with ---
+  /** On the block, the course's row and its group. "Changed" alone is the block's, which has no room for more. */
+  pickMoved: "Changed since you picked it",
+  pickGone: "No longer offered",
+  pickMovedShort: "Changed",
+  pickGoneShort: "Not offered",
+  /** On a tab, where "changed" would read as the variant having been. */
+  variantMoved: "new times",
+  variantGone: "group gone",
+  /** The row of a course, which has several groups: "Tirgul 02: no longer offered". */
+  trayPickMoved: "{group}: changed since you picked it",
+  trayPickGone: "{group}: no longer offered",
+  pickMovedTimes: "When picked: {before}. Now: {after}.",
+  pickMovedClashes: "At its new times it would clash with {what}.",
+  pickUseNewTimes: "Use the new times",
+  picksUseNewTimes: "Use all the new times",
+  picksMovedCount: "{count} groups changed since you picked them. The week shows the old times.",
+  picksMovedCountOne: "1 group changed since you picked it. The week shows the old times.",
+  pickGoneWhatNow: "Choose another group, or press this one to remove it.",
+  /** When the course has no other group of its lesson type. */
+  pickGoneNoOther: "No other group of this kind is offered. Press this one to remove it.",
+  weekPickMoved: "{group} changed since you picked it. Now: {after}.",
+  weekPickGone: "{group} is no longer offered.",
 
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   /**
@@ -341,6 +373,9 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   viewChoice: "שבוע או בחינות",
   viewWeek: "שבוע",
   viewExams: "בחינות",
+  examsChoice: "ציר זמן או לוח שנה",
+  examsTimeline: "ציר זמן",
+  examsCalendar: "לוח שנה",
 
   examsHeading: "תקופת הבחינות",
   examsLoading: "קורא את מועדי הבחינות…",
@@ -478,6 +513,7 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   blockedStart: "משעה",
   blockedEnd: "עד שעה",
   blockedLabel: "בשביל מה",
+  timeNotRead: "יש לכתוב שעה, למשל 09:30.",
   blockedWrapHint: "שעת סיום מוקדמת משעת ההתחלה עוברת את חצות, ומופיעה ברשימה כשתי שורות.",
   blockedSave: "שמירה",
   blockedCancel: "ביטול",
@@ -518,6 +554,8 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   noFixedTime: "ללא שעה קבועה",
   groupsCount: "{count} קבוצות",
   groupsCountOne: "קבוצה אחת",
+  weekMoreGroups: "עוד {count}",
+  weekMoreGroupsLabel: "עוד {count}: פתיחת רשימת הקבוצות של {course}",
 
   sunday: "ראשון",
   monday: "שני",
@@ -545,6 +583,26 @@ export const timetableHebrew: Record<keyof typeof timetableEnglish, string> = {
   // #363 (declared block, the Plan Diffs row): a `drop` another Semester's primary Variant is scheduling
   planDiffBadgeScheduledElsewhere: "משובץ כעת ב{semester}",
   planDiffSaidScheduledElsewhere: "{course} מתוכנן לסמסטר הזה, ומשובץ כעת ב{semester}.",
+
+  // --- #586 ---
+  pickMoved: "השתנתה מאז שבחרתם אותה",
+  pickGone: "כבר לא מוצעת",
+  pickMovedShort: "השתנתה",
+  pickGoneShort: "לא מוצעת",
+  variantMoved: "זמנים חדשים",
+  variantGone: "קבוצה לא מוצעת",
+  trayPickMoved: "{group}: הקבוצה השתנתה מאז שבחרתם אותה",
+  trayPickGone: "{group}: הקבוצה כבר לא מוצעת",
+  pickMovedTimes: "כשנבחרה: {before}. עכשיו: {after}.",
+  pickMovedClashes: "בזמנים החדשים היא תתנגש עם {what}.",
+  pickUseNewTimes: "מעבר לזמנים החדשים",
+  picksUseNewTimes: "מעבר לכל הזמנים החדשים",
+  picksMovedCount: "{count} קבוצות השתנו מאז שבחרתם אותן. השבוע מציג את הזמנים הישנים.",
+  picksMovedCountOne: "קבוצה אחת השתנתה מאז שבחרתם אותה. השבוע מציג את הזמנים הישנים.",
+  pickGoneWhatNow: "בחרו קבוצה אחרת, או לחצו על הקבוצה הזו כדי להסיר אותה.",
+  pickGoneNoOther: "אין קבוצה אחרת מהסוג הזה. לחצו על הקבוצה הזו כדי להסיר אותה.",
+  weekPickMoved: "{group}: הקבוצה השתנתה מאז שבחרתם אותה. עכשיו: {after}.",
+  weekPickGone: "{group}: הקבוצה כבר לא מוצעת.",
 
   // --- #184's row (#119, #262): declared block, kept at the end of the table ---
   catalogPicksUnread: "הבחירות שלך לא נקראו, ולכן הרשימה הזו אינה מציגה אותן.",

@@ -28,6 +28,7 @@ const pick = (courseNumber: string, lessonType: string, groupNumber: string): Gr
 const OFFERINGS: TrayOffering[] = [
   {
     courseNumber: "89-110",
+    semesters: ["fall"],
     groups: [
       { lessonType: "הרצאה", number: "01" },
       { lessonType: "תרגיל", number: "01" },
@@ -35,7 +36,7 @@ const OFFERINGS: TrayOffering[] = [
       { lessonType: "הרצאה", number: "02" },
     ],
   },
-  { courseNumber: "89-210", groups: [{ lessonType: "הרצאה", number: "01" }] },
+  { courseNumber: "89-210", semesters: ["fall"], groups: [{ lessonType: "הרצאה", number: "01" }] },
 ];
 
 const tray = (state: State) => state.timetables[0]?.variants[0]?.tray;
@@ -167,7 +168,7 @@ it("collapses a Course a hand edit added twice", () => {
 });
 
 it("carries one chip per Lesson Type the Offering has, filled once picked", () => {
-  const state = recordPick(addToTray(empty(), A, "89-110"), A, pick("89-110", "תרגיל", "03"));
+  const state = recordPick(addToTray(empty(), A, "89-110"), A, pick("89-110", "תרגיל", "02"));
 
   expect(trayEntries(state, A, OFFERINGS)).toEqual([
     {
@@ -175,37 +176,47 @@ it("carries one chip per Lesson Type the Offering has, filled once picked", () =
       origins: ["added", "picked"],
       known: true,
       // in the order the Offering lists its Groups, each Lesson Type once
-      chips: [{ lessonType: "הרצאה" }, { lessonType: "תרגיל", groupNumber: "03" }],
+      chips: [{ lessonType: "הרצאה" }, { lessonType: "תרגיל", groupNumber: "02" }],
       complete: false,
     },
   ]);
 });
 
 it("marks an entry complete once every Lesson Type is picked", () => {
-  let state = recordPick(empty(), A, pick("89-110", "תרגיל", "03"));
+  let state = recordPick(empty(), A, pick("89-110", "תרגיל", "02"));
   state = recordPick(state, A, pick("89-110", "הרצאה", "01"));
 
   expect(trayEntries(state, A, OFFERINGS)[0]).toMatchObject({
     chips: [
       { lessonType: "הרצאה", groupNumber: "01" },
-      { lessonType: "תרגיל", groupNumber: "03" },
+      { lessonType: "תרגיל", groupNumber: "02" },
     ],
     complete: true,
   });
 });
 
-it("keeps a picked Lesson Type the Offering no longer has as a chip of its own", () => {
+it("needs the Lesson Type of a gone Pick even when the Offering has lost all of that type (#586)", () => {
   // a re-import dropped the lab, and the Pick of it is still on the week
   let state = recordPick(empty(), A, pick("89-210", "מעבדה", "01"));
   state = recordPick(state, A, pick("89-210", "הרצאה", "01"));
 
-  expect(trayEntries(state, A, OFFERINGS)[0]).toMatchObject({
+  const { chips, complete } = trayEntries(state, A, OFFERINGS)[0]!;
+  expect({ chips, complete }).toEqual({
     chips: [
       { lessonType: "הרצאה", groupNumber: "01" },
-      { lessonType: "מעבדה", groupNumber: "01" },
+      { lessonType: "מעבדה" },
     ],
-    complete: true,
+    complete: false,
   });
+});
+
+it("needs a Lesson Type again once the Group picked for it is gone (#586)", () => {
+  let state = recordPick(empty(), A, pick("89-110", "הרצאה", "01"));
+  state = recordPick(state, A, pick("89-110", "תרגיל", "09"));
+
+  const [entry] = trayEntries(state, A, OFFERINGS);
+  expect(entry!.complete).toBe(false);
+  expect(entry!.chips).toEqual([{ lessonType: "הרצאה", groupNumber: "01" }, { lessonType: "תרגיל" }]);
 });
 
 it("lists a Course the Catalog does not have, with its chips unknown", () => {
@@ -262,6 +273,7 @@ describe("a Course with two Offerings in the Semester", () => {
   const TWO: TrayOffering[] = [
     {
       courseNumber: "89-100",
+      semesters: ["fall", "spring"],
       groups: [
         { lessonType: "הרצאה", number: "01" },
         { lessonType: "מעבדה", number: "01" },
@@ -269,6 +281,7 @@ describe("a Course with two Offerings in the Semester", () => {
     },
     {
       courseNumber: "89-100",
+      semesters: ["fall"],
       groups: [
         { lessonType: "הרצאה", number: "02" },
         { lessonType: "תרגיל", number: "01" },
@@ -284,6 +297,28 @@ describe("a Course with two Offerings in the Semester", () => {
       chips: [{ lessonType: "הרצאה", groupNumber: "02" }, { lessonType: "תרגיל" }],
       complete: false,
     });
+  });
+
+  it("still reads the Offering the other Picks belong to once one of their Groups is gone (#586)", () => {
+    let state = recordPick(empty(), A, pick("89-100", "הרצאה", "02"));
+    state = recordPick(state, A, pick("89-100", "תרגיל", "09"));
+
+    expect(trayEntries(state, A, TWO)[0]).toMatchObject({
+      chips: [{ lessonType: "הרצאה", groupNumber: "02" }, { lessonType: "תרגיל" }],
+      complete: false,
+    });
+  });
+
+  it("reads the Offering a Pick says it is of, though the first listed numbers its Group alike (#591)", () => {
+    const both: TrayOffering[] = [TWO[0]!, { ...TWO[1]!, groups: [{ lessonType: "הרצאה", number: "01" }, { lessonType: "תרגיל", number: "01" }] }];
+    const says = { ...pick("89-100", "הרצאה", "01"), semesters: ["fall" as const] };
+    const chipsOf = (state: State, offerings = both) => trayEntries(state, A, offerings)[0]?.chips;
+
+    expect(chipsOf(recordPick(empty(), A, pick("89-100", "הרצאה", "01")))).toMatchObject([{ groupNumber: "01" }, { lessonType: "מעבדה" }]);
+    expect(chipsOf(recordPick(empty(), A, says))).toMatchObject([{ groupNumber: "01" }, { lessonType: "תרגיל" }]);
+    // and with its Group gone, which the other's 01 is not
+    const gone = recordPick(empty(), A, says);
+    expect(chipsOf(gone, TWO)).toEqual([{ lessonType: "הרצאה" }, { lessonType: "תרגיל" }]);
   });
 
   it("is complete by the Offering the Picks belong to", () => {

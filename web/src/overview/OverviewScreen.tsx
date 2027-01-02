@@ -3,7 +3,7 @@ import { api } from "../api.ts";
 import type { ScreenDefinition, ScreenProps } from "../AppShell.tsx";
 import { keepOverUnreachable, useEditing } from "../editing.ts";
 import { t } from "../i18n/strings.ts";
-import { PLAN_SCREEN, PlanEmpty, planShown, PlanWarnings, PlanYears, readChoices, readPlan, unreadSaid } from "../plan/PlanScreen.tsx";
+import { PLAN_SCREEN, PlanEmpty, planOnceCohortRead, planShown, PlanWarnings, PlanYears, readPlan, unreadSaid, useChoices } from "../plan/PlanScreen.tsx";
 import type { CourseFacts, PlanResult } from "../plan/plan.ts";
 import { readCourses, useRead } from "../plan/useRead.ts";
 import { isolated, namesFor } from "../progress/names.ts";
@@ -112,7 +112,7 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
   const nameOf = (courseNumber: string): string => courseNameIn(offerings, courseNumber, language);
   const served = timetable.kind === "served" ? timetable : undefined;
   const unread = timetable.kind === "served" || timetable.kind === "loading" ? undefined : timetable;
-  const groups = weekGroups({ offering: undefined, picks: served?.picks, nameOf, semester });
+  const groups = weekGroups({ offering: undefined, picks: served?.picks, changes: served?.pickChanges ?? [], nameOf, semester });
   const { startHour, endHour } = hourRange([...tilesFor(groups, semester), ...blockedTiles(served?.blockedTimes ?? [], semester)]);
   const hours = endHour - startHour;
   const variant =
@@ -156,6 +156,8 @@ function SemesterPanes({ language, tokenHeld, changes, at }: PaneProps & { at: S
               tray={served.tray}
               catalogKnown={catalogKnown(catalog)}
               clashes={namedClashes(served.clashes)}
+              changes={served.pickChanges}
+              semester={semester}
               exams={exams}
               variantWarnings={served.variantWarnings}
               nameOf={nameOf}
@@ -203,12 +205,16 @@ function PlanPane({
   tokenHeld,
   today,
   changes,
-  plan,
+  plan: answer,
   kept,
   courses,
 }: PaneProps & { plan: { kind: "loading" } | PlanResult; kept: boolean; courses: readonly CourseFacts[] }): React.JSX.Element {
-  const cohort = useRead(changes, readChoices, undefined)?.cohort;
+  const choices = useChoices(changes);
+  const plan = planOnceCohortRead(answer, choices);
+  const cohort = choices === "unread" ? undefined : choices?.cohort;
   const shown = plan.kind === "served" ? planShown({ language, served: plan, courses, cohort, today }) : undefined;
+  /** The Plan screen has its columns without a Course too, to add one in. */
+  const hasColumns = shown !== undefined && shown.served.attempts.length > 0;
   return (
     <Pane
       language={language}
@@ -223,8 +229,8 @@ function PlanPane({
         {shown !== undefined && (
           <>
             <PlanWarnings language={language} shown={shown} opens={false} />
-            <PlanEmpty language={language} shown={shown} />
-            {shown.served.attempts.length > 0 && <PlanYears language={language} shown={shown} heading="h3" className="grid-cols-1" />}
+            <PlanEmpty language={language} shown={shown} columns={hasColumns} />
+            {hasColumns && <PlanYears language={language} shown={shown} heading="h3" className="grid-cols-1" />}
           </>
         )}
       </div>

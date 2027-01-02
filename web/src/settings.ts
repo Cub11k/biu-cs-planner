@@ -75,8 +75,10 @@ export type SettingsChange = {
    * strings for, and `languageOf` is what narrows an answer to the same set.
    */
   language?: Language;
-  examSpacingDays?: ServedSettings["examSpacingDays"];
-};
+} & Partial<NumberSettings>;
+
+/** The preferences that are a number the checks go by (#542). */
+export type NumberSettings = Pick<ServedSettings, "examSpacingDays" | "creditLoadLimit">;
 
 export type SettingsResult =
   | {
@@ -91,6 +93,7 @@ export type SettingsResult =
        */
       language: Language | null | undefined;
       examSpacingDays: ServedSettings["examSpacingDays"];
+      creditLoadLimit: ServedSettings["creditLoadLimit"];
       version: SettingsVersion;
       warnings: SettingsWarning[];
     }
@@ -157,6 +160,7 @@ const ask = (send: () => Promise<AnswerOf<ReadRoute | SaveRoute>>): Promise<Sett
             kind: "served",
             language: body.language === null ? null : languageOf(body.language),
             examSpacingDays: body.examSpacingDays,
+            creditLoadLimit: body.creditLoadLimit,
             version: body.version,
             warnings: body.warnings,
           }
@@ -191,8 +195,9 @@ export async function saveSettings(
  * What happened to a change the student asked for, when what happened was *not that*.
  *
  * There is no `moved` arm and that is the point: a language that changed flips the whole document,
- * which is its own account and needs no sentence beside it. What needs saying is a change that did
- * not happen — and a preference change *can* fail, because it is a change to a guarded document.
+ * and a number that changed stands in its field, so neither needs a sentence beside it. What
+ * needs saying is a change that did not happen — and a preference change *can* fail, because it is a
+ * change to a guarded document.
  *
  * …with one arm that is not "did not happen" and must not be said as though it were:
  * `unreadable-answer` is a change whose answer this page could not read, and whether it landed is
@@ -218,6 +223,11 @@ export type UseSettingsOptions = {
 export type SettingsUse = {
   /** The language to render in: the file's when it holds a choice, and the guess otherwise. */
   language: Language;
+  /**
+   * The numbers the file holds, or `undefined` while the page has no word on them, the last read having
+   * failed among them: a number is shown only as the student's own (#184).
+   */
+  numbers: NumberSettings | undefined;
   /** The Warnings the last served read carried, `settings-unreadable` among them. */
   warnings: SettingsWarning[];
   /**
@@ -241,11 +251,11 @@ export type SettingsUse = {
    * `undefined` for an unauthorized or unreachable answer too, which the screen already says once
    * from the Catalog — two sentences about one dead server is noise.
    *
-   *   - `"never"` — this page has never had them, so what is on screen **is** the schema's
-   *     defaults.
-   *   - `"again"` — it had them and a later read was refused, so what is on screen is the last
-   *     version it read. Distinguished because the sentence for `"never"` would be **false** here:
-   *     a student reading Hebrew whose file was corrupted a moment ago is not looking at defaults,
+   *   - `"never"` — this page has never had them, so the language is a guess and no number is
+   *     shown.
+   *   - `"again"` — it had them and a later read was refused, so the language is the last
+   *     it read, and the numbers are taken away. Distinguished because the sentence for `"never"` would be **false** here:
+   *     a student reading Hebrew whose file was corrupted a moment ago is not without their language,
    *     and telling them they are is the kind of untruth #111 is about.
    *   - `"answer-unreadable"` — the answer itself could not be read, so the file was not reached
    *     at all as far as this page can tell. Neither of the other two sentences is true of it:
@@ -304,7 +314,7 @@ export const unreadAfter = (
 };
 
 /** What the page knows about the preferences: only ever set from an answer that carried them. */
-type Known = { language: Language | null; version: SettingsVersion; warnings: SettingsWarning[] };
+type Known = { language: Language | null; numbers: NumberSettings; version: SettingsVersion; warnings: SettingsWarning[] };
 
 /**
  * The language the page renders in, and the way to change it.
@@ -358,6 +368,7 @@ export function useSettings(options: UseSettingsOptions = {}): SettingsUse {
   const show = (fresh: Extract<SettingsResult, { kind: "served" }>): void => {
     setKnown((was) => ({
       language: fresh.language === undefined ? (was?.language ?? null) : fresh.language,
+      numbers: { examSpacingDays: fresh.examSpacingDays, creditLoadLimit: fresh.creditLoadLimit },
       version: fresh.version,
       warnings: fresh.warnings,
     }));
@@ -451,6 +462,7 @@ export function useSettings(options: UseSettingsOptions = {}): SettingsUse {
   return {
     // nobody chose, or nothing read yet: the guess, which nothing here ever sends
     language: known?.language ?? guessLanguage(navigator.languages),
+    numbers: readFailed === undefined ? known?.numbers : undefined,
     warnings: known?.warnings ?? [],
     choose,
     notice,

@@ -5,3 +5,5 @@ There is no separate plan object. The State File holds Attempts, each placing a 
 ## Consequences
 
 Minimum-grade Prerequisites must choose between the best and the latest passing Attempt. This is a policy in the Requirements File rather than hard-coded, because the actual BIU rule is not yet confirmed.
+
+**Amended 2026-12-30 (#552):** "the actual BIU rule is not yet confirmed" above no longer holds. The maintainer ruled that between Moed A and Moed B of one Semester the latest grade counts, and that when the Course is taken again the best does. The structure already says both: the Moeds of one Semester belong to one Attempt, whose one grade is the latest Moed's, and a retake is another Attempt, among which `gradeAttempt` takes the `best` by default. The policy stays in the Requirements File, with that default.

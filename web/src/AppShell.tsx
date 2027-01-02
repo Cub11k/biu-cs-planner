@@ -15,6 +15,8 @@ import { fileWarningsSaid } from "./workspace/fileWarnings.ts";
 import type { WorkspaceStatus } from "./workspace/workspace.ts";
 import { academicYearSpan } from "./timetable/calendar.ts";
 import type {
+  NumberSettings,
+  SettingsChange,
   SettingsNotice,
   SettingsRefusal,
   SettingsUnread,
@@ -114,6 +116,11 @@ export type ScreenProps = {
    * needs `useSettings` to report it, which is #218's labelling work.
    */
   fileWarnings: readonly SettingsWarning[] | undefined;
+  /** The preferences the Workspace screen shows and changes (#542), as `AppShellProps` has them. */
+  numberSettings: NumberSettings | undefined;
+  /** The shell is saying that the last change to a preference was not saved, or may not have been. */
+  settingNotSaved: boolean;
+  onSetting: ((change: SettingsChange) => void) | undefined;
 };
 
 /** One screen that is built: where it lives, what the navigation calls it, and the screen. */
@@ -127,6 +134,11 @@ export type ScreenDefinition = {
    * needed. It is also where a folder that is not a Workspace yet is set up, so the shell links there.
    */
   inMenu?: true;
+  /**
+   * Its link leads to its plain path from its own pages too, which its query names (#568). Without it the
+   * link does nothing while the screen is open, so a Semester kept in the query is not lost to a press.
+   */
+  plainLink?: true;
   /** A line beside the navigation that only this screen has, such as the Semester it shows. */
   subtitle?: (language: Language, today: Date) => string;
   render: (props: ScreenProps) => React.JSX.Element;
@@ -140,6 +152,10 @@ export type AppShellProps = {
    * read, or a change is already in flight (`./settings.ts`). The switch is then disabled.
    */
   onLanguage: ((language: Language) => void) | undefined;
+  /** The number preferences the State File holds, or `undefined` while that is not known (#542). */
+  numberSettings?: NumberSettings | undefined;
+  /** How one of them is changed, or `undefined` for *not now*, as `onLanguage` is. */
+  onSetting?: ((change: SettingsChange) => void) | undefined;
   /** What the last change to a preference did, when it did nothing (#115). */
   settingsNotice?: SettingsNotice | undefined;
   /** The Warnings the settings were read with; `settings-unreadable` is the one shown. */
@@ -224,6 +240,7 @@ type UnreadableSetting = Extract<SettingsWarning, { kind: "settings-unreadable" 
 const SETTING_NAME_STRING = new Map<string, StringKey>([
   ["language", "settingLanguage"],
   ["examSpacingDays", "settingExamSpacing"],
+  ["creditLoadLimit", "settingCreditLoadLimit"],
 ]);
 
 /**
@@ -234,9 +251,11 @@ const SETTING_NAME_STRING = new Map<string, StringKey>([
 const EDIT_LABEL_STRING = new Map<string, StringKey>([
   ["pick-group", "editPickGroup"],
   ["remove-pick", "editRemovePick"],
+  ["use-new-times", "editUseNewTimes"],
   ["create-variant", "editCreateVariant"],
   ["duplicate-variant", "editDuplicateVariant"],
   ["generate-variant", "editGenerateVariant"],
+  ["fill-variant", "editFillVariant"],
   ["rename-variant", "editRenameVariant"],
   ["delete-variant", "editDeleteVariant"],
   ["set-primary-variant", "editSetPrimaryVariant"],
@@ -271,6 +290,8 @@ export function AppShell({
   screens,
   language,
   onLanguage,
+  numberSettings,
+  onSetting,
   settingsNotice,
   settingsWarnings = [],
   settingsUnread,
@@ -443,7 +464,7 @@ export function AppShell({
       {/* what does not fit beside the screens goes under them, since how wide their names are is the font's to say (#507) */}
       <header
         data-language-of={language}
-        className="flex min-h-13 flex-wrap items-stretch gap-1 border-b border-rule bg-paper px-1.5 sm:px-4"
+        className="flex min-h-13 flex-wrap items-stretch gap-1 border-b border-rule bg-paper px-1 sm:px-4"
       >
         {/*
           The screens, as a navigation landmark with the open one marked `aria-current="page"`, so
@@ -451,11 +472,12 @@ export function AppShell({
           navigation with nowhere else to go is a dead end of its own.
         */}
         {inNavigation.length > 1 && (
-          <nav aria-label={t(language, "navScreens")} className="flex flex-wrap">
+          <nav aria-label={t(language, "navScreens")} className="flex grow flex-wrap gap-x-0.5 sm:grow-0 sm:gap-x-0">
             {inNavigation.map((screen) =>
               link(
                 screen,
-                `flex min-h-11 items-center border-y-2 border-t-transparent px-1 text-sm whitespace-nowrap sm:px-3.5 sm:text-base ${
+                // on a phone the names share what the row has left, so that a wide font takes the space between them first (#566)
+                `flex min-h-11 grow items-center justify-center border-y-2 border-t-transparent text-sm whitespace-nowrap sm:grow-0 sm:px-3.5 sm:text-base ${
                   screen === open ? "border-b-ink font-semibold text-ink" : "border-b-transparent text-ink-soft"
                 }`,
               ),
@@ -519,6 +541,9 @@ export function AppShell({
             onRevision,
             notices,
             fileWarnings: settingsUnread === undefined ? settingsWarnings : undefined,
+            numberSettings,
+            settingNotSaved: settingsNotice !== undefined,
+            onSetting,
           })}
         </>
       )}
@@ -536,7 +561,7 @@ function ScreenLink({
 }: {
   screen: ScreenDefinition;
   open: boolean;
-  go: (path: string) => void;
+  go: (path: string, plain?: boolean) => void;
   className: string;
   children: React.ReactNode;
 }): React.JSX.Element {
@@ -545,7 +570,7 @@ function ScreenLink({
       href={screen.path}
       data-screen={screen.path}
       aria-current={open ? "page" : undefined}
-      onClick={onPlainClick(() => go(screen.path))}
+      onClick={onPlainClick(() => go(screen.path, screen.plainLink))}
       className={className}
     >
       {children}
@@ -591,8 +616,8 @@ function historyNotice(
       if (semesters.length === 0) {
         return t(language, direction === "undo" ? "undoneEditElsewhere" : "redoneEditElsewhere", { edit });
       }
-      // the change is on screen
-      if (semesters.some((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
+      // all of the change is on screen; one that is in another Semester too names them all (#584)
+      if (semesters.every((one) => one.academicYear === shown.academicYear && one.semester === shown.semester)) {
         return t(language, direction === "undo" ? "undoneEdit" : "redoneEdit", { edit });
       }
       // each name through the tables, so it carries its own preposition in either language (#433)
@@ -625,7 +650,7 @@ function historyNotice(
 
 /**
  * What the shell says about the last change to a preference, and nothing when there has been none
- * or it went through: a language that changed flips the whole document, which is its own account.
+ * or it went through: a language that changed flips the whole document, and a number stands in its field.
  */
 function settingsSaid(
   language: Language,

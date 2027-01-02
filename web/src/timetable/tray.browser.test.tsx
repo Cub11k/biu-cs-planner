@@ -148,6 +148,26 @@ it("says there are no Courses, and adds one from the Catalog with nothing picked
   expect(row.querySelector<HTMLButtonElement>("[data-tray-add]")!.disabled).toBe(true);
 });
 
+/** Adding opens the Course at once, so a Group of it can be pressed before the add is answered (#566). */
+it("holds a Pick made while the Course is still being added, and sends it after", async () => {
+  const mounted = await openWeek();
+  let answer = (): void => {};
+  fake.saveGate = new Promise((resolve) => (answer = resolve));
+  await addCourse(mounted, "89-110");
+  await until(() => tile(mounted, "89-110 · Lecture · 01"));
+  tile(mounted, "89-110 · Lecture · 01").click();
+  await until(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+  fake.saveGate = undefined;
+  answer();
+  await until(() => expect(tile(mounted, "89-110 · Lecture · 01").classList.contains("is-picked")).toBe(true));
+  expect(fake.sent.flatMap(({ method, body }) => (method === "POST" ? [body] : []))).toMatchObject([
+    { courseNumber: "89-110", basedOn: "v0" },
+    { groupNumber: "01", basedOn: "v1" },
+  ]);
+  expect(mounted.textContent).not.toContain(t("en", "picksStale"));
+});
+
 it("keeps a Course added when the week is read again", async () => {
   setUp([{ name: "A", primary: true, picks: [], tray: ["89-210"] }]);
   const mounted = await openWeek();
@@ -178,9 +198,7 @@ it("shows a Course's Groups as pencil options when its row is pressed", async ()
 it("says what is picked and what is next, until every Lesson Type is", async () => {
   const mounted = await openWeek();
   await addCourse(mounted, "89-110");
-  // The answer, not the tile: the add opens the Course at once, so its Groups are on the week
-  // before the add's answer is. A Pick sent then is based on the revision the add is spending,
-  // and comes back refused as stale (#396).
+  // the answer, not the tile: a Pick made before it is held, and this is about one that is not (#396)
   await until(() => expect(mounted.querySelector("[data-tray-remove]")).not.toBeNull());
 
   tile(mounted, "89-110 · Lecture · 01").click();
@@ -391,6 +409,8 @@ it("draws the Groups of every Offering of the Course chosen, and picks one of th
       courseNumber: "89-100",
       lessonType: "הדרכה",
       groupNumber: "03",
+      // the Offering it is of, which is the second (#591)
+      semesters: ["fall"],
       meetings: [{ semester: "fall", day: "thursday", start: "14:00", end: "16:00" }],
     },
   ]);

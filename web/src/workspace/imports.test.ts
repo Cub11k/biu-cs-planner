@@ -2,13 +2,16 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createApiClient } from "../api.ts";
 import { createWorkspace } from "./workspace.ts";
+import { fetchDataFile } from "./dataUpdates.ts";
 import {
   crawlsIn,
   fetchCatalogs,
   fetchRequirements,
   importCatalog,
+  importPublished,
   importRequirements,
   previewCatalog,
+  previewPublished,
   readJsonFile,
   requirementsName,
   statedYear,
@@ -93,6 +96,10 @@ it("builds the requests the shared table says the page sends", async () => {
   await createWorkspace(api);
   await importCatalog(api, 2027, requests.importCatalog!.body);
   await previewCatalog(api, 2027, requests.previewCatalog!.body);
+  // an entry as the check serves it, with more than names it
+  await fetchDataFile(api, { kind: "catalog", academicYear: 2027, name: "2027-invented", crawledAt: "2027-01-01T00:00:00.000Z", status: "new" });
+  await previewPublished(api, 2027, requests.previewPublished!.body);
+  await importPublished(api, 2027, requests.importPublished!.body);
   await importRequirements(api, "cs-2027", requests.importRequirements!.body.file);
 
   const built = await Promise.all(
@@ -107,6 +114,9 @@ it("builds the requests the shared table says the page sends", async () => {
     requests.createWorkspace,
     requests.importCatalog,
     requests.previewCatalog,
+    requests.fetchDataFile,
+    requests.previewPublished,
+    requests.importPublished,
     requests.importRequirements,
   ]);
 });
@@ -147,6 +157,22 @@ it("takes the crawls chosen together, and refuses them all for one that cannot b
     refused: { kind: "refused", reason: "body-not-json", crawl: 1, warnings: [] },
   });
   expect(crawlsIn([read("2027-cs"), read(), read("2026-cs")])).toMatchObject({ refused: { reason: "academic-years-differ" } });
+});
+
+it("tells a Catalog from a Raw Crawl by its content, and takes it only alone (#550)", () => {
+  const catalog = { ok: true, value: { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] } } as const;
+  const crawl = { ok: true, value: { meta: { label: "2026-cs" }, rows: [] } } as const;
+  expect(crawlsIn([catalog])).toEqual({ published: catalog.value });
+  expect(statedYear(catalog.value)).toBe(2026);
+  // one this version cannot read is the server's to refuse, as a Catalog
+  expect(crawlsIn([{ ok: true, value: { offerings: null, academicYear: "2026" } }])).toEqual({ published: { offerings: null, academicYear: "2026" } });
+  expect(statedYear({ offerings: null, academicYear: "2026" })).toBeUndefined();
+
+  const refused = (crawl: number) => ({ refused: { kind: "refused", reason: "catalog-not-alone", crawl, warnings: [] } });
+  expect(crawlsIn([crawl, catalog])).toEqual(refused(1));
+  expect(crawlsIn([catalog, catalog])).toEqual(refused(0));
+  // whatever else is wrong with the files beside it
+  expect(crawlsIn([{ ok: false, reason: "body-not-json" }, catalog])).toEqual(refused(1));
 });
 
 it("keeps which of the crawls sent a refusal is about", async () => {

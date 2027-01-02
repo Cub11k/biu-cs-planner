@@ -5,6 +5,7 @@ import { editHistories } from "./history.ts";
 import { CURRENT_CATALOG_SCHEMA_VERSION } from "@biu-cs-planner/core";
 import { backupsRoutes } from "./backups.api.ts";
 import { catalogRoutes } from "./catalog.api.ts";
+import { dataRoutes, type DataSource } from "./data.api.ts";
 import { generatorRoutes } from "./generator.api.ts";
 import { historyRoutes } from "./history.api.ts";
 import { planRoutes } from "./plan.api.ts";
@@ -37,6 +38,8 @@ export type ApiDependencies = {
    * belongs to whoever owns the process, not to a request.
    */
   changes: Pick<WorkspaceChanges, "changeCount">;
+  /** Where "check for data updates" looks, when `--data-index` named a place; there is no default (#538). */
+  data?: DataSource | undefined;
 };
 
 /**
@@ -52,7 +55,7 @@ const HEALTH_PATH = "/api/health";
  * added to the module of its resource, never here, and is guarded by being mounted below the
  * `use` (#366).
  */
-export function createApi({ workspace, token, changes }: ApiDependencies) {
+export function createApi({ workspace, token, changes, data }: ApiDependencies) {
   /**
    * The undo and redo stacks, built here and held for as long as this server runs.
    *
@@ -82,6 +85,7 @@ export function createApi({ workspace, token, changes }: ApiDependencies) {
     )
     .route("/", workspaceRoutes(workspace, changes))
     .route("/", catalogRoutes(workspace))
+    .route("/", dataRoutes(workspace, data))
     .route("/", progressRoutes(routes))
     .route("/", planRoutes(routes))
     .route("/", timetableRoutes(routes))

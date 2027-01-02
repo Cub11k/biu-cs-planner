@@ -4,7 +4,8 @@
  * ones outlined, the gaps and the Exam Clashes in red, the same as a list on a phone, what each card
  * says to a screen reader, the entries of the line under the week that lead here, unpublished Exams
  * named, a Year-long Course's sittings listed apart (#214), and an answer that carries no exam period
- * never drawn as an empty one (#184's ruling).
+ * never drawn as an empty one (#184's ruling). And the Exam Calendar in its place (#573), with the same
+ * period, cards and sentences, which is a list by date on a phone (#574).
  *
  * The exam period is served by the fake as a test sets it: the check is `core`'s and tested there,
  * and this is what the screen does with its answer. Fixture data is invented (ADR-0006).
@@ -402,6 +403,7 @@ it("draws no exam period of another Variant of the same name while the new one's
   await until(() => expect(fake.sent.some((r) => r.pathname.endsWith("/exams") && r.search.includes("position=1"))).toBe(true));
   expect(cards(mounted)).toEqual([]);
   expect(timeline(mounted)!.textContent).toBe(t("en", "examsLoading"));
+  expect(chooses(mounted, "calendar")).toBeNull();
   release();
   await until(() => expect(cards(mounted)).toHaveLength(3));
 });
@@ -444,6 +446,7 @@ it("says with no Catalog that the dates could not be read, and links to where on
 
   await until(() => expect(timeline(mounted)?.textContent).toContain(t("en", "examsUnread")));
   expect(timeline(mounted)!.querySelector("a")).not.toBeNull();
+  expect(chooses(mounted, "calendar")).toBeNull();
   expect(mounted.querySelector("[data-exam-unpublished]")).toBeNull();
 });
 
@@ -539,4 +542,284 @@ it.each([
       .map((b) => `${a.what} | ${b.what}`),
   );
   expect(over).toEqual([]);
+});
+
+const inCalendar = (mounted: HTMLElement): HTMLButtonElement[] => [
+  ...mounted.querySelectorAll<HTMLButtonElement>("[data-exam-calendar] button[data-exam-sitting]"),
+];
+const chooses = (mounted: HTMLElement, which: "timeline" | "calendar"): HTMLButtonElement | null =>
+  mounted.querySelector(`[data-exams-as="${which}"]`);
+const dayOf = (mounted: HTMLElement, date: string): HTMLElement => mounted.querySelector(`[data-exam-day="${date}"]`)!;
+/** The date of a card in the calendar, in full. */
+const whole = (language: Language, date: string): string =>
+  dateSaid(language, date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+const resolved = (mounted: HTMLElement, token: string): string => {
+  const probe = document.createElement("i");
+  probe.style.color = `var(${token})`;
+  mounted.append(probe);
+  const { color } = getComputedStyle(probe);
+  probe.remove();
+  return color;
+};
+
+/** Mounted, with the Exam Calendar chosen and as many cards as given. */
+async function mountCalendar(count: number, language: Language = "en"): Promise<HTMLElement> {
+  const mounted = mount(language);
+  await showExams(mounted);
+  await until(() => expect(chooses(mounted, "calendar")).not.toBeNull());
+  chooses(mounted, "calendar")!.click();
+  await until(() => expect(inCalendar(mounted)).toHaveLength(count));
+  return mounted;
+}
+const remount = (language: Language = "en"): HTMLElement => {
+  root!.unmount();
+  host!.remove();
+  return mount(language);
+};
+
+it.each(["en", "he"] as const)("draws the Exam Calendar when it is chosen, kept over the week and a reload (%s)", async (language) => {
+  install(PERIOD);
+  let mounted = mount(language);
+  await showExams(mounted);
+  await until(() => expect(cards(mounted)).toHaveLength(3));
+  // the timeline is what opens first
+  expect([chooses(mounted, "timeline")!.ariaPressed, chooses(mounted, "calendar")!.ariaPressed]).toEqual(["true", "false"]);
+
+  chooses(mounted, "calendar")!.focus();
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(inCalendar(mounted)).toHaveLength(3));
+  expect(cards(mounted)).toEqual([]);
+  expect(document.activeElement).toBe(chooses(mounted, "calendar"));
+  expect(chooses(mounted, "calendar")!.ariaPressed).toBe("true");
+  expect(new URLSearchParams(location.search).get("view")).toBe("exams");
+
+  mounted = remount(language);
+  await until(() => expect(inCalendar(mounted)).toHaveLength(3));
+
+  mounted.querySelector<HTMLButtonElement>('[data-view="week"]')!.click();
+  await until(() => expect(mounted.querySelector(".week")).not.toBeNull());
+  // the line under the week goes to the one shown last
+  await until(() => expect(line(mounted).querySelector("[data-exam-gaps]")).not.toBeNull());
+  line(mounted).querySelector<HTMLButtonElement>("[data-exam-gaps]")!.click();
+  await until(() => expect(inCalendar(mounted)).toHaveLength(3));
+  expect(document.activeElement).toBe(timeline(mounted));
+
+  chooses(mounted, "timeline")!.click();
+  await until(() => expect(cards(mounted)).toHaveLength(3));
+  mounted = remount(language);
+  await until(() => expect(cards(mounted)).toHaveLength(3));
+});
+
+it.each(["en", "he"] as const)("puts each day under its weekday, from Sunday on the start side (%s)", async (language) => {
+  install(PERIOD);
+  const mounted = await mountCalendar(3, language);
+
+  expect([...mounted.querySelectorAll("[data-exam-month] h2")].map((heading) => heading.textContent)).toEqual(
+    language === "he" ? ["ינואר 2027", "פברואר 2027"] : ["January 2027", "February 2027"],
+  );
+  const start = (element: Element): number => {
+    const box = element.getBoundingClientRect();
+    return Math.round(language === "he" ? -box.right : box.left);
+  };
+  const heads = [...mounted.querySelector(".exam-weekdays")!.children];
+  expect(heads.map((head) => head.textContent)).toEqual(
+    Array.from({ length: 7 }, (_, index) => dateSaid(language, `2027-01-0${index + 3}`, { weekday: "long" })),
+  );
+  expect(heads.map(start)).toEqual(heads.map(start).toSorted((a, b) => a - b));
+  // 1 January 2027 is a Friday, 21 January a Thursday and 1 February a Monday
+  for (const [date, column] of [["2027-01-01", 5], ["2027-01-03", 0], ["2027-01-21", 4], ["2027-01-23", 6], ["2027-02-01", 1]] as const) {
+    expect(start(dayOf(mounted, date)), date).toBe(start(heads[column]!));
+  }
+  expect(dayOf(mounted, "2027-01-21").getBoundingClientRect().top).toBe(dayOf(mounted, "2027-01-23").getBoundingClientRect().top);
+  expect(dayOf(mounted, "2027-01-24").getBoundingClientRect().top).toBeGreaterThan(dayOf(mounted, "2027-01-23").getBoundingClientRect().top);
+});
+
+it.each(["en", "he"] as const)("says a gap that is too short in the calendar, in red, and each card its whole date (%s)", async (language) => {
+  install(PERIOD);
+  const mounted = await mountCalendar(3, language);
+
+  const since = [...mounted.querySelectorAll<HTMLElement>(".exam-since")].filter(inView);
+  expect(since.map((each) => each.textContent)).toEqual([t(language, "examGap", { days: 2 })]);
+  expect(dayOf(mounted, "2027-01-23").contains(since[0]!)).toBe(true);
+  expect(getComputedStyle(since[0]!).color).toBe(resolved(mounted, "--red-pen"));
+
+  const [intro, logic] = language === "he" ? ["קורס 89-110", "קורס 89-112"] : ["Intro", "Logic"];
+  const close = t(language, "examSpacingOne", { spacing: 3 });
+  const said = (course: string, moed: "examMoedA" | "examMoedB", date: string): string =>
+    t(language, "examSitting", { course, moed: t(language, moed), date: whole(language, date), time: "09:00" });
+  expect(inCalendar(mounted).map(named)).toEqual([
+    `${said(intro!, "examMoedA", "2027-01-21")}. ${close}`,
+    `${said(logic!, "examMoedA", "2027-01-23")}. ${t(language, "examGap", { days: 2 })}. ${close}`,
+    `${said(intro!, "examMoedB", "2027-02-06")}. ${t(language, "examGap", { days: 14 })}`,
+  ]);
+  expect(whole("en", "2027-01-21")).toMatch(/^Thursday,? 21 January 2027$/);
+  expect(inCalendar(mounted).map((each) => each.dataset.later)).toEqual(["false", "false", "true"]);
+});
+
+it.each(["en", "he"] as const)("draws two Exams on one day in red pen in the calendar, and names the other (%s)", async (language) => {
+  install(CLASH);
+  const mounted = await mountCalendar(3, language);
+
+  const redPen = resolved(mounted, "--red-pen");
+  const [intro, logic, later] = inCalendar(mounted) as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+  expect([...dayOf(mounted, "2027-01-21").querySelectorAll("button")]).toEqual([intro, logic]);
+  expect([intro, logic, later].map((each) => getComputedStyle(each).borderTopColor === redPen)).toEqual([true, true, false]);
+  const names = language === "he" ? ["קורס 89-110", "קורס 89-112"] : ["Intro", "Logic"];
+  expect(named(intro)).toContain(t(language, "examSameDay", { courses: names[1]! }));
+  expect(named(logic)).toContain(t(language, "examSameDay", { courses: names[0]! }));
+});
+
+it.each(["en", "he"] as const)("opens a Course from the calendar by the keyboard, and takes the colour of the others (%s)", async (language) => {
+  install(PERIOD);
+  const mounted = await mountCalendar(3, language);
+
+  chooses(mounted, "calendar")!.focus();
+  await userEvent.keyboard("{Tab}{Tab}");
+  expect(document.activeElement).toBe(inCalendar(mounted)[1]);
+  await userEvent.keyboard("{Enter}");
+  await until(() => expect(mounted.querySelector('[data-course-panel="89-112"]')).not.toBeNull());
+
+  expect(inCalendar(mounted).map((each) => each.classList.contains("is-other"))).toEqual([true, false, true]);
+  const [other, own] = inCalendar(mounted).map((each) => getComputedStyle(each).borderInlineStartColor);
+  expect(own).toBe(resolved(mounted, "--accent"));
+  expect(other).toBe(resolved(mounted, "--rule"));
+});
+
+it.each(["en", "he"] as const)("marks today in the calendar when its month is shown (%s)", async (language) => {
+  // the page opens on 15 October 2026
+  install({ sittings: [sitting("89-110", "מועד א", "2026-10-20", undefined)], warnings: [], coursesWithoutExams: [] });
+  const mounted = await mountCalendar(1, language);
+  const marked = [...mounted.querySelectorAll<HTMLElement>('[data-exam-calendar] [aria-current="date"]')];
+  expect(marked.map((each) => each.dataset.examDay)).toEqual(["2026-10-15"]);
+  const fill = (date: string): string => getComputedStyle(dayOf(mounted, date).querySelector(".exam-day-number")!).backgroundColor;
+  expect(fill("2026-10-15")).toBe(resolved(mounted, "--accent"));
+  expect(fill("2026-10-16")).not.toBe(fill("2026-10-15"));
+});
+
+it.each(["en", "he"] as const)("lists under the calendar what is under the timeline, and puts no Year-long sitting in it (%s)", async (language) => {
+  install({
+    sittings: [sitting("89-110", "מועד א", "2027-01-21", undefined), { ...sitting("89-112", "מועד א", "2027-06-30", undefined), yearLong: true }],
+    warnings: [],
+    coursesWithoutExams: ["89-230"],
+  });
+  const mounted = await mountCalendar(1, language);
+
+  expect([...mounted.querySelectorAll<HTMLElement>("[data-exam-month]")].map((month) => month.dataset.examMonth)).toEqual(["2027-01"]);
+  expect(mounted.querySelector("[data-exam-year-long]")!.textContent).toContain(dateSaid(language, "2027-06-30"));
+  expect(mounted.querySelector("[data-exam-unpublished]")!.textContent).toBe(t(language, "examUnpublished", { courses: "89-230" }));
+});
+
+const yearLongOnly: FakeExams = { sittings: [{ ...sitting("89-110", "מועד א", "2027-01-21", undefined), yearLong: true }], warnings: [], coursesWithoutExams: [] };
+const NOTHING: Array<[when: string, FakeExams, picks: GroupPick[] | undefined, Parameters<typeof t>[1]]> = [
+  ["nothing is picked", PERIOD, [], "examsNonePicked"],
+  ["they could not be read", "unreadable", undefined, "examsUnread"],
+  ["none is published", { sittings: [], warnings: [], coursesWithoutExams: ["89-110"] }, undefined, "examsNone"],
+  ["all are Year-long", yearLongOnly, undefined, "examYearLongHeading"],
+];
+it.each(
+  (["en", "he"] as const).flatMap((language) => NOTHING.map((state) => [language, ...state] as const)),
+)("has no choice where there is nothing to draw, though the URL asks for the calendar (%s, %s)", async (language, _when, exams, picks, sentence) => {
+  history.replaceState(null, "", `${location.pathname}?view=exams&exams=calendar`);
+  install(exams, picks);
+  const mounted = mount(language);
+
+  await until(() => expect(timeline(mounted)?.textContent).toContain(t(language, sentence)));
+  expect(chooses(mounted, "calendar")).toBeNull();
+  expect(mounted.querySelector("[data-exam-calendar]")).toBeNull();
+});
+
+/** Intro and Logic on one day, Logic two days later, and Intro in the month after. */
+const BOTH: Exclude<FakeExams, "unreadable"> = {
+  sittings: [
+    ...CLASH.sittings.slice(0, 2),
+    sitting("89-112", "מועד ב'", "2027-01-23", 2),
+    sitting("89-110", "מועד ב'", "2027-02-20", 28),
+  ],
+  warnings: [
+    ...CLASH.warnings,
+    {
+      kind: "exam-spacing",
+      sitting: { courseNumber: "89-112", moed: "מועד ב'", date: "2027-01-23", time: "09:00" },
+      nearbyCount: 2,
+      nearby: ["89-110", "89-112"].map((courseNumber) => ({ courseNumber, moed: "מועד א'", date: "2027-01-21", time: "09:00" })),
+    },
+  ],
+  coursesWithoutExams: [],
+};
+
+/** What a screen reader is given of the calendar, in order: what is in view and not hidden from it. */
+const heard = (mounted: HTMLElement): string[] =>
+  [...mounted.querySelectorAll<HTMLElement>("[data-exam-calendar] :is(h2, li, p, span, button)")]
+    .filter((each) => inView(each) && each.closest('[aria-hidden="true"]') === null && each.parentElement!.closest("button") === null)
+    .map((each) => `${each.localName} ${each.ariaLabel ?? (each.localName === "li" ? (each.ariaCurrent ?? "") : each.textContent)}`);
+
+it.each(["en", "he"] as const)("is a list by date on a phone, with the days between, and says what the grid says (%s, #574)", async (language) => {
+  install(BOTH);
+  const mounted = await mountCalendar(4, language);
+  const inTheGrid = heard(mounted);
+  expect(inView(dayOf(mounted, "2027-01-22"))).toBe(true);
+
+  await page.viewport(...PHONE);
+  await until(() => expect(inView(dayOf(mounted, "2027-01-22"))).toBe(false));
+  expect(heard(mounted)).toEqual(inTheGrid);
+  expect(inTheGrid).toHaveLength(2 + 3 + 4);
+
+  // from the top: a month, its days, and what is between them
+  const redPen = resolved(mounted, "--red-pen");
+  const rows = [...mounted.querySelectorAll<HTMLElement>("[data-exam-calendar] :is(h2, .exam-since, .exam-day-date, button)")].filter(inView);
+  // a day's date is beside its first card, and everything else is under what comes before it
+  const under = rows.filter((row) => !row.matches(".exam-day-date")).map((row) => row.getBoundingClientRect().top);
+  expect(under).toEqual(under.toSorted((a, b) => a - b));
+  const names = language === "he" ? ["קורס 89-110", "קורס 89-112"] : ["Intro", "Logic"];
+  const month = (date: string): string => dateSaid(language, date, { month: "long", year: "numeric" });
+  expect(rows.map((row) => row.querySelector(".exam-date")?.textContent ?? row.textContent)).toEqual([
+    month("2027-01-21"),
+    dateSaid(language, "2027-01-21"),
+    names[0],
+    names[1],
+    t(language, "examGap", { days: 2 }),
+    dateSaid(language, "2027-01-23"),
+    names[1],
+    month("2027-02-20"),
+    t(language, "examGap", { days: 28 }),
+    dateSaid(language, "2027-02-20"),
+    names[0],
+  ]);
+  expect([...mounted.querySelectorAll(".exam-since")].map((since) => getComputedStyle(since).color === redPen)).toEqual([true, false]);
+
+  // both cards of the one day are in its one entry, in red pen, and say in words why
+  const both = [...dayOf(mounted, "2027-01-21").querySelectorAll("button")];
+  expect(both.map((each) => getComputedStyle(each).borderTopColor)).toEqual([redPen, redPen]);
+  expect(both.map((each) => inView(each.querySelector(".exam-words")!))).toEqual([true, true]);
+});
+
+it.each([
+  ["en", 390, 844],
+  ["he", 390, 844],
+  // the narrowest panel with the grid, and the widest without one
+  ["en", 1212, 900],
+  ["he", 1212, 900],
+  ["en", 1190, 900],
+] as const)("cuts no name in the calendar and runs over no side with seven Courses (%s, %i by %i)", async (language, width, height) => {
+  await page.viewport(width, height);
+  fake = installFakeApi({
+    offerings: SEVEN.map((course) => ({ ...course, nameEnglish: `${course.nameEnglish} Introductory-Electroencephalography`, nameHebrew: `${course.nameHebrew} מבוא לאלקטרואנצפלוגרפיה חישובית` })),
+    variants: [{ name: "A", primary: true, picks: SEVEN.map(pickOf), tray: [] }],
+    exams: crowdedPeriod(),
+  });
+  const mounted = await mountCalendar(14, language);
+  expect(inView(mounted.querySelector(".exam-weekdays")!)).toBe(width === 1212);
+
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  const panel = mounted.querySelector(".week-panel")!.getBoundingClientRect();
+  for (const each of inCalendar(mounted)) {
+    const box = each.getBoundingClientRect();
+    expect(box.left, named(each)).toBeGreaterThanOrEqual(panel.left);
+    expect(box.right, named(each)).toBeLessThanOrEqual(panel.right);
+    expect(each.scrollWidth, named(each)).toBeLessThanOrEqual(each.clientWidth);
+    expect(each.scrollHeight, named(each)).toBeLessThanOrEqual(each.clientHeight);
+  }
+  // nor is a card over the next one of its day
+  const [first, second] = [...dayOf(mounted, "2027-01-21").querySelectorAll("button")].map((each) => each.getBoundingClientRect());
+  expect(second!.top).toBeGreaterThanOrEqual(first!.bottom);
 });

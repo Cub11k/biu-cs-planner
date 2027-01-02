@@ -94,3 +94,50 @@ it("is refused without the launch token, and names no path", async () => {
   expect(text).not.toContain(await realpath(root));
   expect(text).not.toContain(".json");
 });
+
+it("serves what the student's Programs say of one Course, and of one no file knows (#563)", async () => {
+  await post("/api/workspace", {});
+  const file = {
+    ...CS,
+    courses: [CS.courses[0], { ...CS.courses[1], prerequisites: { kind: "passed", course: "89-110", minGrade: 70 } }],
+    requirements: [{ id: "structures", kind: "course", course: "89-220" }],
+  };
+  await post("/api/requirements/import", { name: "cs-2027", file });
+  const chosen = await api.request("/api/programs", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...bearer },
+    body: JSON.stringify({ programs: [{ requirementsFile: "cs-2027" }] }),
+  });
+  expect(chosen.status).toBe(200);
+
+  const answer = await get("/api/courses/89-220");
+  expect(answer.status).toBe(200);
+  const program = { requirementsFile: "cs-2027", status: "read", program: CS.program };
+  await expect(answer.json()).resolves.toEqual({
+    programs: [
+      {
+        ...program,
+        listed: true,
+        credits: 5,
+        prerequisites: { kind: "passed", course: "89-110", minGrade: 70 },
+        requirements: [{ id: "structures", course: "89-220" }],
+      },
+    ],
+    courses: [
+      { courseNumber: "89-110", credits: 6 },
+      { courseNumber: "89-220", name: { he: "מבני נתונים", en: "Data Structures" }, credits: 5 },
+    ],
+    warnings: [],
+  });
+
+  const unknown = await get("/api/courses/10-001");
+  expect(unknown.status).toBe(200);
+  await expect(unknown.json()).resolves.toEqual({ programs: [{ ...program, listed: false, requirements: [] }], courses: [], warnings: [] });
+  expect(await (await get("/api/courses/89-220")).text()).not.toContain(root);
+});
+
+it.each(["89110", "89-", "algebra", "8-110", "89-1 10", "..%2F..%2Fetc"])("refuses %s, which is not a course number (#563)", async (given) => {
+  const answer = await get(`/api/courses/${encodeURI(given)}`);
+  expect(answer.status).toBe(400);
+  await expect(answer.json()).resolves.toEqual({ error: "bad-course-number" });
+});

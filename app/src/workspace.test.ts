@@ -1,3 +1,4 @@
+import { isRequirementsFileName, isStateFileName } from "@biu-cs-planner/core";
 import { expect, it } from "vitest";
 import {
   BackupRefusedError,
@@ -5,8 +6,6 @@ import {
   BACKUP_KEEP_SAVES,
   backupDay,
   backupsToPrune,
-  isRequirementsFileName,
-  isStateFileName,
   isStateFileRevision,
   NotAWorkspaceError,
   requireBackupRef,

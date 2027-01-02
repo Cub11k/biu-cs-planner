@@ -1,10 +1,12 @@
+import { meetingSet } from "../catalog/meetings.ts";
 import type { Semester } from "../catalog/schema.ts";
+import { semesterSpelling } from "../shoham/changes.ts";
 import {
   findMeetingClashes,
   type MeetingClash,
   type PickedGroup,
 } from "../timetable/clashes.ts";
-import type { BlockedTime, GroupPick, PickedMeeting, State, Variant } from "./schema.ts";
+import type { BlockedTime, GroupPick, State, Variant } from "./schema.ts";
 import { timetableAt, variantNamed, withTimetable } from "./timetable.ts";
 
 /**
@@ -55,28 +57,22 @@ export type PickSlot = { courseNumber: string; lessonType: string };
 const fills = (pick: GroupPick, slot: PickSlot): boolean =>
   pick.courseNumber === slot.courseNumber && pick.lessonType === slot.lessonType;
 
-const sameMeetings = (a: readonly PickedMeeting[], b: readonly PickedMeeting[]): boolean =>
-  a.length === b.length &&
-  a.every((meeting, index) => {
-    const other = b[index]!;
-    return (
-      meeting.semester === other.semester &&
-      meeting.day === other.day &&
-      meeting.start === other.start &&
-      meeting.end === other.end
-    );
-  });
+/** Whether two Offerings of one Course, each named by its Semesters, are one. */
+export const isSameOffering = (a: readonly Semester[], b: readonly Semester[]): boolean =>
+  semesterSpelling(a) === semesterSpelling(b);
 
 /**
  * Whether two Picks say the same thing, **snapshot included**. The snapshot is part of the
  * comparison rather than ignored as detail: re-picking the same Group after a re-import is
  * how a stale snapshot gets refreshed, so a Pick whose Meetings have moved is a different
- * Pick and has to be written.
+ * Pick and has to be written. So is one that says an Offering the held one does not.
  */
 const isSamePick = (held: GroupPick, pick: GroupPick): boolean =>
   fills(held, pick) &&
   held.groupNumber === pick.groupNumber &&
-  sameMeetings(held.meetings, pick.meetings);
+  meetingSet(held.meetings) === meetingSet(pick.meetings) &&
+  // one that does not say its Offering has nothing to add to one that does (#591)
+  (pick.semesters === undefined || (held.semesters !== undefined && isSameOffering(held.semesters, pick.semesters)));
 
 /** The named Variant, or nothing when neither it nor its Timetable is there yet. */
 export function variantAt(state: State, at: VariantRef): Variant | undefined {
@@ -129,8 +125,8 @@ const inVariant = (
 /**
  * Records a Pick: one Group chosen for one Lesson Type of an Offering, carrying the
  * snapshot of that Group's Meetings the caller took. The snapshot is required rather than
- * an optimisation — a re-import compares it against the new Catalog to show "changed since
- * picked" — and nothing here reads or reconstructs it.
+ * an optimisation — it is compared with the Catalog to show "changed since picked"
+ * (`./pickChanges.ts`) — and nothing here reads or reconstructs it.
  *
  * A Pick already filling the slot is replaced where it stood, so re-picking a Lesson Type
  * does not shuffle the Variant. A file that somehow holds two Picks for one slot — hand
@@ -153,6 +149,10 @@ export function recordPick(state: State, at: VariantRef, pick: GroupPick): State
       .filter((existing, index) => index === held || !fills(existing, pick));
   });
 }
+
+/** Records several Picks in one edit, each as `recordPick` does: what filling in a Variant adds to it (#583). */
+export const recordPicks = (state: State, at: VariantRef, picks: readonly GroupPick[]): State =>
+  picks.reduce((held, pick) => recordPick(held, at, pick), state);
 
 /**
  * Removes the Pick filling one slot. A slot nothing fills — or a Variant, Timetable or

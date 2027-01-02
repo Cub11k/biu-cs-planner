@@ -54,9 +54,22 @@ const CRAWL = {
       hours: "15:00 - 18:00",
       lid: "900101",
     },
+    // never picked, so the Variant has something left to fill in (#583)
+    {
+      code: "89110",
+      name: "מבוא למדעי המחשב",
+      group: "01",
+      teachers: "",
+      kind: "תרגיל",
+      semester: "סמסטר א'",
+      day: "ה'",
+      hours: "10:00 - 12:00",
+      lid: "900102",
+    },
   ],
   details: {},
 };
+const PUBLISHED = { schemaVersion: 1, academicYear: 2027, sources: [], offerings: [] };
 const LECTURE = {
   courseNumber: "89-110",
   lessonType: "הרצאה",
@@ -250,6 +263,9 @@ const SHARED_QUERY = "semester=fall";
 const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
   "POST /api/catalog/:year/import": () => CRAWL,
   "POST /api/catalog/:year/preview": () => CRAWL,
+  "POST /api/catalog/:year/published/import": () => PUBLISHED,
+  "POST /api/catalog/:year/published/preview": () => PUBLISHED,
+  "POST /api/data/file": () => ({ kind: "requirements", name: "cs-2027" }),
   // the Pin, the tick and the Variant `stage` made, so these three move the file too
   "DELETE /api/progress/pins": (staged, basedOn) => ({
     ...shared(staged, basedOn),
@@ -288,6 +304,10 @@ const BODIES: Record<string, (staged: Staged, basedOn: string) => unknown> = {
     ...shared(staged, basedOn),
     choices: [{ courseNumber: LECTURE.courseNumber, lessonType: LECTURE.lessonType, groupNumber: LECTURE.groupNumber }],
     word: "generated",
+  }),
+  "POST /api/timetable/:year/:semester/variants/filled": (staged, basedOn) => ({
+    ...shared(staged, basedOn),
+    choices: [{ courseNumber: LECTURE.courseNumber, lessonType: "תרגיל", groupNumber: "01" }],
   }),
 };
 
@@ -388,6 +408,8 @@ const routesServing = async (): Promise<Learned[]> => {
     "POST /api/progress/ticks",
     "POST /api/timetable/:year/:semester/plan-diffs/apply",
     "POST /api/timetable/:year/:semester/variants/registered",
+    "POST /api/timetable/:year/:semester/variants/generated",
+    "POST /api/timetable/:year/:semester/variants/filled",
   ]) {
     expect(saving, `the honest pass should find ${named} saving`).toContain(named);
   }

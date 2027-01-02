@@ -67,8 +67,8 @@ export type SettingsResult =
  * about the others.
  *
  * Partial rather than the whole `Settings` object, so that a caller which knows about one
- * preference cannot reset another by not mentioning it. That is not hypothetical — the only
- * control that exists today is the language switch, and a whole-object write from it would
+ * preference cannot reset another by not mentioning it. That is not hypothetical — each
+ * control sets one of them, and a whole-object write from the language switch would
  * carry whatever `examSpacingDays` that page happened to have read, or the default if it had
  * read none.
  */

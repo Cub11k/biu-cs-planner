@@ -13,7 +13,7 @@ import "../index.css";
 import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
-import { catalogRow, chooseSemester, openCourse, shownSemester, showCourses } from "./driving.ts";
+import { catalogRow, chooseSemester, cutAcross, openCourse, shownSemester, showCourses } from "./driving.ts";
 import { installFakeApi, type FakeApi, type FakeVariant } from "./fakeTimetableApi.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
@@ -600,35 +600,23 @@ it.each(
   }
 });
 
-/** How far the letters of a name drawn along its tile reach past what the tile shows of them, on either side of its line. */
-function cutAcross(name: HTMLElement): number {
-  const { fontWeight, fontSize, fontFamily, writingMode } = getComputedStyle(name);
-  expect(writingMode).toBe("vertical-rl");
-  const context = document.createElement("canvas").getContext("2d")!;
-  const measured = (times: number): TextMetrics => {
-    context.font = `${fontWeight} ${times * parseFloat(fontSize)}px ${fontFamily}`;
-    return context.measureText(name.textContent!);
-  };
-  // measured large, because a canvas rounds what letters take to whole pixels
-  const ink = measured(100);
-  const range = document.createRange();
-  range.selectNodeContents(name);
-  // the letters lie on their side, with their feet to the left
-  const baseline = range.getBoundingClientRect().left + measured(1).fontBoundingBoxDescent;
-  const tile = name.closest<HTMLElement>(".tile")!;
-  const [box, inside] = [name.getBoundingClientRect(), tile.getBoundingClientRect().left + tile.clientLeft];
-  return Math.max(
-    Math.max(box.left, inside) - (baseline - ink.actualBoundingBoxDescent / 100),
-    baseline + ink.actualBoundingBoxAscent / 100 - Math.min(box.right, inside + tile.clientWidth),
-  );
-}
-
 it.each(
   (["en", "he"] as const).flatMap((language) =>
-    [{ abreast: 4, days: 5, least: 11 }, { abreast: 5, days: 5, least: 9 }, { abreast: 4, days: 6, least: 9 }].map((week) => ({ language, ...week })),
+    [
+      { width: 390, abreast: 4, days: 5, least: 11 },
+      { width: 390, abreast: 5, days: 5, least: 9 },
+      { width: 390, abreast: 4, days: 6, least: 9 },
+      // Picks, so all of them are drawn whatever room there is (#534)
+      { width: 360, abreast: 4, days: 5, least: 9 },
+      { width: 360, abreast: 5, days: 5, least: 9 },
+      { width: 430, abreast: 5, days: 5, least: 9 },
+      // lanes of 12 px and little more, where a Pick's thick edge would take the name's room (#534)
+      { width: 375, abreast: 5, days: 5, least: 9 },
+      { width: 378, abreast: 5, days: 5, least: 9 },
+    ].map((week) => ({ language, ...week })),
   ),
-)("cuts no letter of a Course name across its line, in $abreast Groups side by side in a week of $days days on a phone, in $language (#529)", async ({ language, abreast, days, least }) => {
-  await page.viewport(390, 844);
+)("cuts no letter of a Course name across its line, in $abreast Groups side by side in a week of $days days at $width px, in $language (#529)", async ({ language, width, abreast, days, least }) => {
+  await page.viewport(width, 844);
   const offerings = SEVEN.slice(0, abreast).map((_, index) => long(index, "12:00", "15:00"));
   // Friday is shown once something is on it
   const blockedTimes = days === 6 ? [{ semester: "fall" as const, day: "friday" as const, start: "08:00", end: "09:00", label: "work" }] : [];
@@ -640,7 +628,138 @@ it.each(
     // half a pixel is the edge of a letter, not a part of it
     expect(cutAcross(name)).toBeLessThan(0.5);
     expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(least);
+    // where the lanes have the room, the name is drawn
+    if (name.closest(".tile")!.getBoundingClientRect().width >= 12) expect(getComputedStyle(name).clipPath).toBe("none");
   }
+});
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => (["Picks", "Groups of the open Course"] as const).map((what) => ({ language, what }))),
+)("cuts no letter of a Course name across its line, in six $what side by side at 850 px, in $language (#546)", async ({ language, what }) => {
+  await page.viewport(850, 900);
+  const six = SEVEN.slice(0, 6).map((_, index) => long(index, "12:00", "15:00"));
+  const groups = six.map(({ groups: [lecture] }, index) => ({ ...lecture!, number: `0${index + 1}` }));
+  const offerings = what === "Picks" ? six : [{ ...FIRST, groups }];
+  const mounted = await openWeek(
+    { offerings, variants: [variant(what === "Picks" ? { picks: offerings.map(lectureOf) } : { tray: [FIRST.courseNumber] })] },
+    language,
+  );
+  if (what !== "Picks") await openCourse(mounted, FIRST.courseNumber);
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(6));
+
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(getComputedStyle(name).clipPath).toBe("none");
+    expect(parseFloat(getComputedStyle(name).fontSize)).toBeGreaterThanOrEqual(9);
+  }
+});
+
+/** One Course with this many lectures at one hour, the last starting an hour after the others, and the one of `picked` a Pick. */
+async function manyGroups(language: Language, count: number, picked?: string) {
+  await page.viewport(390, 844);
+  const [lecture] = long(0, "12:00", "15:00").groups;
+  const offering = { ...FIRST, groups: Array.from({ length: count }, (_, index) => ({ ...lecture!, number: `0${index + 1}` })) };
+  offering.groups[count - 1]!.meetings = [{ semester: "fall", day: "sunday", start: "13:00", end: "16:00" }];
+  const picks = offering.groups
+    .filter(({ number }) => number === picked)
+    .map(({ meetings }) => ({ ...lectureOf(offering), groupNumber: picked!, meetings: [...meetings] }));
+  const mounted = await openWeek({ offerings: [offering], variants: [variant({ picks, tray: [FIRST.courseNumber] })] }, language);
+  await openCourse(mounted, FIRST.courseNumber);
+  const more = await vi.waitFor(() => {
+    const block = mounted.querySelector<HTMLElement>("[data-more-groups]");
+    if (block === null) throw new Error("nothing is counted yet");
+    return block;
+  });
+  const [name, lectureSaid] = language === "en" ? [offering.nameEnglish, "Lecture"] : [offering.nameHebrew, "הרצאה"];
+  /** The week's tile of a Group, drawn or not. */
+  const tileOf = (number: string) => tiles(mounted, FIRST.courseNumber).find((tile) => tile.textContent!.includes(`${lectureSaid} · ${number}`));
+  return { mounted, more, name: name!, tileOf };
+}
+
+it.each(["en", "he"] as const)("draws the Groups that fit and counts the rest, of eight side by side on a phone, in %s (#534)", async (language) => {
+  const { mounted, more, name } = await manyGroups(language, 8);
+
+  expect(tiles(mounted, FIRST.courseNumber)).toHaveLength(4);
+  const said = language === "en" ? "+4 more" : "עוד 4";
+  expect(more.textContent).toBe(said);
+  for (const drawn of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(drawn)).toBeLessThan(0.5);
+    expect(parseFloat(getComputedStyle(drawn).fontSize)).toBeGreaterThanOrEqual(9);
+  }
+  // the count is drawn whole, along the block
+  const [text, box] = [more.querySelector(".tile-name")!, more.getBoundingClientRect()];
+  expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
+  expect(text.getBoundingClientRect().bottom).toBeLessThanOrEqual(box.bottom);
+  // beside the others and over none of them
+  const others = tiles(mounted, FIRST.courseNumber).map((tile) => tile.getBoundingClientRect());
+  for (const other of others) expect(language === "en" ? other.right - box.left : box.right - other.left).toBeLessThan(1);
+
+  // what it opens is in its name, after what it shows, and is where every Group is
+  const button = page.getByRole("button", { name: t(language, "weekMoreGroupsLabel", { count: 4, course: name }), exact: true });
+  await expect.element(button).toBeInTheDocument();
+  expect(more.getAttribute("aria-label")!.startsWith(said)).toBe(true);
+  await userEvent.click(more);
+  const panel = mounted.querySelector<HTMLElement>("[data-course-panel]")!;
+  await until(() => expect(document.activeElement).toBe(panel.querySelector("h2")));
+  expect(panel.querySelector("h2")!.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+  expect(panel.querySelectorAll("[data-group]")).toHaveLength(8);
+  expect(saves()).toEqual([]);
+});
+
+it("draws the Pick among eight Groups side by side, and gives the count its focus once it is taken back (#534)", async () => {
+  const { mounted, more, tileOf } = await manyGroups("en", 8, "08");
+  const pick = tileOf("08")!;
+  expect(pick.classList).toContain("is-picked");
+  expect(tileOf("04")).toBeUndefined();
+  expect(more.textContent).toBe("+4 more");
+
+  pick.focus();
+  await userEvent.keyboard("{Enter}");
+
+  await until(() => expect(tileOf("08")).toBeUndefined());
+  expect(tileOf("04")).toBeDefined();
+  expect(document.activeElement).toBe(mounted.querySelector("[data-more-groups]"));
+});
+
+it("gives the focus to the count at the Pick's own time, and not to one of an earlier day (#534)", async () => {
+  await page.viewport(390, 844);
+  const [lecture] = long(0, "12:00", "15:00").groups;
+  const groupsOn = (day: "sunday" | "tuesday", from: number) =>
+    Array.from({ length: 8 }, (_, index) => ({
+      ...lecture!,
+      number: String(from + index),
+      meetings: [{ semester: "fall" as const, day, start: index === 7 ? "13:00" : "12:00", end: "16:00" }],
+    }));
+  const offering = { ...FIRST, groups: [...groupsOn("sunday", 10), ...groupsOn("tuesday", 20)] };
+  const picks = [{ ...lectureOf(offering), groupNumber: "27", meetings: offering.groups.at(-1)!.meetings }];
+  const mounted = await openWeek({ offerings: [offering], variants: [variant({ picks, tray: [FIRST.courseNumber] })] });
+  await openCourse(mounted, FIRST.courseNumber);
+  await until(() => expect(mounted.querySelectorAll("[data-more-groups]")).toHaveLength(2));
+
+  mounted.querySelector<HTMLElement>(".day-column .tile.is-picked")!.focus();
+  await userEvent.keyboard("{Enter}");
+
+  await until(() => expect(mounted.querySelector(".day-column .tile.is-picked")).toBeNull());
+  expect(document.activeElement).toBe(mounted.querySelectorAll("[data-more-groups]")[1]);
+});
+
+it("draws every Group of eight again where the week has the room (#534)", async () => {
+  const { mounted } = await manyGroups("en", 8);
+  await page.viewport(1440, 900);
+  await until(() => expect(tiles(mounted, FIRST.courseNumber)).toHaveLength(8));
+  expect(mounted.querySelector("[data-more-groups]")).toBeNull();
+});
+
+it("draws a Pick too narrow for its name without it, rather than cut, and it still opens its Course (#534)", async () => {
+  await page.viewport(390, 844);
+  const offerings = SEVEN.map((_, index) => long(index, "12:00", "15:00"));
+  const mounted = await openWeek({ offerings, variants: [variant({ picks: offerings.map(lectureOf) })] });
+  await until(() => expect(mounted.querySelectorAll(".day-column .tile")).toHaveLength(7));
+  expect(mounted.querySelector("[data-more-groups]")).toBeNull();
+
+  for (const name of mounted.querySelectorAll<HTMLElement>(".day-column .tile-name")) expect(drawnLines(name)).toEqual([]);
+  tiles(mounted, "89-116")[0]!.click();
+  await until(() => expect(mounted.querySelector('[data-course-panel="89-116"]')).not.toBeNull());
 });
 
 it("draws a Course name along a narrow tile at 11 px on a wide screen too (#529)", async () => {

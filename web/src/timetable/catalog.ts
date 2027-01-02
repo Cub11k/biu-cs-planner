@@ -37,6 +37,27 @@ export function courseNameIn(offerings: readonly Offering[], courseNumber: strin
   return known === undefined ? courseNumber : courseName(known, language);
 }
 
+/** The Offerings by Course, in the Catalog's order: a Course is listed once however many it has (#459). */
+export function offeringsByCourse(offerings: readonly Offering[]): Map<string, Offering[]> {
+  const courses = new Map<string, Offering[]>();
+  for (const offering of offerings) {
+    const given = courses.get(offering.courseNumber);
+    if (given === undefined) courses.set(offering.courseNumber, [offering]);
+    else given.push(offering);
+  }
+  return courses;
+}
+
+/** Course number or either name; the student types whichever they remember. */
+export function matchesSearch(offering: Offering, search: string): boolean {
+  const needle = search.trim().toLowerCase();
+  if (needle === "") return true;
+
+  return [offering.courseNumber, offering.nameHebrew, offering.nameEnglish ?? ""].some((field) =>
+    field.toLowerCase().includes(needle),
+  );
+}
+
 /**
  * A Year-long Offering carries the Meetings of both its Semesters, so a Timetable for one
  * Semester has to ask for that Semester's Meetings rather than for the Group's

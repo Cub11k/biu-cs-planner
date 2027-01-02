@@ -22,6 +22,8 @@ export type Launch = {
    * appears in it — is in `./debug.ts`.
    */
   debug: boolean;
+  /** The address of the Data Index "check for data updates" reads. None unless given: there is no default (#538). */
+  dataIndex?: string;
 };
 
 /**
@@ -57,8 +59,12 @@ Options:
                       State Files (default: the current directory)
   --no-open           print the URL but do not open a browser
   --host <address>    the address to bind (default: ${LOOPBACK_HOST})
-  --debug             print why the Workspace refused or failed anything to this
-                      terminal, file paths included; never the launch token
+  --debug             for finding a problem: print to the terminal why the Workspace
+                      could not read or write something, file paths included; never
+                      the launch token
+  --data-index <url>  where "Check for data updates" looks: the https address of a
+                      data source's index.json. There is no default, and nothing is
+                      fetched until you press that button
   --help              show this
 
 Commands:
@@ -120,6 +126,16 @@ function refuseNonLoopback(host: string): Refusal {
 }
 
 /**
+ * An address the server may fetch a Data Index from, as `--data-index` gives it: `https:`, and with
+ * no user name or password in it, because the app signs in nowhere and the page shows the address.
+ */
+export function dataIndexAddress(value: string): string | undefined {
+  if (!URL.canParse(value)) return undefined;
+  const { protocol, username, password, href } = new URL(value);
+  return protocol === "https:" && username === "" && password === "" ? href : undefined;
+}
+
+/**
  * Reads the arguments after the program name. Unknown flags are refused rather than
  * ignored: a mistyped `--workspce` that silently planned against the wrong folder is
  * the expensive kind of quiet.
@@ -135,6 +151,7 @@ export function parseArguments(
   let host: string = LOOPBACK_HOST;
   let open = true;
   let debug = false;
+  let dataIndex: string | undefined;
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]!;
@@ -168,6 +185,22 @@ export function parseArguments(
         break;
       }
 
+      case "--data-index": {
+        const value = argv[++index];
+        if (value === undefined || value.startsWith("-")) return missingValue("--data-index", "<url>");
+        dataIndex = dataIndexAddress(value);
+        if (dataIndex === undefined) {
+          // the value is not repeated: it may hold a password
+          return {
+            kind: "refusal",
+            message:
+              "biu-cs-planner: --data-index takes an address that starts with https:// and holds no " +
+              "user name or password.",
+          };
+        }
+        break;
+      }
+
       default:
         // a command that arrived somewhere other than first is a word the parser knows,
         // so saying "unknown option" about it would be the one wrong thing to say
@@ -193,6 +226,7 @@ export function parseArguments(
     host,
     open,
     debug,
+    ...(dataIndex === undefined ? {} : { dataIndex }),
   };
 }
 

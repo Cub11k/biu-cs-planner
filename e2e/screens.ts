@@ -21,7 +21,7 @@ export const speak =
     return said;
   };
 
-export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Workspace";
+export type Screen = "Overview" | "Timetable" | "Plan" | "Progress" | "Courses" | "Workspace";
 
 export const open = async (page: Page, screen: Screen, language: Language = "en"): Promise<void> => {
   const say = speak(language);
@@ -54,7 +54,7 @@ export const timetable = (page: Page, language: Language = "en") => {
     /** A Group on the week: `89-110 · Lecture · 01`. Not looked for in `week`, which is one only once there is a Variant. */
     group: (said: string) => page.getByRole("button", { name: said }),
     week,
-    /** The Exam Timeline, in the place of the week. */
+    /** The Exams, in the place of the week. */
     exams: page.getByRole("region", { name: say("Exam period") }),
     show: (view: "Week" | "Exams") => page.getByRole("button", { name: say(view), exact: true }).click(),
     variants: page.getByRole("tablist", { name: say("Variants") }).getByRole("tab"),
@@ -66,11 +66,14 @@ export const timetable = (page: Page, language: Language = "en") => {
       await blocked.getByRole("button", { name: say("Add") }).click();
       await dialog.getByLabel(say("What for")).fill(label);
       await dialog.getByLabel(say("Day")).selectOption(say(day));
-      await dialog.getByLabel(say("From")).fill(start);
-      await dialog.getByLabel(say("Until")).fill(end);
+      await dialog.getByRole("combobox", { name: say("From") }).fill(start);
+      await dialog.getByRole("combobox", { name: say("Until") }).fill(end);
       await dialog.getByRole("button", { name: say("Save") }).click();
     },
     suggest: () => page.getByRole("button", { name: say("Suggest a week") }).click(),
+    /** What the suggestions are to be; opens on filling in a Variant that has Picks. */
+    suggestWhat: (what: "Keep what I picked and fill in the rest" | "A whole new week") =>
+      dialog.getByRole("combobox", { name: say("Suggest") }).selectOption(say(what)),
     takeFirstSuggestion: () => page.getByRole("button", { name: say("Use this week") }).first().click(),
     /** Marks the Variant shown as the one registered with, and brings the Plan along. */
     register: async () => {
@@ -133,12 +136,27 @@ export const progress = (page: Page, language: Language = "en") => {
   };
 };
 
+export const courses = (page: Page, language: Language = "en") => {
+  const say = speak(language);
+  return {
+    search: page.getByRole("searchbox", { name: say("Search by name or number") }),
+    day: page.getByRole("combobox", { name: say("Day"), exact: true }),
+    /** The Courses listed, each a link by its name. */
+    listed: page.getByRole("main").getByRole("listitem").getByRole("link"),
+    allCourses: () => page.getByRole("link", { name: say("All courses") }).click(),
+    /** A part of a Course's page, by its heading. */
+    part: (name: "Groups" | "Exams" | "Prerequisites" | "Counts toward") => page.getByRole("region", { name: say(name), exact: true }),
+  };
+};
+
 export const plan = (page: Page, language: Language = "en") => {
   const say = speak(language);
   const card = (course: string): Locator => page.getByRole("article", { name: course });
   return {
     fromSuggestedLayout: () => page.getByRole("button", { name: say("Fill from the Suggested Layout") }).click(),
     semester: (name: string) => page.getByRole("region", { name }),
+    /** A group of columns by its heading: an Academic Year, or a study year. */
+    year: (name: string) => page.getByRole("region", { name, exact: true }),
     card,
     /** Opens the editor at the card, sets the status in it, and shuts it. */
     setStatus: async (course: string, status: string) => {
@@ -165,10 +183,16 @@ export const workspace = (page: Page, language: Language = "en") => {
       await page.getByLabel(say("Choose a Requirements File…")).setInputFiles(jsonFile(name, file));
       await page.getByRole("button", { name: say("Import the Requirements File") }).click();
     },
+    /** Types a number in one of the settings and leaves it, which saves it. */
+    setNumber: async (label: "Exam spacing, in days" | "Credit load limit for a semester", number: string) => {
+      const field = page.getByRole("textbox", { name: say(label), exact: true });
+      await field.fill(number);
+      await field.blur();
+    },
     /** Found in English only. */
     restores: page.getByRole("button", { name: "Restore the backup from" }),
     chooseCrawls: (crawls: Record<string, unknown>) =>
-      page.getByLabel(say("Choose crawl files…")).setInputFiles(
+      page.getByLabel(say("Choose crawl files or a catalog…")).setInputFiles(
         Object.entries(crawls).map(([name, crawl]) => jsonFile(name, crawl)),
       ),
     importCatalog: page.getByRole("button", { name: say("Import the catalog") }),

@@ -724,6 +724,7 @@ it("names every bad Pick request as a 400, and never lets one become a 500", asy
   const bad: Array<[string, Response]> = [
     ["not-a-pick", await post(PICKS, { courseNumber: "89-110" })],
     ["not-a-pick", await post(PICKS, { ...LECTURE, meetings: [{ day: "funday" }] })],
+    ["not-a-pick", await post(PICKS, { ...LECTURE, semesters: ["autumn"] })],
     ["not-a-pick", await post(PICKS, "a string")],
     ["not-a-pick-slot", await remove(PICKS, { courseNumber: 89110 })],
     ["bad-year", await post("/api/timetable/nineteen/fall/picks", LECTURE)],

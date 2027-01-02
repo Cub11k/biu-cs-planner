@@ -17,7 +17,7 @@ import { brokenAcross } from "../i18n/broken.ts";
 import { t, type Language } from "../i18n/strings.ts";
 import { SCREENS } from "../screens.tsx";
 import type { Offering } from "../timetable/catalog.ts";
-import { chooseSemester } from "../timetable/driving.ts";
+import { chooseSemester, cutAcross } from "../timetable/driving.ts";
 import { installFakeApi, type FakeApi, type FakeExams } from "../timetable/fakeTimetableApi.ts";
 import type { GroupPick } from "../timetable/picks.ts";
 
@@ -122,8 +122,11 @@ const progressBody = () => ({
 let fake: FakeApi;
 let attempts: Array<ReturnType<typeof attempt>>;
 let programs: Array<ReturnType<typeof program>>;
+let cohort: { academicYear: number; semester: "fall" | "spring" } | null;
 /** A route answered with a page of HTML, or that the State File cannot be read. */
 let broken: { route: string; refused?: true; noView?: true } | undefined;
+/** While set, the read of the Cohort waits on it (#558). */
+let heldPrograms: Promise<void> | undefined;
 let written: string[];
 let host: HTMLElement | undefined;
 let root: Root | undefined;
@@ -147,7 +150,9 @@ beforeEach(() => {
   });
   attempts = [attempt("a1", "89-110", "fall"), attempt("a2", "89-112", "fall"), attempt("a3", "89-114", "fall"), attempt("a4", "89-120", "spring")];
   programs = [program("one", "Invented Program", [requirement("core", "Invented core", "missing"), requirement("hebrew", "Invented expression", "missing", "manual"), requirement("done", "Invented and done", "satisfied")])];
+  cohort = { academicYear: 2027, semester: "fall" };
   broken = undefined;
+  heldPrograms = undefined;
   written = [];
   const timetableFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -160,7 +165,8 @@ beforeEach(() => {
     }
     if (pathname === "/api/plan") return json(planBody());
     if (pathname === "/api/progress") return json(progressBody());
-    if (pathname === "/api/programs") return json({ cohort: { academicYear: 2027, semester: "fall" }, programs: [], version: "v0", warnings: [] });
+    if (pathname === "/api/programs" && heldPrograms !== undefined) await heldPrograms;
+    if (pathname === "/api/programs") return json({ cohort, programs: [], version: "v0", warnings: [] });
     if (pathname === "/api/requirements") return json({ files: [] });
     if (pathname === "/api/courses") {
       return json({ courses: [INTRO, LOGIC, ONLINE, LATER].map(({ courseNumber, nameEnglish: en, nameHebrew: he }) => ({ courseNumber, name: { he, en }, credits: 4 })) });
@@ -225,6 +231,55 @@ it("draws the week, the exams, the Plan and Progress with their Warnings, at onc
     expect(right, name).toBeLessThanOrEqual(1440);
   }
   expect(document.documentElement.scrollHeight).toBeLessThanOrEqual(900);
+});
+
+it("marks a Pick that has moved on its week, and says so in the week's line (#586)", async () => {
+  const { meetings: before, ...slot } = pickOf(LOGIC);
+  fake.restore();
+  fake = installFakeApi({
+    offerings: [INTRO, LOGIC],
+    variants: [{ name: "Chosen", primary: true, picks: [pickOf(LOGIC)], tray: [] }],
+    pickChanges: { Chosen: [{ ...slot, kind: "moved", before, after: [], clashes: [] }] },
+  });
+  await mount();
+  await shows("week", "Invented Logic");
+  await vi.waitFor(() => expect(pane("week").querySelector('.tile [data-pick-change="moved"]')!.textContent).toBe(t("en", "pickMovedShort")));
+  await shows("week", "changed since you picked it. Now: no fixed time.");
+});
+
+it.each(["en", "he"] as const)("draws the Plan by study year for a Spring Cohort, as the Plan screen does, in %s (#553)", async (language) => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  attempts = [attempt("a4", "89-120", "spring")];
+  await mount({ language });
+  const headings = (): string[] => [...pane("plan").querySelectorAll('[data-study-year="1"] :is(h3, h4)')].map((heading) => heading.textContent!);
+  const said = (semester: "semesterSpring" | "semesterFall", years: string): string => `${t(language, semester)} ${years}`;
+  await vi.waitFor(() =>
+    expect(headings()).toEqual([t(language, "planStudyYear", { year: 1 }), said("semesterSpring", "2026-27"), said("semesterFall", "2027-28")]),
+  );
+  expect(pane("plan").querySelectorAll("[data-year]")).toHaveLength(0);
+});
+
+it("draws no column of the Plan until the Cohort has been read (#558)", async () => {
+  cohort = { academicYear: 2027, semester: "spring" };
+  let answer = (): void => {};
+  heldPrograms = new Promise((resolve) => (answer = resolve));
+  await mount();
+  // the panes beside it are drawn, and so would this one be
+  await shows("week", "Invented Intro");
+  await shows("progress", "Invented core");
+  for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+  expect(pane("plan").querySelectorAll("[data-semester]")).toHaveLength(0);
+  await shows("plan", t("en", "planLoading"));
+
+  answer();
+  await vi.waitFor(() => expect(pane("plan").querySelector('[data-study-year="1"] h3')?.textContent).toBe(t("en", "planStudyYear", { year: 1 })));
+});
+
+it.each(["en", "he"] as const)("says in the Plan that the Cohort could not be read, over its columns, in %s (#558)", async (language) => {
+  broken = { route: "/api/programs" };
+  await mount({ language });
+  await shows("plan", t(language, "planCohortUnread"));
+  expect(pane("plan").querySelectorAll("[data-semester]").length).toBeGreaterThan(0);
 });
 
 it("names the primary Variant on the Week and the Exams", async () => {
@@ -408,6 +463,20 @@ it("says what is empty in each pane, and draws no exam period without a Catalog"
   expect(linkOf("week").textContent).toBe("Week");
 });
 
+it.each([
+  ["no Cohort is chosen", "planNoCohort", (): void => { cohort = null; }],
+  ["the Cohort could not be read", "planCohortUnread", (): void => { broken = { route: "/api/programs" }; }],
+] as const)("says that %s over the Plan's columns, and not where it draws none (#562)", async (_when, sentence, arrange) => {
+  arrange();
+  await mount();
+  await shows("plan", t("en", sentence));
+
+  attempts = [];
+  render({ workspaceChanges: 1 });
+  await shows("plan", t("en", "planEmpty"));
+  expect(pane("plan").textContent).not.toContain(t("en", sentence));
+});
+
 it("gives a double major both credits first, then what each Program has left, and says when nothing is", async () => {
   programs = [
     program("one", "Invented Program", [requirement("core", "Invented core", "missing")]),
@@ -530,6 +599,18 @@ it.each(["en", "he"] as const)("never breaks a course number or an Academic Year
   await vi.waitFor(() => expect(pane("progress").querySelector("[data-credits]")).not.toBeNull());
 
   expect(brokenAcross(host!, host!, { from: 320, to: 390 })).toEqual([]);
+});
+
+it.each(
+  (["en", "he"] as const).flatMap((language) => [5, 6].map((abreast) => ({ language, abreast }))),
+)("cuts no letter of a Course name across its line, in $abreast Picks side by side on a wide screen, in $language (#546)", async ({ language, abreast }) => {
+  fake.variants[1]!.picks = Array.from({ length: abreast }, (_, index) => ({ ...pickOf(LOGIC), groupNumber: `0${index + 1}` }));
+  await mount({ language, width: 1040 });
+  await vi.waitFor(() => expect(pane("week").querySelectorAll(".day-column .tile")).toHaveLength(abreast));
+  for (const name of pane("week").querySelectorAll<HTMLElement>(".day-column .tile-name")) {
+    expect(cutAcross(name)).toBeLessThan(0.5);
+    expect(getComputedStyle(name).clipPath).toBe("none");
+  }
 });
 
 it.each(["en", "he"] as const)("cuts no course number and no time in a tile of the week, however wide it is, in %s (#526)", async (language) => {

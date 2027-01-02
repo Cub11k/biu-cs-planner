@@ -198,30 +198,38 @@ it("lists the backups newest first, restores one on the revision on screen, and 
  * offers Restore on the revision the listing serves, says the replaced file is kept with the
  * backups, and offers no undo.
  */
-it.each(["en", "he"] as const)("groups the backups by day, each named by its time, in %s", async (language) => {
-  const at = (daysAgo: number, hour: number): number => {
-    const day = new Date();
-    return new Date(day.getFullYear(), day.getMonth(), day.getDate() - daysAgo, hour, 5, 9).getTime();
-  };
-  snapshots = [at(0, 11), at(0, 9), at(1, 23), at(40, 8)];
+it.each(["en", "he"] as const)("lists each backup by its whole date and time, with seconds for two of one minute, in %s (#580)", async (language) => {
+  snapshots = [
+    new Date(2027, 0, 7, 19, 5, 40),
+    new Date(2027, 0, 7, 19, 5, 9),
+    new Date(2027, 0, 7, 0, 0, 30),
+    new Date(2026, 11, 31, 8, 4, 9),
+  ].map(Number);
+  const first = snapshots[0]!;
   const mounted = mount({ language });
-  await restoreButton(mounted, at(0, 11));
+  mounted.dir = language === "he" ? "rtl" : "ltr";
+  const button = await restoreButton(mounted, first);
 
-  const days = [...mounted.querySelectorAll("[data-backup-day]")];
-  expect(days.map((day) => day.querySelector("h3")!.textContent)).toEqual([
-    t(language, "workspaceToday"),
-    t(language, "workspaceYesterday"),
-    new Date(at(40, 8)).toLocaleDateString(language, { dateStyle: "medium" }),
-  ]);
-  expect(days.map((day) => [...day.querySelectorAll<HTMLElement>("[data-backup]")].map((row) => Number(row.dataset.backup)))).toEqual([
-    [at(0, 11), at(0, 9)],
-    [at(1, 23)],
-    [at(40, 8)],
-  ]);
-  const time = days[1]!.querySelector("time")!;
-  expect(time.textContent).toBe(new Date(at(1, 23)).toLocaleTimeString(language, { timeStyle: "medium" }));
-  // read alone, the button still says which day
-  expect(days[1]!.querySelector("button")!.getAttribute("aria-label")).toContain(new Date(at(1, 23)).toLocaleDateString(language, { dateStyle: "medium" }));
+  const times = [...mounted.querySelectorAll<HTMLElement>("[data-backup] time")];
+  const plain = (text: string | null): string => text!.replaceAll("\u00a0", " ");
+  expect(times.map((time) => plain(time.textContent))).toEqual(["2027-01-07 19:05:40", "2027-01-07 19:05:09", "2027-01-07 00:00", "2026-12-31 08:04"]);
+  // one line each, and the date before the time in Hebrew too
+  for (const time of times) {
+    const within = document.createRange();
+    const box = (text: string): DOMRect => {
+      const node = [...time.childNodes].map((child) => child.firstChild ?? child).find((child) => child.textContent!.includes(text))!;
+      within.setStart(node, node.textContent!.indexOf(text));
+      within.setEnd(node, node.textContent!.indexOf(text) + text.length);
+      return within.getBoundingClientRect();
+    };
+    const said = plain(time.textContent).split(" ") as [string, string];
+    expect(box(said[0]).right).toBeLessThanOrEqual(box(said[1]).left);
+    expect(box(said[0]).top).toBe(box(said[1]).top);
+  }
+  // read alone, the button still says which one, and so does the sentence after
+  expect(plain(button.getAttribute("aria-label"))).toBe(t(language, "workspaceRestoreLabel", { when: "2027-01-07 19:05:40" }));
+  button.click();
+  await vi.waitFor(() => expect(plain(said(mounted))).toContain(t(language, "workspaceRestored", { when: "2027-01-07 19:05:40" })));
 });
 
 it("restores over a State File that cannot be read, on the revision the listing serves", async () => {
@@ -451,6 +459,43 @@ const imports = () => sent.filter((request) => request.pathname.endsWith("/impor
 
 const jsonFile = (name: string, content: unknown): File => new File([JSON.stringify(content)], name);
 
+it.each([
+  ["en", "In these variants, groups you picked differ from the catalog as it is now:"],
+  ["he", "בחלופות האלה, קבוצות שבחרתם שונות ממה שבקטלוג עכשיו:"],
+] as const)("names the Variants with a Pick the Catalog does not agree with, each a link to it, in %s (#586)", async (language, differ) => {
+  const mounted = mount({ language });
+  const answered = async (changedVariants: unknown): Promise<HTMLElement | null> => {
+    await choose(mounted, "catalogs", jsonFile("biu-2026.json", { meta: { label: "2026-cs" }, rows: [] }));
+    await previews(mounted, "2025-26", 2026, language);
+    importAnswer = json({ summary: { offerings: 9, groups: 8, meetings: 0, exams: 0 }, warnings: [], changedVariants });
+    await pressImport(mounted, "catalogs");
+    const done = t(language, "workspaceCatalogImported", { year: "2025-26", offerings: 9, groups: 8, files: nameSaid("biu-2026.json") });
+    await vi.waitFor(() => {
+      if (!said(mounted).includes(done) || submit(mounted, "catalogs").disabled === false) throw new Error(`the import was not said: ${said(mounted)}`);
+    });
+    return mounted.querySelector<HTMLElement>("[data-changed-variants]");
+  };
+
+  const named = (await answered([
+    { semester: "fall", name: "A", position: 0, moved: true, gone: true },
+    { semester: "spring", name: "ללא ראשון", position: 2, moved: false, gone: true },
+  ]))!;
+  expect(named.closest('[role="status"], [aria-live]')).not.toBeNull();
+  // true of an import that changed nothing too, so not said as news (#590)
+  expect(named.textContent).toContain(differ);
+  expect([...named.querySelectorAll("a")].map((link) => [link.textContent, Object.fromEntries(new URL(link.href).searchParams)])).toEqual([
+    [t(language, "importVariant", { semester: t(language, "semesterFall"), name: nameSaid("A") }), { year: "2026", semester: "fall", variant: "A", position: "0" }],
+    [
+      t(language, "importVariant", { semester: t(language, "semesterSpring"), name: nameSaid("ללא ראשון") }),
+      { year: "2026", semester: "spring", variant: "ללא ראשון", position: "2" },
+    ],
+  ]);
+  expect(named.textContent).toContain(`${t(language, "importPicksMoved")}${t(language, "workspaceListSeparator")}${t(language, "variantGone")}`);
+
+  expect(await answered([])).toBeNull();
+  expect((await answered(null))!.textContent).toBe(t(language, "importPicksUnread"));
+});
+
 const RULES = { schemaVersion: 1, program: { id: "cs", name: { he: "מדעי המחשב", en: "Computer Science" } } };
 
 it("imports a crawl for the current Academic Year or the one it states, says what came of it, and lists the year", async () => {
@@ -566,6 +611,70 @@ it("previews several crawls together, imports them in one press and one request,
     { method: "POST", pathname: "/api/catalog/2026/preview", body },
     { method: "POST", pathname: "/api/catalog/2026/import", body },
   ]);
+});
+
+it.each(["en", "he"] as const)("says in the preview which of the crawls chosen is older than what is stored, with both dates, in %s (#551)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const older = { kind: "source-older", query: "2027-cs", crawledAt: "2026-09-13T12:00:00.000Z", stored: "2026-12-23T12:00:00.000Z", crawl: 1 };
+  importAnswer = json({ summary: { offerings: 2027, groups: 7, meetings: 0, exams: 0 }, warnings: [older], changes: [] });
+  const crawls = ["maths", "cs"].map((name) => jsonFile(`${name}.json`, { meta: { label: `2027-${name}` }, rows: [] }));
+  await choose(mounted, "catalogs", ...crawls);
+  await previews(mounted, "2026-27", 2027, language);
+
+  const [date, stored] = ["2026-09-13", "2026-12-23"];
+  expect([...section(mounted, "catalogs").querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
+    `${nameSaid("cs.json")}: ${t(language, "importWarnSourceOlder", { query: nameSaid("2027-cs"), date: date!, stored: stored! })}`,
+  ]);
+  expect(imports()).toEqual([]);
+  // a Warning, so it can be confirmed
+  expect(submit(mounted, "catalogs").disabled).toBe(false);
+});
+
+it.each(["en", "he"] as const)("previews and imports a finished Catalog chosen by hand, under the year it states and with its Warnings, in %s (#550)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const older = { kind: "source-older", query: "2026-cs", crawledAt: "2026-01-05T12:00:00.000Z", stored: "2026-02-06T12:00:00.000Z" };
+  importAnswer = json({ summary: { offerings: 4, groups: 7, meetings: 0, exams: 0 }, warnings: [older], changes: [] });
+  // named as a crawl is, which says nothing of what it holds
+  const catalog = { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] };
+  await choose(mounted, "catalogs", jsonFile("2027-cs-crawl.json", catalog));
+  await previews(mounted, "2025-26", 4, language);
+  const catalogs = section(mounted, "catalogs");
+  for (const key of ["workspaceCatalogsAbout", "workspaceCatalogChoose"] as const) expect(catalogs.textContent).toContain(t(language, key));
+
+  const [date, stored] = ["2026-01-05", "2026-02-06"];
+  expect([...catalogs.querySelectorAll("[data-import-warnings] li")].map((one) => one.textContent)).toEqual([
+    t(language, "importWarnSourceOlder", { query: nameSaid("2026-cs"), date: date!, stored: stored! }),
+  ]);
+  const year = catalogs.querySelector<HTMLSelectElement>("[data-import-year]")!;
+  expect([year.value, year.disabled]).toEqual(["2026", true]);
+  expect(imports()).toEqual([]);
+
+  await pressImport(mounted, "catalogs");
+  await vi.waitFor(() => {
+    if (!said(mounted).includes(t(language, "workspaceCatalogImported", { year: "2025-26", offerings: 185, groups: 520, files: nameSaid("2027-cs-crawl.json") })))
+      throw new Error(`the import was not said: ${said(mounted)}`);
+    if (held(mounted, "catalogs").join() !== "2026") throw new Error("the Catalog was not listed");
+  });
+  expect(sent.filter(({ pathname }) => /\/(import|preview)$/.test(pathname))).toEqual([
+    { method: "POST", pathname: "/api/catalog/2026/published/preview", body: catalog },
+    { method: "POST", pathname: "/api/catalog/2026/published/import", body: catalog },
+  ]);
+  // the next file may be a crawl of any year
+  expect(year.disabled).toBe(false);
+});
+
+it.each(["en", "he"] as const)("sends nothing of a finished Catalog chosen with another file, and says to import it alone, in %s (#550)", async (language) => {
+  const mounted = mount({ language, today: new Date(2026, 11, 24) });
+  const catalog = jsonFile("mine.json", { schemaVersion: 1, academicYear: 2026, sources: [], offerings: [] });
+  const refusal = `${nameSaid("mine.json")}: ${t(language, "workspaceCatalogNotAlone")}`;
+  for (const other of [jsonFile("cs.json", { meta: { label: "2026-cs" }, rows: [] }), new File(["not json"], "broken.json")]) {
+    await choose(mounted, "catalogs", other, catalog);
+    await vi.waitFor(() => {
+      if (!said(mounted).includes(refusal)) throw new Error(`it was not refused: ${said(mounted)}`);
+    });
+    expect(previewSaid(mounted)).toBe("");
+  }
+  expect(sent.filter(({ pathname }) => /\/(import|preview)$/.test(pathname))).toEqual([]);
 });
 
 it("sends nothing of files that state different years, or beside one that is not JSON, and names them", async () => {

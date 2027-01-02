@@ -3,10 +3,11 @@
 A local course planner for Bar-Ilan University Computer Science students: lay a degree out across
 Semesters, and build the weekly Timetable for an Academic Year.
 
-> **Status: early, and honest about it.** With `0.3.0` you can go from an empty folder to a
-> Timetable marked as the one you registered with, all in the page: set the Workspace up, import a
-> Catalog and a Requirements File, let "Suggest a week" list timetables with no two Meetings overlapping, and
-> see the week, the exam period, the Plan and Progress together in the Overview.
+> **Status: early, and honest about it.** You can go from an empty folder to a Timetable
+> marked as the one you registered with, all in the page. `0.4.0` adds a screen to search the
+> Courses, an Exam Calendar, a "Suggest a week" that follows your own order of what matters and can
+> look at Fall and Spring together, and a word on every Group you picked that has since moved or is
+> no longer offered.
 > The app does not register you at the university, and it ships no course data. Real Requirements
 > Files for BIU's Programs are not published yet.
 > See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
@@ -16,19 +17,30 @@ Semesters, and build the weekly Timetable for an Academic Year.
 - **The Timetable** is the main reason the app exists: pick a Group per Lesson Type and see
   Clashes as you build the week. It needs only a Catalog, with no Plan and no Requirements
   File. Each Semester holds named Variants in tabs, Blocked Times and a Tray, and an Exam
-  Timeline that shows the exam period with Exam Clashes and dates that are too close together.
+  Timeline and an Exam Calendar that show the exam period with Exam Clashes and dates that are
+  too close together.
   "Suggest a week" lists the combinations of Groups for the Courses in the Tray in which no two
   Meetings overlap, best first, and makes a new Variant of the one you choose. One that meets in
-  a Blocked Time is ranked lower, not left out.
+  a Blocked Time is ranked lower, not left out. You arrange what matters most, and it can also
+  keep the Groups you picked and fill in the rest, or suggest Fall and Spring together.
+  After you import a newer Catalog, a Group you picked that meets at other times or is no longer
+  offered is marked, and your week stays as you picked it until you use the new times.
 - **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
   evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
   Variant and the Plan disagree.
 - **The Overview** shows a Semester's week and Exam Timeline, the Plan and Progress on one
   screen, to look at and not to edit.
-- **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham
-  and a Requirements File, and lists backups to restore from. Edits can be undone and redone.
+- **Courses** searches a Semester of a Catalog by name, number, department, Lesson Type, day and
+  time. A Course's page has its Groups and Exams, and what your Programs' Requirements Files say
+  of it: its Prerequisites and the Requirements it can count toward.
+- **Files and backups**, in the menu, creates the folders it needs, imports a crawl of Shoham,
+  a finished Catalog or a Requirements File, and lists backups to restore from. "Check for data updates" gets new
+  ones from a data source, if you start the app with one. Edits can be undone and redone.
+  Under "Settings" there you choose how far apart exams should be and how many credits a semester
+  may hold, which undo leaves alone.
 - It runs **locally and offline**. Personal data lives in real files in a folder you own; the
-  browser is only the screen. The planner is used mostly around registration windows.
+  browser is only the screen. It goes to the network only when you press "Check for data updates"
+  or choose a file it listed. The planner is used mostly around registration windows.
 - **Hebrew and English**, right-to-left supported from the first component.
 
 The vocabulary above is precise, and [`GLOSSARY.md`](GLOSSARY.md) defines every term in it.
@@ -49,6 +61,7 @@ and opens a browser.
 | `--workspace <path>` | the Workspace folder to use (default: the current directory) |
 | `--no-open` | print the URL but open no browser |
 | `--host <address>` | the address to bind; loopback only, because serving further out needs a password and there is none yet ([ADR-0004](docs/adr/0004-localhost-auth-bearer-token.md)) |
+| `--data-index <url>` | where "Check for data updates" looks: the `https:` address of a data source's `index.json`. There is no default, and nothing is fetched until you press that button |
 | `--debug` | for finding a problem: print to the terminal why the Workspace could not read or write something, file paths included; never the launch token |
 | `--help` | the same list, and the `rotate-token` command below |
 
@@ -164,6 +177,11 @@ crawler repo, and published Catalogs and Requirements Files live in a separate d
 [ADR-0005](docs/adr/0005-crawler-separate-repo-near-raw-output.md) and
 [ADR-0006](docs/adr/0006-data-repo-separate-from-code.md). You import your own files, or crawl
 your own.
+
+Whoever publishes such files makes their index with `npm run data-index -- <folder>`. It reads the
+folder's `catalogs/*.json` and `requirements/*.json` as the app would, and writes `index.json`
+beside them, or says which file the app could not import and writes nothing. Served over `https:`,
+that index is what `--data-index` takes.
 
 ## Documentation
 

@@ -16,7 +16,7 @@
  * Test-only. It lives beside the screen because three browser test files share it.
  */
 import type { Offering } from "./catalog.ts";
-import type { GroupPick, PlanDiff } from "./picks.ts";
+import type { GroupPick, PickChange, PlanDiff } from "./picks.ts";
 
 export type FakeVariant = {
   name: string;
@@ -41,6 +41,12 @@ export type FakeBlockedTime = {
  * carry it.
  */
 export type FakePlanDiffs = Record<string, PlanDiff[]>;
+
+/**
+ * The Picks that have moved or are gone (#586), by the name of the Variant that holds them, as `core`
+ * would find them. One is served only while the Variant still holds that Pick at its old times.
+ */
+export type FakePickChanges = Record<string, PickChange[]>;
 
 export type FakeRequest = { method: string; pathname: string; search: string; body: unknown };
 
@@ -153,6 +159,7 @@ export function installFakeApi(options: {
   variants?: FakeVariant[];
   blockedTimes?: FakeBlockedTime[];
   planDiffs?: FakePlanDiffs;
+  pickChanges?: FakePickChanges;
   /** Courses with a planned Attempt in the Semester, which every Variant's Tray lists (#283). */
   planned?: string[];
   /** What "apply all" would register, by Variant name, for the registration preview (#297). */
@@ -223,6 +230,17 @@ export function installFakeApi(options: {
     return variant;
   };
 
+  const changesOf = (variant: FakeVariant | undefined): PickChange[] =>
+    (options.pickChanges?.[variant?.name ?? ""] ?? []).filter((change) =>
+      variant!.picks.some(
+        (p) =>
+          p.courseNumber === change.courseNumber &&
+          p.lessonType === change.lessonType &&
+          p.groupNumber === change.groupNumber &&
+          (change.kind === "gone" || JSON.stringify(p.meetings) !== JSON.stringify(change.after)),
+      ),
+    );
+
   const trayOf = (variant: FakeVariant | undefined) => {
     const planned = options.planned ?? [];
     const order = [
@@ -237,7 +255,9 @@ export function installFakeApi(options: {
           : [...new Set(offering.groups.map((g) => g.lessonType))];
       const chips = lessonTypes.map((lessonType) => {
         const pick = mine.find((p) => p.lessonType === lessonType);
-        return pick === undefined ? { lessonType } : { lessonType, groupNumber: pick.groupNumber };
+        // a Group that is gone leaves its Lesson Type needed (#586)
+        const gone = changesOf(variant).some((c) => c.kind === "gone" && c.courseNumber === courseNumber && c.lessonType === lessonType);
+        return pick === undefined || gone ? { lessonType } : { lessonType, groupNumber: pick.groupNumber };
       });
       return {
         courseNumber,
@@ -293,10 +313,13 @@ export function installFakeApi(options: {
         name: v.name,
         primary: v.primary,
         ...(v.registered === true ? { registered: true } : {}),
+        ...(changesOf(v).some((c) => c.kind === "moved") ? { moved: true } : {}),
+        ...(changesOf(v).some((c) => c.kind === "gone") ? { gone: true } : {}),
       })),
       variantWarnings,
       picks,
       clashes,
+      pickChanges: changesOf(variant),
       blockedTimes: s.blockedTimes,
       blockedTimeWarnings: s.blockedTimes.flatMap((blocked, index) =>
         clock(blocked.end, true) > clock(blocked.start, false)
@@ -309,7 +332,7 @@ export function installFakeApi(options: {
       warnings: [],
     };
   };
-    return { named, resolve, resolved, freeName, edited, view };
+    return { named, resolve, resolved, freeName, edited, changesOf, view };
   };
 
   /** The Semester a path names: Fall 2027 is the fake itself, any other is made when first asked about. */
@@ -357,7 +380,7 @@ export function installFakeApi(options: {
       });
     }
     if (pathname === "/api/settings") {
-      return json({ language: "en", examSpacingDays: 3, version: `v${fake.version}`, warnings: [] });
+      return json({ language: "en", examSpacingDays: 3, creditLoadLimit: 24, version: `v${fake.version}`, warnings: [] });
     }
     if (!pathname.startsWith("/api/timetable")) {
       const catalogKey = `${pathname.split("/")[3]}/${url.searchParams.get("semester")}`;
@@ -368,7 +391,7 @@ export function installFakeApi(options: {
 
     const [, year, semester, route = ""] = /^\/api\/timetable\/(\d+)\/(\w+)(.*)$/.exec(pathname) ?? [];
     const s = storeOf(`${year}/${semester}`);
-    const { resolve, resolved, freeName, edited, view } = on(s);
+    const { resolve, resolved, freeName, edited, changesOf, view } = on(s);
     if (method === "GET" && route === "/exams") {
       await fake.examGate;
       if (s.exams === "unreadable") return new Response("<html>500</html>", { status: 500 });
@@ -468,6 +491,19 @@ export function installFakeApi(options: {
           (p) => p.courseNumber !== request.courseNumber || p.lessonType !== request.lessonType,
         );
         fake.labels.push("remove-pick");
+        break;
+      }
+      case "POST /picks/new-times": {
+        const variant = edited(request.variant, at);
+        const slot = request.slot as { courseNumber: string; lessonType: string } | undefined;
+        for (const change of changesOf(variant)) {
+          if (change.kind === "gone") continue;
+          if (slot !== undefined && (slot.courseNumber !== change.courseNumber || slot.lessonType !== change.lessonType)) continue;
+          variant.picks = variant.picks.map((p) =>
+            p.courseNumber === change.courseNumber && p.lessonType === change.lessonType ? { ...p, meetings: change.after } : p,
+          );
+        }
+        fake.labels.push("use-new-times");
         break;
       }
       case "POST /variants": {

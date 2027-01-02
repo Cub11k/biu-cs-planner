@@ -1,4 +1,4 @@
-import { parseStateFile, type GroupPick, type State } from "@biu-cs-planner/core";
+import { parseStateFile, type Catalog, type GroupPick, type Offering, type State } from "@biu-cs-planner/core";
 import { expect, it } from "vitest";
 import type { EditHistory, StateEdit } from "./edit.ts";
 import {
@@ -6,6 +6,7 @@ import {
   pickGroup,
   readTimetable,
   removeGroupPick,
+  takeNewTimes,
   type TimetableRef,
 } from "./picks.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
@@ -294,4 +295,154 @@ it("says a refused Pick conflicts now when the Variant it was for is gone", asyn
 
   expect(result).toMatchObject({ kind: "refused", reason: "state-file-changed", reapply: "conflicts-now" });
   expect((await stored(workspace))?.timetables[0]?.variants.map((held) => held.name)).toEqual(["A"]);
+});
+
+/* #586: the Picks compared with the year's Catalog on every read. */
+
+const CATALOG = { kind: "catalog", academicYear: 2027 } as const;
+
+const TUESDAY = LECTURE.meetings;
+const MOVED_TO: GroupPick["meetings"] = [{ semester: "fall", day: "sunday", start: "08:00", end: "11:00" }];
+
+/** The Catalog with these Groups of these Courses, each a lecture 01. */
+const seedCatalog = (workspace: MemoryWorkspace, meetings: Record<string, GroupPick["meetings"]>): void =>
+  workspace.seed(CATALOG, {
+    schemaVersion: 1,
+    academicYear: 2027,
+    sources: [],
+    offerings: Object.entries(meetings).map(
+      ([courseNumber, each]): Offering => ({
+        courseNumber,
+        nameHebrew: "קורס",
+        credits: { known: false },
+        semesters: ["fall"],
+        groups: [{ number: "01", lessonType: "הרצאה", lecturers: [], meetings: each }],
+        exams: { known: false, sittings: [] },
+      }),
+    ),
+  } satisfies Catalog);
+
+const viewOf = async (workspace: MemoryWorkspace, at: TimetableRef = FALL_2027) => {
+  const read = await readTimetable(workspace, at);
+  if (read.kind !== "served") throw new Error("the read was refused");
+  return read.view;
+};
+
+it("says which Picks moved or are gone, on the tab of every Variant that holds one, while the Clashes stay on the stored times", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, LECTURE);
+  await pick(workspace, FALL_2027, CLASHING);
+  await pick(workspace, { ...FALL_2027, variant: "B" }, { ...LECTURE, groupNumber: "09" });
+  await pick(workspace, { ...FALL_2027, variant: "C" }, { ...LECTURE, meetings: MOVED_TO });
+  seedCatalog(workspace, { "89-110": MOVED_TO, "89-210": CLASHING.meetings });
+
+  const view = await viewOf(workspace);
+
+  expect(view.pickChanges).toEqual([
+    { courseNumber: "89-110", lessonType: "הרצאה", groupNumber: "01", kind: "moved", before: TUESDAY, after: MOVED_TO, clashes: [] },
+  ]);
+  expect(view.picks[0]).toEqual(LECTURE);
+  expect(view.clashes).toHaveLength(1);
+  expect(view.variants).toEqual([
+    { name: "A", primary: true, moved: true },
+    { name: "B", primary: false, gone: true },
+    { name: "C", primary: false },
+  ]);
+  expect((await viewOf(workspace, { ...FALL_2027, variant: "B" })).tray[0]).toMatchObject({
+    chips: [{ lessonType: "הרצאה" }],
+    complete: false,
+  });
+});
+
+it("marks the other tabs from a Variant with nothing in it, on one Catalog read", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, LECTURE);
+  await pick(workspace, { ...FALL_2027, variant: "B" }, LECTURE);
+  await unpick(workspace, { ...FALL_2027, variant: "B" }, LECTURE);
+  seedCatalog(workspace, { "89-110": MOVED_TO });
+  let reads = 0;
+  const reading = workspace.read.bind(workspace);
+  workspace.read = (ref) => {
+    if (ref.kind === "catalog") reads += 1;
+    return reading(ref);
+  };
+
+  expect((await viewOf(workspace, { ...FALL_2027, variant: "B" })).variants[0]).toMatchObject({ moved: true });
+  expect(reads).toBe(1);
+});
+
+it("marks nothing with no Catalog, and nothing with one that cannot be read", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, LECTURE);
+
+  expect(await viewOf(workspace)).toMatchObject({ pickChanges: [], variants: [{ name: "A", primary: true }] });
+  workspace.seed(CATALOG, { hand: "edited badly" });
+  const unread = await viewOf(workspace);
+  expect(unread.pickChanges).toEqual([]);
+  expect(unread.variants).toEqual([{ name: "A", primary: true }]);
+
+  // nor in the answer to an edit whose Catalog read fails after the save
+  seedCatalog(workspace, { "89-210": CLASHING.meetings });
+  const reading = workspace.read.bind(workspace);
+  workspace.read = (ref) => (ref.kind === "catalog" ? Promise.reject(new Error("the disk")) : reading(ref));
+  const result = await pickGroup(workspace, FALL_2027, CLASHING, { basedOn: (await workspace.readStateFile(REF))?.version });
+  expect(result).toMatchObject({ kind: "served", view: { pickChanges: [], tray: [{ known: false }, { known: false }] } });
+});
+
+it("takes the new times of one moved Pick, or of every one, in one save and one undo step each", async () => {
+  const workspace = ready();
+  const history: StateEdit[] = [];
+  const into: EditHistory = { push: (edit) => history.push(edit), wrote: () => undefined };
+  await pick(workspace, FALL_2027, LECTURE);
+  await pick(workspace, FALL_2027, CLASHING);
+  seedCatalog(workspace, { "89-110": MOVED_TO, "89-210": MOVED_TO });
+  // alone at its new times it is clear of the other, which the week still has on Tuesday
+  expect((await viewOf(workspace)).pickChanges).toMatchObject([{ clashes: [] }, { clashes: [] }]);
+
+  const one = await takeNewTimes(workspace, FALL_2027, CLASHING, { ...(await basedOnNow(workspace, FALL_2027)), history: into });
+  expect(one).toMatchObject({
+    kind: "served",
+    // and the other's Warning now says what it would Clash with
+    view: { clashes: [], picks: [LECTURE, { meetings: MOVED_TO }], pickChanges: [{ courseNumber: "89-110", clashes: [{ kind: "meeting-meeting" }] }] },
+  });
+
+  const all = await takeNewTimes(workspace, FALL_2027, undefined, { ...(await basedOnNow(workspace, FALL_2027)), history: into });
+  expect(all).toMatchObject({
+    kind: "served",
+    view: { clashes: [{ kind: "meeting-meeting" }], picks: [{ meetings: MOVED_TO }, { meetings: MOVED_TO }], pickChanges: [] },
+  });
+  expect(history.map(({ label }) => label)).toEqual(["use-new-times", "use-new-times"]);
+
+  // with nothing moved there is nothing to save, nor to undo
+  const writes = workspace.written().length;
+  await takeNewTimes(workspace, FALL_2027, undefined, { ...(await basedOnNow(workspace, FALL_2027)), history: into });
+  expect(workspace.written()).toHaveLength(writes);
+  expect(history).toHaveLength(2);
+});
+
+it("reads a Pick that does not say its Offering without writing, and its new times or a new press add it (#591)", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, LECTURE);
+  await pick(workspace, FALL_2027, CLASHING);
+  seedCatalog(workspace, { "89-110": MOVED_TO, "89-210": CLASHING.meetings });
+  const before = await workspace.readStateFile(REF);
+
+  expect((await viewOf(workspace)).picks).toEqual([LECTURE, CLASHING]);
+  expect(await workspace.readStateFile(REF)).toEqual(before);
+
+  await takeNewTimes(workspace, FALL_2027, LECTURE, await basedOnNow(workspace, FALL_2027));
+  await pick(workspace, FALL_2027, { ...CLASHING, semesters: ["fall"] });
+  expect((await viewOf(workspace)).picks).toEqual([
+    { ...LECTURE, semesters: ["fall"], meetings: MOVED_TO },
+    { ...CLASHING, semesters: ["fall"] },
+  ]);
+});
+
+it("says a refused click would replace the Group of its number in the Course's other Offering (#591)", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, { ...LECTURE, semesters: ["fall"] });
+
+  const result = await pickGroup(workspace, FALL_2027, { ...LECTURE, semesters: ["fall", "spring"] }, { basedOn: undefined });
+
+  expect(result).toMatchObject({ kind: "refused", reason: "state-file-changed", reapply: "conflicts-now" });
 });

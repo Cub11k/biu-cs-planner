@@ -8,9 +8,9 @@ import {
   type Semester,
   type State,
 } from "@biu-cs-planner/core";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { restoring, editStateFile, type EditHistory, type StateEdit } from "./edit.ts";
-import { generateVariantOf, readCandidates } from "./generator.ts";
+import { fillVariantWith, generateVariantOf, readCandidates, type Suggest } from "./generator.ts";
 import { DEFAULT_STATE_FILE, type TimetableRef } from "./picks.ts";
 import { memoryWorkspace, type MemoryWorkspace } from "./workspace.memory.ts";
 import { WorkspaceRefusedError } from "./workspace.ts";
@@ -80,8 +80,8 @@ const stored = async (workspace: MemoryWorkspace): Promise<State> =>
 
 const now = async (workspace: MemoryWorkspace) => ({ basedOn: (await workspace.readStateFile(REF))?.version });
 
-async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027) {
-  const result = await readCandidates(workspace, at);
+async function served(workspace: MemoryWorkspace, at: TimetableRef = FALL_2027, suggest?: Suggest) {
+  const result = await readCandidates(workspace, at, { suggest });
   if (result.kind !== "served") throw new Error(result.reason);
   return result;
 }
@@ -115,11 +115,21 @@ it("ranks the combinations of the Variant's Tray against the Semester's Blocked 
     ],
     // given in Spring only, so this Semester has no Offering of it
     leftOut: [{ courseNumber: "89-230", why: "no-offering" }],
-    passedOver: false,
     stopped: null,
     catalogWarnings: [],
     catalogRefused: null,
   });
+});
+
+it("ranks by the order asked for (#582)", async () => {
+  const workspace = ready([variant({ tray: ["89-110"] })], {
+    blockedTimes: [{ ...meeting("sunday", "15:00", "17:00"), label: "work" }],
+  });
+
+  const result = await readCandidates(workspace, FALL_2027, { order: ["start", "blocked-time", "free-days", "gaps"] });
+
+  // the later Group, which the Blocked Time puts second otherwise
+  expect(result).toMatchObject({ candidates: [{ choices: [lecture("89-110", "02")] }, { choices: [lecture("89-110")] }] });
 });
 
 it("is about the Variant named, and takes the Tray's planned Courses with the added ones", async () => {
@@ -144,7 +154,7 @@ it("searches every Offering of a Course, the one the Variant's Picks belong to f
     variant({ picks: [{ courseNumber: "89-300", lessonType: "tirgul", groupNumber: "07", meetings: [] }] }),
   ]);
 
-  expect((await served(workspace)).candidates.map((c) => c.choices)).toEqual([
+  expect((await served(workspace, FALL_2027, "new")).candidates.map((c) => c.choices)).toEqual([
     YEAR_LONG_300,
     [{ ...lecture("89-300"), semesters: ["fall"] }],
   ]);
@@ -177,7 +187,7 @@ it("makes the Variant of the Offering the candidate is of, though another number
   const [candidate, ...others] = (await served(workspace)).candidates;
   expect(others).toEqual([]);
 
-  const made = await generateVariantOf(workspace, FALL_2027, candidate!.choices, "generated", await now(workspace));
+  const made = await generateVariantOf(workspace, FALL_2027, candidate!, "generated", await now(workspace));
 
   expect(made).toMatchObject({
     kind: "served",
@@ -196,11 +206,11 @@ it("makes the Variant of the Offering the candidate is of, though another number
       ],
     },
   });
-  // which Offering it was is not part of a Pick
+  // each Pick says which Offering it is of (#591)
   expect((await stored(workspace)).timetables[0]?.variants[1]?.picks).toEqual([
-    { ...lecture("89-110"), meetings: [meeting("sunday", "10:00", "12:00")] },
-    { ...lecture("89-400"), meetings: [meeting("monday", "10:00", "12:00")] },
-    { courseNumber: "89-400", lessonType: "tirgul", groupNumber: "01", meetings: [meeting("tuesday", "10:00", "12:00")] },
+    { ...lecture("89-110"), semesters: ["fall"], meetings: [meeting("sunday", "10:00", "12:00")] },
+    { ...lecture("89-400"), semesters: ["fall"], meetings: [meeting("monday", "10:00", "12:00")] },
+    { courseNumber: "89-400", lessonType: "tirgul", groupNumber: "01", semesters: ["fall"], meetings: [meeting("tuesday", "10:00", "12:00")] },
   ]);
 });
 
@@ -254,7 +264,7 @@ it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step
   const result = await generateVariantOf(
     workspace,
     { ...FALL_2027, variant: "A" },
-    [lecture("89-110", "02"), lecture("89-120")],
+    { choices: [lecture("89-110", "02"), lecture("89-120")] },
     "generated",
     { ...(await now(workspace)), history },
   );
@@ -277,9 +287,9 @@ it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step
     primary: false,
     tray: ["89-110", "89-120"],
     picks: [
-      { ...lecture("89-110", "02"), meetings: [meeting("sunday", "14:00", "16:00")] },
+      { ...lecture("89-110", "02"), semesters: ["fall"], meetings: [meeting("sunday", "14:00", "16:00")] },
       // a Year-long Group's snapshot is the whole year's, as a Pick on the week takes it
-      { ...lecture("89-120"), meetings: YEAR_LONG },
+      { ...lecture("89-120"), semesters: ["fall", "spring"], meetings: YEAR_LONG },
     ],
   });
 
@@ -299,7 +309,7 @@ it.each([
   const workspace = ready([variant({ tray: ["89-110"] })]);
   const before = await workspace.readStateFile(REF);
 
-  const result = await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, choices, "generated", await now(workspace));
+  const result = await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, { choices }, "generated", await now(workspace));
 
   expect(result).toMatchObject({ kind: "group-not-in-catalog", version: before?.version });
   expect(await workspace.readStateFile(REF)).toEqual(before);
@@ -310,7 +320,7 @@ it("makes none for a Variant the file does not hold", async () => {
   const before = await workspace.readStateFile(REF);
 
   expect(
-    await generateVariantOf(workspace, { ...FALL_2027, variant: "Z" }, [lecture("89-110")], "generated", await now(workspace)),
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "Z" }, { choices: [lecture("89-110")] }, "generated", await now(workspace)),
   ).toMatchObject({ kind: "variant-not-found" });
   expect(await workspace.readStateFile(REF)).toEqual(before);
 });
@@ -320,7 +330,231 @@ it("refuses a stale revision as every edit does", async () => {
   const before = await workspace.readStateFile(REF);
 
   expect(
-    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, [lecture("89-110")], "generated", { basedOn: undefined }),
+    await generateVariantOf(workspace, { ...FALL_2027, variant: "A" }, { choices: [lecture("89-110")] }, "generated", { basedOn: undefined }),
   ).toMatchObject({ kind: "refused", reason: "state-file-changed" });
   expect(await workspace.readStateFile(REF)).toEqual(before);
+});
+
+describe("filling in a Variant (#583)", () => {
+  const picked = (courseNumber: string, groupNumber: string, ...meetings: Meeting[]) => ({
+    ...lecture(courseNumber, groupNumber),
+    meetings,
+  });
+  const SUNDAY = meeting("sunday", "10:00", "12:00");
+  const A = { ...FALL_2027, variant: "A" };
+
+  it("is what is suggested while the Variant has a Pick and misses one, unless a new week is asked for", async () => {
+    const workspace = ready([
+      variant({ tray: ["89-110", "89-120"], picks: [picked("89-110", "01", SUNDAY)] }),
+      variant({ name: "B", primary: false, tray: ["89-120"] }),
+      variant({ name: "C", primary: false, picks: [picked("89-110", "01", SUNDAY)] }),
+    ]);
+
+    expect(await served(workspace)).toMatchObject({
+      canFill: true,
+      filling: true,
+      trayCourses: 2,
+      // what it adds, and the whole week it makes
+      candidates: [{ choices: [lecture("89-120")], freeDays: 4 }],
+    });
+    const whole = await readCandidates(workspace, FALL_2027, { suggest: "new" });
+    expect(whole).toMatchObject({ canFill: true, filling: false, candidates: [{}, {}] });
+    // with no Pick, and with nothing missing, there is only the whole new week
+    for (const name of ["B", "C"]) {
+      const read = await readCandidates(workspace, { ...FALL_2027, variant: name }, { suggest: "fill" });
+      expect(read).toMatchObject({ canFill: false, filling: false });
+    }
+  });
+
+  it("records what is missing and replaces a Pick no longer offered, in one undo step that takes back only that", async () => {
+    const other = { ...picked("89-300", "01"), lessonType: "lecture" };
+    const workspace = ready([
+      variant({ tray: ["89-120"], picks: [picked("89-110", "09", SUNDAY), other], registered: true }),
+      variant({ name: "B", primary: false }),
+    ]);
+    const before = await stored(workspace);
+    const edits: StateEdit[] = [];
+    const history: EditHistory = { push: (edit) => edits.push(edit), wrote: () => {} };
+
+    const result = await fillVariantWith(workspace, A, [lecture("89-110", "02"), lecture("89-120")], {
+      ...(await now(workspace)),
+      history,
+    });
+
+    expect(result).toMatchObject({ kind: "served", view: { variantName: "A", pickChanges: [] } });
+    const { timetables } = await stored(workspace);
+    expect(timetables[0]?.variants).toEqual([
+      {
+        ...before.timetables[0]!.variants[0],
+        picks: [
+          { ...picked("89-110", "02", meeting("sunday", "14:00", "16:00")), semesters: ["fall"] },
+          other,
+          { ...picked("89-120", "01", ...YEAR_LONG), semesters: ["fall", "spring"] },
+        ],
+      },
+      before.timetables[0]!.variants[1],
+    ]);
+    expect(edits.map((edit) => edit.label)).toEqual(["fill-variant"]);
+    await editStateFile(workspace, DEFAULT_STATE_FILE, restoring("undo", edits[0]!.previous), await now(workspace));
+    expect(await stored(workspace)).toEqual(before);
+  });
+
+  it.each([
+    ["a Group the Catalog does not hold", A, [lecture("89-120", "09")], "group-not-in-catalog"],
+    ["a Lesson Type that has a Pick", A, [lecture("89-110", "02")], "group-not-in-catalog"],
+    ["a Course the Tray does not hold", A, [lecture("89-300")], "group-not-in-catalog"],
+    ["a Variant the file does not hold", { ...A, variant: "Z" }, [lecture("89-120")], "variant-not-found"],
+  ])("records nothing for %s", async (_what, at, choices, kind) => {
+    const workspace = ready([variant({ tray: ["89-120"], picks: [picked("89-110", "01", SUNDAY)] })]);
+    const before = await workspace.readStateFile(REF);
+
+    expect(await fillVariantWith(workspace, at, choices, await now(workspace))).toMatchObject({ kind });
+    expect(await fillVariantWith(workspace, at, choices, { basedOn: undefined })).toMatchObject({
+      kind: "refused",
+      reason: "state-file-changed",
+    });
+    expect(await workspace.readStateFile(REF)).toEqual(before);
+  });
+});
+
+describe("Fall and Spring together (#584)", () => {
+  const SPRING_2027 = { academicYear: 2027, semester: "spring" } as const;
+  const A = { ...FALL_2027, variant: "A" };
+  const YEAR = { suggest: "year" } as const;
+
+  /** 89-120 is Year-long, 89-110 of Fall and 89-240 of Spring, where one Group is on the hour of 89-120's. */
+  function twoSemesters(spring: unknown[], fall: unknown[] = [variant({ tray: ["89-110", "89-120"] })]): MemoryWorkspace {
+    const workspace = ready([]);
+    workspace.seed(
+      { kind: "catalog", academicYear: 2027 },
+      {
+        ...CATALOG,
+        offerings: [
+          ...CATALOG.offerings,
+          offering(
+            "89-240",
+            ["spring"],
+            group("lecture", "01", meeting("tuesday", "11:00", "13:00", "spring")),
+            group("lecture", "02", meeting("thursday", "10:00", "12:00", "spring")),
+          ),
+        ],
+      },
+    );
+    workspace.seed(REF, {
+      schemaVersion: 1,
+      timetables: [
+        { ...FALL_2027, variants: fall },
+        { ...SPRING_2027, variants: spring, blockedTimes: [{ ...meeting("thursday", "11:00", "12:00", "spring"), label: "work" }] },
+      ],
+    });
+    return workspace;
+  }
+  const SPRING = [variant({ name: "Z", primary: false }), variant({ name: "S", tray: ["89-240"] })];
+
+  it("searches the other Semester's primary Variant too, with one Group of a Year-long Course in both weeks", async () => {
+    const workspace = twoSemesters(SPRING);
+
+    const read = await readCandidates(workspace, A, YEAR);
+
+    expect(read).toMatchObject({
+      variantName: "A",
+      trayCourses: 2,
+      filling: false,
+      leftOut: [],
+      other: {
+        semester: "spring",
+        variantName: "S",
+        trayCourses: 1,
+        leftOut: [],
+        offerings: [{ courseNumber: "89-120" }, { courseNumber: "89-240" }],
+      },
+      candidates: [
+        {
+          choices: [lecture("89-120"), lecture("89-110")],
+          // in Spring's week though only Fall's Tray has it, so 89-240 is not on its hour
+          other: [lecture("89-120"), lecture("89-240", "02")],
+          blockedMinutes: 60,
+          freeDays: 8,
+        },
+        { choices: [lecture("89-120"), lecture("89-110", "02")], other: [lecture("89-120"), lecture("89-240", "02")] },
+      ],
+    });
+    // the same asked from Spring, whose Blocked Times and Variant come with it
+    expect(await readCandidates(workspace, SPRING_2027, YEAR)).toMatchObject({
+      variantName: "S",
+      other: { semester: "fall", variantName: "A" },
+      candidates: [{ choices: [lecture("89-120"), lecture("89-240", "02")], blockedMinutes: 60 }, {}],
+    });
+  });
+
+  it("suggests for the one Semester alone when the other has nothing to choose, and says what that one has", async () => {
+    const empty = await readCandidates(twoSemesters([]), A, YEAR);
+    expect(empty).toMatchObject({ other: { variantName: "A", trayCourses: 0, leftOut: [] }, candidates: [{ freeDays: 4 }, {}] });
+    expect(empty).not.toHaveProperty("candidates.0.other");
+
+    const unknown = await readCandidates(twoSemesters([variant({ tray: ["89-999"] })]), A, YEAR);
+    expect(unknown).toMatchObject({
+      other: { trayCourses: 1, leftOut: [{ courseNumber: "89-999", why: "no-offering" }] },
+      candidates: [{ choices: [{}, {}] }, {}],
+    });
+
+    // Fall is the one shown, and the one with nothing
+    const springAlone = await readCandidates(twoSemesters(SPRING, [variant()]), A, YEAR);
+    expect(springAlone).toMatchObject({
+      trayCourses: 0,
+      candidates: [{ choices: [], other: [lecture("89-240")] }, { choices: [], other: [lecture("89-240", "02")] }],
+    });
+
+    expect(await readCandidates(twoSemesters([], [variant()]), A, YEAR)).toMatchObject({ candidates: [] });
+  });
+
+  it("is a week of its own in Summer", async () => {
+    const read = await readCandidates(twoSemesters(SPRING), { academicYear: 2027, semester: "summer" }, YEAR);
+
+    expect(read).toMatchObject({ kind: "served", candidates: [] });
+    expect(read).not.toHaveProperty("other");
+  });
+
+  it("makes a Variant in each, in one save and one undo step that takes back both", async () => {
+    const workspace = twoSemesters(SPRING);
+    const before = await stored(workspace);
+    const edits: StateEdit[] = [];
+    const history: EditHistory = { push: (edit) => edits.push(edit), wrote: () => {} };
+    const year = {
+      choices: [lecture("89-120"), lecture("89-110")],
+      other: [lecture("89-120"), lecture("89-240", "02")],
+    };
+
+    const result = await generateVariantOf(workspace, A, year, "generated", { ...(await now(workspace)), history });
+
+    expect(result).toMatchObject({ kind: "served", view: { variantName: "A (generated 1)", clashes: [] } });
+    const { timetables } = await stored(workspace);
+    expect(timetables.map(({ variants }) => variants.map(({ name, primary, registered }) => [name, primary, registered]))).toEqual([
+      [["A", true, undefined], ["A (generated 1)", false, undefined]],
+      [["Z", false, undefined], ["S", true, undefined], ["S (generated 1)", false, undefined]],
+    ]);
+    expect(timetables[1]?.variants[2]?.picks).toEqual([
+      { ...lecture("89-120"), semesters: ["fall", "spring"], meetings: YEAR_LONG },
+      { ...lecture("89-240", "02"), semesters: ["spring"], meetings: [meeting("thursday", "10:00", "12:00", "spring")] },
+    ]);
+    expect(edits.map((edit) => edit.label)).toEqual(["generate-variant"]);
+    await editStateFile(workspace, DEFAULT_STATE_FILE, restoring("undo", edits[0]!.previous), await now(workspace));
+    expect(await stored(workspace)).toEqual(before);
+  });
+
+  it("makes one in the other Semester alone, and none at all when a Group of either is gone", async () => {
+    const workspace = twoSemesters(SPRING);
+    const before = await workspace.readStateFile(REF);
+    const gone = { choices: [lecture("89-110")], other: [lecture("89-240", "09")] };
+    expect(await generateVariantOf(workspace, A, gone, "generated", await now(workspace))).toMatchObject({
+      kind: "group-not-in-catalog",
+    });
+    expect(await workspace.readStateFile(REF)).toEqual(before);
+
+    const alone = { choices: [], other: [lecture("89-240")] };
+    expect(await generateVariantOf(workspace, A, alone, "generated", await now(workspace))).toMatchObject({
+      view: { variantName: "A", variants: [{ name: "A" }] },
+    });
+    expect((await stored(workspace)).timetables[1]?.variants).toHaveLength(3);
+  });
 });

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { t, type Language } from "../i18n/strings.ts";
 import { whole } from "../i18n/whole.tsx";
 import { Pressable } from "../Pressable.tsx";
-import { missingLessonType, type NamedClash } from "./courses.ts";
+import { groupSaid as groupNamed, missingLessonType, newTimesClashWith, timesSaid, type NamedClash } from "./courses.ts";
 import { inSentence } from "./CourseList.tsx";
 import { listed } from "./ExamTimeline.tsx";
 import { clashDays, dateSaid, examGaps, type ExamsState } from "./exams.ts";
-import { lessonTypeName } from "./lessonType.ts";
-import type { TrayEntry, VariantWarning } from "./picks.ts";
+import type { Semester } from "./catalog.ts";
+import type { PickChange, TrayEntry, VariantWarning } from "./picks.ts";
 
 export type WeekLineProps = {
   language: Language;
@@ -18,18 +18,21 @@ export type WeekLineProps = {
   /** The Course that is open, which the entry for several Courses goes on from. */
   open?: string | undefined;
   clashes: readonly NamedClash[];
+  /** The Picks that have moved or are gone (#586), and the Semester shown, which their times are of. */
+  changes: readonly PickChange[];
+  semester: Semester;
   /** The exam period, or `undefined` while the Tray is not read. */
   exams: ExamsState | undefined;
   variantWarnings: readonly VariantWarning[];
   nameOf: (courseNumber: string) => string;
   /** Without it, and `onExams`, the entries are said and open nothing. */
   onOpen?: (courseNumber: string) => void;
-  /** Goes to the Exam Timeline. */
+  /** Goes to the Exam Timeline or the Exam Calendar, whichever was shown last. */
   onExams?: () => void;
 };
 
 /**
- * The line under the week (#484): its Warnings, each opening the Course or the Exam Timeline it is
+ * The line under the week (#484): its Warnings, each opening the Course or the Exams it is
  * about (#485), and that the Exams could not be read. An edit's refusal is never here. The Courses that need a Group are one entry however many they are, so that a new Variant
  * keeps it to a line. A live region, since a Clash found is the answer to a click.
  *
@@ -37,9 +40,8 @@ export type WeekLineProps = {
  * until they are opened (#499). The style sheet is what folds them, and only at that width. One that
  * comes while they are folded is said in a live region beside the line (`useNews`).
  */
-export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {
-  const groupSaid = ({ courseNumber, lessonType, number }: NamedClash["group"]): string =>
-    `${nameOf(courseNumber)} ${lessonTypeName(lessonType, language)} ${number}`;
+export function WeekLine({ language, tray, catalogKnown, open, clashes, changes, semester, exams, variantWarnings, nameOf, onOpen, onExams }: WeekLineProps): React.JSX.Element {
+  const groupSaid = (group: NamedClash["group"]): string => groupNamed(language, group, nameOf);
   const need = (tray ?? []).flatMap((entry) => {
     const lessonType = missingLessonType(entry);
     return lessonType === undefined ? [] : [{ courseNumber: entry.courseNumber, lessonType }];
@@ -51,6 +53,7 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
   const ready = (tray ?? []).every((entry) => entry.complete === true);
   const quiet =
     clashes.length === 0 &&
+    changes.length === 0 &&
     variantWarnings.length === 0 &&
     first === undefined &&
     examClashes.length === 0 &&
@@ -82,6 +85,22 @@ export function WeekLine({ language, tray, catalogKnown, open, clashes, exams, v
       onClick: onExams,
       data: { "data-exam-clash": day.date },
     })),
+    ...changes.map((change) => {
+      const group = groupSaid({ ...change, number: change.groupNumber });
+      const clashesThen = change.kind === "moved" ? newTimesClashWith(language, change, nameOf) : [];
+      return {
+        about: [change.kind, change.courseNumber, change.lessonType, change.groupNumber],
+        said: [
+          change.kind === "gone"
+            ? t(language, "weekPickGone", { group })
+            : t(language, "weekPickMoved", { group, after: timesSaid(language, change, semester).after }),
+          ...(clashesThen.length === 0 ? [] : [t(language, "pickMovedClashes", { what: listed(language, clashesThen) })]),
+        ].join(" "),
+        className: "text-warn",
+        onClick: onOpen && (() => onOpen(change.courseNumber)),
+        data: { "data-pick-change": change.kind },
+      };
+    }),
     // a Warning about the Variants and never a refusal: the edit that made it went through
     ...variantWarnings.map((warning) => ({
       about: warning,

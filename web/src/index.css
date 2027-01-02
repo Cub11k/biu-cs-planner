@@ -8,8 +8,7 @@
  *
  * The hues are the ones the prototype settled on: a light desk with paper on it, and in
  * the dark a dark desk with a raised surface, each Lesson Type lifted until it reads on
- * it. Refining the dark Lesson Type hues, which read as too neon, is deferred by
- * docs/design.md and is deliberately not attempted here.
+ * it. `timetable/hues.browser.test.tsx` holds how well (#569).
  */
 :root {
   --desk: #eef1f4;
@@ -85,10 +84,10 @@
   --dark-rule-soft: #212b36;
   --dark-hint: #141d26;
 
-  --dark-lesson-lecture: #7fa8d8;
-  --dark-lesson-tirgul: #46b3a2;
-  --dark-lesson-lab: #d3a45c;
-  --dark-lesson-other: #a093e0;
+  --dark-lesson-lecture: #92b7db;
+  --dark-lesson-tirgul: #6db8a1;
+  --dark-lesson-lab: #c6a36f;
+  --dark-lesson-other: #b29cd3;
 
   --dark-red-pen: #f2857c;
 
@@ -109,12 +108,12 @@
 
   --dark-not-saved: #f4a77a;
 
-  --dark-status-planned: #9fb1c6;
-  --dark-status-registered: #7fb0ea;
-  --dark-status-passed: #5fc47e;
-  --dark-status-failed: #f0a06a;
-  --dark-status-exempt: #b9a2ea;
-  --dark-status-credited: #4fc0c0;
+  --dark-status-planned: #a1b0c1;
+  --dark-status-registered: #84acd6;
+  --dark-status-passed: #81ba88;
+  --dark-status-failed: #dd9b79;
+  --dark-status-exempt: #bba3d9;
+  --dark-status-credited: #71b3b7;
 
   /**
    * No choice made: the browser is told both schemes are available, so the operating
@@ -343,7 +342,7 @@
     display: flex;
     flex-direction: column;
     justify-content: flex-start;
-    border: 2px dashed color-mix(in srgb, var(--lesson) 55%, var(--paper));
+    border: 2px dashed color-mix(in srgb, var(--lesson) 68%, var(--paper));
     border-radius: 4px;
     background: var(--paper);
     color: var(--ink-soft);
@@ -407,17 +406,53 @@
     );
   }
 
+  /* the soft ink is under 4.5:1 where a stripe runs behind it (#572) */
+  .tile.is-clashing .tile-detail {
+    color: var(--ink);
+  }
+
   /**
    * Hatched: a pencil option that would Clash if picked (#282; docs/design.md, "Visual
    * language"). Still dashed — it is still an option, and picking it is still allowed — with the
    * hatching that says the time is taken. Red pen stays for a Clash that is real.
    */
   .tile.is-hatched {
+    /* more of its hue than an option's on the plain week, for 3:1 on the darker stripe as well (#577) */
+    border-color: color-mix(in srgb, var(--lesson) 80%, var(--paper));
     background-image: repeating-linear-gradient(
       45deg,
       var(--hatch-a) 0 6px,
       var(--hatch-b) 6px 12px
     );
+  }
+
+  /**
+   * A Pick that has moved or is gone (#586): a band across its top, in the Warnings' own colour and with
+   * a word in it, over whatever else the tile is. One that is gone loses its tint and has its name struck
+   * through as well. Neither borrows the red pen or the hatching, which are a Clash and time taken.
+   */
+  .tile-mark {
+    flex: none;
+    /* over the tile's padding, to its edges; what is more than that is clipped */
+    margin: -0.25rem -0.5rem 0.125rem;
+    padding-inline: 0.5rem;
+    background: var(--warn);
+    color: var(--paper);
+    font-size: 0.6875rem;
+    /* its own, so that it cuts no letter of its word where the tile's lines are closer */
+    line-height: 1.0625rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tile.is-gone:not(.is-clashing) {
+    background: var(--paper);
+  }
+
+  .tile.is-gone .tile-name {
+    text-decoration: line-through;
   }
 
   /**
@@ -543,6 +578,18 @@
     }
   }
 
+  /* and the band of a changed Pick is then a band alone, whose word is read out (#586) */
+  @container (max-width: 4.25rem) {
+    .tile-mark {
+      height: 0.375rem;
+    }
+
+    .tile-mark > span {
+      position: absolute;
+      clip-path: inset(50%);
+    }
+  }
+
   /* and along the height of the tile, unless that is the shorter way */
   @container (max-width: calc(5.7ch - 0.125rem)) and (orientation: portrait) {
     .day-column .tile-name {
@@ -559,6 +606,47 @@
       writing-mode: vertical-rl;
       white-space: nowrap;
     }
+  }
+
+  /* a narrow one, whatever the window: its edges give way to the name, whose letters they would cut (#529, #546) */
+  .day-column .tile[data-crowded] {
+    border-width: 1px;
+    padding-inline: 0;
+  }
+
+  .day-column .tile.is-picked[data-crowded="true"] {
+    border-inline-start-width: 2px;
+  }
+
+  /* letters take more room over the line than under it */
+  @container (max-width: 1rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      padding-block: 0 0.15em;
+    }
+  }
+
+  @container (max-width: 0.78rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      font-size: 0.5625rem;
+      padding-block: 0;
+    }
+  }
+
+  /* Picks alone can be more than there is room for (#534): one too narrow for its name is a block without it */
+  @container (max-width: 0.5625rem) {
+    .day-column .tile[data-crowded] .tile-name {
+      clip-path: inset(50%);
+    }
+  }
+
+  /* the count of the Groups a day has no room for (#534): as wide as a name of 9 px along it needs, and no wider */
+  .day-column .tile.is-more {
+    border: 1px solid var(--pencil);
+    padding-inline: 0;
+  }
+
+  .day-column .tile.is-more .tile-name {
+    font-size: 0.5625rem;
   }
 
   /**
@@ -761,21 +849,89 @@
     font-weight: 600;
   }
 
-  /* the open Course's line keeps its colour and the others lose theirs, as on the week */
-  .exam-lane.is-other .exam-card {
+  /* the open Course's cards keep their colour and the others lose theirs, as on the week */
+  .exam-card.is-other {
     border-color: var(--rule);
     background: var(--paper);
   }
 
-  .exam-lane.is-other :is(.exam-name, .exam-date) {
+  .is-other > :is(.exam-name, .exam-date) {
     color: var(--ink-soft);
   }
 
   /* red pen: two Exams on one day, whichever Course is open */
-  .exam-lane .exam-card.is-clashing {
+  .exam-view .exam-card.is-clashing {
     border: 2px solid var(--red-pen);
     border-inline-start-width: 4px;
     background: repeating-linear-gradient(135deg, var(--red-pen-tint) 0 7px, var(--paper) 7px 14px);
+  }
+
+  .exam-choice {
+    padding: 0.875rem 0.875rem 0;
+  }
+
+  /**
+   * The Exam Calendar (#573). As a list by date where there is no room for seven days beside each other
+   * (#574): the days with no Exam go, and the days between two that have one stand between them.
+   */
+  .exam-calendar {
+    padding: 0.875rem;
+  }
+
+  .exam-calendar > section + section {
+    margin-block-start: 1.25rem;
+  }
+
+  .exam-calendar h2 {
+    padding-block-end: 0.375rem;
+    font-size: 1.125rem;
+    font-weight: 650;
+  }
+
+  .exam-weekdays,
+  .exam-calendar .is-free,
+  .exam-day-number {
+    display: none;
+  }
+
+  .exam-calendar li {
+    display: grid;
+    grid-template-columns: 7.25rem minmax(0, 1fr);
+    gap: 0.5rem 0.75rem;
+    padding-block: 0.5rem;
+  }
+
+  .exam-day {
+    padding-block-start: 0.375rem;
+    font-weight: 600;
+  }
+
+  /* the days since the Exam before, over the day it is about: red where the spacing Warning names them */
+  .exam-since {
+    grid-column: 1 / -1;
+    color: var(--ink-soft);
+    font-size: 0.8125rem;
+  }
+
+  .exam-since.is-tight {
+    color: var(--red-pen);
+    font-weight: 600;
+  }
+
+  .exam-day-cards {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .exam-calendar .exam-card {
+    overflow-wrap: anywhere;
+  }
+
+  .exam-calendar [aria-current="date"] :is(.exam-day-number, .exam-day-date) {
+    padding: 0.0625rem 0.4375rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--on-accent);
   }
 
   .exam-below {
@@ -948,7 +1104,7 @@
       inset-block-start: calc(var(--row) * var(--row-at));
     }
 
-    .exam-card {
+    .exam-lane .exam-card {
       padding-inline: 0.5rem 0.25rem;
       white-space: nowrap;
       overflow: hidden;
@@ -956,6 +1112,61 @@
 
     .exam-words {
       display: none;
+    }
+
+    /* and room for the seven days of a week, the first of a month under its own */
+    .exam-weekdays,
+    .exam-calendar ol {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
+
+    .exam-weekdays > span {
+      padding: 0 0.375rem 0.25rem;
+      color: var(--ink-soft);
+      font-size: 0.8125rem;
+    }
+
+    .exam-calendar li,
+    .exam-calendar .is-free {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      min-height: 4rem;
+      padding: 0.25rem;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+    }
+
+    .exam-calendar li:first-child {
+      grid-column-start: var(--lead);
+    }
+
+    .exam-calendar .is-free {
+      border-color: var(--rule-soft);
+      color: var(--ink-soft);
+    }
+
+    .exam-day {
+      order: -1;
+      padding: 0 0.125rem;
+      font-size: 0.875rem;
+    }
+
+    .exam-day-number {
+      display: inline;
+    }
+
+    /* the days of the grid between are what says how long a gap is that is long enough */
+    .exam-day-date,
+    .exam-since:not(.is-tight) {
+      display: none;
+    }
+
+    .exam-calendar .exam-card {
+      height: auto;
+      padding-inline: 0.375rem 0.25rem;
     }
   }
 
@@ -1031,7 +1242,7 @@
   }
 
   .button:hover:not(:disabled, .is-main),
-  .icon-button:hover:not(:disabled),
+  .icon-button:hover:not(:disabled, [aria-disabled="true"]),
   .semester-opener:hover,
   .menu-item:hover:not(:disabled),
   .card-row:hover {
@@ -1039,7 +1250,7 @@
   }
 
   .button:disabled,
-  .icon-button:disabled,
+  .icon-button:is(:disabled, [aria-disabled="true"]),
   .link-button:disabled,
   .menu-item:disabled {
     opacity: 0.5;
@@ -1052,6 +1263,56 @@
     background: var(--paper);
     padding: 0.4375rem 0.625rem;
     max-width: 100%;
+  }
+
+  /* A time field (#579): its box holds the text and, at its end as a `select` has it, an arrow. */
+  .time-field {
+    min-width: 0;
+    anchor-scope: --time;
+  }
+
+  .time-field .field {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    anchor-name: --time;
+  }
+
+  .time-field .field:has(:focus-visible) {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+
+  .time-field .field:has([aria-invalid]) {
+    border-color: var(--not-saved);
+  }
+
+  .time-field input {
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    outline: none;
+  }
+
+  /* a time runs left to right, and stands where the page's own text starts */
+  .time-field .field:dir(rtl) > input {
+    text-align: end;
+  }
+
+  .time-field svg {
+    flex: none;
+    width: 1rem;
+    color: var(--ink-soft);
+  }
+
+  .time-refused {
+    display: block;
+    color: var(--not-saved);
+    font-size: 0.8125rem;
+  }
+
+  .time-refused:not(:empty) {
+    margin-block-start: 0.25rem;
   }
 
   /* A menu is a popover: with no inset it would stand in the middle, so it is hung from its button. */
@@ -1083,6 +1344,22 @@
   }
 
   .menu-item[aria-current] {
+    font-weight: 650;
+  }
+
+  .time-field > .menu-panel {
+    position-anchor: --time;
+    min-width: max(6rem, anchor-size(width));
+    max-height: 15.5rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menu-item.is-active {
+    background: var(--selected);
+  }
+
+  .menu-item[aria-selected="true"] {
     font-weight: 650;
   }
 
@@ -1242,6 +1519,11 @@
     border-block-end: 1px solid var(--rule-soft);
   }
 
+  .small-weeks {
+    display: grid;
+    gap: 0.5rem;
+  }
+
   .small-week {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
@@ -1260,6 +1542,12 @@
     inset-inline: 1px;
     border-radius: 2px;
     background: var(--lesson);
+  }
+
+  /* a Pick the candidate is beside: there already, where the rest is new (#583) */
+  .small-week i[data-kept] {
+    border: 1px solid var(--lesson);
+    background: color-mix(in srgb, var(--lesson) 22%, var(--paper));
   }
 
   /* An Untimed Group sits here and never on the grid. */
@@ -1490,29 +1778,6 @@
       font-size: 0.6875rem;
     }
 
-    /* four or more side by side: their edges give way to the name, whose letters they would cut (#529) */
-    .day-column .tile[data-crowded] {
-      border-width: 1px;
-      padding-inline: 0;
-    }
-
-    .day-column .tile.is-picked[data-crowded] {
-      border-inline-start-width: 2px;
-    }
-
-    /* letters take more room over the line than under it */
-    @container (max-width: 1rem) {
-      .day-column .tile[data-crowded] .tile-name {
-        padding-block: 0 0.15em;
-      }
-    }
-
-    @container (max-width: 0.6875rem) {
-      .day-column .tile[data-crowded] .tile-name {
-        font-size: 0.5625rem;
-      }
-    }
-
     /* a row to open it by and the first entry, cut to a row, so that it does not cover the week (#499) */
     .week-line > [data-week-line-fold] {
       display: block;
@@ -1545,8 +1810,10 @@
       justify-items: start;
     }
 
-    .small-week {
-      width: 9.5rem;
+    .small-weeks {
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 9.5rem);
+      width: 100%;
     }
   }
 }

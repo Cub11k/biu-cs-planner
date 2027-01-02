@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import { createApiClient } from "../api.ts";
-import { columnCredits, gradeOf, planYears, retakeSemester } from "./columns.ts";
+import { columnCredits, gradeOf, planYears, retakeSemester, semestersOf } from "./columns.ts";
 import {
   addAttempt,
   fetchChoices,
+  fetchProgramNames,
   fetchCourses,
   fetchPlan,
   moveAttempt,
@@ -133,34 +134,10 @@ it("reads the Cohort and the Programs off the Programs route, and nothing when t
     programWarnings: [],
     warnings: [],
   };
-  const CS = { he: "מדעי המחשב", en: "Computer Science" };
-  const chosen = client((request) =>
-    new URL(request.url).pathname === "/api/requirements"
-      ? Response.json({
-          files: [
-            { name: "cs-2027", status: "read", program: { id: "cs", name: CS }, cohorts: [], tracks: [], warnings: [] },
-            { name: "math-2027", status: "not-requirements", warnings: [] },
-          ],
-        })
-      : Response.json(PROGRAMS),
-  );
-  // a double major's Programs come with the names their files give them (#361), and none for a file that gives none
-  expect(await fetchChoices(chosen.api)).toEqual({
-    cohort: { academicYear: 2027, semester: "spring" },
-    programs: ["cs-2027", "math-2027"],
-    names: { "cs-2027": CS },
-  });
-  expect(chosen.sent.map((request) => new URL(request.url).pathname)).toEqual(["/api/programs", "/api/requirements"]);
-  // a listing that cannot be had names nothing, and the Programs are still had
-  const unlisted = client((request) =>
-    new URL(request.url).pathname === "/api/requirements" ? new Response("nope", { status: 500 }) : Response.json(PROGRAMS),
-  );
-  expect(await fetchChoices(unlisted.api)).toMatchObject({ programs: ["cs-2027", "math-2027"], names: {} });
-
-  // one Program has nothing to choose between, so `requirements/` is not listed for it
-  const single = client(() => Response.json({ ...PROGRAMS, programs: [{ requirementsFile: "cs-2027" }] }));
-  expect(await fetchChoices(single.api)).toEqual({ cohort: PROGRAMS.cohort, programs: ["cs-2027"] });
-  expect(single.sent).toHaveLength(1);
+  // the Cohort waits for nothing else, so `requirements/` is not listed for the names here (#562)
+  const chosen = client(() => Response.json(PROGRAMS));
+  expect(await fetchChoices(chosen.api)).toEqual({ cohort: PROGRAMS.cohort, programs: ["cs-2027", "math-2027"] });
+  expect(chosen.sent.map((request) => new URL(request.url).pathname)).toEqual(["/api/programs"]);
 
   const none = client(() => Response.json({ cohort: null, programs: [], programWarnings: [], warnings: [] }));
   expect(await fetchChoices(none.api)).toEqual({ cohort: null, programs: [] });
@@ -174,6 +151,21 @@ it("reads the Cohort and the Programs off the Programs route, and nothing when t
       }).api,
     ),
   ).toBeUndefined();
+});
+
+it("reads each Program's name off its file (#361), none for a file that gives none, and nothing when they cannot be had", async () => {
+  const CS = { he: "מדעי המחשב", en: "Computer Science" };
+  const listed = client(() =>
+    Response.json({
+      files: [
+        { name: "cs-2027", status: "read", program: { id: "cs", name: CS }, cohorts: [], tracks: [], warnings: [] },
+        { name: "math-2027", status: "not-requirements", warnings: [] },
+      ],
+    }),
+  );
+  expect(await fetchProgramNames(listed.api)).toEqual({ "cs-2027": CS });
+  expect(await fetchProgramNames(client(() => new Response("nope", { status: 500 })).api)).toBeUndefined();
+  expect(await fetchProgramNames(client(() => Response.json({})).api)).toBeUndefined();
 });
 
 it("reads the Courses, and nothing when they cannot be had", async () => {
@@ -204,13 +196,46 @@ it("starts the columns at a Fall Cohort and covers a standard degree", () => {
   ]);
 });
 
-it("starts a Spring Cohort's columns at its Spring, and ends its third study year in the Fall after", () => {
-  expect(years({ cohort: { academicYear: 2027, semester: "spring" }, attempts: [], thisYear: 2030 })).toEqual([
-    "2027:spring,summer",
-    "2028:fall,spring,summer",
-    "2029:fall,spring,summer",
-    "2030:fall,spring,summer",
+/** Each group by what heads it, with every Semester in its own Academic Year. */
+const groups = (input: Parameters<typeof planYears>[0]) =>
+  planYears(input).map((year) => [
+    year.studyYear === undefined ? `${year.academicYear}` : `Year ${year.studyYear}`,
+    ...semestersOf(year).map(({ academicYear, semester }) => `${semester} ${academicYear}`),
   ]);
+
+const SPRING = { academicYear: 2027, semester: "spring" } as const;
+
+it("groups a Spring Cohort's columns by study year, each Spring with the Fall after it (#553)", () => {
+  expect(groups({ cohort: SPRING, attempts: [], thisYear: 2030 })).toEqual([
+    ["Year 1", "spring 2027", "summer 2027", "fall 2028"],
+    ["Year 2", "spring 2028", "summer 2028", "fall 2029"],
+    ["Year 3", "spring 2029", "summer 2029", "fall 2030"],
+  ]);
+});
+
+it("reaches a Spring Cohort's last Attempt, and as many whole study years more as were asked", () => {
+  const until = (academicYear: number, semester: "fall" | "spring", extraYears = 0) =>
+    groups({ cohort: SPRING, attempts: [{ academicYear, semester }], thisYear: 2027, extraYears });
+  expect(until(2030, "fall")).toHaveLength(3);
+  expect(until(2030, "spring").slice(3)).toEqual([["Year 4", "spring 2030", "summer 2030", "fall 2031"]]);
+  expect(until(2027, "spring", 2).at(-1)).toEqual(["Year 5", "spring 2031", "summer 2031", "fall 2032"]);
+});
+
+it("keeps what is before a Spring Cohort in groups by Academic Year, in no study year", () => {
+  expect(groups({ cohort: SPRING, attempts: [{ academicYear: 2026, semester: "spring" }], thisYear: 2027 }).slice(0, 3)).toEqual([
+    ["2026", "spring 2026", "summer 2026"],
+    ["2027", "fall 2027"],
+    ["Year 1", "spring 2027", "summer 2027", "fall 2028"],
+  ]);
+});
+
+it("groups by study year for a Cohort that started in the Summer too, and by Academic Year for a Fall one or none", () => {
+  expect(groups({ cohort: { academicYear: 2027, semester: "summer" }, attempts: [], thisYear: 2027 })[0]).toEqual([
+    "Year 1", "summer 2027", "fall 2028", "spring 2028",
+  ]);
+  for (const cohort of [{ academicYear: 2027, semester: "fall" } as const, null]) {
+    expect(groups({ cohort, attempts: [], thisYear: 2027 })[0]).toEqual(["2027", "fall 2027", "spring 2027", "summer 2027"]);
+  }
 });
 
 it("reaches the last Attempt, an earlier one too, and as many years more as were asked", () => {

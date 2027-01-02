@@ -15,16 +15,21 @@ import {
   type StateFileRefusal,
   type StatusResult,
 } from "./workspace.ts";
+import { momentSaid } from "../when.ts";
 import { fileWarningsSaid } from "./fileWarnings.ts";
-import { CatalogImport, RequirementsImport } from "./Imports.tsx";
+import { DataUpdates } from "./DataUpdates.tsx";
+import { dataSaid, type DataSaid } from "./dataUpdates.ts";
+import { CatalogImport, ChangedVariants, RequirementsImport, type TakesFetched } from "./Imports.tsx";
 import { fetchCatalogs, fetchRequirements, type Held, type ListedRequirements } from "./imports.ts";
+import { Settings } from "./Settings.tsx";
 import { importSaid, type Imported } from "./importSaid.ts";
 
 /**
  * The Workspace screen (#238, `docs/design.md` "Screens", item 5): whether the folder is a
  * Workspace, creating its Workspace Layout when it is not, the Catalogs and Requirements Files it
- * holds with an import of each (`./Imports.tsx`), and the State File's backups by day, with a
- * Restore on each. It opens from the menu as "Files and backups" (#483). The State File picker and settings come later.
+ * holds with an import of each (`./Imports.tsx`), "Check for data updates" (`./DataUpdates.tsx`, #539),
+ * the settings that are a number (`./Settings.tsx`, #542), and the State File's backups, with a Restore
+ * on each. It opens from the menu as "Files and backups" (#483). The State File picker comes later.
  *
  * **Restore is here and not on the Timetable** because it is rare and consequential (the ruling on
  * #238). It is still an ordinary edit: one request, one guarded save based on the revision on
@@ -58,21 +63,9 @@ const RESTORE_REFUSAL_STRING = {
 /** A sentence the screen owes the student, kept as its key so a language switch re-says it. */
 type Said = { key: StringKey; takenAt?: number };
 
-/** The moment a snapshot was taken, in the student's language; seconds, because two saves can share a minute. */
-const whenSaid = (language: Language, takenAt: number): string =>
-  new Date(takenAt).toLocaleString(language, { dateStyle: "medium", timeStyle: "medium" });
-
-/** The day a snapshot was taken, as the list is grouped by it: today, yesterday, or its date. */
-function daySaid(language: Language, takenAt: number, today: Date): string {
-  const day = new Date(takenAt).toDateString();
-  if (day === today.toDateString()) return t(language, "workspaceToday");
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (day === yesterday.toDateString()) return t(language, "workspaceYesterday");
-  return new Date(takenAt).toLocaleDateString(language, { dateStyle: "medium" });
-}
-
-const say = (language: Language, said: Said): string =>
-  t(language, said.key, said.takenAt === undefined ? undefined : { when: whenSaid(language, said.takenAt) });
+/** `listed` is every backup on screen, which the one it names is told apart from. */
+const say = (language: Language, said: Said, listed: readonly number[]): string =>
+  t(language, said.key, said.takenAt === undefined ? undefined : { when: momentSaid(said.takenAt, listed) });
 
 /** A part of the Workspace Layout by the name it has on disk: the backups folder is hidden. */
 const onDisk = (part: string): string => (part === "backups" ? ".backups" : part);
@@ -107,6 +100,9 @@ export function WorkspaceScreen({
   onRevision,
   notices,
   fileWarnings,
+  numberSettings,
+  settingNotSaved,
+  onSetting,
 }: ScreenProps): React.JSX.Element {
   /** Re-reads this screen asks for itself: after a restore, a stale listing, a create, an import or a refused preview. */
   const [asked, setAsked] = useState(0);
@@ -140,6 +136,10 @@ export function WorkspaceScreen({
   const [creating, setCreating] = useState(false);
   const [imported, setImported] = useState<Imported | undefined>(undefined);
   const [importing, setImporting] = useState(false);
+  /** What the last act on the data source came to (#539), or that it is under way. */
+  const [data, setData] = useState<DataSaid | undefined>(undefined);
+  const catalogImport = useRef<TakesFetched<{ academicYear: number }>>(null);
+  const requirementsImport = useRef<TakesFetched>(null);
   /** One act at a time, so the account on screen is of the last one. */
   const busy = sending || creating || importing;
 
@@ -150,6 +150,7 @@ export function WorkspaceScreen({
     setRestored([]);
     setCreated(undefined);
     setImported(undefined);
+    setData(undefined);
   };
 
   useEffect(() => {
@@ -246,8 +247,22 @@ export function WorkspaceScreen({
     });
   };
 
+  /** A look at the data source or a file fetched from it. It writes nothing, so nothing is read again. */
+  const runData = (under: DataSaid, work: () => Promise<DataSaid | (() => void)>): void => {
+    onActed();
+    retireAccounts();
+    setImporting(true);
+    setData(under);
+    void work().then((outcome) => {
+      setImporting(false);
+      setData(typeof outcome === "function" ? undefined : outcome);
+      if (typeof outcome === "function") outcome();
+    });
+  };
+
   const said = backupsSaid(language, backups, tokenHeld);
   const served = backups.kind === "served" ? backups : undefined;
+  const listed = (served?.snapshots ?? []).map(({ takenAt }) => takenAt);
   const folder = status?.kind === "served" ? status.status : undefined;
   const notAFolder = folder?.notAFolder ?? [];
   const warningsSaid = fileWarningsSaid(fileWarnings ?? []);
@@ -268,9 +283,11 @@ export function WorkspaceScreen({
           {said === undefined ? null : <span>{said}</span>}
           {created === undefined ? null : <span data-workspace-created>{createdSaid(created, tokenHeld, language)}</span>}
           {imported === undefined ? null : <span data-workspace-imported>{whole(importSaid(language, imported, tokenHeld))}</span>}
+          {imported === undefined ? null : <ChangedVariants language={language} imported={imported} />}
+          {data === undefined ? null : <span data-workspace-data>{dataSaid(language, data, tokenHeld)}</span>}
           {restored.map((line) => (
             <span key={line.key} data-workspace-restored>
-              {say(language, line)}
+              {whole(say(language, line, listed))}
             </span>
           ))}
           {notices}
@@ -306,7 +323,19 @@ export function WorkspaceScreen({
           </section>
         )}
 
+        <DataUpdates
+          language={language}
+          busy={busy}
+          notReady={importProps.notReady}
+          importOff={importProps.disabled}
+          onAct={runData}
+          onFetched={(entry, fetched) => {
+            if (entry.kind === "catalog") catalogImport.current?.take({ ...fetched, academicYear: entry.academicYear });
+            else requirementsImport.current?.take(fetched);
+          }}
+        />
         <CatalogImport
+          ref={catalogImport}
           {...importProps}
           onPreview={runPreview}
           held={catalogs}
@@ -314,10 +343,13 @@ export function WorkspaceScreen({
           imported={imported?.of === "requirements" ? undefined : imported}
         />
         <RequirementsImport
+          ref={requirementsImport}
           {...importProps}
           held={requirements}
           imported={imported?.of === "requirements" ? imported : undefined}
         />
+
+        <Settings language={language} held={numberSettings} onChange={onSetting} notSaved={settingNotSaved} />
 
         <section aria-labelledby="workspace-backups" className="mt-6">
           <h2 id="workspace-backups" className="font-semibold">
@@ -327,32 +359,23 @@ export function WorkspaceScreen({
           {served === undefined ? null : served.snapshots.length === 0 ? (
             <p className="text-ink-soft">{t(language, "workspaceBackupsNone")}</p>
           ) : (
-            <div data-workspace-backups>
-              {[...new Set(served.snapshots.map(({ takenAt }) => daySaid(language, takenAt, today)))].map((day) => (
-                <section key={day} data-backup-day>
-                  <h3 className="mt-3 mb-1.5 font-semibold">{day}</h3>
-                  <ul className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">
-                    {served.snapshots.filter(({ takenAt }) => daySaid(language, takenAt, today) === day).map(({ takenAt }) => (
-                      <li key={takenAt} data-backup={takenAt} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                        <time dateTime={new Date(takenAt).toISOString()}>
-                          {new Date(takenAt).toLocaleTimeString(language, { timeStyle: "medium" })}
-                        </time>
-                        <button
-                          type="button"
-                          data-restore
-                          disabled={busy}
-                          aria-label={t(language, "workspaceRestoreLabel", { when: whenSaid(language, takenAt) })}
-                          onClick={() => restore(takenAt, served)}
-                          className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
-                        >
-                          {t(language, "workspaceRestore")}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+            <ul data-workspace-backups className="divide-y divide-rule-soft rounded-lg border border-rule bg-paper">
+              {listed.map((takenAt) => (
+                <li key={takenAt} data-backup={takenAt} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <time dateTime={new Date(takenAt).toISOString()}>{whole(momentSaid(takenAt, listed))}</time>
+                  <button
+                    type="button"
+                    data-restore
+                    disabled={busy}
+                    aria-label={t(language, "workspaceRestoreLabel", { when: momentSaid(takenAt, listed) })}
+                    onClick={() => restore(takenAt, served)}
+                    className="rounded-lg border border-rule bg-paper px-3 py-1.5 enabled:hover:bg-hint disabled:opacity-40"
+                  >
+                    {t(language, "workspaceRestore")}
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </section>
       </div>
