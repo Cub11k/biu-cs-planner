@@ -90,9 +90,11 @@ export type WeekGroup = {
   number: string;
   /**
    * Which Offering of the Course it is of (#591), which tells two that number a Group alike apart (#600).
-   * None on a Pick that does not say it, until its Course is open and only one Offering has such a Group.
+   * None on a Pick that does not say it.
    */
   semesters?: Semester[];
+  /** On a Pick of the open Course, the Offering its Group is in now: what it is an option of once it is not picked. */
+  listedIn?: Semester[];
   meetings: readonly Meeting[];
   /**
    * Ink rather than pencil: this Group is a Pick (docs/design.md, "Visual language").
@@ -148,13 +150,19 @@ export function groupKey(group: {
   return `${group.courseNumber}|${group.lessonType}|${group.number}`;
 }
 
-/** `groupKey` and the Offering: what tells every Group on one week apart, two numbered alike too (#600). */
+/** An Offering's Semesters as one comparable string, in whatever order they are listed. */
+const spelled = (semesters: readonly Semester[]): string => [...semesters].sort().join();
+
+/**
+ * `groupKey` and the Offering: what tells every Group on one week apart, two numbered alike too (#600).
+ * The same before and after its Pick is removed, so its button keeps the focus.
+ */
 export const offeringGroupKey = (group: WeekGroup): string =>
-  `${groupKey(group)}|${[...(group.semesters ?? [])].sort().join()}`;
+  `${groupKey(group)}|${spelled(group.listedIn ?? group.semesters ?? [])}`;
 
 /** Whether two Groups may be of one Offering: one that does not say may be of any. */
 const sameOffering = (a: readonly Semester[] | undefined, b: readonly Semester[] | undefined): boolean =>
-  a === undefined || b === undefined || [...a].sort().join() === [...b].sort().join();
+  a === undefined || b === undefined || spelled(a) === spelled(b);
 
 /** A Course's Groups of one Offering, or of all it has in the Semester. */
 type OpenCourse = Omit<Offering, "groups"> & {
@@ -208,14 +216,15 @@ export function weekGroups(input: {
     // one it found nothing for: what is alike is then another Group
     const listed = own.length > 0 || change?.kind === "gone" ? own : alike;
     listed.forEach((held) => already.add(held));
-    const semesters = pick.semesters ?? (listed.length === 1 ? (listed[0]!.semesters ?? offering?.semesters) : undefined);
     return {
       ...group,
       courseName: input.nameOf(pick.courseNumber),
       meetings: pick.meetings,
       picked: true,
-      ...(semesters === undefined ? {} : { semesters }),
-      ...(listed[0] === undefined ? {} : { lecturers: listed[0].lecturers }),
+      ...(pick.semesters === undefined ? {} : { semesters: pick.semesters }),
+      ...(offering === undefined || listed[0] === undefined
+        ? {}
+        : { lecturers: listed[0].lecturers, listedIn: listed[0].semesters ?? offering.semesters }),
       ...(change === undefined ? {} : { change }),
     };
   });

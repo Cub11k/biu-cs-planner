@@ -529,7 +529,7 @@ describe("what the week shows", () => {
       expect(shown({ picks: [pick()] })).toEqual([[true, undefined, ["Year"]]]);
       const moved = { ...offering, groups: [alike(YEAR, "Year")] };
       expect(shown({ offering: moved, picks: [pick([FALL])] })).toEqual([[true, [FALL], ["Year"]]]);
-      expect(shown({ offering: moved, picks: [pick()] })).toEqual([[true, YEAR, ["Year"]]]);
+      expect(shown({ offering: moved, picks: [pick()] })).toEqual([[true, undefined, ["Year"]]]);
     });
 
     it("finds a Group among the Picks by its Offering too, where both say it", () => {

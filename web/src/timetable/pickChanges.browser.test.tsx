@@ -273,11 +273,11 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
   const IS_GONE: PickChange = { courseNumber: "89-130", lessonType: LECTURE, groupNumber: "01", kind: "gone" };
 
   /** The Course open, its Fall Group picked; `changes` is the fake's to read on every answer. */
-  async function openSeminar(offerings: Offering[], changes: PickChange[] = [], blockedTimes: BlockedTime[] = []): Promise<HTMLElement> {
+  async function openSeminar(offerings: Offering[], changes: PickChange[] = [], blockedTimes: BlockedTime[] = [], picked = PICKED): Promise<HTMLElement> {
     await page.viewport(1440, 900);
     fake = installFakeApi({
       offerings,
-      variants: [{ name: "A", primary: true, picks: [PICKED], tray: [] }],
+      variants: [{ name: "A", primary: true, picks: [picked], tray: ["89-130"] }],
       pickChanges: { A: changes },
       blockedTimes,
     });
@@ -331,6 +331,19 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     expect(pressed(mounted, ".group-row")).toEqual(["true", "false"]);
     expect(document.activeElement).toBe(option);
     expect(option.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["whose Offering moved to other Semesters", [{ ...FALL, semesters: YEAR }], PICKED],
+    ["that does not say its Offering", [FALL, YEAR_LONG], pick("89-130", LECTURE, "01", PICKED.meetings)],
+  ] as const)("keeps the focus on a Pick %s as it is taken back", async (_, offerings, picked) => {
+    const mounted = await openSeminar([...offerings], [], [], picked);
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true"]));
+    const tile = one(mounted, ".tile");
+    tile.focus();
+    tile.click();
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(offerings.map(() => "false")));
+    expect(document.activeElement).toBe(tile);
   });
 
   it("draws no red on the other's Group when the picked one is in a Clash", async () => {
