@@ -385,7 +385,6 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     expect(fake.variants[0]!.picks[0]!.semesters).toEqual(labels.length === 0 ? ["fall"] : YEAR);
   });
 
-  // the first click is saved and answered with no week, so the next one waits for the page to read it again
   const TIRGUL_PICK: GroupPick = { ...pick("89-130", TIRGUL, "05", at("thursday", "16:00", "18:00")), semesters: ["fall"] };
   it.each([
     ["a click that picks the Fall Group of that number", TIRGUL_PICK, "05", "01"],
@@ -399,6 +398,7 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     const press = (number: string): void =>
       all(mounted, ".group-row").find((row) => row.textContent!.includes(t("en", "groupNumber", { number })))!.click();
     const release = holdTheReads();
+    // the first click is saved and answered with no week, so the next one waits for the page to read it again
     fake.noViewNext = true;
     press(first);
     await vi.waitFor(() => expect(mounted.textContent).toContain(t("en", "editSavedRereading")));
