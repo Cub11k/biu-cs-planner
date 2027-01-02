@@ -165,7 +165,7 @@ describe("inTemporaryWorktree", () => {
       ["a kill during the run", "started", "SIGTERM", false],
     ] as const)("leaves nothing behind on %s", async (_, appears, signal, group) => {
       await commitTests({
-        "waits.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("waits", () => {\n  writeFileSync(${JSON.stringify(join(temporary, "started"))}, "");\n  return new Promise(() => {});\n}, 50_000);\n`,
+        "waits.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("waits", () => {\n  writeFileSync(${JSON.stringify(join(temporary, "started"))}, "");\n  return new Promise(() => {});\n}, 120_000);\n`,
       });
       const child = spawn("node", [main, "HEAD"], { ...options(), detached: true, stdio: "ignore" });
       const exited = new Promise<number | null>((done) => child.on("close", done));
