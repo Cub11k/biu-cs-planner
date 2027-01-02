@@ -88,7 +88,10 @@ export type WeekGroup = {
   courseName: string;
   lessonType: string;
   number: string;
-  /** Which Offering of the Course it is of (#591); none on a Pick, which already says it or cannot. */
+  /**
+   * Which Offering of the Course it is of (#591), which tells two that number a Group alike apart (#600).
+   * None on a Pick that does not say it, until its Course is open and only one Offering has such a Group.
+   */
   semesters?: Semester[];
   meetings: readonly Meeting[];
   /**
@@ -145,6 +148,14 @@ export function groupKey(group: {
   return `${group.courseNumber}|${group.lessonType}|${group.number}`;
 }
 
+/** `groupKey` and the Offering: what tells every Group on one week apart, two numbered alike too (#600). */
+export const offeringGroupKey = (group: WeekGroup): string =>
+  `${groupKey(group)}|${[...(group.semesters ?? [])].sort().join()}`;
+
+/** Whether two Groups may be of one Offering: one that does not say may be of any. */
+const sameOffering = (a: readonly Semester[] | undefined, b: readonly Semester[] | undefined): boolean =>
+  a === undefined || b === undefined || [...a].sort().join() === [...b].sort().join();
+
 /** A Course's Groups of one Offering, or of all it has in the Semester. */
 type OpenCourse = Omit<Offering, "groups"> & {
   groups: (Offering["groups"][number] & { semesters?: Semester[] })[];
@@ -156,7 +167,8 @@ type OpenCourse = Omit<Offering, "groups"> & {
  *
  * A Group that is both — an option of the chosen Course that is also the Pick for its
  * Lesson Type — appears once, as the Pick. Drawing it twice would stack a pencil block
- * exactly over its own ink and halve the width of both.
+ * exactly over its own ink and halve the width of both. Where two Offerings number a Group alike,
+ * only the picked one's is the Pick, and the other's is an option (#600).
  */
 export function weekGroups(input: {
   /**
@@ -182,31 +194,39 @@ export function weekGroups(input: {
   nameOf: (courseNumber: string) => string;
 }): WeekGroup[] {
   const offering = input.offering;
+  /** The open Course's Groups that are drawn as a Pick of it and not as options. */
+  const already = new Set<OpenCourse["groups"][number]>();
   const picked: WeekGroup[] = (input.picks ?? []).map((pick) => {
     const group = { courseNumber: pick.courseNumber, lessonType: pick.lessonType, number: pick.groupNumber };
-    const listed =
-      offering?.courseNumber === pick.courseNumber
-        ? offering.groups.find((held) => groupKey({ ...group, ...held }) === groupKey(group))
-        : undefined;
     const change = input.changes?.find((each) => groupKey({ ...each, number: each.groupNumber }) === groupKey(group));
+    const alike =
+      offering?.courseNumber === pick.courseNumber
+        ? offering.groups.filter((held) => groupKey({ ...group, ...held }) === groupKey(group))
+        : [];
+    const own = alike.filter((held) => sameOffering(held.semesters ?? offering?.semesters, pick.semesters));
+    // with its Offering not in the Catalog the server compares the Pick with what is alike, and a gone
+    // one it found nothing for: what is alike is then another Group
+    const listed = own.length > 0 || change?.kind === "gone" ? own : alike;
+    listed.forEach((held) => already.add(held));
+    const semesters = pick.semesters ?? (listed.length === 1 ? (listed[0]!.semesters ?? offering?.semesters) : undefined);
     return {
       ...group,
       courseName: input.nameOf(pick.courseNumber),
       meetings: pick.meetings,
       picked: true,
-      ...(listed === undefined ? {} : { lecturers: listed.lecturers }),
+      ...(semesters === undefined ? {} : { semesters }),
+      ...(listed[0] === undefined ? {} : { lecturers: listed[0].lecturers }),
       ...(change === undefined ? {} : { change }),
     };
   });
-  const already = new Set(picked.map(groupKey));
   // An option is only known *not* to be a Pick once the Picks are known. Before that the
   // Group is on the week — it is in the Catalog, which has been read — with its pick state
   // left unsaid rather than answered `false`.
   const pickedIfKnown = input.picks === undefined ? undefined : false;
-  const options: WeekGroup[] =
+  const shown: WeekGroup[] =
     offering === undefined
       ? []
-      : offering.groups.map((group) => ({
+      : offering.groups.filter((group) => !already.has(group)).map((group) => ({
           courseNumber: offering.courseNumber,
           courseName: input.nameOf(offering.courseNumber),
           lessonType: group.lessonType,
@@ -217,7 +237,6 @@ export function weekGroups(input: {
           picked: pickedIfKnown,
         }));
 
-  const shown = options.filter((group) => !already.has(groupKey(group)));
   if (input.picks === undefined || input.semester === undefined) return [...picked, ...shown];
 
   const semester = input.semester;
@@ -292,8 +311,8 @@ export function blockedTiles(blockedTimes: readonly BlockedTime[], semester: Sem
 
 /**
  * Whether this exact Group is among these Picks. Identity is the `groupKey` — the Course,
- * the Lesson Type and the Group number together (GLOSSARY.md, "Group") — so a Pick of
- * another Group in the same slot is not this Group.
+ * the Lesson Type and the Group number together (GLOSSARY.md, "Group") — and the Offering,
+ * where both say it, so a Pick of another Group in the same slot is not this Group.
  *
  * Asked of the Picks rather than read off `WeekGroup.picked`, because the one caller that
  * needs it is a click made when `picked` was still unknown: the answer that arrived
@@ -301,7 +320,7 @@ export function blockedTiles(blockedTimes: readonly BlockedTime[], semester: Sem
  */
 export function isPicked(
   picks: readonly GroupPick[],
-  group: { courseNumber: string; lessonType: string; number: string },
+  group: { courseNumber: string; lessonType: string; number: string; semesters?: readonly Semester[] },
 ): boolean {
   const wanted = groupKey(group);
   return picks.some(
@@ -310,7 +329,7 @@ export function isPicked(
         courseNumber: pick.courseNumber,
         lessonType: pick.lessonType,
         number: pick.groupNumber,
-      }) === wanted,
+      }) === wanted && sameOffering(pick.semesters, group.semesters),
   );
 }
 
@@ -342,8 +361,9 @@ export function tilesFor(groups: readonly WeekGroup[], semester: Semester): Tile
 
   groups.forEach((group, groupIndex) => {
     // by the Group and not by its place, which picking changes: a tile keeps its element, and the focus
-    // on it. Counted among its likes, as in the strip: two Offerings may number a Group alike (#459)
-    const like = groups.slice(0, groupIndex).filter((other) => groupKey(other) === groupKey(group)).length;
+    // on it. Counted among its likes, as in the strip: a file edited by hand may hold one Pick twice
+    const key = offeringGroupKey(group);
+    const like = groups.slice(0, groupIndex).filter((other) => offeringGroupKey(other) === key).length;
     meetingsInSemester(group, semester).forEach((meeting, meetingIndex) => {
       // Each end read in its own position, unconditionally, so that `core` and this agree on
       // every range: "22:00 - 00:00" is a Meeting that runs to midnight, "00:00 - 08:00" one
@@ -361,7 +381,7 @@ export function tilesFor(groups: readonly WeekGroup[], semester: Semester): Tile
       if (endMinutes <= startMinutes) return;
 
       placed.push({
-        key: `${groupKey(group)}|${like}:${meetingIndex}`,
+        key: `${key}|${like}:${meetingIndex}`,
         groupKey: groupKey(group),
         day: meeting.day,
         group,

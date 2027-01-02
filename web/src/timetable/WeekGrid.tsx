@@ -12,6 +12,7 @@ import {
   foldTiles,
   formatClock,
   groupKey,
+  offeringGroupKey,
   hourLines,
   hourRange,
   tileBox,
@@ -54,9 +55,9 @@ export type WeekGridProps = {
   open?: string | undefined;
   /** The Groups a Clash touches, by `groupKey`. Red pen, and nothing refused. */
   clashing?: ReadonlySet<string>;
-  /** The Group pointed at, by `groupKey`, here or in the side pane. */
+  /** The Group pointed at, by `offeringGroupKey`, here or in the side pane. */
   highlighted?: string | undefined;
-  onHighlight?: (groupKey: string | undefined) => void;
+  onHighlight?: (offeringGroupKey: string | undefined) => void;
   /**
    * Picking a Group — or, on one already picked, removing that Pick. A Group whose pick
    * state is not known yet is neither: what the screen does with that click is its own
@@ -128,7 +129,7 @@ export function WeekGrid({
   const { drawn, more } = foldTiles(
     tiles,
     fits,
-    ({ group, groupKey: key }) => group.courseNumber !== open || group.picked === true || (clashing?.has(key) ?? false),
+    ({ group }) => group.courseNumber !== open || group.picked === true,
   );
 
   /** The tile that has the focus. */
@@ -198,7 +199,7 @@ export function WeekGrid({
                   hourPx={hourPx}
                   language={language}
                   clashes={clashing?.has(tile.groupKey) ?? false}
-                  highlighted={tile.groupKey === highlighted}
+                  highlighted={offeringGroupKey(tile.group) === highlighted}
                   other={open !== undefined && tile.group.courseNumber !== open}
                   onHighlight={onHighlight}
                   onFocused={(has) => (focused.current = has ? tile : undefined)}
@@ -219,13 +220,13 @@ export function WeekGrid({
           <span className="text-xs text-ink-soft">{t(language, "noFixedTime")}</span>
           {untimed.map((group, index) => (
             <Pressable
-              // two Offerings of one Course may number a Group alike (#459); counted among its likes, so
-              // a Group keeps its button, and the focus on it, when picking moves it up the strip
-              key={`${groupKey(group)}|${untimed.slice(0, index).filter((other) => groupKey(other) === groupKey(group)).length}`}
+              // counted among its likes as a tile is (`tilesFor`), so a Group keeps its button, and the
+              // focus on it, when picking moves it up the strip
+              key={`${offeringGroupKey(group)}|${untimed.slice(0, index).filter((other) => offeringGroupKey(other) === offeringGroupKey(group)).length}`}
               className={tileClass(
                 group,
                 clashing?.has(groupKey(group)) ?? false,
-                groupKey(group) === highlighted,
+                offeringGroupKey(group) === highlighted,
                 open !== undefined && group.courseNumber !== open,
               )}
               data-lesson-slot={lessonSlot(group.lessonType)}
@@ -297,7 +298,8 @@ function tileClass(group: WeekGroup, clashes: boolean, highlighted: boolean, oth
     group.picked === true ? "is-picked" : undefined,
     group.picked === undefined ? "is-unread" : undefined,
     group.picked === false && (group.clashesWith?.length ?? 0) > 0 ? "is-hatched" : undefined,
-    clashes ? "is-clashing" : undefined,
+    // a Clash names no Offering, and only a Pick is in one
+    clashes && group.picked === true ? "is-clashing" : undefined,
     group.change?.kind === "gone" ? "is-gone" : undefined,
     highlighted ? "is-highlighted" : undefined,
     other ? "is-other" : undefined,
@@ -392,7 +394,7 @@ function GroupTile({
   highlighted: boolean;
   /** A Course is open, and this is not one of its Groups. */
   other: boolean;
-  onHighlight: ((groupKey: string | undefined) => void) | undefined;
+  onHighlight: ((offeringGroupKey: string | undefined) => void) | undefined;
   onFocused: (has: boolean) => void;
   press: Press;
 }): React.JSX.Element {
@@ -432,11 +434,11 @@ function GroupTile({
           "--name-lines": text.nameLines,
         } as React.CSSProperties
       }
-      onMouseEnter={() => onHighlight?.(tile.groupKey)}
+      onMouseEnter={() => onHighlight?.(offeringGroupKey(tile.group))}
       onMouseLeave={() => onHighlight?.(undefined)}
       onFocus={() => {
         onFocused(true);
-        onHighlight?.(tile.groupKey);
+        onHighlight?.(offeringGroupKey(tile.group));
       }}
       onBlur={() => {
         onFocused(false);

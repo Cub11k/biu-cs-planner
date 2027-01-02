@@ -127,9 +127,14 @@ const sameBlockedTime =
   (on: Served): boolean =>
     JSON.stringify(on.blockedTimes[index]) === JSON.stringify(was);
 
-/** The Group picked for this one's Course and Lesson Type. */
-const pickedInSlot = (on: Served, group: WeekGroup): string | undefined =>
-  on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType)?.groupNumber;
+/** A Group among those of its slot: its number, and its Offering, as another may number one alike (#600). */
+const inSlot = (number: string, semesters: GroupPick["semesters"]): string => JSON.stringify([number, semesters]);
+
+/** The Group picked for this one's Course and Lesson Type, as `inSlot` names it. */
+const pickedInSlot = (on: Served, group: WeekGroup): string | undefined => {
+  const held = on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType);
+  return held && inSlot(held.groupNumber, held.semesters);
+};
 
 /** What the screen does about the Variant an edit that landed is about. */
 type Follow = (about: VariantShown) => void;
@@ -698,13 +703,7 @@ function SemesterTimetable({
    */
   const clashes = timetable.kind === "served" ? timetable.clashes : [];
   const variantWarnings = timetable.kind === "served" ? timetable.variantWarnings : [];
-  /**
-   * The Course chosen, with the Groups of every Offering it has in this Semester (#459).
-   *
-   * shortcut: a Group is its Course, Lesson Type and number, so where two Offerings number a Group
-   * alike, picking one hides the other until that Pick is removed. A Pick says its Offering, so they can be
-   * told apart here too; do it when a crawl has such a Course (neither 2027 crawl looked at for #591 had one).
-   */
+  /** The Course chosen, with the Groups of every Offering it has in this Semester (#459). */
   const chosenOfferings = offerings.filter((offering) => offering.courseNumber === selected);
   const chosen = chosenOfferings[0] && {
     ...chosenOfferings[0],
@@ -872,7 +871,7 @@ function SemesterTimetable({
       return done.then((answer) => {
         settle(answer, tabsBefore);
         const mayHaveSaved = answer.kind !== "refused" || answer.reason === "save-revision-unreadable";
-        if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), group.number);
+        if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), inSlot(group.number, group.semesters));
         if (
           answer.kind === "refused" &&
           answer.reason === "state-file-changed" &&
@@ -1363,7 +1362,7 @@ function SemesterTimetable({
         // a Pick would replace it, and a removal, sent by Lesson Type, would remove it
         (next) => {
           const now = pickedInSlot(next, group);
-          if (now === undefined || now === group.number) return true;
+          if (now === undefined || isPicked(next.picks, group)) return true;
           const { courseNumber, lessonType } = group;
           return (
             !remove &&

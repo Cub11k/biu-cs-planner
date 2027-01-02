@@ -483,6 +483,64 @@ describe("what the week shows", () => {
     expect(shown.find((group) => group.number === "01")?.picked).toBe(true);
   });
 
+  describe("two Offerings of a Course that number a Group alike (#600)", () => {
+    const YEAR: Semester[] = ["fall", "spring"];
+    const alike = (semesters: Semester[], lecturer: string) => ({
+      number: "01",
+      lessonType: "הרצאה",
+      lecturers: [lecturer],
+      meetings: [],
+      semesters,
+    });
+    const both = { ...offering, groups: [alike(YEAR, "Year"), alike([FALL], "Fall")] };
+    const pick = (semesters?: Semester[]) => ({
+      courseNumber: "89-110",
+      lessonType: "הרצאה",
+      groupNumber: "01",
+      meetings: [],
+      ...(semesters && { semesters }),
+    });
+    const gone = { courseNumber: "89-110", lessonType: "הרצאה", groupNumber: "01", kind: "gone" as const };
+    const shown = (input: Partial<Parameters<typeof weekGroups>[0]>) =>
+      weekGroups({ offering: both, picks: [], nameOf, ...input }).map((each) => [each.picked, each.semesters, each.lecturers]);
+
+    it("shows the other's Group beside the picked one, whichever is picked", () => {
+      expect(shown({ picks: [pick([FALL])] })).toEqual([
+        [true, [FALL], ["Fall"]],
+        [false, YEAR, ["Year"]],
+      ]);
+      // however its Semesters are spelled
+      expect(shown({ picks: [pick(["spring", "fall"])] })).toEqual([
+        [true, ["spring", "fall"], ["Year"]],
+        [false, [FALL], ["Fall"]],
+      ]);
+    });
+
+    it("shows the other's Group when the picked one is gone", () => {
+      const left = { ...offering, groups: [alike(YEAR, "Year")] };
+      expect(shown({ offering: left, picks: [pick([FALL])], changes: [gone] })).toEqual([
+        [true, [FALL], undefined],
+        [false, YEAR, ["Year"]],
+      ]);
+    });
+
+    it("draws once a Pick that does not say its Offering, and one whose Offering moved to other Semesters", () => {
+      // of two alike it is not known which
+      expect(shown({ picks: [pick()] })).toEqual([[true, undefined, ["Year"]]]);
+      const moved = { ...offering, groups: [alike(YEAR, "Year")] };
+      expect(shown({ offering: moved, picks: [pick([FALL])] })).toEqual([[true, [FALL], ["Year"]]]);
+      expect(shown({ offering: moved, picks: [pick()] })).toEqual([[true, YEAR, ["Year"]]]);
+    });
+
+    it("finds a Group among the Picks by its Offering too, where both say it", () => {
+      const group = { courseNumber: "89-110", lessonType: "הרצאה", number: "01" };
+      expect(isPicked([pick([FALL])], { ...group, semesters: [FALL] })).toBe(true);
+      expect(isPicked([pick([FALL])], { ...group, semesters: YEAR })).toBe(false);
+      expect(isPicked([pick()], { ...group, semesters: YEAR })).toBe(true);
+      expect(isPicked([pick([FALL])], group)).toBe(true);
+    });
+  });
+
   /**
    * Asked of the Picks and not of a tile, because the one caller that needs it is a click
    * made while `picked` was still unknown (#111): the answer that arrived afterwards knows.
