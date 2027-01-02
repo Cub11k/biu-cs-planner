@@ -19,7 +19,8 @@ let child: ChildProcess | undefined;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
   process.on(signal, () => {
     interrupted = true;
-    child?.kill("SIGTERM");
+    // Ctrl+C reached Vitest too, and a second signal at once would cut short its browser's own clean-up
+    setTimeout(() => child?.kill("SIGTERM"), 2_000).unref();
   });
 }
 
