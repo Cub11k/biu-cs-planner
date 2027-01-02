@@ -9,7 +9,7 @@ import { focusWhenLost } from "./focus.ts";
 import { inLessonOrder, lessonSlot, lessonTypeName } from "./lessonType.ts";
 import type { PickChange, TrayEntry } from "./picks.ts";
 import { PlanLink } from "./PlanLink.tsx";
-import { groupKey, type BusyWith, type WeekGroup } from "./week.ts";
+import { groupKey, offeringGroupKey, type BusyWith, type WeekGroup } from "./week.ts";
 
 export type CoursePanelProps = {
   language: Language;
@@ -27,9 +27,9 @@ export type CoursePanelProps = {
   /** The Course's Groups as the week draws them. */
   groups: readonly WeekGroup[];
   onPick: (group: WeekGroup) => void;
-  /** The Group pointed at, by `groupKey`, here or on the week, and pointing at one. */
+  /** The Group pointed at, by `offeringGroupKey`, here or on the week, and pointing at one. */
   highlighted: string | undefined;
-  onHighlight: (groupKey: string | undefined) => void;
+  onHighlight: (offeringGroupKey: string | undefined) => void;
   nameOf: (courseNumber: string) => string;
   /** Recording a moved Pick at its Group's new times (#586), or `undefined` for *not now*. */
   onNewTimes: ((group: WeekGroup) => void) | undefined;
@@ -129,12 +129,12 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
               .filter((group) => group.lessonType === lessonType)
               .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
               .map((group, index, all) => {
-                const key = groupKey(group);
+                const key = offeringGroupKey(group);
                 return (
-                  <li key={`${key}|${all.slice(0, index).filter((other) => groupKey(other) === key).length}`}>
+                  <li key={`${key}|${all.slice(0, index).filter((other) => offeringGroupKey(other) === key).length}`}>
                     <button
                       type="button"
-                      data-group={key}
+                      data-group={groupKey(group)}
                       data-lesson-slot={lessonSlot(group.lessonType)}
                       // a toggle and not a radio: pressing the one picked takes the Pick back, and
                       // `mixed` while the Picks are unread, as on the week (#111)
@@ -152,7 +152,7 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                         <span className="font-semibold">
                           <Times language={language} group={group} semester={semester} />
                         </span>{" "}
-                        {yearLongGroups.has(key) && <YearLongTag language={language} />}
+                        {(group.semesters === undefined ? yearLongGroups.has(groupKey(group)) : mixed && isYearLong({ semesters: group.semesters })) && <YearLongTag language={language} />}
                         <span className="block text-sm text-ink-soft">
                           {/* a lecturer's name comes in Hebrew, whatever the direction of the line */}
                           {group.lecturers?.map((lecturer) => (
@@ -184,11 +184,11 @@ export function CoursePanel(props: CoursePanelProps): React.JSX.Element {
                         semester={semester}
                         change={group.change}
                         nameOf={props.nameOf}
-                        others={groups.some((other) => other.lessonType === group.lessonType && groupKey(other) !== key)}
+                        others={groups.some((other) => other.lessonType === group.lessonType && other !== group)}
                         onNewTimes={
                           props.onNewTimes &&
                           (() => {
-                            took.current = key;
+                            took.current = groupKey(group);
                             props.onNewTimes?.(group);
                           })
                         }

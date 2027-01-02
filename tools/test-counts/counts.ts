@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,8 +68,9 @@ export async function inTemporaryWorktree<T>(
     }
     return await measure(dir);
   } finally {
-    // this worktree's record only, and only if `add` got as far as making one
-    await git("git", ["worktree", "remove", "--force", dir], { cwd: root }).catch(() => {});
+    // this worktree's record only, and only if `add` got as far as making one. Detached, because Ctrl+C
+    // reaches every process of the terminal's group, and this one has to finish (#599)
+    await once(spawn("git", ["worktree", "remove", "--force", dir], { cwd: root, detached: true, stdio: "ignore" }), "close").catch(() => {});
     await rm(join(dir, ".."), { recursive: true, force: true });
   }
 }

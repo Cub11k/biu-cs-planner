@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -105,21 +105,76 @@ describe("inTemporaryWorktree", () => {
     expect(await readFile(join(repo, "node_modules/react/index.js"), "utf8")).toBe("react");
   });
 
-  it("as a command, ends with an error and leaves nothing behind when the commit has no tests", async () => {
-    await rm(join(repo, "node_modules"), { recursive: true });
-    await symlink(resolve("node_modules"), join(repo, "node_modules"));
-    const temporary = await mkdtemp(join(tmpdir(), "test-counts-tmp-"));
-    try {
-      await expect(
-        run("node", [resolve("tools/test-counts/main.ts"), "HEAD"], {
-          cwd: repo,
-          env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary },
-        }),
-      ).rejects.toMatchObject({ code: 1, stdout: "", stderr: expect.stringContaining("in HEAD counted no test") });
+  describe("as a command", () => {
+    let temporary: string;
+    const main = resolve("tools/test-counts/main.ts");
+    const options = () => ({ cwd: repo, env: { ...process.env, TMPDIR: temporary, TEMP: temporary, TMP: temporary } });
+
+    const commitTests = async (files: Record<string, string>): Promise<void> => {
+      await writeFile(join(repo, ".gitignore"), "node_modules\n");
+      for (const [name, text] of Object.entries(files)) await writeFile(join(repo, name), text);
+      await git("add", ".");
+      await git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "tests");
+    };
+
+    beforeEach(async () => {
+      await rm(join(repo, "node_modules"), { recursive: true });
+      await symlink(resolve("node_modules"), join(repo, "node_modules"));
+      temporary = await mkdtemp(join(tmpdir(), "test-counts-tmp-"));
+    });
+
+    afterEach(async () => {
+      await rm(temporary, { recursive: true, force: true });
+    });
+
+    const expectNothingLeft = async (): Promise<void> => {
       expect((await readdir(temporary)).filter((name) => /^(test-counts|vitest-run)-/.test(name))).toEqual([]);
       expect(await worktrees()).toBe(1);
-    } finally {
-      await rm(temporary, { recursive: true, force: true });
-    }
-  }, 60_000);
+    };
+
+    it("ends with an error and leaves nothing behind when the commit has no tests", async () => {
+      await expect(run("node", [main, "HEAD"], options())).rejects.toMatchObject({
+        code: 1,
+        stdout: "",
+        stderr: expect.stringContaining("in HEAD counted no test"),
+      });
+      await expectNothingLeft();
+    }, 60_000);
+
+    it("prints the counts, names the file that did not load and exits 1", async () => {
+      const passes = 'import { it } from "vitest";\nit("passes", () => {});\n';
+      await commitTests({ "good.test.ts": passes, "broken.test.ts": `import "./gone.ts";\n${passes}` });
+      await expect(run("node", [main, "HEAD"], options())).rejects.toMatchObject({
+        code: 1,
+        stdout: '{\n  "broken.test.ts": 0,\n  "good.test.ts": 1\n}\n',
+        stderr: "did not load in HEAD, counted as 0: broken.test.ts\n",
+      });
+    }, 60_000);
+
+    it("exits 0 when a file failed after its tests were collected, whose count is right", async () => {
+      const crashes = 'import { afterAll, it } from "vitest";\nafterAll(() => { throw new Error("late"); });\nit("passes", () => {});\n';
+      await commitTests({ "late.test.ts": crashes });
+      expect(await run("node", [main, "HEAD"], options())).toEqual({ stdout: '{\n  "late.test.ts": 1\n}\n', stderr: "" });
+    }, 60_000);
+
+    // Ctrl+C reaches the whole process group of the terminal, git and Vitest included; a kill reaches the command alone
+    it.each([
+      ["Ctrl+C while the worktree is made", "test-counts-", "SIGINT", true],
+      ["Ctrl+C during the run", "started", "SIGINT", true],
+      ["a kill while the worktree is made", "test-counts-", "SIGTERM", false],
+      ["a kill during the run", "started", "SIGTERM", false],
+    ] as const)("leaves nothing behind on %s", async (_, appears, signal, group) => {
+      await commitTests({
+        "waits.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("waits", () => {\n  writeFileSync(${JSON.stringify(join(temporary, "started"))}, "");\n  return new Promise(() => {});\n}, 120_000);\n`,
+      });
+      const child = spawn("node", [main, "HEAD"], { ...options(), detached: true, stdio: "ignore" });
+      const exited = new Promise<number | null>((done) => child.on("close", done));
+      while (!(await readdir(temporary)).some((name) => name.startsWith(appears))) {
+        await new Promise((done) => setImmediate(done));
+      }
+      process.kill(group ? -child.pid! : child.pid!, signal);
+      expect(await exited).toBe(130);
+      await expectNothingLeft();
+    }, 60_000);
+  });
 });

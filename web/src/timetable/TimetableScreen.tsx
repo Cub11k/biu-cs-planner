@@ -127,9 +127,14 @@ const sameBlockedTime =
   (on: Served): boolean =>
     JSON.stringify(on.blockedTimes[index]) === JSON.stringify(was);
 
-/** The Group picked for this one's Course and Lesson Type. */
-const pickedInSlot = (on: Served, group: WeekGroup): string | undefined =>
-  on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType)?.groupNumber;
+/** A Group among those of its slot: its number, and its Offering, as another may number one alike (#600). */
+const inSlot = (number: string, semesters: GroupPick["semesters"]): string => JSON.stringify([number, semesters]);
+
+/** The Group picked for this one's Course and Lesson Type, as `inSlot` names it. */
+const pickedInSlot = (on: Served, group: WeekGroup): string | undefined => {
+  const held = on.picks.find((pick) => pick.courseNumber === group.courseNumber && pick.lessonType === group.lessonType);
+  return held && inSlot(held.groupNumber, held.semesters);
+};
 
 /** What the screen does about the Variant an edit that landed is about. */
 type Follow = (about: VariantShown) => void;
@@ -698,13 +703,7 @@ function SemesterTimetable({
    */
   const clashes = timetable.kind === "served" ? timetable.clashes : [];
   const variantWarnings = timetable.kind === "served" ? timetable.variantWarnings : [];
-  /**
-   * The Course chosen, with the Groups of every Offering it has in this Semester (#459).
-   *
-   * shortcut: a Group is its Course, Lesson Type and number, so where two Offerings number a Group
-   * alike, picking one hides the other until that Pick is removed. A Pick says its Offering, so they can be
-   * told apart here too; do it when a crawl has such a Course (neither 2027 crawl looked at for #591 had one).
-   */
+  /** The Course chosen, with the Groups of every Offering it has in this Semester (#459). */
   const chosenOfferings = offerings.filter((offering) => offering.courseNumber === selected);
   const chosen = chosenOfferings[0] && {
     ...chosenOfferings[0],
@@ -872,7 +871,7 @@ function SemesterTimetable({
       return done.then((answer) => {
         settle(answer, tabsBefore);
         const mayHaveSaved = answer.kind !== "refused" || answer.reason === "save-revision-unreadable";
-        if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), group.number);
+        if (!remove && mayHaveSaved) lastPicked.current.set(JSON.stringify(slot), inSlot(group.number, group.semesters));
         if (
           answer.kind === "refused" &&
           answer.reason === "state-file-changed" &&
@@ -1356,14 +1355,14 @@ function SemesterTimetable({
         on,
         (next) =>
           // already so, by the click before it or another writer: nothing to send, as for `held` below
-          isPicked(next.picks, group) !== remove
+          isPicked(next.picks, group, offerings) !== remove
             ? Promise.resolve(next)
             : save(group, remove, next.version, { ...query, position: next.variantPosition }, next, tabsBefore),
         // over a Group another writer picked there since it is dropped, for the student to look first:
         // a Pick would replace it, and a removal, sent by Lesson Type, would remove it
         (next) => {
           const now = pickedInSlot(next, group);
-          if (now === undefined || now === group.number) return true;
+          if (now === undefined || isPicked(next.picks, group, offerings)) return true;
           const { courseNumber, lessonType } = group;
           return (
             !remove &&
@@ -1392,7 +1391,7 @@ function SemesterTimetable({
     reapplyOffer !== undefined &&
     timetable.kind === "served" &&
     sameVariant(timetable, reapplyOffer.madeOn) &&
-    isPicked(timetable.picks, reapplyOffer.group) === reapplyOffer.remove
+    isPicked(timetable.picks, reapplyOffer.group, offerings) === reapplyOffer.remove
       ? { offer: reapplyOffer, on: timetable }
       : undefined;
   const onReapply =
@@ -1484,7 +1483,7 @@ function SemesterTimetable({
     // answered, and #104 only reports what clicking again would do. A held click was never sent, and it goes out on the revision the
     // first answer carries, so the guard has nothing to refuse it for.
     // Asked of the Variant the click is for alone: a tab chosen since shows another's Picks (#451).
-    if (next.tabsBefore === tabsChosen.current && isPicked(timetable.picks, next.group)) {
+    if (next.tabsBefore === tabsChosen.current && isPicked(timetable.picks, next.group, offerings)) {
       setHeld((waiting) => waiting.slice(1));
       return;
     }
@@ -1508,7 +1507,7 @@ function SemesterTimetable({
       }
       setHeld((waiting) => waiting.slice(1));
     });
-  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight]);
+  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight, offerings]);
 
   // one spelling of the year on the whole screen: the row and the side pane disagreeing
   // about 2026-27 and 2027 reads as if a different year were the one missing

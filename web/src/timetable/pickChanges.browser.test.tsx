@@ -13,9 +13,10 @@ import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { timesSaid } from "./courses.ts";
+import { openCourse } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
 import { lessonTypeName } from "./lessonType.ts";
-import type { GroupPick, PickChange } from "./picks.ts";
+import type { BlockedTime, GroupPick, PickChange } from "./picks.ts";
 import { TimetableScreen } from "./TimetableScreen.tsx";
 
 const LECTURE = "הרצאה";
@@ -260,4 +261,126 @@ it("is rid of a Pick that is gone by choosing another Group, or by pressing it",
     .click();
   await vi.waitFor(() => expect(all(again, '[data-pick-change="gone"]')).toEqual([]));
   expect(fake.labels).toEqual(["remove-pick"]);
+});
+
+describe("two Offerings of a Course that number a Group alike (#600)", () => {
+  const YEAR: Offering["semesters"] = ["fall", "spring"];
+  const YEAR_LONG: Offering = {
+    ...offering("89-130", "Invented Seminar", "סמינר מומצא", [group(LECTURE, "01", at("tuesday", "12:00", "14:00"))]),
+    semesters: YEAR,
+  };
+  const FALL = offering("89-130", "Invented Seminar", "סמינר מומצא", [group(LECTURE, "01", at("monday", "12:00", "14:00"))]);
+  const PICKED: GroupPick = { ...pick("89-130", LECTURE, "01", at("monday", "12:00", "14:00")), semesters: ["fall"] };
+  const IS_GONE: PickChange = { courseNumber: "89-130", lessonType: LECTURE, groupNumber: "01", kind: "gone" };
+
+  /** The Course open, its Fall Group picked; `changes` is the fake's to read on every answer. */
+  async function openSeminar(offerings: Offering[], changes: PickChange[] = [], blockedTimes: BlockedTime[] = [], picked = PICKED): Promise<HTMLElement> {
+    await page.viewport(1440, 900);
+    fake = installFakeApi({
+      offerings,
+      variants: [{ name: "A", primary: true, picks: [picked], tray: ["89-130"] }],
+      pickChanges: { A: changes },
+      blockedTimes,
+    });
+    const mounted = document.createElement("div");
+    host = mounted;
+    document.body.append(mounted);
+    root = createRoot(mounted);
+    root.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />);
+    await vi.waitFor(() => one(mounted, ".tile.is-picked"));
+    await vi.waitFor(() => expect(one(mounted, ".tray-entry").textContent).toContain("Invented Seminar"));
+    one(mounted, ".tray-entry button").click();
+    await vi.waitFor(() => one(mounted, '[data-course-panel="89-130"]'));
+    return mounted;
+  }
+  const pressed = (mounted: HTMLElement, selector: string): (string | null)[] =>
+    all(mounted, selector).map((each) => each.getAttribute("aria-pressed"));
+
+  it("shows the other's Group on the week when the picked one is gone, and picks it", async () => {
+    const changes = [IS_GONE];
+    const mounted = await openSeminar([YEAR_LONG], changes);
+
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true", "false"]));
+    expect(pressed(mounted, ".group-row")).toEqual(["true", "false"]);
+    // there is another Group to choose, though it has the same number
+    expect(one(mounted, "[data-change-note]").textContent).toBe(t("en", "pickGoneWhatNow"));
+
+    changes.length = 0; // what the server would answer once the other is picked
+    const option = one(mounted, '.tile[aria-pressed="false"]');
+    option.focus();
+    option.click();
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true"]));
+    expect(fake.variants[0]!.picks).toEqual([{ ...PICKED, semesters: YEAR, meetings: at("tuesday", "12:00", "14:00") }]);
+    expect(document.activeElement).toBe(one(mounted, ".tile"));
+  });
+
+  it("tells the two apart while both are offered, and keeps the focus on the one pressed", async () => {
+    const mounted = await openSeminar([YEAR_LONG, FALL]);
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true", "false"]));
+    const tagged = (): boolean[] => all(mounted, ".group-row").map((row) => row.querySelector("[data-year-long]") !== null);
+    expect(pressed(mounted, ".group-row")).toEqual(["true", "false"]);
+    expect(tagged()).toEqual([false, true]);
+
+    // pointing at one marks that one alone, on the week and in the list
+    const option = one(mounted, '.tile[aria-pressed="false"]');
+    option.focus();
+    await vi.waitFor(() => expect(all(mounted, ".is-highlighted").map((each) => each.getAttribute("aria-pressed"))).toEqual(["false", "false"]));
+
+    option.click();
+    await vi.waitFor(() => expect(fake.variants[0]!.picks[0]!.semesters).toEqual(YEAR));
+    await vi.waitFor(() => expect(tagged()).toEqual([true, false]));
+    expect(pressed(mounted, ".group-row")).toEqual(["true", "false"]);
+    expect(document.activeElement).toBe(option);
+    expect(option.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it.each([
+    ["whose Offering moved to other Semesters", [{ ...FALL, semesters: YEAR }], PICKED],
+    ["that does not say its Offering", [FALL, YEAR_LONG], pick("89-130", LECTURE, "01", PICKED.meetings)],
+  ] as const)("keeps the focus on a Pick %s as it is taken back", async (_, offerings, picked) => {
+    const mounted = await openSeminar([...offerings], [], [], picked);
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true"]));
+    const tile = one(mounted, ".tile");
+    tile.focus();
+    tile.click();
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(offerings.map(() => "false")));
+    expect(document.activeElement).toBe(tile);
+  });
+
+  it.each([
+    ["saves nothing for the Group the Pick is read as", [YEAR_LONG], []],
+    ["picks the other's Group", [FALL, YEAR_LONG], ["pick"]],
+  ] as const)("with a click made before the Picks are read, %s", async (_, offerings, labels) => {
+    fake = installFakeApi({ offerings: [...offerings], variants: [{ name: "A", primary: true, picks: [PICKED], tray: [] }] });
+    const answer = globalThis.fetch;
+    let release = (): void => {};
+    const gate = new Promise<void>((open) => (release = open));
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (/\/api\/timetable\/2027\/fall(\?|$)/.test(url)) await gate;
+      return answer(input, init);
+    };
+    const mounted = document.createElement("div");
+    host = mounted;
+    document.body.append(mounted);
+    root = createRoot(mounted);
+    root.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />);
+    await openCourse(mounted, "89-130");
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(offerings.map(() => "mixed")));
+    all(mounted, ".tile").at(-1)!.click(); // the Year-long one, on Tuesday
+
+    release();
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).not.toContain("mixed"));
+    await vi.waitFor(() => expect(fake.labels).toHaveLength(labels.length));
+    // a save the screen decides on is sent as the answer is drawn
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.labels).toHaveLength(labels.length);
+    expect(fake.variants[0]!.picks[0]!.semesters).toEqual(labels.length === 0 ? ["fall"] : YEAR);
+  });
+
+  it("draws no red on the other's Group when the picked one is in a Clash", async () => {
+    const mounted = await openSeminar([YEAR_LONG, FALL], [], [{ semester: "fall", day: "monday", start: "13:00", end: "15:00", label: "Shift" }]);
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(["true", "false"]));
+    expect(pressed(mounted, ".tile.is-clashing")).toEqual(["true"]);
+  });
 });
