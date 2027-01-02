@@ -21,7 +21,7 @@ import { TimetableScreen } from "./TimetableScreen.tsx";
 
 const LECTURE = "הרצאה";
 const TIRGUL = "תרגיל";
-const at = (day: "sunday" | "monday" | "tuesday" | "wednesday", start: string, end: string) => [{ semester: "fall" as const, day, start, end }];
+const at = (day: "sunday" | "monday" | "tuesday" | "wednesday" | "thursday", start: string, end: string) => [{ semester: "fall" as const, day, start, end }];
 const group = (lessonType: string, number: string, meetings: GroupPick["meetings"]) => ({ number, lessonType, lecturers: [], meetings });
 const offering = (courseNumber: string, nameEnglish: string, nameHebrew: string, groups: Offering["groups"]): Offering => ({
   courseNumber,
@@ -293,6 +293,20 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     await vi.waitFor(() => one(mounted, '[data-course-panel="89-130"]'));
     return mounted;
   }
+
+  /** Holds every read of the Timetable, answered as the file stands once released. */
+  function holdTheReads(): () => void {
+    const answer = globalThis.fetch;
+    let release = (): void => {};
+    const gate = new Promise<void>((open) => (release = open));
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (/\/api\/timetable\/2027\/fall(\?|$)/.test(url)) await gate;
+      return answer(input, init);
+    };
+    return release;
+  }
+
   const pressed = (mounted: HTMLElement, selector: string): (string | null)[] =>
     all(mounted, selector).map((each) => each.getAttribute("aria-pressed"));
 
@@ -352,14 +366,7 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     ["picks the other's Group", [FALL, YEAR_LONG], ["pick"]],
   ] as const)("with a click made before the Picks are read, %s", async (_, offerings, labels) => {
     fake = installFakeApi({ offerings: [...offerings], variants: [{ name: "A", primary: true, picks: [PICKED], tray: [] }] });
-    const answer = globalThis.fetch;
-    let release = (): void => {};
-    const gate = new Promise<void>((open) => (release = open));
-    globalThis.fetch = async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (/\/api\/timetable\/2027\/fall(\?|$)/.test(url)) await gate;
-      return answer(input, init);
-    };
+    const release = holdTheReads();
     const mounted = document.createElement("div");
     host = mounted;
     document.body.append(mounted);
@@ -376,6 +383,36 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fake.labels).toHaveLength(labels.length);
     expect(fake.variants[0]!.picks[0]!.semesters).toEqual(labels.length === 0 ? ["fall"] : YEAR);
+  });
+
+  const TIRGUL_PICK: GroupPick = { ...pick("89-130", TIRGUL, "05", at("thursday", "16:00", "18:00")), semesters: ["fall"] };
+  it.each([
+    ["a click that picks the Fall Group of that number", TIRGUL_PICK, "05", "01"],
+    ["a click that picks another over the Pick it saw", PICKED, "05", "02"],
+    ["a click that picks another over the Pick just made", TIRGUL_PICK, "01", "02"],
+    ["a click that removes the Pick it saw", PICKED, "05", "01"],
+  ] as const)("drops %s once another writer has picked the other's Group", async (_, picked, first, held) => {
+    const groups = [...FALL.groups, group(LECTURE, "02", at("wednesday", "12:00", "14:00")), group(TIRGUL, "05", TIRGUL_PICK.meetings)];
+    const mounted = await openSeminar([{ ...FALL, groups }, YEAR_LONG], [], [], picked);
+    // of the two numbered 01, the Fall one's row is the first
+    const press = (number: string): void =>
+      all(mounted, ".group-row").find((row) => row.textContent!.includes(t("en", "groupNumber", { number })))!.click();
+    const release = holdTheReads();
+    // the first click is saved and answered with no week, so the next one waits for the page to read it again
+    fake.noViewNext = true;
+    press(first);
+    await vi.waitFor(() => expect(mounted.textContent).toContain(t("en", "editSavedRereading")));
+    press(held);
+    await vi.waitFor(() => expect(mounted.textContent).toContain(t("en", "picksHeldForReread")));
+
+    const theirs: GroupPick = { ...PICKED, semesters: YEAR, meetings: YEAR_LONG.groups[0]!.meetings };
+    fake.variants[0]!.picks = [theirs];
+    fake.version += 1;
+    release();
+    await vi.waitFor(() => expect(mounted.textContent).toContain(t("en", "picksHeldLost")));
+    expect(fake.labels).toHaveLength(1);
+    expect(fake.variants[0]!.picks).toEqual([theirs]);
+    expect(one(mounted, '.group-row[aria-pressed="true"]').querySelector("[data-year-long]")).not.toBeNull();
   });
 
   it("draws no red on the other's Group when the picked one is in a Clash", async () => {

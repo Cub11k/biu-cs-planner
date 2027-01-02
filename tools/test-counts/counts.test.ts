@@ -157,6 +157,17 @@ describe("inTemporaryWorktree", () => {
       expect(await run("node", [main, "HEAD"], options())).toEqual({ stdout: '{\n  "late.test.ts": 1\n}\n', stderr: "" });
     }, 60_000);
 
+    /** Runs the command on HEAD, signals it once a file named like `appears` is there, and answers its exit code. */
+    const interruptedOnce = async (appears: string, signal: NodeJS.Signals, group: boolean): Promise<number | null> => {
+      const child = spawn("node", [main, "HEAD"], { ...options(), detached: true, stdio: "ignore" });
+      const exited = new Promise<number | null>((done) => child.on("close", done));
+      while (!(await readdir(temporary)).some((name) => name.startsWith(appears))) {
+        await new Promise((done) => setImmediate(done));
+      }
+      process.kill(group ? -child.pid! : child.pid!, signal);
+      return exited;
+    };
+
     // Ctrl+C reaches the whole process group of the terminal, git and Vitest included; a kill reaches the command alone
     it.each([
       ["Ctrl+C while the worktree is made", "test-counts-", "SIGINT", true],
@@ -167,13 +178,19 @@ describe("inTemporaryWorktree", () => {
       await commitTests({
         "waits.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("waits", () => {\n  writeFileSync(${JSON.stringify(join(temporary, "started"))}, "");\n  return new Promise(() => {});\n}, 120_000);\n`,
       });
-      const child = spawn("node", [main, "HEAD"], { ...options(), detached: true, stdio: "ignore" });
-      const exited = new Promise<number | null>((done) => child.on("close", done));
-      while (!(await readdir(temporary)).some((name) => name.startsWith(appears))) {
-        await new Promise((done) => setImmediate(done));
-      }
-      process.kill(group ? -child.pid! : child.pid!, signal);
-      expect(await exited).toBe(130);
+      expect(await interruptedOnce(appears, signal, group)).toBe(130);
+      await expectNothingLeft();
+    }, 60_000);
+
+    it("stops a run that starts after the interrupt's own stop has passed", async () => {
+      await commitTests({
+        "starts.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("starts", () => writeFileSync(${JSON.stringify(join(temporary, "started"))}, ""));\n`,
+      });
+      await git("config", "core.hooksPath", join(repo, ".git/hooks")); // whatever the machine's own setting
+      // git runs it while it makes the worktree; the stop comes 2 s after the interrupt
+      await writeFile(join(repo, ".git/hooks/post-checkout"), `#!/bin/sh\n: > '${join(temporary, "making")}'\nsleep 2.5\n`, { mode: 0o755 });
+      expect(await interruptedOnce("making", "SIGTERM", false)).toBe(130);
+      expect(await readdir(temporary)).not.toContain("started");
       await expectNothingLeft();
     }, 60_000);
   });
