@@ -49,8 +49,9 @@ const git = promisify(execFile);
 const OWN_SCOPE = "@biu-cs-planner";
 
 /**
- * Runs `measure` in a detached worktree of `commit`, with this checkout's dependencies linked in
- * and the repository's own packages its own, and removes the worktree afterwards whether `measure` returned or threw.
+ * Runs `measure` in a detached worktree of `commit`, with this checkout's dependencies linked in and
+ * the repository's own packages its own, and removes the worktree afterwards whether `measure` returned
+ * or threw.
  */
 export async function inTemporaryWorktree<T>(
   root: string,

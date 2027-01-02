@@ -37,10 +37,10 @@ import {
  * free days and gap minutes are added up, and the start is the earlier of the two.
  *
  * **Each Semester is first searched alone**, every Year-long Group with it, and the best weeks of the two that
- * agree on those Groups are the first years listed (#593), so that a stopped search is no worse than two
- * searches of a single week. Each has `ALONE` of the limits. It passes over what cannot rank among its
- * best, and takes one Group for all that meet at the same times, so on a Tray of real size it mostly ends by
- * itself, with the best week there is.
+ * agree on those Groups are the first years listed (#593). So where both of these searches end, a stopped
+ * search is no worse than two of a single week. Each has `ALONE` of the limits. It passes over what cannot
+ * rank among its best, and takes one Group for all that meet at the same times, so on a Tray of real size it
+ * mostly ends by itself, with the best week there is.
  *
  * **One limit for everything.** So that a stopped search has looked at both Semesters, and at more than
  * the first choice of the Year-long Groups, each part is first searched for `FIRST_TURN` combinations,
@@ -48,8 +48,9 @@ import {
  * again is less than a third of it.
  *
  * shortcut: a stopped search has the weakness the one of a single week has, in each of its parts. Where the
- * best weeks alone disagree on a Year-long Group, and where a Semester alone is stopped too, there may be a
- * better year that is easy to find; passing over in every part what cannot rank would find more.
+ * best weeks alone disagree on a Year-long Group there may be a better year that is easy to find, and where
+ * a Semester does not end in its `ALONE` the year may be worse than two searches of a week with the whole
+ * limits; passing over in every part what cannot rank would find more.
  */
 
 export type GeneratorWeek = {
@@ -183,7 +184,7 @@ export function generateYears(input: YearInput): GeneratedYear {
     for (const which of [0, 1] as const) {
       const long = ways.map((way) => onePerTimes(way, (pair) => pair).map((slot) => slot.map((pair) => pair[which])));
       const byItself = ownWays[which]?.map((way) => onePerTimes(way, (group) => [group]));
-      // where the other Tray alone has it and not Year-long, this Semester has nothing of it
+      // where the other Tray alone has it and not Year-long, the one way here is to take nothing of it
       if (ways.length === 0 || isApart) long.push(...(byItself ?? [[]]));
       alone[which].set(courseNumber, long);
     }
@@ -200,7 +201,7 @@ export function generateYears(input: YearInput): GeneratedYear {
 
   const yearLongGroups = yearLong.flat(3);
   const places = new Map([...yearLongGroups.flat(), ...own.flat(4)].map((group, index) => [group, index]));
-  /** The Year-long Groups first and in one order, so that both weeks of a year list them alike. */
+  /** The Year-long Groups first and in one order, so that both weeks of a year list them alike; those of `apart` last. */
   const placeOf = (group: Choice): number => places.get(group) ?? places.size;
 
   /** `of` is the choice of Year-long Groups a year was found beside: none for one of two weeks found alone. */
@@ -212,7 +213,10 @@ export function generateYears(input: YearInput): GeneratedYear {
     const last = years[top - 1];
     if (last !== undefined && !ranksBefore(totals, last, keys)) return;
     const groups = [...first.chosen, ...second.chosen];
-    if (years.some((year) => year.groups.length === groups.length && groups.every((group) => year.groups.includes(group)))) return;
+    const isListed = years.some(
+      (year) => year.groups.length === groups.length && groups.every((group) => year.groups.includes(group)),
+    );
+    if (isListed) return;
     const candidateOf = ({ chosen, ...week }: Week): Candidate => ({
       ...week,
       choices: [...chosen].sort((a, b) => placeOf(a) - placeOf(b)).map(({ named }) => named),

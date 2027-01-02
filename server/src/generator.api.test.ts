@@ -180,6 +180,7 @@ it("refuses a request that is not the shape of one", async () => {
     [await candidate({ variant: undefined }), "not-a-candidate"],
     ...(await Promise.all([undefined, 7, "", "  ", "x".repeat(41)].map(async (word) => [await candidate({ word }), "not-a-candidate"] as const))),
     [await candidate({ choices: [{ ...CHOICE, semesters: ["autumn"] }] }), "not-a-candidate"],
+    [await candidate({ choices: [{ ...CHOICE, semesters: [] }] }), "not-a-candidate"],
     // the other Semester of a year may be the only one with a choice, and is then one (#584)
     [await candidate({ choices: [], other: [] }), "not-a-candidate"],
     [await candidate({ other: [CHOICE, CHOICE] }), "not-a-candidate"],

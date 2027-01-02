@@ -22,7 +22,7 @@ export type PickChange = PickSlot & { groupNumber: string } & (
         before: PickedMeeting[];
         after: PickedMeeting[];
       }
-    /** The Semester has no such Group of the Course any more, or not the Course at all. */
+    /** Its Offering has no such Group any more, whatever another one numbers alike, or the Semester has not the Course at all. */
     | { kind: "gone" }
   );
 
@@ -45,10 +45,10 @@ type GroupNow = { group: Group; semesters: Semester[] };
  *
  * It is looked for only in the Offering the Pick says it is of (`offeringsOf` in `./tray.ts`). A Pick
  * that does not say, as one made before #591, may be of any Offering of its Course. One that still meets
- * as picked is then the one. Failing that, it is one given in the Semesters the Pick
- * meets in, so a Fall Group is not compared with the Year-long one of its number while the Fall one
- * is there; then the one of the Offering the Course's other Picks belong to. Such a Pick reads as moved
- * when its own Group is gone and the other Offering has one of its number.
+ * as picked is then the one. Failing that, it is one given in the Semesters the Pick meets in, so a Fall
+ * Group is not compared with the Year-long one of its number while the Fall one is there; then the one of
+ * the Offering the Course's other Picks belong to. Such a Pick reads as moved when its own Group is gone
+ * and the other Offering has one of its number.
  */
 function groupNow(pick: GroupPick, offerings: readonly OfferingGroups[], ofCourse: readonly GroupPick[]): GroupNow | undefined {
   const read = offeringFor(offerings, pick.courseNumber, ofCourse);

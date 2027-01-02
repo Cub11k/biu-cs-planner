@@ -111,8 +111,12 @@ export const pickedMeetingSchema = z.object({
   end: z.string().regex(CLOCK_TIME),
 });
 
-/** The Semesters that name one Offering of a Course. */
-export const offeringSemestersSchema = z.array(semesterSchema).min(1).max(3);
+/** The Semesters that name one Offering of a Course, each once. */
+export const offeringSemestersSchema = z
+  .array(semesterSchema)
+  .min(1)
+  .max(3)
+  .refine((semesters) => new Set(semesters).size === semesters.length);
 
 /**
  * A Pick: one Group chosen for one Lesson Type of an Offering, carrying a snapshot of that

@@ -842,7 +842,7 @@ it("opens a file whose Picks say no Offering with no Warning, and writes them as
   expect(picksIn(withPick(pick))).toEqual([pick]);
   expect(picksIn(withPick({ ...pick, semesters: ["fall", "spring"] }))).toEqual([{ ...pick, semesters: ["fall", "spring"] }]);
   // one that cannot be read costs the Offering and not the Pick
-  for (const semesters of ["fall", [], ["autumn"], null]) expect(picksIn(withPick({ ...pick, semesters }))).toEqual([pick]);
+  for (const semesters of ["fall", [], ["autumn"], ["fall", "fall"], null]) expect(picksIn(withPick({ ...pick, semesters }))).toEqual([pick]);
 });
 
 it("drops one Tray entry it cannot read and keeps the rest of the Tray", () => {

@@ -83,8 +83,9 @@ export function offeringsOf<Offered extends TrayOffering>(
  * **The rule: the Offering the Variant's Picks of the Course belong to.** That is the one that
  * has the Group of the most of those Picks, each looked for only where it may be (`offeringsOf`); of
  * several, the one the most of them say they are of, and then the first listed. So a Pick whose Group is
- * gone (#586) leaves the Course read as the Offering its other Picks are of, or as its own with no other. With no Pick of the Course it is the first Offering listed. The week offers
- * the Groups of every Offering (#459), and the chips follow the one picked from.
+ * gone (#586) leaves the Course read as the Offering its other Picks are of, and where it has no others,
+ * as the Offering it says itself. With no Pick of the Course it is the first Offering listed. The week
+ * offers the Groups of every Offering (#459), and the chips follow the one picked from.
  *
  * Not the union of the Offerings' Lesson Types: a Lesson Type only one Offering has would be a chip
  * the student could never fill by picking within the Offering they are in.

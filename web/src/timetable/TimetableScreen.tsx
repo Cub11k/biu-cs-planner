@@ -703,7 +703,7 @@ function SemesterTimetable({
    *
    * shortcut: a Group is its Course, Lesson Type and number, so where two Offerings number a Group
    * alike, picking one hides the other until that Pick is removed. A Pick says its Offering, so they can be
-   * told apart here too; do it when a crawl has such a Course (none of 2027's two had one, #591).
+   * told apart here too; do it when a crawl has such a Course (neither 2027 crawl looked at for #591 had one).
    */
   const chosenOfferings = offerings.filter((offering) => offering.courseNumber === selected);
   const chosen = chosenOfferings[0] && {

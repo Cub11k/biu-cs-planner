@@ -123,7 +123,7 @@ const inVariant = (
 ): State => withVariant(state, at, (variant) => ({ ...variant, picks: rewrite(variant.picks) }));
 
 /**
- * Records a Pick: one Group chosen for one Lesson Type of an Offering, which it names, carrying the
+ * Records a Pick: one Group chosen for one Lesson Type of an Offering, carrying the
  * snapshot of that Group's Meetings the caller took. The snapshot is required rather than
  * an optimisation — it is compared with the Catalog to show "changed since picked"
  * (`./pickChanges.ts`) — and nothing here reads or reconstructs it.

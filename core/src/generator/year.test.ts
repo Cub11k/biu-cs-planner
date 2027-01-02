@@ -329,6 +329,29 @@ describe("the limits", () => {
     expect(better).toBeGreaterThan(0);
   });
 
+  it("leave time for the second Semester when the first alone would use it all", () => {
+    const days = ["sunday", "monday", "tuesday", "wednesday", "thursday"] as const;
+    const apart = (name: string) =>
+      course(offered(name, ["fall"], ...days.flatMap((day) => [8, 9].map((hour) => group(`${day}${hour}`, meeting("fall", day, clock(hour), clock(hour + 1)))))));
+    let millis = 0;
+    const generated = run(["A", "B", "C", "D", "E", "F", "G"].map(apart), spring.slice(0, 1), {
+      limits: { maxIterations: 1_000_000, maxMillis: 300, now: () => millis++ },
+    });
+    expect(generated.stopped).toBe("time");
+    expect(generated.candidates).not.toEqual([]);
+  });
+
+  it("list a week alone with a Course not Year-long, though it is given Year-long too", () => {
+    // ten Year-long Groups come first and use up the search of both Semesters
+    const long = Array.from({ length: 10 }, (_, at) =>
+      group(`Y${at}`, ...HALVES.map((semester) => meeting(semester, "sunday", clock(8 + at), clock(9 + at)))),
+    );
+    const either = course(offered("X", [...HALVES], ...long), offered("X", ["fall"], group("F")));
+    const generated = run([either, ...fall], spring, { limits: { maxIterations: 1_000, maxMillis: 1_000, now: () => 0 } });
+    expect(generated.stopped).toBe("iterations");
+    expect(generated.candidates[0]!.weeks[0].choices).toContainEqual(expect.objectContaining({ courseNumber: "X", groupNumber: "F" }));
+  });
+
   it("are for both Semesters together, and not multiplied", () => {
     // 12 + 144 a Semester and 2 more for each alone, where pairing them would take thousands
     const generated = run(fall.slice(0, 2), spring.slice(0, 2), {
