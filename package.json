@@ -63,12 +63,12 @@
     "@anthropic-ai/sdk": "^0.126.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^22",
-    "@vitest/browser": "^5.0.1",
-    "@vitest/browser-playwright": "^5.0.1",
-    "@vitest/coverage-v8": "^5.0.1",
+    "@vitest/browser": "^5.0.5",
+    "@vitest/browser-playwright": "^5.0.5",
+    "@vitest/coverage-v8": "^5.0.5",
     "playwright": "^1.63.0",
     "typescript": "^5",
-    "vitest": "^5.0.1",
+    "vitest": "^5.0.5",
     "zod": "^4.6.7"
   }
 }
