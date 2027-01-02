@@ -70,7 +70,7 @@ export async function inTemporaryWorktree<T>(
   } finally {
     // this worktree's record only, and only if `add` got as far as making one. Detached, because Ctrl+C
     // reaches every process of the terminal's group, and this one has to finish (#599)
-    await once(spawn("git", ["worktree", "remove", "--force", dir], { cwd: root, detached: true, stdio: "ignore" }), "close");
+    await once(spawn("git", ["worktree", "remove", "--force", dir], { cwd: root, detached: true, stdio: "ignore" }), "close").catch(() => {});
     await rm(join(dir, ".."), { recursive: true, force: true });
   }
 }
