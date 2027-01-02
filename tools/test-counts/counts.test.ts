@@ -186,6 +186,7 @@ describe("inTemporaryWorktree", () => {
       await commitTests({
         "starts.test.ts": `import { writeFileSync } from "node:fs";\nimport { it } from "vitest";\nit("starts", () => writeFileSync(${JSON.stringify(join(temporary, "started"))}, ""));\n`,
       });
+      await git("config", "core.hooksPath", join(repo, ".git/hooks")); // whatever the machine's own setting
       // git runs it while it makes the worktree; the stop comes 2 s after the interrupt
       await writeFile(join(repo, ".git/hooks/post-checkout"), `#!/bin/sh\n: > '${join(temporary, "making")}'\nsleep 2.5\n`, { mode: 0o755 });
       expect(await interruptedOnce("making", "SIGTERM", false)).toBe(130);
