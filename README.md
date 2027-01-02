@@ -3,10 +3,11 @@
 A local course planner for Bar-Ilan University Computer Science students: lay a degree out across
 Semesters, and build the weekly Timetable for an Academic Year.
 
-> **Status: early, and honest about it.** With `0.3.0` you can go from an empty folder to a
-> Timetable marked as the one you registered with, all in the page: set the Workspace up, import a
-> Catalog and a Requirements File, let "Suggest a week" list timetables with no two Meetings overlapping, and
-> see the week, the exam period, the Plan and Progress together in the Overview.
+> **Status: early, and honest about it.** You can go from an empty folder to a Timetable
+> marked as the one you registered with, all in the page. `0.4.0` adds a screen to search the
+> Courses, an Exam Calendar, a "Suggest a week" that follows your own order of what matters and can
+> look at Fall and Spring together, and a word on every Group you picked that has since moved or is
+> no longer offered.
 > The app does not register you at the university, and it ships no course data. Real Requirements
 > Files for BIU's Programs are not published yet.
 > See [the open issues](https://github.com/Cub11k/biu-cs-planner/issues) for what is next.
@@ -20,7 +21,10 @@ Semesters, and build the weekly Timetable for an Academic Year.
   too close together.
   "Suggest a week" lists the combinations of Groups for the Courses in the Tray in which no two
   Meetings overlap, best first, and makes a new Variant of the one you choose. One that meets in
-  a Blocked Time is ranked lower, not left out.
+  a Blocked Time is ranked lower, not left out. You arrange what matters most, and it can also
+  keep the Groups you picked and fill in the rest, or suggest Fall and Spring together.
+  After you import a newer Catalog, a Group you picked that meets at other times or is no longer
+  offered is marked, and your week stays as you picked it until you use the new times.
 - **The Plan** lays Attempts out across Semesters, with Warnings on the cards. **Progress**
   evaluates them against a Program's Requirements, with Pinning. The Timetable shows where a
   Variant and the Plan disagree.
