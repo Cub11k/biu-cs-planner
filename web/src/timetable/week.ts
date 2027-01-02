@@ -321,7 +321,9 @@ export function blockedTiles(blockedTimes: readonly BlockedTime[], semester: Sem
 /**
  * Whether this exact Group is among these Picks. Identity is the `groupKey` — the Course,
  * the Lesson Type and the Group number together (GLOSSARY.md, "Group") — and the Offering,
- * where both say it, so a Pick of another Group in the same slot is not this Group.
+ * where both say it, so a Pick of another Group in the same slot is not this Group. A Pick whose
+ * Offering is not among `offerings`, the Semester's, is read as one that does not say it, as the
+ * server reads it.
  *
  * Asked of the Picks rather than read off `WeekGroup.picked`, because the one caller that
  * needs it is a click made when `picked` was still unknown: the answer that arrived
@@ -330,6 +332,7 @@ export function blockedTiles(blockedTimes: readonly BlockedTime[], semester: Sem
 export function isPicked(
   picks: readonly GroupPick[],
   group: { courseNumber: string; lessonType: string; number: string; semesters?: readonly Semester[] },
+  offerings: readonly Pick<Offering, "courseNumber" | "semesters">[],
 ): boolean {
   const wanted = groupKey(group);
   return picks.some(
@@ -338,7 +341,9 @@ export function isPicked(
         courseNumber: pick.courseNumber,
         lessonType: pick.lessonType,
         number: pick.groupNumber,
-      }) === wanted && sameOffering(pick.semesters, group.semesters),
+      }) === wanted &&
+      (sameOffering(pick.semesters, group.semesters) ||
+        !offerings.some((each) => each.courseNumber === pick.courseNumber && sameOffering(each.semesters, pick.semesters))),
   );
 }
 

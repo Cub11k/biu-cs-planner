@@ -1355,14 +1355,14 @@ function SemesterTimetable({
         on,
         (next) =>
           // already so, by the click before it or another writer: nothing to send, as for `held` below
-          isPicked(next.picks, group) !== remove
+          isPicked(next.picks, group, offerings) !== remove
             ? Promise.resolve(next)
             : save(group, remove, next.version, { ...query, position: next.variantPosition }, next, tabsBefore),
         // over a Group another writer picked there since it is dropped, for the student to look first:
         // a Pick would replace it, and a removal, sent by Lesson Type, would remove it
         (next) => {
           const now = pickedInSlot(next, group);
-          if (now === undefined || isPicked(next.picks, group)) return true;
+          if (now === undefined || isPicked(next.picks, group, offerings)) return true;
           const { courseNumber, lessonType } = group;
           return (
             !remove &&
@@ -1391,7 +1391,7 @@ function SemesterTimetable({
     reapplyOffer !== undefined &&
     timetable.kind === "served" &&
     sameVariant(timetable, reapplyOffer.madeOn) &&
-    isPicked(timetable.picks, reapplyOffer.group) === reapplyOffer.remove
+    isPicked(timetable.picks, reapplyOffer.group, offerings) === reapplyOffer.remove
       ? { offer: reapplyOffer, on: timetable }
       : undefined;
   const onReapply =
@@ -1483,7 +1483,7 @@ function SemesterTimetable({
     // answered, and #104 only reports what clicking again would do. A held click was never sent, and it goes out on the revision the
     // first answer carries, so the guard has nothing to refuse it for.
     // Asked of the Variant the click is for alone: a tab chosen since shows another's Picks (#451).
-    if (next.tabsBefore === tabsChosen.current && isPicked(timetable.picks, next.group)) {
+    if (next.tabsBefore === tabsChosen.current && isPicked(timetable.picks, next.group, offerings)) {
       setHeld((waiting) => waiting.slice(1));
       return;
     }
@@ -1507,7 +1507,7 @@ function SemesterTimetable({
       }
       setHeld((waiting) => waiting.slice(1));
     });
-  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight]);
+  }, [held, timetable, save, academicYear, semester, readsKept, onScreen, awaitingFrom, stepInFlight, offerings]);
 
   // one spelling of the year on the whole screen: the row and the side pane disagreeing
   // about 2026-27 and 2027 reads as if a different year were the one missing

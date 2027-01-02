@@ -13,6 +13,7 @@ import "../index.css";
 import { t, type Language } from "../i18n/strings.ts";
 import type { Offering } from "./catalog.ts";
 import { timesSaid } from "./courses.ts";
+import { openCourse } from "./driving.ts";
 import { installFakeApi, type FakeApi } from "./fakeTimetableApi.ts";
 import { lessonTypeName } from "./lessonType.ts";
 import type { BlockedTime, GroupPick, PickChange } from "./picks.ts";
@@ -344,6 +345,37 @@ describe("two Offerings of a Course that number a Group alike (#600)", () => {
     tile.click();
     await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(offerings.map(() => "false")));
     expect(document.activeElement).toBe(tile);
+  });
+
+  it.each([
+    ["saves nothing for the Group the Pick is read as", [YEAR_LONG], []],
+    ["picks the other's Group", [FALL, YEAR_LONG], ["pick"]],
+  ] as const)("with a click made before the Picks are read, %s", async (_, offerings, labels) => {
+    fake = installFakeApi({ offerings: [...offerings], variants: [{ name: "A", primary: true, picks: [PICKED], tray: [] }] });
+    const answer = globalThis.fetch;
+    let release = (): void => {};
+    const gate = new Promise<void>((open) => (release = open));
+    globalThis.fetch = async (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (/\/api\/timetable\/2027\/fall(\?|$)/.test(url)) await gate;
+      return answer(input, init);
+    };
+    const mounted = document.createElement("div");
+    host = mounted;
+    document.body.append(mounted);
+    root = createRoot(mounted);
+    root.render(<TimetableScreen language="en" onLanguage={() => {}} today={new Date(2026, 9, 15)} workspaceChanges={0} />);
+    await openCourse(mounted, "89-130");
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).toEqual(offerings.map(() => "mixed")));
+    all(mounted, ".tile").at(-1)!.click(); // the Year-long one, on Tuesday
+
+    release();
+    await vi.waitFor(() => expect(pressed(mounted, ".tile")).not.toContain("mixed"));
+    await vi.waitFor(() => expect(fake.labels).toHaveLength(labels.length));
+    // a save the screen decides on is sent as the answer is drawn
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fake.labels).toHaveLength(labels.length);
+    expect(fake.variants[0]!.picks[0]!.semesters).toEqual(labels.length === 0 ? ["fall"] : YEAR);
   });
 
   it("draws no red on the other's Group when the picked one is in a Clash", async () => {

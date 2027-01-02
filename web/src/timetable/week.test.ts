@@ -534,10 +534,13 @@ describe("what the week shows", () => {
 
     it("finds a Group among the Picks by its Offering too, where both say it", () => {
       const group = { courseNumber: "89-110", lessonType: "הרצאה", number: "01" };
-      expect(isPicked([pick([FALL])], { ...group, semesters: [FALL] })).toBe(true);
-      expect(isPicked([pick([FALL])], { ...group, semesters: YEAR })).toBe(false);
-      expect(isPicked([pick()], { ...group, semesters: YEAR })).toBe(true);
-      expect(isPicked([pick([FALL])], group)).toBe(true);
+      const offered = [{ ...offering, semesters: YEAR }, offering];
+      expect(isPicked([pick([FALL])], { ...group, semesters: [FALL] }, offered)).toBe(true);
+      expect(isPicked([pick([FALL])], { ...group, semesters: YEAR }, offered)).toBe(false);
+      expect(isPicked([pick()], { ...group, semesters: YEAR }, offered)).toBe(true);
+      expect(isPicked([pick([FALL])], group, offered)).toBe(true);
+      // its own Offering moved to other Semesters, so this is the Group it is read as
+      expect(isPicked([pick([FALL])], { ...group, semesters: YEAR }, [{ ...offering, semesters: YEAR }])).toBe(true);
     });
   });
 
@@ -548,13 +551,13 @@ describe("what the week shows", () => {
   it("finds a Group among the Picks by Course, Lesson Type and number together", () => {
     const group = { courseNumber: "89-210", lessonType: "הרצאה", number: "02" };
 
-    expect(isPicked([PICK], group)).toBe(true);
+    expect(isPicked([PICK], group, [])).toBe(true);
     // another Group filling the same slot is not this Group
-    expect(isPicked([PICK], { ...group, number: "01" })).toBe(false);
+    expect(isPicked([PICK], { ...group, number: "01" }, [])).toBe(false);
     // nor is the same number under another Lesson Type, or another Course
-    expect(isPicked([PICK], { ...group, lessonType: "תרגיל" })).toBe(false);
-    expect(isPicked([PICK], { ...group, courseNumber: "89-110" })).toBe(false);
-    expect(isPicked([], group)).toBe(false);
+    expect(isPicked([PICK], { ...group, lessonType: "תרגיל" }, [])).toBe(false);
+    expect(isPicked([PICK], { ...group, courseNumber: "89-110" }, [])).toBe(false);
+    expect(isPicked([], group, [])).toBe(false);
   });
 
   it("keeps two Courses' lecture 01 apart, because a Group key carries its Course", () => {
