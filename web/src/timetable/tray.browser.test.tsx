@@ -409,6 +409,8 @@ it("draws the Groups of every Offering of the Course chosen, and picks one of th
       courseNumber: "89-100",
       lessonType: "הדרכה",
       groupNumber: "03",
+      // the Offering it is of, which is the second (#591)
+      semesters: ["fall"],
       meetings: [{ semester: "fall", day: "thursday", start: "14:00", end: "16:00" }],
     },
   ]);

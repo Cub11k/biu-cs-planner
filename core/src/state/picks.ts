@@ -1,5 +1,6 @@
 import { meetingSet } from "../catalog/meetings.ts";
 import type { Semester } from "../catalog/schema.ts";
+import { semesterSpelling } from "../shoham/changes.ts";
 import {
   findMeetingClashes,
   type MeetingClash,
@@ -56,16 +57,22 @@ export type PickSlot = { courseNumber: string; lessonType: string };
 const fills = (pick: GroupPick, slot: PickSlot): boolean =>
   pick.courseNumber === slot.courseNumber && pick.lessonType === slot.lessonType;
 
+/** Whether two Offerings of one Course, each named by its Semesters, are one. */
+export const isSameOffering = (a: readonly Semester[], b: readonly Semester[]): boolean =>
+  semesterSpelling(a) === semesterSpelling(b);
+
 /**
  * Whether two Picks say the same thing, **snapshot included**. The snapshot is part of the
  * comparison rather than ignored as detail: re-picking the same Group after a re-import is
  * how a stale snapshot gets refreshed, so a Pick whose Meetings have moved is a different
- * Pick and has to be written.
+ * Pick and has to be written. So is one that says an Offering the held one does not.
  */
 const isSamePick = (held: GroupPick, pick: GroupPick): boolean =>
   fills(held, pick) &&
   held.groupNumber === pick.groupNumber &&
-  meetingSet(held.meetings) === meetingSet(pick.meetings);
+  meetingSet(held.meetings) === meetingSet(pick.meetings) &&
+  // one that does not say its Offering has nothing to add to one that does (#591)
+  (pick.semesters === undefined || (held.semesters !== undefined && isSameOffering(held.semesters, pick.semesters)));
 
 /** The named Variant, or nothing when neither it nor its Timetable is there yet. */
 export function variantAt(state: State, at: VariantRef): Variant | undefined {

@@ -316,16 +316,15 @@ function searchSaid(language: Language, found: Candidates): string | undefined {
   // the Picks may be what is in the way, and a whole new week is free of them
   if (found.filling) {
     if (found.stopped !== null) return t(language, "generatorStoppedNoneBeside");
-    return t(language, found.passedOver ? "generatorNonePassedOverBeside" : "generatorNoneBeside");
+    return t(language, "generatorNoneBeside");
   }
   if (found.stopped !== null) return t(language, "generatorStoppedNone");
   if (found.other !== undefined) {
-    if (nothingIn(found) && nothingIn(found.other)) return t(language, "generatorYearNothing");
-    return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
+    return t(language, nothingIn(found) && nothingIn(found.other) ? "generatorYearNothing" : "generatorNone");
   }
   if (found.trayCourses === 0) return t(language, "generatorTrayEmpty");
   if (found.leftOut.length === found.trayCourses) return t(language, "generatorNothingToCombine");
-  return t(language, found.passedOver ? "generatorNonePassedOver" : "generatorNone");
+  return t(language, "generatorNone");
 }
 
 function SearchSaid({

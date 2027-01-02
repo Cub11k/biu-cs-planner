@@ -764,6 +764,8 @@ it("names Courses by course number and nothing by Catalog entry", () => {
     "requirementsFile",
     "schemaVersion",
     "semester",
+    // #591: which Offering of its Course a Pick is of, by its Semesters and not by a Catalog entry
+    "semesters",
     "settings",
     "start",
     "status",
@@ -816,6 +818,31 @@ it("opens a file written before the Tray as every Variant having an empty one, a
   expect(result.state?.timetables[0]?.variants).toEqual([
     { name: "A", primary: true, picks: [], tray: [] },
   ]);
+});
+
+/** #591: 0.3.0 wrote no Offering on a Pick. */
+it("opens a file whose Picks say no Offering with no Warning, and writes them as they were", () => {
+  const pick = {
+    courseNumber: "89-110",
+    lessonType: "הרצאה",
+    groupNumber: "01",
+    meetings: [{ semester: "fall", day: "sunday", start: "10:00", end: "12:00" }],
+  };
+  const withPick = (held: unknown) => ({
+    schemaVersion: CURRENT_STATE_SCHEMA_VERSION,
+    timetables: [{ academicYear: 2027, semester: "fall", variants: [{ name: "A", primary: true, picks: [held], tray: [] }], blockedTimes: [] }],
+  });
+  const picksIn = (file: unknown) => {
+    const { state, warnings } = parseStateFile(file);
+    expect(warnings).toEqual([]);
+    const written = onDisk(writeStateFile(state!, { basedOn: undefined }).json) as { timetables: { variants: { picks: unknown[] }[] }[] };
+    return written.timetables[0]!.variants[0]!.picks;
+  };
+
+  expect(picksIn(withPick(pick))).toEqual([pick]);
+  expect(picksIn(withPick({ ...pick, semesters: ["fall", "spring"] }))).toEqual([{ ...pick, semesters: ["fall", "spring"] }]);
+  // one that cannot be read costs the Offering and not the Pick
+  for (const semesters of ["fall", [], ["autumn"], ["fall", "fall"], null]) expect(picksIn(withPick({ ...pick, semesters }))).toEqual([pick]);
 });
 
 it("drops one Tray entry it cannot read and keeps the rest of the Tray", () => {

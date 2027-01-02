@@ -111,6 +111,13 @@ export const pickedMeetingSchema = z.object({
   end: z.string().regex(CLOCK_TIME),
 });
 
+/** The Semesters that name one Offering of a Course, each once. */
+export const offeringSemestersSchema = z
+  .array(semesterSchema)
+  .min(1)
+  .max(3)
+  .refine((semesters) => new Set(semesters).size === semesters.length);
+
 /**
  * A Pick: one Group chosen for one Lesson Type of an Offering, carrying a snapshot of that
  * Group's Meetings as they stood when it was picked. The snapshot is the point and is
@@ -125,6 +132,16 @@ export const groupPickSchema = z.object({
   courseNumber: z.string(),
   lessonType: z.string(),
   groupNumber: z.string(),
+  /**
+   * Which Offering of the Course the Group is of, by its Semesters (#591): a Year-long and a Fall one may
+   * number a Group alike.
+   *
+   * **Optional, and the schema version did not move for it.** A Pick made before the field existed has
+   * none, and is read as of whichever Offering fits it best (`groupNow` in `./pickChanges.ts`). An older
+   * build strips the key on save, which makes the Pick such a one again. **A value that cannot be read is
+   * none** rather than the loss of the Pick.
+   */
+  semesters: offeringSemestersSchema.optional().catch(undefined),
   meetings: z.array(pickedMeetingSchema),
 });
 

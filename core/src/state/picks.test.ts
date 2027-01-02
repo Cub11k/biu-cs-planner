@@ -224,3 +224,18 @@ it("records the same Pick over itself as no change at all", () => {
   expect(recordPick(once, FALL_2027, moved)).not.toBe(once);
   expect(variantAt(recordPick(once, FALL_2027, moved), FALL_2027)?.picks).toEqual([moved]);
 });
+
+it("records the same Group again when the Pick held does not say its Offering, or says another (#591)", () => {
+  const once = recordPick(empty(), FALL_2027, LECTURE);
+  const fall: GroupPick = { ...LECTURE, semesters: ["fall"] };
+  const yearLong: GroupPick = { ...LECTURE, semesters: ["fall", "spring"] };
+  const says = recordPick(once, FALL_2027, fall);
+
+  expect(variantAt(says, FALL_2027)?.picks).toEqual([fall]);
+  expect(recordPick(says, FALL_2027, fall)).toBe(says);
+  expect(variantAt(recordPick(says, FALL_2027, yearLong), FALL_2027)?.picks).toEqual([yearLong]);
+  // in whatever order they are named, and one that says none takes none away
+  const both = recordPick(once, FALL_2027, yearLong);
+  expect(recordPick(both, FALL_2027, { ...yearLong, semesters: ["spring", "fall"] })).toBe(both);
+  expect(recordPick(says, FALL_2027, LECTURE)).toBe(says);
+});

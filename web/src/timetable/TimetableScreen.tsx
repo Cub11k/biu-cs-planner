@@ -702,12 +702,13 @@ function SemesterTimetable({
    * The Course chosen, with the Groups of every Offering it has in this Semester (#459).
    *
    * shortcut: a Group is its Course, Lesson Type and number, so where two Offerings number a Group
-   * alike, picking one hides the other until that Pick is removed; tell them apart when a crawl has it.
+   * alike, picking one hides the other until that Pick is removed. A Pick says its Offering, so they can be
+   * told apart here too; do it when a crawl has such a Course (neither 2027 crawl looked at for #591 had one).
    */
   const chosenOfferings = offerings.filter((offering) => offering.courseNumber === selected);
   const chosen = chosenOfferings[0] && {
     ...chosenOfferings[0],
-    groups: chosenOfferings.flatMap((offering) => offering.groups),
+    groups: chosenOfferings.flatMap(({ groups, semesters }) => groups.map((group) => ({ ...group, semesters }))),
   };
   /** Which tab is shown, by position, or -1 while there is none. */
   const shownTab =
@@ -862,6 +863,7 @@ function SemesterTimetable({
             {
               ...slot,
               groupNumber: group.number,
+              semesters: group.semesters,
               meetings: [...group.meetings],
             } as GroupPick,
             basedOn,

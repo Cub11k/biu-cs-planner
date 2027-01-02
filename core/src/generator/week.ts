@@ -2,7 +2,6 @@ import { z } from "zod";
 import { daySchema, type Day, type Offering, type Semester } from "../catalog/schema.ts";
 import { clockAsEnd, clockAsStart } from "../clock.ts";
 import type { GroupPick } from "../state/schema.ts";
-import { offeringFor } from "../state/tray.ts";
 import { findMeetingClashes, type PickedGroup, type WeeklySpan } from "../timetable/clashes.ts";
 
 /**
@@ -172,32 +171,17 @@ export function insertRanked<Ranked extends WeekTotals>(
   best.length = Math.min(best.length, top);
 }
 
-/** One way to take a Course: a slot per Lesson Type, and whether the Tray would read a choice of them as this way. */
-export type Way<Chosen> = { slots: Chosen[][]; readAsItself: (chosen: readonly Chosen[]) => boolean };
+/** One way to take a Course: a slot per Lesson Type, each the Groups it can be filled with. */
+export type Way<Chosen> = Chosen[][];
 
 /** The slots of one Offering: for each of its Lesson Types, the Groups it can be filled with. */
 export function slotsOf<Chosen>(
   { groups }: GeneratorOffering,
   choose: (group: GeneratorOffering["groups"][number]) => Chosen,
-): Chosen[][] {
+): Way<Chosen> {
   const byType = new Map<string, Chosen[]>();
   for (const group of groups) byType.set(group.lessonType, [...(byType.get(group.lessonType) ?? []), choose(group)]);
   return [...byType.values()];
-}
-
-/**
- * Whether the Tray would read these Groups, chosen for each of `lessonTypes` Lesson Types of one of the
- * Offerings, as that one: the Offering read holds every Group chosen, so as many Lesson Types are the same ones.
- */
-export function readAsItself(
-  offerings: readonly GeneratorOffering[],
-  courseNumber: string,
-  chosen: readonly Choice[],
-  lessonTypes: number,
-): boolean {
-  if (offerings.length < 2) return true;
-  const read = offeringFor(offerings, courseNumber, chosen.map(({ named }) => ({ ...named, meetings: [] })));
-  return new Set(read?.groups.map((group) => group.lessonType)).size === lessonTypes;
 }
 
 /** Whether two Groups Clash, asked once per pair: a search meets the same pair many times. */
@@ -233,7 +217,7 @@ export function budgetOf({ maxIterations, maxMillis, now }: GeneratorLimits): Bu
 
 /**
  * Hands over every clash-free combination of one way for each Course, until the budget ends it. Answers
- * whether every combination was visited, and whether one was passed over as read as another Offering.
+ * whether every combination was visited.
  *
  * Every Group chosen takes what it Clashes with out of what is left to choose from, and a branch ends as
  * soon as a Course has nothing left: a Tray with one Course that hardly fits would otherwise be searched to
@@ -244,19 +228,18 @@ export function search<Chosen>(
   clash: (a: Chosen, b: Chosen) => boolean,
   spend: () => boolean,
   onFound: (chosen: readonly Chosen[]) => void,
-): { finished: boolean; passedOver: boolean } {
+  /** Whether a combination that has these Groups, and more beside them, is still wanted. */
+  isWanted: (chosen: readonly Chosen[]) => boolean = () => true,
+): boolean {
   type Left = readonly (readonly Way<Chosen>[])[];
   let finished = true;
-  let passedOver = false;
   /** What is left of these Courses beside one more Group, or `undefined` when one of them has nothing. */
   const beside = (left: Left, group?: Chosen): Left | undefined => {
     const after: Way<Chosen>[][] = [];
     for (const ways of left) {
       const held = ways
-        .map((way) =>
-          group === undefined ? way : { ...way, slots: way.slots.map((slot) => slot.filter((other) => !clash(group, other))) },
-        )
-        .filter(({ slots }) => slots.every((slot) => slot.length > 0));
+        .map((way) => (group === undefined ? way : way.map((slot) => slot.filter((other) => !clash(group, other)))))
+        .filter((way) => way.every((slot) => slot.length > 0));
       if (held.length === 0) return undefined;
       after.push(held);
     }
@@ -268,23 +251,20 @@ export function search<Chosen>(
     if (ways === undefined) return onFound(chosen);
     for (const way of ways) {
       const fill = (held: readonly Chosen[], [slot, ...others]: Chosen[][], left: Left): void => {
-        if (slot === undefined) {
-          if (way.readAsItself(held.slice(chosen.length))) visitCourse(held, left);
-          else passedOver = true;
-          return;
-        }
+        if (slot === undefined) return visitCourse(held, left);
         for (const group of slot) {
           if (finished) finished = spend();
           if (!finished) return;
           const slots = others.map((other) => other.filter((each) => !clash(group, each)));
           const after = slots.every((other) => other.length > 0) ? beside(left, group) : undefined;
-          if (after !== undefined) fill([...held, group], slots, after);
+          const taken = [...held, group];
+          if (after !== undefined && isWanted(taken)) fill(taken, slots, after);
         }
       };
-      fill(chosen, way.slots, later);
+      fill(chosen, way, later);
     }
   };
   const all = beside(courses);
   if (all !== undefined) visitCourse([], all);
-  return { finished, passedOver };
+  return finished;
 }

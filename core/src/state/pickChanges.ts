@@ -1,9 +1,9 @@
 import { meetingSet } from "../catalog/meetings.ts";
-import type { Group, Offering } from "../catalog/schema.ts";
+import type { Group, Offering, Semester } from "../catalog/schema.ts";
 import { clashesIn, variantAt, withVariant, type PickSlot, type TimetableClash, type VariantRef } from "./picks.ts";
 import type { GroupPick, PickedMeeting, State } from "./schema.ts";
 import { timetableAt } from "./timetable.ts";
-import { isOffered, offeringFor } from "./tray.ts";
+import { offeringFor, offeringsOf } from "./tray.ts";
 
 /**
  * What a newer Catalog did to the Groups picked (#586): a Pick carries its Group's Meetings as they
@@ -22,7 +22,7 @@ export type PickChange = PickSlot & { groupNumber: string } & (
         before: PickedMeeting[];
         after: PickedMeeting[];
       }
-    /** The Semester has no such Group of the Course any more, or not the Course at all. */
+    /** Its Offering has no such Group any more, whatever another one numbers alike, or the Semester has not the Course at all. */
     | { kind: "gone" }
   );
 
@@ -37,30 +37,46 @@ const inSemester = (offerings: readonly OfferingGroups[], { semester }: Pick<Var
 const semestersMet = (meetings: readonly PickedMeeting[]): string =>
   [...new Set(meetings.map(({ semester }) => semester))].sort().join();
 
+/** A Group as the Catalog has it now, and the Semesters of the Offering it is in. */
+type GroupNow = { group: Group; semesters: Semester[] };
+
 /**
- * The Group a Pick is of, as the Catalog has it now, or `undefined` when it has none.
+ * The Group a Pick is of, as the Catalog has it now, or `undefined` when it is gone.
  *
- * Two Offerings of one Course may number a Group alike, and a Pick does not say which it is of. One
- * that still meets as picked is the one. Failing that, it is one given in the Semesters the Pick
- * meets in, so a Fall Group is not compared with the Year-long one of its number while the Fall one
- * is there; then the one of the Offering the Course's other Picks belong to.
- *
- * shortcut: a Pick whose own Group is gone while the other Offering has one of its number reads as
- * moved there; lift that if Picks ever name their Offering.
+ * It is looked for only in the Offering the Pick says it is of (`offeringsOf` in `./tray.ts`). A Pick
+ * that does not say, as one made before #591, may be of any Offering of its Course. One that still meets
+ * as picked is then the one. Failing that, it is one given in the Semesters the Pick meets in, so a Fall
+ * Group is not compared with the Year-long one of its number while the Fall one is there; then the one of
+ * the Offering the Course's other Picks belong to. Such a Pick reads as moved when its own Group is gone
+ * and the other Offering has one of its number.
  */
-function groupNow(pick: GroupPick, offerings: readonly OfferingGroups[], ofCourse: readonly GroupPick[]): Group | undefined {
+function groupNow(pick: GroupPick, offerings: readonly OfferingGroups[], ofCourse: readonly GroupPick[]): GroupNow | undefined {
   const read = offeringFor(offerings, pick.courseNumber, ofCourse);
-  const groups = offerings
-    .filter((offering) => offering.courseNumber === pick.courseNumber)
+  const found = offeringsOf(offerings, pick)
     .sort((a, b) => Number(b === read) - Number(a === read))
-    .flatMap((offering) => offering.groups)
-    .filter((group) => group.lessonType === pick.lessonType && group.number === pick.groupNumber);
+    .flatMap(({ groups, semesters }) => groups.map((group) => ({ group, semesters })))
+    .filter(({ group }) => group.lessonType === pick.lessonType && group.number === pick.groupNumber);
   return (
-    groups.find((group) => meetingSet(group.meetings) === meetingSet(pick.meetings)) ??
-    groups.find((group) => semestersMet(group.meetings) === semestersMet(pick.meetings)) ??
-    groups[0]
+    found.find(({ group }) => meetingSet(group.meetings) === meetingSet(pick.meetings)) ??
+    found.find(({ group }) => semestersMet(group.meetings) === semestersMet(pick.meetings)) ??
+    found[0]
   );
 }
+
+/** Each Pick beside its Group now, by this Semester's Offerings out of the whole year's. */
+function compared(
+  picks: readonly GroupPick[],
+  at: Pick<VariantRef, "semester">,
+  offerings: readonly OfferingGroups[],
+): { pick: GroupPick; now: GroupNow | undefined }[] {
+  const here = inSemester(offerings, at);
+  return picks.map((pick) => ({
+    pick,
+    now: groupNow(pick, here, picks.filter((other) => other.courseNumber === pick.courseNumber)),
+  }));
+}
+
+const hasMoved = (pick: GroupPick, now: GroupNow): boolean => meetingSet(now.group.meetings) !== meetingSet(pick.meetings);
 
 /** The Picks the Catalog no longer agrees with, in the order they are in. `offerings` is the whole year's, or `undefined` with none to ask. */
 export function changesAmong(
@@ -69,15 +85,11 @@ export function changesAmong(
   offerings: readonly OfferingGroups[] | undefined,
 ): PickChange[] {
   if (offerings === undefined || picks.length === 0) return [];
-  const here = inSemester(offerings, at);
-  return picks.flatMap((pick): PickChange[] => {
+  return compared(picks, at, offerings).flatMap(({ pick, now }): PickChange[] => {
     const { courseNumber, lessonType, groupNumber, meetings } = pick;
     const named = { courseNumber, lessonType, groupNumber };
-    if (!isOffered(here, pick)) return [{ ...named, kind: "gone" }];
-    const now = groupNow(pick, here, picks.filter((other) => other.courseNumber === courseNumber))!;
-    return meetingSet(now.meetings) === meetingSet(meetings)
-      ? []
-      : [{ ...named, kind: "moved", before: [...meetings], after: [...now.meetings] }];
+    if (now === undefined) return [{ ...named, kind: "gone" }];
+    return hasMoved(pick, now) ? [{ ...named, kind: "moved", before: [...meetings], after: [...now.group.meetings] }] : [];
   });
 }
 
@@ -101,8 +113,9 @@ export function variantChanges(
 }
 
 /**
- * "Use the new times": records a moved Pick again with the Meetings its Group has now, or every moved
- * Pick of the Variant when no slot is named. With nothing moved there the same State comes back.
+ * "Use the new times": records a moved Pick again with the Meetings its Group has now and the Offering it
+ * is in, or every moved Pick of the Variant when no slot is named. With nothing moved there the same State
+ * comes back.
  */
 export function useNewTimes(
   state: State,
@@ -110,24 +123,15 @@ export function useNewTimes(
   offerings: readonly Offering[] | undefined,
   slot?: PickSlot,
 ): State {
-  const moved = pickChanges(state, at, offerings).filter(
-    (change) =>
-      change.kind === "moved" &&
-      (slot === undefined || (change.courseNumber === slot.courseNumber && change.lessonType === slot.lessonType)),
+  const picks = compared(variantAt(state, at)?.picks ?? [], at, offerings ?? []).map(({ pick, now }) =>
+    now !== undefined &&
+    hasMoved(pick, now) &&
+    (slot === undefined || (pick.courseNumber === slot.courseNumber && pick.lessonType === slot.lessonType))
+      ? { pick: { ...pick, semesters: now.semesters, meetings: now.group.meetings }, moved: true }
+      : { pick, moved: false },
   );
-  if (moved.length === 0) return state;
-  return withVariant(state, at, (variant) => ({
-    ...variant,
-    picks: variant.picks.map((pick) => {
-      const change = moved.find(
-        (each) =>
-          each.courseNumber === pick.courseNumber &&
-          each.lessonType === pick.lessonType &&
-          each.groupNumber === pick.groupNumber,
-      );
-      return change?.kind === "moved" ? { ...pick, meetings: change.after } : pick;
-    }),
-  }));
+  if (!picks.some(({ moved }) => moved)) return state;
+  return withVariant(state, at, (variant) => ({ ...variant, picks: picks.map(({ pick }) => pick) }));
 }
 
 /** What a moved Pick would Clash with at its new times, were it alone to take them. */

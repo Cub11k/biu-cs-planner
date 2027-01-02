@@ -134,6 +134,62 @@ describe("a Course with several Offerings in the Semester", () => {
   });
 });
 
+/** #591: a Year-long Offering listed first and a Fall one, which both number a lecture 01. */
+describe("a Pick of one of two Offerings that number a Group alike", () => {
+  const TUESDAY = meets("tuesday", "08:00", "10:00");
+  const yearLong = offering("89-110", [[LECTURE, "01", [TUESDAY, SPRING]], [TIRGUL, "01", [MONDAY]]], ["fall", "spring"]);
+  const fall = (...groups: Parameters<typeof offering>[1]) => offering("89-110", groups);
+  const pick = { ...LECTURE_01, meetings: [SUNDAY] };
+  const says = recordPick(picked(), A, { ...pick, semesters: ["fall"] });
+  const silent = recordPick(picked(), A, pick);
+  const moved = (after: Meeting[]) => [{ ...LECTURE_01, kind: "moved", before: [SUNDAY], after }];
+
+  it.each([
+    ["says nothing of it while it is unchanged", fall([LECTURE, "01", [SUNDAY]]), [], []],
+    ["has it moved with its own Offering's times", fall([LECTURE, "01", [MONDAY]]), moved([MONDAY]), moved([MONDAY])],
+    [
+      "has it gone with its own Group, and moved only when it does not say its Offering",
+      fall([LECTURE, "02", [SUNDAY]]),
+      [{ ...LECTURE_01, kind: "gone" }],
+      moved([TUESDAY, SPRING]),
+    ],
+  ] as const)("%s", (_what, now, ofOneThatSays, ofOneThatDoesNot) => {
+    expect(pickChanges(says, A, [yearLong, now])).toEqual(ofOneThatSays);
+    expect(pickChanges(silent, A, [yearLong, now])).toEqual(ofOneThatDoesNot);
+  });
+
+  it("is moved though the other Offering's Group meets exactly as it was picked", () => {
+    const same = offering("89-110", [[LECTURE, "01", [SUNDAY]]], ["fall", "spring"]);
+    const now = fall([LECTURE, "01", [MONDAY]]);
+
+    expect(pickChanges(says, A, [same, now])).toEqual(moved([MONDAY]));
+    expect(pickChanges(silent, A, [same, now])).toEqual([]);
+  });
+
+  it("leaves one that is gone as it is, and never takes the other Offering's times", () => {
+    expect(useNewTimes(says, A, [yearLong, fall([LECTURE, "02", [SUNDAY]])])).toBe(says);
+  });
+
+  it("is compared with the Offering as it is now when that moved to other Semesters (ADR-0011)", () => {
+    // given Year-long from now on, and no longer in Fall by itself
+    expect(pickChanges(says, A, [yearLong])).toEqual(moved([TUESDAY, SPRING]));
+    const next = useNewTimes(says, A, [yearLong]);
+    expect(next.timetables[0]!.variants[0]!.picks).toEqual([
+      { ...LECTURE_01, semesters: ["fall", "spring"], meetings: [TUESDAY, SPRING] },
+    ]);
+
+    // and gone when it is no longer given in this Semester at all
+    const inSpring = offering("89-110", [[LECTURE, "01", [SPRING]]], ["spring"]);
+    expect(pickChanges(says, A, [inSpring])).toEqual([{ ...LECTURE_01, kind: "gone" }]);
+  });
+
+  it("says its Offering once its new times are used", () => {
+    const next = useNewTimes(silent, A, [yearLong, fall([LECTURE, "01", [MONDAY]])]);
+
+    expect(next.timetables[0]!.variants[0]!.picks).toEqual([{ ...LECTURE_01, semesters: ["fall"], meetings: [MONDAY] }]);
+  });
+});
+
 it("says of each Variant of the Semester, by its place, whether it holds a moved or a gone Pick", () => {
   let state = picked(["89-110", LECTURE, "01", [SUNDAY]]);
   state = recordPick(state, B, { ...LECTURE_01, groupNumber: "07", meetings: [SUNDAY] });

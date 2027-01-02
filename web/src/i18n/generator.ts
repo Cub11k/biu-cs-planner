@@ -41,14 +41,7 @@ export const generatorEnglish = {
   generatorTrayEmpty: "There is nothing to schedule in this variant yet, so there is nothing to suggest.",
   generatorNothingToCombine: "No course to schedule here has groups to choose from.",
   generatorNone: "Every combination of the groups offered here has a clash, so there is no timetable to suggest.",
-  /** No candidate, and a combination passed over that may have had no Clash (#471). */
-  generatorNonePassedOver:
-    "There is no timetable to suggest. Some combinations were not suggested, because a course here is " +
-    "offered in two ways and its groups could be mistaken for the other one's. One of those may have no clash.",
   generatorNoneBeside: "Nothing fits beside what you picked: every combination of the others has a clash.",
-  generatorNonePassedOverBeside:
-    "Nothing that can be suggested fits beside what you picked. Some combinations were not suggested, because a " +
-    "course here is offered in two ways and its groups could be mistaken for the other one's. One of those may fit.",
   generatorStoppedNoneBeside:
     "The search stopped at its limit before finding anything that fits beside what you picked. There may still be something.",
   generatorTryNew: "Suggest a whole new week",
@@ -121,13 +114,7 @@ export const generatorHebrew: Record<keyof typeof generatorEnglish, string> = {
   generatorTrayEmpty: "עדיין אין מה לשבץ בחלופה הזו, ולכן אין מה להציע.",
   generatorNothingToCombine: "לאף קורס לשיבוץ כאן אין קבוצות לבחור מהן.",
   generatorNone: "בכל צירוף של הקבוצות המוצעות כאן יש התנגשות, ולכן אין מערכת להציע.",
-  generatorNonePassedOver:
-    "אין מערכת שעות להציע. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות והקבוצות שלו " +
-    "עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שלאחד מהם אין התנגשות.",
   generatorNoneBeside: "שום דבר לא משתלב לצד מה שבחרתם: בכל צירוף של השאר יש התנגשות.",
-  generatorNonePassedOverBeside:
-    "שום דבר שאפשר להציע לא משתלב לצד מה שבחרתם. חלק מהצירופים לא הוצעו, כי קורס כאן ניתן בשתי צורות " +
-    "והקבוצות שלו עלולות להיחשב לקבוצות של הצורה האחרת. ייתכן שאחד מהם משתלב.",
   generatorStoppedNoneBeside:
     "החיפוש נעצר במגבלה שלו לפני שנמצא משהו שמשתלב לצד מה שבחרתם. ייתכן שבכל זאת יש כזה.",
   generatorTryNew: "הצעת שבוע חדש לגמרי",

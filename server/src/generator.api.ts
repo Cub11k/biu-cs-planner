@@ -1,7 +1,7 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { validator } from "hono/validator";
 import { fillVariantWith, generateVariantOf, readCandidates, type GenerateVariantResult, type TimetableRef } from "@biu-cs-planner/app";
-import { generatorOrderSchema, groupPickSchema, semesterSchema } from "@biu-cs-planner/core";
+import { generatorOrderSchema, groupPickSchema, offeringSemestersSchema, semesterSchema } from "@biu-cs-planner/core";
 import { z } from "zod";
 import { answer, basedOnSchema, bodyAs, capped, yearSchema, type RouteDependencies } from "./api.shared.ts";
 
@@ -25,7 +25,7 @@ const choiceSchema = z.object({
   courseNumber: groupPickSchema.shape.courseNumber,
   lessonType: groupPickSchema.shape.lessonType,
   groupNumber: groupPickSchema.shape.groupNumber,
-  semesters: z.array(semesterSchema).max(3).optional(),
+  semesters: offeringSemestersSchema.optional(),
 });
 const choicesSchema = z
   .array(choiceSchema)

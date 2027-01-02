@@ -419,3 +419,30 @@ it("takes the new times of one moved Pick, or of every one, in one save and one 
   expect(workspace.written()).toHaveLength(writes);
   expect(history).toHaveLength(2);
 });
+
+it("reads a Pick that does not say its Offering without writing, and its new times or a new press add it (#591)", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, LECTURE);
+  await pick(workspace, FALL_2027, CLASHING);
+  seedCatalog(workspace, { "89-110": MOVED_TO, "89-210": CLASHING.meetings });
+  const before = await workspace.readStateFile(REF);
+
+  expect((await viewOf(workspace)).picks).toEqual([LECTURE, CLASHING]);
+  expect(await workspace.readStateFile(REF)).toEqual(before);
+
+  await takeNewTimes(workspace, FALL_2027, LECTURE, await basedOnNow(workspace, FALL_2027));
+  await pick(workspace, FALL_2027, { ...CLASHING, semesters: ["fall"] });
+  expect((await viewOf(workspace)).picks).toEqual([
+    { ...LECTURE, semesters: ["fall"], meetings: MOVED_TO },
+    { ...CLASHING, semesters: ["fall"] },
+  ]);
+});
+
+it("says a refused click would replace the Group of its number in the Course's other Offering (#591)", async () => {
+  const workspace = ready();
+  await pick(workspace, FALL_2027, { ...LECTURE, semesters: ["fall"] });
+
+  const result = await pickGroup(workspace, FALL_2027, { ...LECTURE, semesters: ["fall", "spring"] }, { basedOn: undefined });
+
+  expect(result).toMatchObject({ kind: "refused", reason: "state-file-changed", reapply: "conflicts-now" });
+});

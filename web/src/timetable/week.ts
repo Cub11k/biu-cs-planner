@@ -88,6 +88,8 @@ export type WeekGroup = {
   courseName: string;
   lessonType: string;
   number: string;
+  /** Which Offering of the Course it is of (#591); none on a Pick, which already says it or cannot. */
+  semesters?: Semester[];
   meetings: readonly Meeting[];
   /**
    * Ink rather than pencil: this Group is a Pick (docs/design.md, "Visual language").
@@ -143,6 +145,11 @@ export function groupKey(group: {
   return `${group.courseNumber}|${group.lessonType}|${group.number}`;
 }
 
+/** A Course's Groups of one Offering, or of all it has in the Semester. */
+type OpenCourse = Omit<Offering, "groups"> & {
+  groups: (Offering["groups"][number] & { semesters?: Semester[] })[];
+};
+
 /**
  * The Groups one week shows: every Pick in the Variant, plus the Groups of the Course the
  * student is looking at as options they have not taken.
@@ -159,8 +166,11 @@ export function weekGroups(input: {
   blockedTimes?: readonly BlockedTime[];
   /** The Semester the week shows, so a Year-long Group's other Semester is not compared. */
   semester?: Semester;
-  /** The Course whose Groups are on the week as options; none until one is chosen. */
-  offering: Offering | undefined;
+  /**
+   * The Course whose Groups are on the week as options; none until one is chosen. Where it has several
+   * Offerings, each Group says its own Semesters.
+   */
+  offering: OpenCourse | undefined;
   /**
    * Every Pick in the Variant, whichever Course it belongs to — or `undefined` while the
    * State File has not been read, which is not the same as a Variant with no Picks in it.
@@ -201,6 +211,7 @@ export function weekGroups(input: {
           courseName: input.nameOf(offering.courseNumber),
           lessonType: group.lessonType,
           number: group.number,
+          semesters: group.semesters ?? offering.semesters,
           meetings: group.meetings,
           lecturers: group.lecturers,
           picked: pickedIfKnown,

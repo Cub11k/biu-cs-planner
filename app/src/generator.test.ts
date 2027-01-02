@@ -115,7 +115,6 @@ it("ranks the combinations of the Variant's Tray against the Semester's Blocked 
     ],
     // given in Spring only, so this Semester has no Offering of it
     leftOut: [{ courseNumber: "89-230", why: "no-offering" }],
-    passedOver: false,
     stopped: null,
     catalogWarnings: [],
     catalogRefused: null,
@@ -207,11 +206,11 @@ it("makes the Variant of the Offering the candidate is of, though another number
       ],
     },
   });
-  // which Offering it was is not part of a Pick
+  // each Pick says which Offering it is of (#591)
   expect((await stored(workspace)).timetables[0]?.variants[1]?.picks).toEqual([
-    { ...lecture("89-110"), meetings: [meeting("sunday", "10:00", "12:00")] },
-    { ...lecture("89-400"), meetings: [meeting("monday", "10:00", "12:00")] },
-    { courseNumber: "89-400", lessonType: "tirgul", groupNumber: "01", meetings: [meeting("tuesday", "10:00", "12:00")] },
+    { ...lecture("89-110"), semesters: ["fall"], meetings: [meeting("sunday", "10:00", "12:00")] },
+    { ...lecture("89-400"), semesters: ["fall"], meetings: [meeting("monday", "10:00", "12:00")] },
+    { courseNumber: "89-400", lessonType: "tirgul", groupNumber: "01", semesters: ["fall"], meetings: [meeting("tuesday", "10:00", "12:00")] },
   ]);
 });
 
@@ -288,9 +287,9 @@ it("makes a Variant of a candidate, snapshots from the Catalog, in one undo step
     primary: false,
     tray: ["89-110", "89-120"],
     picks: [
-      { ...lecture("89-110", "02"), meetings: [meeting("sunday", "14:00", "16:00")] },
+      { ...lecture("89-110", "02"), semesters: ["fall"], meetings: [meeting("sunday", "14:00", "16:00")] },
       // a Year-long Group's snapshot is the whole year's, as a Pick on the week takes it
-      { ...lecture("89-120"), meetings: YEAR_LONG },
+      { ...lecture("89-120"), semesters: ["fall", "spring"], meetings: YEAR_LONG },
     ],
   });
 
@@ -387,7 +386,11 @@ describe("filling in a Variant (#583)", () => {
     expect(timetables[0]?.variants).toEqual([
       {
         ...before.timetables[0]!.variants[0],
-        picks: [picked("89-110", "02", meeting("sunday", "14:00", "16:00")), other, picked("89-120", "01", ...YEAR_LONG)],
+        picks: [
+          { ...picked("89-110", "02", meeting("sunday", "14:00", "16:00")), semesters: ["fall"] },
+          other,
+          { ...picked("89-120", "01", ...YEAR_LONG), semesters: ["fall", "spring"] },
+        ],
       },
       before.timetables[0]!.variants[1],
     ]);
@@ -531,8 +534,8 @@ describe("Fall and Spring together (#584)", () => {
       [["Z", false, undefined], ["S", true, undefined], ["S (generated 1)", false, undefined]],
     ]);
     expect(timetables[1]?.variants[2]?.picks).toEqual([
-      { ...lecture("89-120"), meetings: YEAR_LONG },
-      { ...lecture("89-240", "02"), meetings: [meeting("thursday", "10:00", "12:00", "spring")] },
+      { ...lecture("89-120"), semesters: ["fall", "spring"], meetings: YEAR_LONG },
+      { ...lecture("89-240", "02"), semesters: ["spring"], meetings: [meeting("thursday", "10:00", "12:00", "spring")] },
     ]);
     expect(edits.map((edit) => edit.label)).toEqual(["generate-variant"]);
     await editStateFile(workspace, DEFAULT_STATE_FILE, restoring("undo", edits[0]!.previous), await now(workspace));

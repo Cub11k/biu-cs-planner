@@ -80,6 +80,7 @@ export type {
 export {
   clashesIn,
   DEFAULT_VARIANT_NAME,
+  isSameOffering,
   recordPick,
   recordPicks,
   removePick,
@@ -144,6 +145,7 @@ export {
   gradeSchema,
   groupPickSchema,
   manualTickSchema,
+  offeringSemestersSchema,
   pinSchema,
   programSchema,
   settingsSchema,
