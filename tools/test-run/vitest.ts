@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
@@ -59,7 +60,10 @@ export async function runVitest(
   args: readonly string[],
   onChild: (child: ChildProcess | undefined) => void = () => {},
 ): Promise<Ran> {
-  const dir = await mkdtemp(join(tmpdir(), "vitest-run-"));
+  // synchronous, so an interrupt that exits finds either no folder or a folder with its removal set (#599)
+  const dir = mkdtempSync(join(tmpdir(), "vitest-run-"));
+  const removeDir = (): void => rmSync(dir, { recursive: true, force: true });
+  process.on("exit", removeDir);
   const reportPath = join(dir, "report.json");
   try {
     const child = spawn(
@@ -85,6 +89,7 @@ export async function runVitest(
     }
     return { output, run: readReport(json, root) };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    process.off("exit", removeDir);
+    removeDir();
   }
 }

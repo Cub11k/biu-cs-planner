@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -194,7 +194,10 @@ describe("npm run mutate", () => {
     await repository(
       'import { it } from "vitest";\nit("waits", () => new Promise(() => {}), 60_000);\n',
     );
-    const child = spawn("node", [MAIN, await spec([mutation({ from: "42", to: "41" })])], { cwd: repo });
+    const child = spawn("node", [MAIN, await spec([mutation({ from: "42", to: "41" })])], {
+      cwd: repo,
+      env: { ...process.env, TMPDIR: repo, TEMP: repo, TMP: repo },
+    });
     const exited = new Promise<number | null>((resolve) => child.on("close", resolve));
     // The mutated file on disk is the visible state change this waits on.
     while ((await readFile(join(repo, "a.ts"), "utf8")).includes("42")) {
@@ -203,5 +206,6 @@ describe("npm run mutate", () => {
     child.kill("SIGINT");
     expect(await exited).toBe(130);
     expect(await readFile(join(repo, "a.ts"), "utf8")).toBe("export const answer = 42;\n");
+    expect((await readdir(repo)).filter((name) => name.startsWith("vitest-run-"))).toEqual([]);
   }, 60_000);
 });
